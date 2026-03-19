@@ -1,0 +1,124 @@
+"use client";
+
+import type { ConnectionStatus } from "./terminal-view-types";
+
+export const initializedShellSessions = new Set<string>();
+export const terminalSessionsPendingHistoryReplay = new Set<string>();
+export const CONNECTION_STATUS_TIMEOUT_MS = 15000;
+
+export function extractPromptTail(history: string) {
+  const lines = history.split(/\r?\n/);
+  const lastLine = lines[lines.length - 1];
+  if (lastLine && /[#$]\s*$/.test(lastLine.trim())) {
+    return lastLine;
+  }
+  return "";
+}
+
+export function shouldBootstrapTerminal(status?: ConnectionStatus) {
+  return status === "connected";
+}
+
+export function mapInitialStatus(
+  status?: ConnectionStatus,
+): ConnectionStatus {
+  if (
+    status === "connected" ||
+    status === "connecting" ||
+    status === "reconnecting" ||
+    status === "degraded" ||
+    status === "error"
+  ) {
+    return status;
+  }
+  return "disconnected";
+}
+
+function normalizeShortcut(shortcut: string): string[] {
+  return shortcut
+    .split("+")
+    .map((part) => part.trim().toLowerCase())
+    .filter(Boolean)
+    .sort();
+}
+
+export function matchesShortcut(event: KeyboardEvent, shortcut: string) {
+  const parts = normalizeShortcut(shortcut);
+  if (parts.length === 0) return false;
+
+  const key = event.key.toLowerCase();
+  const eventParts = [
+    ...(event.ctrlKey ? ["ctrl"] : []),
+    ...(event.metaKey ? ["meta"] : []),
+    ...(event.altKey ? ["alt"] : []),
+    ...(event.shiftKey ? ["shift"] : []),
+    key,
+  ].sort();
+
+  return (
+    parts.length === eventParts.length &&
+    parts.every((part, index) => part === eventParts[index])
+  );
+}
+
+export function normalizeRemotePath(path: string) {
+  const trimmed = path.trim().replace(/\\/g, "/");
+  if (!trimmed) return "/";
+  const isAbsolute = trimmed.startsWith("/");
+  const segments = trimmed.split("/").filter(Boolean);
+  const normalized: string[] = [];
+
+  for (const segment of segments) {
+    if (segment === ".") continue;
+    if (segment === "..") {
+      normalized.pop();
+      continue;
+    }
+    normalized.push(segment);
+  }
+
+  const joined = normalized.join("/");
+  if (!joined) return "/";
+  return isAbsolute ? `/${joined}` : joined;
+}
+
+function stripWrappingQuotes(value: string) {
+  const trimmed = value.trim();
+  if (
+    (trimmed.startsWith("\"") && trimmed.endsWith("\"")) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+export function normalizeOutputNewlines(data: string) {
+  return data;
+}
+
+export function resolveWorkingDirectoryFromCommand(
+  commandLine: string,
+  currentDir: string,
+  homeDir: string,
+) {
+  const firstSegment = commandLine.split(/&&|\|\||;|\|/)[0]?.trim() ?? "";
+  if (!firstSegment) return null;
+  const matched = firstSegment.match(/^cd(?:\s+(.+))?$/);
+  if (!matched) return null;
+
+  const rawTarget = stripWrappingQuotes(matched[1] ?? "");
+  if (!rawTarget || rawTarget === "~") {
+    return normalizeRemotePath(homeDir || "/");
+  }
+  if (rawTarget === "-") {
+    return null;
+  }
+  if (rawTarget.startsWith("~/")) {
+    return normalizeRemotePath(`${homeDir || "/"}\/${rawTarget.slice(2)}`);
+  }
+  if (rawTarget.startsWith("/")) {
+    return normalizeRemotePath(rawTarget);
+  }
+  return normalizeRemotePath(`${currentDir || "/"}\/${rawTarget}`);
+}

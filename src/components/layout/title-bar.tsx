@@ -1,0 +1,236 @@
+"use client";
+
+import { Minus, Square, X } from "lucide-react";
+import { createPortal } from "react-dom";
+import { useEffect, useRef, useState } from "react";
+import { useI18n } from "@hooks/app/use-i18n";
+import type { Window } from "@tauri-apps/api/window";
+import { Button } from "@components/ui/button";
+
+export function TitleBar() {
+  const [appWindow, setAppWindow] = useState<Window | null>(null);
+  const [isMaximized, setIsMaximized] = useState(false);
+  const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
+  const closeConfirmRef = useRef<HTMLDivElement | null>(null);
+  const { t, isEnglish } = useI18n();
+
+  useEffect(() => {
+    let unlisten: (() => void) | null = null;
+
+    const initTauri = async () => {
+      try {
+        const { getCurrentWindow } = await import("@tauri-apps/api/window");
+        const window = getCurrentWindow();
+        setAppWindow(window);
+
+        unlisten = await window.onResized(async () => {
+          const maximized = await window.isMaximized();
+          setIsMaximized(maximized);
+        });
+
+        const maximized = await window.isMaximized();
+        setIsMaximized(maximized);
+      } catch {
+        console.log("Not running in Tauri environment");
+      }
+    };
+
+    void initTauri();
+
+    return () => {
+      unlisten?.();
+    };
+  }, []);
+
+  const handleMinimize = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      await appWindow?.minimize();
+    } catch (error) {
+      console.error("Failed to minimize window:", error);
+    }
+  };
+
+  const handleMaximize = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      await appWindow?.toggleMaximize();
+    } catch (error) {
+      console.error("Failed to maximize window:", error);
+    }
+  };
+
+  const handleClose = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setCloseConfirmOpen((value) => !value);
+  };
+
+  const handleHideToTray = async () => {
+    setCloseConfirmOpen(false);
+    try {
+      if (appWindow) {
+        await appWindow.hide();
+        return;
+      }
+      const { getCurrentWindow } = await import("@tauri-apps/api/window");
+      await getCurrentWindow().hide();
+    } catch (error) {
+      console.error("Failed to hide window to tray:", error);
+    }
+  };
+
+  const handleConfirmClose = async () => {
+    setCloseConfirmOpen(false);
+    try {
+      if (appWindow) {
+        await appWindow.close();
+        return;
+      }
+      const { getCurrentWindow } = await import("@tauri-apps/api/window");
+      await getCurrentWindow().close();
+    } catch (error) {
+      console.error("Failed to close window:", error);
+    }
+  };
+
+  const handleDragStart = async (event: React.MouseEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement | null;
+    if (event.button !== 0) {
+      return;
+    }
+    if (target?.closest("button,[role='button'],a,input,textarea,select,[data-no-window-drag]")) {
+      return;
+    }
+    try {
+      if (appWindow) {
+        await appWindow.startDragging();
+        return;
+      }
+      const { getCurrentWindow } = await import("@tauri-apps/api/window");
+      await getCurrentWindow().startDragging();
+    } catch (error) {
+      console.error("Failed to start window dragging:", error);
+    }
+  };
+
+  useEffect(() => {
+    if (!closeConfirmOpen) {
+      return;
+    }
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (closeConfirmRef.current?.contains(event.target as Node)) {
+        return;
+      }
+      setCloseConfirmOpen(false);
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setCloseConfirmOpen(false);
+      }
+    };
+
+    window.addEventListener("mousedown", handlePointerDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", handlePointerDown);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [closeConfirmOpen]);
+
+  return (
+    <div
+      data-tauri-drag-region
+      onMouseDownCapture={(event) => {
+        void handleDragStart(event);
+      }}
+      className="app-toolbar-strip app-surface-dense relative z-20 flex h-10 select-none items-center justify-between overflow-visible rounded-none border-x-0 border-t-0 px-4"
+    >
+      <div className="absolute inset-0 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--theme-text-primary)_3%,transparent),transparent_32%,color-mix(in_srgb,var(--theme-text-primary)_2%,transparent))]" />
+      <div className="pointer-events-none absolute left-5 top-[50%] z-10 flex -translate-y-1/2 items-center justify-start">
+        <span className="text-sm font-bold tracking-wide text-[color:var(--theme-text-primary)]">MShellX</span>
+      </div>
+      <div className="pointer-events-auto relative z-10 ml-auto flex items-center gap-2">
+        <div id="title-bar-global-shortcut-slot" data-no-window-drag className="flex items-center" />
+        <button
+          data-no-window-drag
+          type="button"
+          onClick={handleMinimize}
+          className="group rounded p-1.5 transition-colors hover:bg-[color:var(--theme-bg-tertiary)]"
+          title={t("titleBar.minimize")}
+        >
+          <Minus className="h-4 w-4 text-[color:var(--theme-text-secondary)] transition-colors group-hover:text-[color:var(--theme-text-primary)]" />
+        </button>
+        <button
+          data-no-window-drag
+          type="button"
+          onClick={handleMaximize}
+          className="group rounded p-1.5 transition-colors hover:bg-[color:var(--theme-bg-tertiary)]"
+          title={isMaximized ? t("titleBar.restore") : t("titleBar.maximize")}
+        >
+          <Square className="h-3.5 w-3.5 text-[color:var(--theme-text-secondary)] transition-colors group-hover:text-[color:var(--theme-text-primary)]" />
+        </button>
+        <button
+          data-no-window-drag
+          type="button"
+          onClick={handleClose}
+          className="group rounded p-1.5 transition-colors hover:bg-[color:var(--theme-error)]"
+          title={t("titleBar.close")}
+        >
+          <X className="h-4 w-4 text-[color:var(--theme-text-secondary)] transition-colors group-hover:text-[color:var(--theme-bg-primary)]" />
+        </button>
+      </div>
+      {closeConfirmOpen && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              data-no-window-drag
+              className="fixed inset-0 z-[180] flex items-center justify-center bg-[var(--theme-overlay-bg)] backdrop-blur-md"
+            >
+              <div
+                ref={closeConfirmRef}
+                data-no-window-drag
+                className="app-surface-overlay w-[min(92vw,24rem)] rounded-3xl p-5 shadow-[var(--app-panel-shadow)]"
+                onMouseDown={(event) => {
+                  event.stopPropagation();
+                }}
+              >
+                <div className="mb-1 text-center text-base font-semibold text-[color:var(--theme-text-primary)]">
+                  {isEnglish ? "Close MShellX?" : "关闭 MShellX？"}
+                </div>
+                <div className="mb-4 text-center text-sm leading-6 text-[color:var(--theme-text-secondary)]">
+                  {isEnglish
+                    ? "You can minimize the app to the system tray or confirm to exit."
+                    : "你可以将应用最小化到系统托盘，或确认直接退出。"}
+                </div>
+                <div className="flex items-center justify-center gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="h-9 rounded-full px-4"
+                    onClick={handleHideToTray}
+                  >
+                    {isEnglish ? "Minimize to Tray" : "最小化到托盘"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    className="h-9 rounded-full px-4"
+                    onClick={handleConfirmClose}
+                  >
+                    {isEnglish ? "Confirm Exit" : "确认退出"}
+                  </Button>
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
+    </div>
+  );
+}

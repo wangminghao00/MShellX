@@ -1,0 +1,12 @@
+{
+  "terminal.integrated.defaultProfile.windows": "Git Bash (MShellX)",
+  "terminal.integrated.profiles.windows": {
+    "Git Bash (MShellX)": {
+      "path": "C:\\Program Files\\Git\\bin\\bash.exe",
+      "args": ["--login", "-i"],
+      "env": {
+        "PATH": "D:\\APP\\cursor\\resources\\app\\resources\\helpers;C:\\Program Files\\Microsoft Visual Studio\\2022\\Professional\\MSBuild\\Microsoft\\VisualStudio\\NodeJs;${env:PATH}"
+      }
+    }
+  }
+}

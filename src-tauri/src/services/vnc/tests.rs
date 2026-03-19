@@ -1,0 +1,149 @@
+use super::{
+    connect_status_message, format_proxy_authority, frame_request_period, is_session_stalled,
+    route_label, socks5_reply_message, stall_check_period, stalled_session_message,
+    BandwidthLimiter, AUTO_BANDWIDTH_MIN_KIB_PER_SEC,
+};
+use crate::protocols::shared::desktop::{
+    DesktopBandwidthMode, DesktopDisplaySize, DesktopProxyOptions, DesktopProxyType, VncAuthMode,
+    VncColorLevel, VncConnectOptions, VncCursorMode, VncEncryptionPolicy, VncPreferredEncoding,
+    VncTlsMode,
+};
+use crate::services::vnc::config::VncSessionRequest;
+use std::time::Duration;
+use tokio::time::Instant;
+
+#[test]
+fn stall_detection_uses_short_probe_interval_without_spinning() {
+    assert_eq!(
+        stall_check_period(Duration::from_millis(250)),
+        Duration::from_secs(1)
+    );
+    assert_eq!(
+        stall_check_period(Duration::from_secs(3)),
+        Duration::from_secs(3)
+    );
+    assert_eq!(
+        stall_check_period(Duration::from_secs(90)),
+        Duration::from_secs(5)
+    );
+}
+
+#[test]
+fn stall_detection_trips_only_after_timeout_budget() {
+    let start = Instant::now();
+
+    assert!(!is_session_stalled(
+        start,
+        start + Duration::from_secs(9),
+        Duration::from_secs(10)
+    ));
+    assert!(is_session_stalled(
+        start,
+        start + Duration::from_secs(10),
+        Duration::from_secs(10)
+    ));
+}
+
+#[test]
+fn stalled_message_mentions_timeout_seconds() {
+    assert!(stalled_session_message(Duration::from_secs(45)).contains("45s"));
+}
+
+#[test]
+fn target_fps_period_is_clamped_into_safe_range() {
+    assert_eq!(frame_request_period(0), Duration::from_millis(1000));
+    assert_eq!(frame_request_period(2), Duration::from_millis(500));
+    assert_eq!(frame_request_period(120), Duration::from_millis(16));
+}
+
+#[test]
+fn bandwidth_limiter_allows_unlimited_mode() {
+    let mut limiter = BandwidthLimiter::new(DesktopBandwidthMode::Unlimited, 0);
+    assert!(limiter.can_request_frame());
+    limiter.consume(10_000_000);
+    assert!(limiter.can_request_frame());
+}
+
+#[test]
+fn bandwidth_limiter_blocks_after_budget_is_consumed() {
+    let mut limiter = BandwidthLimiter::new(DesktopBandwidthMode::Manual, 1);
+    assert!(limiter.can_request_frame());
+    limiter.consume(10_000);
+    assert!(!limiter.can_request_frame());
+    limiter.configure(DesktopBandwidthMode::Manual, 4);
+    assert!(limiter.can_request_frame());
+}
+
+#[test]
+fn bandwidth_limiter_auto_mode_starts_with_safe_budget() {
+    let mut limiter = BandwidthLimiter::new(DesktopBandwidthMode::Auto, 0);
+    assert!(limiter.can_request_frame());
+    assert!(
+        limiter.effective_limit_bytes_per_sec() >= u64::from(AUTO_BANDWIDTH_MIN_KIB_PER_SEC) * 1024
+    );
+}
+
+#[test]
+fn proxy_authority_wraps_ipv6_targets() {
+    assert_eq!(
+        format_proxy_authority("2001:db8::25", 5901),
+        "[2001:db8::25]:5901"
+    );
+    assert_eq!(
+        format_proxy_authority("vnc.internal.example", 5900),
+        "vnc.internal.example:5900"
+    );
+}
+
+#[test]
+fn connect_status_mentions_proxy_path() {
+    let request = VncSessionRequest::from_options(VncConnectOptions {
+        host: "10.0.0.8".to_string(),
+        port: 5902,
+        username: Some("operator".to_string()),
+        password: None,
+        proxy: Some(DesktopProxyOptions {
+            proxy_type: DesktopProxyType::Http,
+            host: "127.0.0.1".to_string(),
+            port: 8080,
+            username: None,
+            password: None,
+        }),
+        display: DesktopDisplaySize::new(1280, 720),
+        fullscreen: false,
+        clipboard: true,
+        view_only: false,
+        shared_session: true,
+        preferred_encoding: VncPreferredEncoding::Auto,
+        color_level: VncColorLevel::Full,
+        compression_level: 6,
+        quality_level: 6,
+        cursor_mode: VncCursorMode::Remote,
+        auth_mode: VncAuthMode::Auto,
+        encryption_policy: VncEncryptionPolicy::ServerChoice,
+        tls_mode: VncTlsMode::Auto,
+        tls_server_name: None,
+        transport_priority: vec!["tcp".to_string(), "quic".to_string(), "relay".to_string()],
+        quic_enabled: false,
+        nat_mode: "off".to_string(),
+        stun_servers: Vec::new(),
+        turn_servers: Vec::new(),
+        relay_endpoint: None,
+        relay_token: None,
+    });
+
+    assert_eq!(
+        connect_status_message(&request),
+        "Connecting to 10.0.0.8:5902 via http proxy 127.0.0.1:8080"
+    );
+    assert_eq!(route_label(&request), "http proxy 127.0.0.1:8080");
+}
+
+#[test]
+fn socks5_reply_messages_cover_common_failures() {
+    assert_eq!(
+        socks5_reply_message(0x05),
+        "connection refused by destination host"
+    );
+    assert_eq!(socks5_reply_message(0x08), "address type not supported");
+}

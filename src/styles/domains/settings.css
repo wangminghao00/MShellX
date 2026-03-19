@@ -1,0 +1,367 @@
+:root {
+  --settings-shell-bg: color-mix(in srgb, var(--app-panel-bg) 96%, transparent);
+  --settings-shell-border: var(--app-panel-border, var(--theme-border-primary));
+  --settings-shell-shadow: var(--app-panel-shadow);
+  --settings-line: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--theme-accent-primary) 72%, transparent),
+    transparent
+  );
+  --settings-title: var(--theme-text-primary);
+  --settings-label: color-mix(in srgb, var(--theme-accent-primary) 82%, var(--theme-text-primary) 18%);
+  --settings-hint: var(--theme-text-secondary);
+  --settings-card-bg: color-mix(in srgb, var(--theme-bg-secondary) 76%, transparent);
+  --settings-card-border: var(--theme-border-primary);
+  --settings-card-shadow: var(--app-panel-shadow);
+  --settings-card-hover: var(--theme-bg-hover);
+  --settings-choice-bg: color-mix(in srgb, var(--theme-bg-secondary) 76%, transparent);
+  --settings-choice-border: var(--theme-border-primary);
+  --settings-choice-hover-border: var(--theme-border-secondary);
+  --settings-choice-hover-bg: var(--theme-bg-hover);
+  --settings-choice-active-bg: color-mix(in srgb, var(--theme-accent-primary) 10%, var(--theme-bg-secondary) 90%);
+  --settings-choice-active-border: color-mix(in srgb, var(--theme-accent-primary) 32%, var(--theme-border-primary) 68%);
+  --settings-input-bg: color-mix(in srgb, var(--theme-bg-secondary) 82%, var(--theme-bg-primary) 18%);
+  --settings-input-border: var(--theme-border-primary);
+  --settings-input-focus: var(--theme-accent-primary);
+  --settings-toggle-bg: color-mix(in srgb, var(--theme-bg-secondary) 76%, transparent);
+  --settings-toggle-border: var(--theme-border-primary);
+  --settings-action-bg: color-mix(in srgb, var(--theme-bg-secondary) 76%, transparent);
+  --settings-action-border: var(--theme-border-primary);
+  --settings-btn-secondary-bg: color-mix(in srgb, var(--theme-bg-secondary) 76%, transparent);
+  --settings-btn-secondary-border: var(--theme-border-primary);
+  --settings-btn-secondary-text: var(--theme-text-primary);
+  --settings-btn-primary-bg: var(--theme-accent-primary);
+  --settings-btn-primary-text: var(--theme-bg-primary);
+}
+
+.settings-surface {
+  position: relative;
+}
+
+.settings-shell {
+  background: var(--settings-shell-bg);
+  border-color: var(--settings-shell-border);
+  box-shadow: var(--settings-shell-shadow);
+}
+
+.settings-shell-line,
+.settings-content-line {
+  background: var(--settings-line);
+}
+
+.settings-shell-label {
+  color: var(--settings-label);
+}
+
+.settings-content {
+  background: var(--settings-shell-bg);
+  border-color: var(--settings-shell-border);
+  box-shadow: var(--settings-shell-shadow);
+}
+
+.settings-nav-item {
+  color: var(--settings-title);
+  border-color: transparent;
+  background: transparent;
+  transition: border-color var(--app-motion-duration) var(--app-motion-ease),
+    background-color var(--app-motion-duration) var(--app-motion-ease),
+    transform var(--app-motion-duration) var(--app-motion-ease);
+}
+
+.settings-nav-item:hover {
+  border-color: var(--settings-choice-hover-border);
+  background: var(--settings-choice-hover-bg);
+  transform: translateY(var(--app-hover-lift));
+}
+
+.settings-nav-item-active {
+  border-color: var(--settings-choice-active-border);
+  background: var(--settings-choice-active-bg);
+}
+
+.settings-nav-icon {
+  color: var(--settings-label);
+}
+
+.settings-nav-icon-active {
+  color: var(--settings-label);
+}
+
+.settings-nav-desc {
+  color: var(--settings-hint);
+}
+
+.settings-theme-title,
+.settings-section-title,
+.settings-nav-label {
+  color: var(--settings-title);
+}
+
+.settings-theme-badge {
+  color: var(--settings-label);
+  border-color: var(--settings-choice-hover-border);
+  background: var(--settings-choice-bg);
+}
+
+.settings-section-hint,
+.settings-field-hint {
+  color: var(--settings-hint);
+}
+
+.settings-card,
+.settings-subcard {
+  background: var(--settings-card-bg);
+  border-color: var(--settings-card-border);
+  box-shadow: var(--settings-card-shadow);
+}
+
+.settings-card:hover {
+  background: var(--settings-card-hover);
+}
+
+.settings-field-label {
+  color: var(--settings-title);
+}
+
+.settings-field-icon {
+  color: var(--settings-label);
+}
+
+.settings-input {
+  background: var(--settings-input-bg);
+  border-color: var(--settings-input-border);
+  color: var(--settings-title);
+  transition: border-color var(--app-motion-duration) var(--app-motion-ease),
+    box-shadow var(--app-motion-duration) var(--app-motion-ease);
+}
+
+.settings-input::placeholder {
+  color: var(--settings-hint);
+}
+
+.settings-input:focus {
+  border-color: var(--settings-input-focus);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--theme-accent-primary) 20%, transparent);
+}
+
+.settings-choice {
+  background: var(--settings-choice-bg);
+  border-color: var(--settings-choice-border);
+  color: var(--settings-title);
+  transition: border-color var(--app-motion-duration) var(--app-motion-ease),
+    background-color var(--app-motion-duration) var(--app-motion-ease),
+    transform var(--app-motion-duration) var(--app-motion-ease);
+}
+
+.settings-choice:hover {
+  border-color: var(--settings-choice-hover-border);
+  background: var(--settings-choice-hover-bg);
+  transform: translateY(var(--app-hover-lift));
+}
+
+.settings-choice-active {
+  border-color: var(--settings-choice-active-border);
+  background: var(--settings-choice-active-bg);
+}
+
+.settings-choice-desc {
+  color: var(--settings-hint);
+}
+
+.settings-choice-icon {
+  color: var(--settings-label);
+}
+
+.settings-choice-sample {
+  color: var(--settings-hint);
+}
+
+.settings-choice-preview {
+  border-color: var(--settings-choice-border);
+}
+
+.settings-preview-shell {
+  border-color: var(--settings-choice-border);
+}
+
+.settings-preview-sample {
+  border-color: var(--settings-choice-border);
+  background: var(--settings-choice-bg);
+  color: var(--settings-title);
+}
+
+.settings-status-pill-on {
+  background: color-mix(in srgb, var(--theme-success) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--theme-success) 32%, transparent);
+  color: var(--theme-success);
+}
+
+.settings-status-pill-off {
+  background: color-mix(in srgb, var(--theme-text-disabled) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--theme-text-disabled) 32%, transparent);
+  color: var(--settings-hint);
+}
+
+.settings-divider {
+  border-color: var(--settings-card-border);
+}
+
+.settings-toggle-btn {
+  background: var(--settings-toggle-bg);
+  border-color: var(--settings-toggle-border);
+  color: var(--settings-title);
+}
+
+.settings-toggle-btn:hover {
+  background: var(--settings-choice-hover-bg);
+}
+
+.settings-action-bar {
+  background: var(--settings-action-bg);
+  border-color: var(--settings-action-border);
+  box-shadow: var(--settings-card-shadow);
+}
+
+.settings-btn-secondary {
+  border-color: var(--settings-btn-secondary-border) !important;
+  background: var(--settings-btn-secondary-bg) !important;
+  color: var(--settings-btn-secondary-text) !important;
+}
+
+.settings-btn-primary {
+  background: var(--settings-btn-primary-bg) !important;
+  color: var(--settings-btn-primary-text) !important;
+}
+
+:root[data-app-motion="off"] .settings-nav-item:hover,
+:root[data-app-motion="off"] .settings-choice:hover,
+:root[data-app-motion="off"] .settings-toggle-btn:hover,
+:root[data-app-motion="off"] .settings-card:hover {
+  transform: none !important;
+}
+
+.settings-hero {
+  background:
+    radial-gradient(56rem circle at 10% -32%, color-mix(in srgb, var(--settings-label) 22%, transparent), transparent 62%),
+    radial-gradient(46rem circle at 100% 120%, color-mix(in srgb, var(--settings-label) 16%, transparent), transparent 58%),
+    color-mix(in srgb, var(--app-panel-bg) 96%, transparent);
+  border-color: var(--settings-card-border);
+  box-shadow: var(--settings-card-shadow);
+}
+
+.settings-sticky-hero {
+  position: sticky;
+  top: 0;
+  z-index: 44;
+}
+
+.settings-hero-grid {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.settings-kpi-grid {
+  display: grid;
+  gap: 0.6rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.settings-kpi-card {
+  border-color: var(--settings-choice-border);
+  background: var(--settings-choice-bg);
+}
+
+.settings-kpi-label {
+  color: var(--settings-hint);
+}
+
+.settings-kpi-value {
+  color: var(--settings-title);
+}
+
+.settings-two-column {
+  display: grid;
+  gap: 1rem;
+  align-items: start;
+}
+
+.settings-two-column-terminal {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.settings-option-head {
+  color: var(--settings-title);
+}
+
+.settings-view-btn {
+  border-color: var(--settings-choice-border);
+  background: var(--settings-choice-bg);
+  color: var(--settings-title);
+}
+
+.settings-view-btn:hover {
+  border-color: var(--settings-choice-hover-border);
+  background: var(--settings-choice-hover-bg);
+}
+
+.settings-view-btn-active {
+  border-color: var(--settings-choice-active-border);
+  background: var(--settings-choice-active-bg);
+}
+
+.settings-meter-track {
+  background: color-mix(in srgb, var(--settings-choice-border) 65%, transparent);
+}
+
+.settings-meter-fill {
+  background: linear-gradient(
+    90deg,
+    var(--theme-accent-primary),
+    color-mix(in srgb, var(--theme-accent-secondary) 52%, var(--theme-accent-primary) 48%)
+  );
+}
+
+.settings-preview-stage {
+  background: var(--settings-choice-bg);
+  border-color: var(--settings-choice-border);
+}
+
+.settings-terminal-preview {
+  border-color: var(--settings-choice-border);
+  background: var(--settings-choice-bg);
+}
+
+.settings-terminal-shell {
+  border-color: var(--settings-choice-border);
+  background-color: color-mix(in srgb, var(--settings-card-bg) 76%, transparent);
+  background-position: center;
+  background-size: cover;
+}
+
+.settings-terminal-shell-layer {
+  background: color-mix(in srgb, var(--settings-card-bg) 84%, transparent);
+}
+
+@media (min-width: 1024px) {
+  .settings-hero-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
+    align-items: end;
+  }
+}
+
+@media (min-width: 1280px) {
+  .settings-two-column {
+    grid-template-columns: minmax(0, 1.22fr) minmax(0, 0.78fr);
+  }
+
+  .settings-two-column-terminal {
+    grid-template-columns: minmax(0, 1.28fr) minmax(0, 0.72fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .settings-kpi-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

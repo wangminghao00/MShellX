@@ -1,0 +1,239 @@
+/**
+ * 响应式断点系统
+ *
+ * 断点定义：
+ * - sm: 640px  (小屏幕 - 手机横屏)
+ * - md: 768px  (中等屏幕 - 平板竖屏)
+ * - lg: 1024px (大屏幕 - 平板横屏/小笔记本)
+ * - xl: 1280px (超大屏幕 - 桌面显示器)
+ * - 2xl: 1536px (超宽屏幕 - 大显示器)
+ */
+
+/* ========================================
+   响应式工具类
+   ======================================== */
+
+/* 隐藏/显示工具 */
+@media (max-width: 639px) {
+  .hidden-xs { display: none !important; }
+  .visible-xs { display: block !important; }
+}
+
+@media (min-width: 640px) and (max-width: 767px) {
+  .hidden-sm { display: none !important; }
+  .visible-sm { display: block !important; }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .hidden-md { display: none !important; }
+  .visible-md { display: block !important; }
+}
+
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .hidden-lg { display: none !important; }
+  .visible-lg { display: block !important; }
+}
+
+@media (min-width: 1280px) {
+  .hidden-xl { display: none !important; }
+  .visible-xl { display: block !important; }
+}
+
+/* ========================================
+   布局响应式
+   ======================================== */
+
+/* 小屏幕优化 (< 768px) */
+@media (max-width: 767px) {
+  /* 快速面板 */
+  .quick-panel-container {
+    left: 0.5rem;
+    right: 0.5rem;
+    bottom: 0.5rem;
+  }
+
+  /* 标题栏 */
+  .app-tech-titlebar {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
+
+  /* 对话框 */
+  .dialog-content {
+    width: calc(100vw - 2rem);
+    max-width: calc(100vw - 2rem);
+    margin: 1rem;
+  }
+
+  /* 工作区面板 */
+  .workspace-left-panel {
+    min-width: 100%;
+  }
+
+  .workspace-right-panel {
+    min-width: 100%;
+  }
+
+  /* 连接树 */
+  .connection-tree {
+    font-size: 0.875rem;
+  }
+
+  /* 设置面板 */
+  .settings-panel {
+    padding: 1rem;
+  }
+
+  .settings-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 中等屏幕优化 (768px - 1023px) */
+@media (min-width: 768px) and (max-width: 1023px) {
+  /* 工作区面板 */
+  .workspace-left-panel {
+    min-width: 200px;
+  }
+
+  /* 设置网格 */
+  .settings-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  /* AI 模块面板 */
+  .ai-module-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* 大屏幕优化 (>= 1024px) */
+@media (min-width: 1024px) {
+  /* 设置网格 */
+  .settings-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  /* AI 模块面板 */
+  .ai-module-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  /* 连接网格 */
+  .connection-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* 超大屏幕优化 (>= 1280px) */
+@media (min-width: 1280px) {
+  /* AI 模块面板 */
+  .ai-module-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  /* 连接网格 */
+  .connection-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+/* ========================================
+   触摸设备优化
+   ======================================== */
+
+@media (hover: none) and (pointer: coarse) {
+  /* 增大触摸目标 */
+  button,
+  a,
+  [role="button"] {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  /* 移除 hover 效果 */
+  *:hover {
+    transform: none !important;
+  }
+
+  /* 增大间距 */
+  .interactive-list > * {
+    padding: 0.75rem;
+  }
+}
+
+/* ========================================
+   打印样式
+   ======================================== */
+
+@media print {
+  /* 隐藏导航和控制元素 */
+  .quick-panel-container,
+  .app-tech-titlebar,
+  button,
+  [role="button"] {
+    display: none !important;
+  }
+
+  /* 优化打印布局 */
+  body {
+    background: white !important;
+    color: black !important;
+  }
+
+  /* 移除阴影和动画 */
+  * {
+    box-shadow: none !important;
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ========================================
+   高对比度模式
+   ======================================== */
+
+@media (prefers-contrast: high) {
+  :root {
+    --theme-border: currentColor;
+  }
+
+  button,
+  a,
+  [role="button"] {
+    border: 2px solid currentColor;
+  }
+}
+
+/* ========================================
+   减少动画模式
+   ======================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-app-motion="on"]) *,
+  :root:not([data-app-motion="on"]) *::before,
+  :root:not([data-app-motion="on"]) *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ========================================
+   暗色模式偏好
+   ======================================== */
+
+@media (prefers-color-scheme: dark) {
+  /* 系统暗色模式下的默认样式 */
+  :root:not([data-theme]) {
+    color-scheme: dark;
+  }
+}
+
+@media (prefers-color-scheme: light) {
+  /* 系统亮色模式下的默认样式 */
+  :root:not([data-theme]) {
+    color-scheme: light;
+  }
+}

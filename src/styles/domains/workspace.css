@@ -1,0 +1,844 @@
+/* Workspace surfaces inherit from the active global theme tokens. */
+.workspace-shell {
+  --ws-shell-bg: linear-gradient(
+    150deg,
+    color-mix(in srgb, var(--theme-bg-primary) 86%, transparent),
+    color-mix(in srgb, var(--theme-bg-secondary) 90%, transparent),
+    color-mix(in srgb, var(--theme-bg-tertiary) 96%, transparent)
+  );
+  --ws-panel-bg: color-mix(in srgb, var(--app-panel-bg) 94%, transparent);
+  --ws-panel-bg-strong: color-mix(in srgb, var(--app-panel-bg) 98%, var(--theme-bg-primary) 2%);
+  --ws-panel-border: color-mix(in srgb, var(--theme-border-primary) 82%, transparent);
+  --ws-panel-shadow: 0 14px 34px color-mix(in srgb, var(--theme-shadow-color) 18%, transparent);
+  --ws-card-bg: color-mix(in srgb, var(--app-panel-bg) 92%, var(--theme-bg-primary) 8%);
+  --ws-card-hover-bg: color-mix(in srgb, var(--theme-bg-hover) 76%, var(--app-panel-bg) 24%);
+  --ws-card-border: color-mix(in srgb, var(--theme-border-primary) 78%, transparent);
+  --ws-card-border-hover: color-mix(in srgb, var(--theme-accent-primary) 30%, var(--theme-border-primary) 70%);
+  --ws-card-shadow-hover: 0 14px 30px color-mix(in srgb, var(--theme-shadow-color) 18%, transparent);
+  --ws-card-soft-shadow: 0 4px 14px color-mix(in srgb, var(--theme-shadow-color) 10%, transparent);
+  --ws-text-primary: var(--theme-text-primary);
+  --ws-text-secondary: var(--theme-text-secondary);
+  --ws-text-muted: var(--theme-text-tertiary);
+  --ws-text-accent: color-mix(in srgb, var(--theme-accent-primary) 80%, var(--theme-text-primary) 20%);
+  --ws-separator-bg: color-mix(in srgb, var(--theme-border-primary) 38%, transparent);
+  --ws-separator-hover: color-mix(in srgb, var(--theme-accent-primary) 22%, transparent);
+  --ws-separator-active: color-mix(in srgb, var(--theme-accent-primary) 38%, transparent);
+  --ws-input-bg: color-mix(in srgb, var(--theme-bg-primary) 90%, var(--theme-bg-secondary) 10%);
+  --ws-input-border: color-mix(in srgb, var(--theme-border-primary) 78%, transparent);
+  --ws-input-focus: var(--theme-border-focus);
+  --ws-input-focus-ring: color-mix(in srgb, var(--theme-accent-primary) 18%, transparent);
+  --ws-btn-primary-bg: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--theme-accent-primary) 92%, var(--theme-accent-secondary) 8%),
+    color-mix(in srgb, var(--theme-accent-secondary) 84%, var(--theme-accent-primary) 16%)
+  );
+  --ws-btn-primary-hover: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--theme-accent-hover) 94%, var(--theme-accent-secondary) 6%),
+    color-mix(in srgb, var(--theme-accent-secondary) 88%, var(--theme-accent-primary) 12%)
+  );
+  --ws-btn-primary-text: #fff;
+  --ws-btn-secondary-bg: color-mix(in srgb, var(--app-panel-bg) 90%, var(--theme-bg-primary) 10%);
+  --ws-btn-secondary-hover: color-mix(in srgb, var(--theme-bg-hover) 80%, var(--app-panel-bg) 20%);
+  --ws-btn-secondary-border: color-mix(in srgb, var(--theme-border-primary) 82%, transparent);
+  --ws-btn-secondary-text: var(--theme-text-primary);
+  --ws-btn-ghost-bg: transparent;
+  --ws-btn-ghost-hover: color-mix(in srgb, var(--theme-bg-hover) 72%, transparent);
+  --ws-btn-ghost-text: var(--theme-text-secondary);
+  --ws-btn-icon-bg: color-mix(in srgb, var(--app-panel-bg) 90%, transparent);
+  --ws-btn-icon-hover: color-mix(in srgb, var(--theme-bg-hover) 78%, var(--app-panel-bg) 22%);
+  --ws-btn-icon-border: color-mix(in srgb, var(--theme-border-primary) 68%, transparent);
+  --ws-btn-icon-text: var(--theme-accent-primary);
+  --ws-ripple-color: color-mix(in srgb, var(--theme-accent-primary) 26%, transparent);
+  --ws-chip-bg: color-mix(in srgb, var(--theme-bg-secondary) 78%, transparent);
+  --ws-chip-text: color-mix(in srgb, var(--theme-accent-primary) 72%, var(--theme-text-primary) 28%);
+  --ws-chip-border: color-mix(in srgb, var(--theme-border-primary) 72%, transparent);
+  --ws-glow-a: color-mix(in srgb, var(--theme-accent-primary) 20%, transparent);
+  --ws-glow-b: color-mix(in srgb, var(--theme-accent-secondary) 16%, transparent);
+  --ws-glow-c: color-mix(in srgb, var(--theme-info) 16%, transparent);
+  --ws-left-cursor-track: color-mix(in srgb, var(--theme-accent-primary) 12%, transparent);
+  --ws-left-cursor-core: color-mix(in srgb, var(--theme-accent-primary) 42%, transparent);
+  --ws-left-cursor-glow: color-mix(in srgb, var(--theme-accent-secondary) 24%, transparent);
+  --ws-tech-wave: color-mix(in srgb, var(--theme-accent-primary) 20%, transparent);
+  --ws-tech-line: color-mix(in srgb, var(--theme-accent-secondary) 22%, transparent);
+  --ws-tech-edge: color-mix(in srgb, var(--theme-accent-primary) 38%, transparent);
+  --ws-tech-scan: color-mix(in srgb, var(--theme-accent-secondary) 24%, transparent);
+  --ws-separator-stream: color-mix(in srgb, var(--theme-accent-primary) 36%, transparent);
+  --ws-tab-active-glow: color-mix(in srgb, var(--theme-accent-primary) 42%, transparent);
+  --ws-tab-active-line: color-mix(in srgb, var(--theme-accent-secondary) 42%, transparent);
+  --ws-orbit-ring: color-mix(in srgb, var(--theme-accent-primary) 34%, transparent);
+  --ws-orbit-dot: color-mix(in srgb, var(--theme-accent-secondary) 88%, var(--theme-accent-primary) 12%);
+  --ws-chart-grid: color-mix(in srgb, var(--theme-text-secondary) 48%, transparent);
+  --ws-chart-grid-soft: color-mix(in srgb, var(--theme-text-secondary) 24%, transparent);
+  --ws-chart-rx: color-mix(in srgb, var(--theme-success) 88%, white 12%);
+  --ws-chart-rx-fill: color-mix(in srgb, var(--theme-success) 18%, transparent);
+  --ws-chart-tx: color-mix(in srgb, var(--theme-info) 90%, white 10%);
+  --ws-chart-tx-fill: color-mix(in srgb, var(--theme-info) 18%, transparent);
+  --ws-chart-focus: color-mix(in srgb, var(--theme-accent-primary) 34%, transparent);
+  --ws-chart-axis-label: color-mix(in srgb, var(--theme-text-secondary) 72%, var(--theme-text-primary) 28%);
+  --ws-chart-tooltip-bg: color-mix(in srgb, var(--ws-panel-bg-strong) 98%, var(--theme-bg-primary) 2%);
+  --ws-chart-tooltip-border: color-mix(in srgb, var(--theme-accent-primary) 28%, transparent);
+  --ws-chart-tooltip-shadow: var(--ws-panel-shadow);
+  --ws-chart-tooltip-text: var(--theme-text-primary);
+  --ws-progress-track-bg: color-mix(in srgb, var(--theme-text-primary) 16%, transparent);
+  --ws-chart-panel-bg: color-mix(in srgb, var(--ws-card-bg) 88%, transparent);
+  --ws-tab-active-highlight: inset 0 1px 0 color-mix(in srgb, white 24%, transparent);
+  --ws-particle-core: radial-gradient(circle at 35% 35%, color-mix(in srgb, white 72%, transparent), transparent 70%);
+  --ws-sweep-overlay: linear-gradient(
+    125deg,
+    transparent 0%,
+    color-mix(in srgb, var(--theme-accent-primary) 8%, transparent) 46%,
+    transparent 100%
+  );
+  --ws-flow-overlay: conic-gradient(
+    from 120deg at 50% 50%,
+    transparent 0deg,
+    color-mix(in srgb, var(--theme-accent-primary) 42%, transparent) 64deg,
+    transparent 150deg,
+    color-mix(in srgb, var(--theme-accent-secondary) 38%, transparent) 224deg,
+    transparent 320deg
+  );
+  --ws-flow-opacity: 0.16;
+  --ws-flow-blend: soft-light;
+  --ws-terminal-bg: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--app-panel-bg) 96%, var(--theme-bg-primary) 4%),
+    color-mix(in srgb, var(--theme-bg-secondary) 84%, var(--theme-bg-primary) 16%)
+  );
+  --ws-terminal-text: var(--theme-text-primary);
+  --ws-terminal-prompt: color-mix(in srgb, var(--theme-accent-primary) 82%, var(--theme-text-primary) 18%);
+}
+
+:root[data-app-theme="dark"] .workspace-shell {
+  --ws-panel-shadow: 0 18px 38px color-mix(in srgb, var(--theme-shadow-color) 34%, transparent);
+  --ws-card-shadow-hover: 0 14px 30px color-mix(in srgb, var(--theme-shadow-color) 28%, transparent);
+  --ws-card-soft-shadow: 0 4px 14px color-mix(in srgb, var(--theme-shadow-color) 18%, transparent);
+  --ws-btn-ghost-hover: color-mix(in srgb, var(--theme-bg-hover) 72%, transparent);
+  --ws-ripple-color: color-mix(in srgb, var(--theme-accent-primary) 32%, transparent);
+  --ws-terminal-bg: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--app-panel-bg) 94%, black 6%),
+    color-mix(in srgb, var(--theme-bg-secondary) 84%, black 16%)
+  );
+}
+
+.workspace-shell {
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+}
+
+.workspace-surface {
+  color: var(--ws-text-secondary);
+}
+
+.ws-panel-surface,
+.ws-panel-surface-strong {
+  border-style: solid;
+  border-width: 1px;
+}
+
+.ws-panel-surface {
+  background: var(--ws-panel-bg);
+  border-color: var(--ws-panel-border);
+  box-shadow: var(--ws-panel-shadow);
+  backdrop-filter: blur(4px);
+}
+
+.ws-panel-surface-strong {
+  background: var(--ws-panel-bg-strong);
+  border-color: var(--ws-panel-border);
+  box-shadow: var(--ws-panel-shadow);
+  backdrop-filter: blur(6px);
+}
+
+.ws-card-surface {
+  border: 1px solid var(--ws-card-border);
+  background: var(--ws-card-bg);
+  box-shadow: var(--ws-card-soft-shadow);
+  color: var(--ws-text-secondary);
+}
+
+.ws-card-surface-hover,
+.ws-row-surface {
+  transition:
+    transform 160ms var(--app-motion-ease),
+    border-color 160ms var(--app-motion-ease),
+    background-color 160ms var(--app-motion-ease),
+    box-shadow 180ms var(--app-motion-ease);
+}
+
+.ws-card-surface-hover:hover {
+  background: var(--ws-card-hover-bg);
+  border-color: var(--ws-card-border-hover);
+  box-shadow: var(--ws-card-shadow-hover);
+}
+
+.ws-row-surface {
+  border: 1px solid transparent;
+  background: color-mix(in srgb, var(--ws-card-bg) 92%, transparent);
+  color: var(--ws-text-secondary);
+}
+
+.ws-row-surface:hover {
+  background: var(--ws-card-hover-bg);
+  border-color: var(--ws-card-border-hover);
+}
+
+.ws-left-edge-card {
+  border-top-left-radius: 0 !important;
+  border-bottom-left-radius: 0 !important;
+}
+
+/* page animation is now globally managed by BackgroundAnimation */
+
+.ws-layer {
+  position: relative;
+  z-index: 1;
+}
+
+.ws-left-panel {
+  --ws-left-icon-size: 24px;
+  --ws-left-icon-radius: 8px;
+  --ws-left-icon-glyph-size: 16px;
+  --ws-left-disk-min-h: 10rem;
+  --ws-chart-height: clamp(8rem, 15.4vh, 11rem);
+  --ws-chart-min-height: 8rem;
+}
+
+.ws-left-panel[data-density="compact"] {
+  --ws-left-icon-size: 22px;
+  --ws-left-icon-radius: 7px;
+  --ws-left-icon-glyph-size: 14px;
+  --ws-left-disk-min-h: 8.25rem;
+  --ws-chart-height: clamp(7rem, 13vh, 9rem);
+  --ws-chart-min-height: 7rem;
+}
+
+.ws-left-panel[data-density="tight"] {
+  --ws-left-icon-size: 20px;
+  --ws-left-icon-radius: 6px;
+  --ws-left-icon-glyph-size: 13px;
+  --ws-left-disk-min-h: 7.2rem;
+  --ws-chart-height: clamp(6rem, 10.6vh, 7.6rem);
+  --ws-chart-min-height: 6rem;
+}
+
+.ws-left-panel[data-density="compact"] .ws-left-content .text-xs {
+  font-size: 0.6875rem;
+  line-height: 0.95rem;
+}
+
+.ws-left-panel[data-density="tight"] .ws-left-content .text-xs {
+  font-size: 0.625rem;
+  line-height: 0.88rem;
+}
+
+.ws-left-panel[data-density="tight"] .ws-left-content .ws-list-item {
+  padding-top: 0.2rem;
+  padding-bottom: 0.2rem;
+}
+
+.ws-left-panel-line {
+  background: linear-gradient(90deg, transparent, var(--ws-text-accent), transparent);
+  opacity: 0.38;
+}
+
+.ws-left-cursor-track {
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 1px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent, var(--ws-left-cursor-track), transparent);
+  opacity: 0.4;
+}
+
+.ws-left-cursor {
+  position: absolute;
+  left: -1px;
+  top: calc(50% - 8px);
+  width: 3px;
+  height: 16px;
+  border-radius: 999px;
+  background: linear-gradient(to bottom, transparent, var(--ws-left-cursor-core), transparent);
+  box-shadow: 0 0 0 1px var(--ws-left-cursor-track), 0 0 8px var(--ws-left-cursor-glow);
+}
+
+.ws-left-cursor::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  transform: translate(-50%, -50%);
+  background: var(--ws-left-cursor-core);
+  filter: blur(0.2px);
+}
+
+.ws-tabbar {
+  position: relative;
+  overflow: hidden;
+  background: var(--ws-panel-bg-strong);
+  border-bottom: 1px solid var(--ws-panel-border);
+  box-shadow: inset 0 -1px 0 var(--ws-panel-border);
+  backdrop-filter: blur(4px);
+}
+
+.ws-tabbar::before {
+  content: "";
+  position: absolute;
+  inset: -60% -24%;
+  pointer-events: none;
+  background: linear-gradient(
+    120deg,
+    transparent 0%,
+    transparent 38%,
+    var(--ws-tech-wave) 50%,
+    transparent 62%,
+    transparent 100%
+  );
+  mix-blend-mode: screen;
+  opacity: 0.2;
+}
+
+.ws-tabbar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent 0%, var(--ws-tech-line) 48%, transparent 100%);
+  opacity: 0.58;
+}
+
+.ws-main-surface {
+  background: transparent;
+  color: var(--ws-terminal-text);
+}
+
+.ws-card {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--ws-card-border);
+  background: var(--ws-card-bg);
+  box-shadow: var(--ws-card-soft-shadow);
+  border-radius: 12px;
+  color: var(--ws-text-secondary);
+}
+
+.ws-card-tech::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: linear-gradient(125deg, transparent 12%, var(--ws-tech-edge) 50%, transparent 88%);
+  opacity: 0.55;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+.ws-card-tech::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 0%,
+    transparent 43%,
+    var(--ws-tech-scan) 50%,
+    transparent 57%,
+    transparent 100%
+  );
+  opacity: 0.14;
+}
+
+.ws-card-hover {
+  transition: transform 160ms var(--app-motion-ease), border-color 160ms var(--app-motion-ease),
+    background-color 160ms var(--app-motion-ease), box-shadow 180ms var(--app-motion-ease);
+}
+
+.ws-card-hover:hover {
+  transform: translateY(var(--app-hover-lift));
+  border-color: var(--ws-card-border-hover);
+  background: var(--ws-card-hover-bg);
+  box-shadow: var(--ws-card-shadow-hover);
+}
+
+.ws-section-title {
+  color: var(--ws-text-primary);
+  font-weight: 600;
+}
+
+.ws-text-primary {
+  color: var(--ws-text-primary);
+}
+
+.ws-text-secondary {
+  color: var(--ws-text-secondary);
+}
+
+.ws-text-muted {
+  color: var(--ws-text-muted);
+}
+
+.ws-text-accent {
+  color: var(--ws-text-accent);
+}
+
+.ws-icon-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--ws-left-icon-radius, 8px);
+  border: 1px solid var(--ws-chip-border);
+  background: var(--ws-chip-bg);
+  color: var(--ws-chip-text);
+  height: var(--ws-left-icon-size, 24px);
+  width: var(--ws-left-icon-size, 24px);
+  flex-shrink: 0;
+}
+
+.ws-icon-chip > svg {
+  width: var(--ws-left-icon-glyph-size, 16px);
+  height: var(--ws-left-icon-glyph-size, 16px);
+}
+
+.ws-left-disk-card {
+  min-height: var(--ws-left-disk-min-h, 10rem);
+}
+
+.ws-progress-track {
+  border-radius: 999px;
+  border: 1px solid var(--ws-panel-border);
+  background: var(--ws-progress-track-bg);
+  overflow: hidden;
+}
+
+.ws-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--ws-chart-tx), var(--ws-chart-rx));
+  transition: width 220ms var(--app-motion-ease);
+}
+
+.ws-btn {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 500;
+  transition: transform 150ms var(--app-motion-ease), background-color 150ms var(--app-motion-ease),
+    border-color 150ms var(--app-motion-ease), color 150ms var(--app-motion-ease),
+    box-shadow 180ms var(--app-motion-ease);
+}
+
+.ws-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--ws-input-focus-ring);
+}
+
+.ws-btn:active {
+  transform: scale(0.97);
+}
+
+.ws-btn::after {
+  content: "";
+  position: absolute;
+  top: var(--ws-ripple-y, 50%);
+  left: var(--ws-ripple-x, 50%);
+  width: 140px;
+  height: 140px;
+  border-radius: 999px;
+  background: radial-gradient(circle, var(--ws-ripple-color), transparent 68%);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(0.1);
+}
+
+.ws-ripple-active::after {
+  animation: ws-ripple 420ms ease-out;
+}
+
+.ws-btn-primary {
+  background: var(--ws-btn-primary-bg);
+  border-color: transparent;
+  color: var(--ws-btn-primary-text);
+}
+
+.ws-btn-primary:hover {
+  background: var(--ws-btn-primary-hover);
+}
+
+.ws-btn-secondary {
+  background: var(--ws-btn-secondary-bg);
+  border-color: var(--ws-btn-secondary-border);
+  color: var(--ws-btn-secondary-text);
+}
+
+.ws-btn-secondary:hover {
+  background: var(--ws-btn-secondary-hover);
+}
+
+.ws-btn-ghost {
+  background: var(--ws-btn-ghost-bg);
+  border-color: transparent;
+  color: var(--ws-btn-ghost-text);
+}
+
+.ws-btn-ghost:hover {
+  background: var(--ws-btn-ghost-hover);
+}
+
+.ws-btn-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--ws-btn-icon-bg);
+  border-color: var(--ws-btn-icon-border);
+  color: var(--ws-btn-icon-text);
+}
+
+.ws-btn-icon:hover {
+  background: var(--ws-btn-icon-hover);
+}
+
+.ws-tab {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 10px 10px 0 0;
+  background: transparent;
+  color: var(--ws-text-muted);
+  transition: transform 150ms var(--app-motion-ease), color 150ms var(--app-motion-ease),
+    background-color 150ms var(--app-motion-ease), border-color 150ms var(--app-motion-ease);
+}
+
+.ws-tab:hover {
+  color: var(--ws-text-secondary);
+  background: var(--ws-card-bg);
+  border-color: var(--ws-card-border);
+}
+
+.ws-tab-active {
+  color: var(--ws-text-primary);
+  background: var(--ws-card-hover-bg);
+  border-color: var(--ws-card-border-hover);
+  box-shadow: var(--ws-tab-active-highlight);
+}
+
+.ws-tab-active::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1px var(--ws-tab-active-glow), 0 0 14px var(--ws-tab-active-glow);
+  opacity: 0.72;
+}
+
+.ws-tab-active::after {
+  content: "";
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: 0;
+  height: 2px;
+  border-radius: 999px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent 0%, var(--ws-tab-active-line) 50%, transparent 100%);
+  opacity: 0.88;
+}
+
+.ws-search-input {
+  border: 1px solid var(--ws-input-border);
+  background: var(--ws-input-bg);
+  color: var(--ws-text-primary);
+  border-radius: 10px;
+  transition: border-color 160ms var(--app-motion-ease), box-shadow 160ms var(--app-motion-ease);
+}
+
+.ws-search-input::placeholder {
+  color: var(--ws-text-muted);
+}
+
+.ws-search-input:focus {
+  border-color: var(--ws-input-focus);
+  box-shadow: 0 0 0 2px var(--ws-input-focus-ring);
+  outline: none;
+}
+
+.ws-separator {
+  position: relative;
+  overflow: hidden;
+  background: var(--ws-separator-bg);
+  transition: background-color 140ms var(--app-motion-ease);
+}
+
+.ws-separator::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 3px;
+  height: 24px;
+  border-radius: 999px;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  background: linear-gradient(to bottom, transparent, var(--ws-separator-stream), transparent);
+  filter: drop-shadow(0 0 8px var(--ws-separator-stream));
+  opacity: 0.7;
+}
+
+.ws-separator:hover {
+  background: var(--ws-separator-hover);
+}
+
+.ws-separator-active {
+  background: var(--ws-separator-active);
+}
+
+.ws-tree-node {
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--ws-text-secondary);
+  transition: transform 140ms var(--app-motion-ease), background-color 140ms var(--app-motion-ease),
+    border-color 140ms var(--app-motion-ease);
+}
+
+.ws-tree-node:hover {
+  background: var(--ws-card-hover-bg);
+  border-color: var(--ws-card-border-hover);
+}
+
+.ws-tree-root {
+  color: var(--ws-text-primary);
+}
+
+.ws-tree-meta {
+  color: var(--ws-text-muted);
+}
+
+.ws-list-item {
+  border: 1px solid transparent;
+  border-radius: 10px;
+  transition: transform 140ms var(--app-motion-ease), background-color 140ms var(--app-motion-ease),
+    border-color 140ms var(--app-motion-ease);
+}
+
+.ws-list-item:hover {
+  background: var(--ws-card-hover-bg);
+  border-color: var(--ws-card-border-hover);
+}
+
+.ws-chart-root {
+  position: relative;
+  height: var(--ws-chart-height, clamp(4.75rem, 10vh, 7rem));
+  min-height: var(--ws-chart-min-height, 4.75rem);
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+  z-index: 1;
+}
+
+.ws-chart-root:hover {
+  z-index: 4;
+}
+
+.ws-chart-viewport {
+  height: 100%;
+  width: 100%;
+  border-radius: inherit;
+  overflow: hidden;
+}
+
+.ws-chart-grid {
+  stroke: var(--ws-chart-grid);
+  stroke-width: 0.75;
+}
+
+.ws-chart-grid-soft {
+  stroke: var(--ws-chart-grid-soft);
+  stroke-width: 0.75;
+  stroke-dasharray: 2 2;
+}
+
+.ws-chart-rx-line {
+  stroke: var(--ws-chart-rx);
+  fill: none;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ws-chart-tx-line {
+  stroke: var(--ws-chart-tx);
+  fill: none;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ws-chart-focus-line {
+  stroke: var(--ws-chart-focus);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.ws-chart-axis {
+  stroke: var(--ws-chart-grid);
+  stroke-width: 0.8;
+}
+
+.ws-chart-axis-tick {
+  stroke: var(--ws-chart-grid);
+  stroke-width: 0.8;
+}
+
+.ws-chart-axis-label {
+  fill: var(--ws-chart-axis-label);
+  font-size: 8px;
+  letter-spacing: 0.01em;
+}
+
+.ws-chart-tooltip {
+  position: absolute;
+  z-index: 8;
+  border-radius: 8px;
+  border: 1px solid var(--ws-chart-tooltip-border);
+  background: var(--ws-chart-tooltip-bg);
+  box-shadow: var(--ws-chart-tooltip-shadow);
+  color: var(--ws-chart-tooltip-text);
+  padding: 6px 8px;
+  min-width: 106px;
+  font-size: 10px;
+  line-height: 1.35;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.ws-chart-tooltip-top {
+  transform: translate(-50%, -100%);
+}
+
+.ws-chart-tooltip-bottom {
+  transform: translateX(-50%);
+}
+
+.ws-chart-legend {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ws-text-muted);
+}
+
+.ws-chart-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+}
+
+.ws-chart-card {
+  overflow: visible;
+}
+
+.ws-terminal-prompt {
+  color: var(--ws-terminal-prompt);
+}
+
+.ws-orbit-core {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ws-orbit-ring {
+  position: absolute;
+  inset: -8px;
+  border-radius: 999px;
+  border: 1px solid var(--ws-orbit-ring);
+  pointer-events: none;
+}
+
+.ws-orbit-ring::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  transform: translateX(-50%);
+  background: var(--ws-orbit-dot);
+  box-shadow: 0 0 10px var(--ws-orbit-dot);
+}
+
+.ws-orbit-ring-b {
+  position: absolute;
+  inset: -14px;
+  border-radius: 999px;
+  border: 1px dashed var(--ws-orbit-ring);
+  opacity: 0.78;
+  pointer-events: none;
+}
+
+.ws-orbit-ring-b::after {
+  content: "";
+  position: absolute;
+  right: -3px;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  transform: translateY(-50%);
+  background: var(--ws-orbit-dot);
+  box-shadow: 0 0 10px var(--ws-orbit-dot);
+}
+
+@keyframes ws-ripple {
+  0% {
+    opacity: 0.44;
+    transform: translate(-50%, -50%) scale(0.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+:root[data-app-motion="off"] .ws-btn:active,
+:root[data-app-motion="off"] .ws-card-hover:hover,
+:root[data-app-motion="off"] .ws-tab:hover,
+:root[data-app-motion="off"] .ws-list-item:hover,
+:root[data-app-motion="off"] .ws-tree-node:hover {
+  transform: none !important;
+}
+
+:root[data-app-motion="off"] .ws-ripple-active::after {
+  animation: none !important;
+}
+
+:root[data-app-low-perf="on"] .ws-panel-surface,
+:root[data-app-low-perf="on"] .ws-panel-surface-strong,
+:root[data-app-low-perf="on"] .ws-tabbar {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+

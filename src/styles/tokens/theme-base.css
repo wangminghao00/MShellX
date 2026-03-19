@@ -1,0 +1,181 @@
+/**
+ * 鍩虹鍙橀噺
+ * 瀹氫箟闂磋窛銆佸渾瑙掋€侀槾褰便€佸瓧浣撱€佸姩鐢荤瓑閫氱敤鍙橀噺
+ */
+
+:root {
+  /* ============ 闂磋窛 ============ */
+  --spacing-xs: 0.25rem;
+  --spacing-sm: 0.5rem;
+  --spacing-md: 1rem;
+  --spacing-lg: 1.5rem;
+  --spacing-xl: 2rem;
+  --spacing-2xl: 3rem;
+
+  /* ============ 鍦嗚 ============ */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-full: 9999px;
+
+  /* ============ 闃村奖 ============ */
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+  --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+
+  /* ============ 瀛椾綋 ============ */
+  --font-ui-system: var(--font-geist-sans, "Segoe UI"), "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-ui-mono: var(--font-geist-mono, "JetBrains Mono"), "Cascadia Mono", "Consolas", monospace;
+  --font-ui-serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", serif;
+  --font-ui-rounded: "Nunito", "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+  --font-app: var(--font-ui-system);
+  --font-family: var(--font-app);
+
+  /* 瀛椾綋澶у皬 */
+  --font-size-xs: 0.75rem;
+  --font-size-sm: 0.875rem;
+  --font-size-base: 1rem;
+  --font-size-lg: 1.125rem;
+  --font-size-xl: 1.25rem;
+  --font-size-2xl: 1.5rem;
+  --font-size-app: 16px;
+
+  /* 瀛椾綋绮楃粏 */
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  /* ============ 鍔ㄧ敾 ============ */
+  --motion-duration: 200ms;
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --app-motion-duration: 200ms;
+  --app-motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --app-hover-lift: -1px;
+
+  /* ============ Z-Index ============ */
+  --z-dropdown: 1000;
+  --z-sticky: 1020;
+  --z-fixed: 1030;
+  --z-modal-backdrop: 1040;
+  --z-modal: 1050;
+  --z-popover: 1060;
+  --z-tooltip: 1070;
+
+  /* ============ 表单语义色 ============ */
+  --theme-form-label: var(--theme-text-secondary);
+  --theme-form-helper: var(--theme-text-tertiary);
+  --theme-form-required: var(--theme-warning);
+}
+
+html,
+body {
+  font-size: var(--font-size-app);
+}
+
+body,
+.app-theme-scope {
+  font-family: var(--font-app);
+}
+
+:root[data-app-animation="none"] {
+  --motion-duration: 0ms;
+  --motion-ease: cubic-bezier(0, 0, 1, 1);
+  --app-motion-duration: 0ms;
+  --app-motion-ease: cubic-bezier(0, 0, 1, 1);
+  --app-hover-lift: 0px;
+}
+
+:root[data-app-animation="gentle"] {
+  --motion-duration: 300ms;
+  --motion-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --app-motion-duration: 300ms;
+  --app-motion-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --app-hover-lift: -0.5px;
+}
+
+:root[data-app-animation="balanced"] {
+  --motion-duration: 220ms;
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --app-motion-duration: 220ms;
+  --app-motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --app-hover-lift: -1px;
+}
+
+:root[data-app-animation="vivid"] {
+  --motion-duration: 160ms;
+  --motion-ease: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --app-motion-duration: 160ms;
+  --app-motion-ease: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --app-hover-lift: -2px;
+}
+
+:root[data-app-animation="bouncy"] {
+  --motion-duration: 500ms;
+  --motion-ease: cubic-bezier(0.68, -0.55, 0.265, 1.55);
+  --app-motion-duration: 500ms;
+  --app-motion-ease: cubic-bezier(0.68, -0.55, 0.265, 1.55);
+  --app-hover-lift: -3px;
+}
+
+:root[data-app-animation="elastic"] {
+  --motion-duration: 600ms;
+  --motion-ease: cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  --app-motion-duration: 600ms;
+  --app-motion-ease: cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  --app-hover-lift: -2.5px;
+}
+
+:root[data-app-motion="off"] {
+  --motion-duration: 0ms;
+  --app-motion-duration: 0ms;
+  --app-hover-lift: 0px;
+}
+
+:root[data-app-font="system"] {
+  --font-app: var(--font-ui-system);
+  --font-family: var(--font-ui-system);
+}
+
+:root[data-app-font="mono"] {
+  --font-app: var(--font-ui-mono);
+  --font-family: var(--font-ui-mono);
+}
+
+:root[data-app-font="serif"] {
+  --font-app: var(--font-ui-serif);
+  --font-family: var(--font-ui-serif);
+}
+
+:root[data-app-font="rounded"] {
+  --font-app: var(--font-ui-rounded);
+  --font-family: var(--font-ui-rounded);
+}
+
+@theme inline {
+  --color-background: var(--theme-bg-primary);
+  --color-foreground: var(--theme-text-primary);
+  --color-muted: var(--theme-bg-secondary);
+  --color-muted-foreground: var(--theme-text-secondary);
+  --color-border: var(--theme-border-primary);
+  --color-input: var(--theme-border-primary);
+  --color-primary: var(--theme-accent-primary);
+  --color-destructive: var(--theme-error);
+  --color-destructive-foreground: #ffffff;
+  --font-sans: var(--font-app);
+  --font-mono: var(--font-app);
+}
+
+:root {
+  --background: var(--theme-bg-primary);
+  --foreground: var(--theme-text-primary);
+  --muted: var(--theme-bg-secondary);
+  --muted-foreground: var(--theme-text-secondary);
+  --border: var(--theme-border-primary);
+  --input: var(--theme-border-primary);
+  --primary: var(--theme-accent-primary);
+  --destructive: var(--theme-error);
+  --destructive-foreground: #ffffff;
+}

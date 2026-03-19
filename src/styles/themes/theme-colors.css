@@ -1,0 +1,385 @@
+/**
+ * 主题颜色变量
+ * 定义所有主题的颜色配置
+ */
+
+/* ============ Light 主题（默认） ============ */
+:root {
+  /* 背景色 */
+  --theme-bg-primary: #ffffff;
+  --theme-bg-secondary: #f8fafc;
+  --theme-bg-tertiary: #f1f5f9;
+  --theme-bg-hover: #e2e8f0;
+  --theme-bg-active: #cbd5e1;
+
+  /* 文本色 */
+  --theme-text-primary: #0f172a;
+  --theme-text-secondary: #475569;
+  --theme-text-tertiary: #64748b;
+  --theme-text-disabled: #94a3b8;
+
+  /* 强调色 */
+  --theme-accent-primary: #3b82f6;
+  --theme-accent-secondary: #8b5cf6;
+  --theme-accent-primary-rgb: 59, 130, 246;
+  --theme-accent-secondary-rgb: 139, 92, 246;
+  --theme-accent-hover: #2563eb;
+  --theme-accent-active: #1d4ed8;
+
+  /* 边框色 */
+  --theme-border-primary: #e2e8f0;
+  --theme-border-secondary: #cbd5e1;
+  --theme-border-focus: #3b82f6;
+
+  /* 状态色 */
+  --theme-success: #10b981;
+  --theme-warning: #f59e0b;
+  --theme-error: #ef4444;
+  --theme-info: #06b6d4;
+
+  /* 特殊效果 */
+  --theme-shadow-color: rgba(0, 0, 0, 0.1);
+  --theme-glow-color: rgba(59, 130, 246, 0.3);
+  --theme-overlay-bg: rgba(0, 0, 0, 0.5);
+
+  /* 页面背景（渐变） */
+  --app-page-bg: radial-gradient(1200px circle at 8% -8%, rgba(14, 165, 233, 0.14), transparent 52%),
+    radial-gradient(1200px circle at 92% 112%, rgba(59, 130, 246, 0.08), transparent 46%),
+    linear-gradient(180deg, #f8fafc 0%, #edf2f9 100%);
+
+  /* 面板背景 */
+  --app-panel-bg: rgba(255, 255, 255, 0.84);
+  --app-panel-border: rgba(148, 163, 184, 0.34);
+  --app-panel-shadow: 0 14px 34px rgba(15, 23, 42, 0.08);
+
+  /* 网格线 */
+  --app-grid-line: rgba(100, 116, 139, 0.12);
+  --app-grid-opacity-min: 0.3;
+  --app-grid-opacity-max: 0.44;
+
+  /* 环境光 */
+  --app-ambient-a: radial-gradient(closest-side, rgba(14, 165, 233, 0.24), rgba(14, 165, 233, 0));
+  --app-ambient-b: radial-gradient(closest-side, rgba(59, 130, 246, 0.18), rgba(59, 130, 246, 0));
+  --app-ambient-c: radial-gradient(closest-side, rgba(16, 185, 129, 0.16), rgba(16, 185, 129, 0));
+
+  /* 滚动条 */
+  --app-scroll-track: rgba(226, 232, 240, 0.8);
+  --app-scroll-thumb: linear-gradient(180deg, rgba(56, 189, 248, 0.45), rgba(14, 165, 233, 0.45));
+  --app-scroll-thumb-hover: linear-gradient(180deg, rgba(56, 189, 248, 0.66), rgba(14, 165, 233, 0.66));
+}
+
+/* ============ Dark 主题 ============ */
+:root[data-theme="dark"],
+:root[data-app-theme="dark"] {
+  /* 背景色 */
+  --theme-bg-primary: #090b12;
+  --theme-bg-secondary: #111827;
+  --theme-bg-tertiary: #1f2937;
+  --theme-bg-hover: #334155;
+  --theme-bg-active: #475569;
+
+  /* 文本色 */
+  --theme-text-primary: #f8fafc;
+  --theme-text-secondary: #d1d5db;
+  --theme-text-tertiary: #94a3b8;
+  --theme-text-disabled: #6b7280;
+
+  /* 强调色 */
+  --theme-accent-primary: #06b6d4;
+  --theme-accent-secondary: #ec4899;
+  --theme-accent-primary-rgb: 6, 182, 212;
+  --theme-accent-secondary-rgb: 236, 72, 153;
+  --theme-accent-hover: #0891b2;
+  --theme-accent-active: #0e7490;
+
+  /* 边框色 */
+  --theme-border-primary: #374151;
+  --theme-border-secondary: #4b5563;
+  --theme-border-focus: #06b6d4;
+
+  /* 状态色 */
+  --theme-success: #10b981;
+  --theme-warning: #f59e0b;
+  --theme-error: #ef4444;
+  --theme-info: #06b6d4;
+
+  /* 特殊效果 */
+  --theme-shadow-color: rgba(0, 0, 0, 0.5);
+  --theme-glow-color: rgba(148, 163, 184, 0.22);
+  --theme-overlay-bg: rgba(0, 0, 0, 0.7);
+
+  /* 页面背景（渐变） */
+  --app-page-bg: radial-gradient(1200px circle at 10% -8%, rgba(148, 163, 184, 0.08), transparent 52%),
+    radial-gradient(1200px circle at 88% 110%, rgba(91, 33, 182, 0.07), transparent 46%),
+    linear-gradient(180deg, #090b12 0%, #07080d 100%);
+
+  /* 面板背景 */
+  --app-panel-bg: rgba(17, 24, 39, 0.74);
+  --app-panel-border: rgba(100, 116, 139, 0.24);
+  --app-panel-shadow: 0 16px 36px rgba(2, 6, 23, 0.42);
+
+  /* 网格线 */
+  --app-grid-line: rgba(148, 163, 184, 0.032);
+  --app-grid-opacity-min: 0.18;
+  --app-grid-opacity-max: 0.28;
+
+  /* 环境光 */
+  --app-ambient-a: radial-gradient(closest-side, rgba(148, 163, 184, 0.16), rgba(148, 163, 184, 0));
+  --app-ambient-b: radial-gradient(closest-side, rgba(91, 33, 182, 0.12), rgba(91, 33, 182, 0));
+  --app-ambient-c: radial-gradient(closest-side, rgba(71, 85, 105, 0.14), rgba(71, 85, 105, 0));
+
+  /* 滚动条 */
+  --app-scroll-track: rgba(10, 14, 26, 0.6);
+  --app-scroll-thumb: linear-gradient(180deg, rgba(100, 116, 139, 0.58), rgba(71, 85, 105, 0.58));
+  --app-scroll-thumb-hover: linear-gradient(180deg, rgba(148, 163, 184, 0.74), rgba(100, 116, 139, 0.74));
+}
+
+/* ============ Tech Blue 主题 ============ */
+:root[data-theme="tech-blue"] {
+  /* 背景色 */
+  --theme-bg-primary: #020617;
+  --theme-bg-secondary: #0c1222;
+  --theme-bg-tertiary: #1e293b;
+  --theme-bg-hover: #334155;
+  --theme-bg-active: #475569;
+
+  /* 文本色 */
+  --theme-text-primary: #f0f9ff;
+  --theme-text-secondary: #bae6fd;
+  --theme-text-tertiary: #7dd3fc;
+  --theme-text-disabled: #475569;
+
+  /* 强调色 */
+  --theme-accent-primary: #0ea5e9;
+  --theme-accent-secondary: #a855f7;
+  --theme-accent-primary-rgb: 14, 165, 233;
+  --theme-accent-secondary-rgb: 168, 85, 247;
+  --theme-accent-hover: #0284c7;
+  --theme-accent-active: #0369a1;
+
+  /* 边框色 */
+  --theme-border-primary: #1e3a8a;
+  --theme-border-secondary: #1e40af;
+  --theme-border-focus: #0ea5e9;
+
+  /* 状态色 */
+  --theme-success: #10b981;
+  --theme-warning: #f59e0b;
+  --theme-error: #ef4444;
+  --theme-info: #0ea5e9;
+
+  /* 特殊效果 */
+  --theme-shadow-color: rgba(14, 165, 233, 0.3);
+  --theme-glow-color: rgba(14, 165, 233, 0.6);
+  --theme-overlay-bg: rgba(2, 6, 23, 0.8);
+
+  /* 页面背景（渐变） */
+  --app-page-bg: radial-gradient(1200px circle at 10% -8%, rgba(14, 165, 233, 0.24), transparent 52%),
+    radial-gradient(1200px circle at 88% 110%, rgba(168, 85, 247, 0.18), transparent 46%),
+    linear-gradient(180deg, #020617 0%, #000000 100%);
+
+  /* 面板背景 */
+  --app-panel-bg: rgba(12, 18, 34, 0.8);
+  --app-panel-border: rgba(14, 165, 233, 0.3);
+  --app-panel-shadow: 0 16px 36px rgba(14, 165, 233, 0.2);
+
+  /* 网格线 */
+  --app-grid-line: rgba(14, 165, 233, 0.08);
+  --app-grid-opacity-min: 0.2;
+  --app-grid-opacity-max: 0.35;
+
+  /* 环境光 */
+  --app-ambient-a: radial-gradient(closest-side, rgba(14, 165, 233, 0.35), rgba(14, 165, 233, 0));
+  --app-ambient-b: radial-gradient(closest-side, rgba(168, 85, 247, 0.3), rgba(168, 85, 247, 0));
+  --app-ambient-c: radial-gradient(closest-side, rgba(59, 130, 246, 0.25), rgba(59, 130, 246, 0));
+
+  /* 滚动条 */
+  --app-scroll-track: rgba(2, 6, 23, 0.8);
+  --app-scroll-thumb: linear-gradient(180deg, rgba(14, 165, 233, 0.7), rgba(168, 85, 247, 0.7));
+  --app-scroll-thumb-hover: linear-gradient(180deg, rgba(14, 165, 233, 0.9), rgba(168, 85, 247, 0.9));
+}
+
+/* ============ High Contrast 主题 ============ */
+:root[data-theme="high-contrast"] {
+  /* 背景色 */
+  --theme-bg-primary: #000000;
+  --theme-bg-secondary: #1a1a1a;
+  --theme-bg-tertiary: #2d2d2d;
+  --theme-bg-hover: #404040;
+  --theme-bg-active: #525252;
+
+  /* 文本色 */
+  --theme-text-primary: #ffffff;
+  --theme-text-secondary: #e5e5e5;
+  --theme-text-tertiary: #d4d4d4;
+  --theme-text-disabled: #737373;
+
+  /* 强调色 */
+  --theme-accent-primary: #ffffff;
+  --theme-accent-secondary: #fbbf24;
+  --theme-accent-primary-rgb: 255, 255, 255;
+  --theme-accent-secondary-rgb: 251, 191, 36;
+  --theme-accent-hover: #f5f5f5;
+  --theme-accent-active: #e5e5e5;
+
+  /* 边框色 */
+  --theme-border-primary: #525252;
+  --theme-border-secondary: #737373;
+  --theme-border-focus: #ffffff;
+
+  /* 状态色 */
+  --theme-success: #22c55e;
+  --theme-warning: #fbbf24;
+  --theme-error: #f87171;
+  --theme-info: #60a5fa;
+
+  /* 特殊效果 */
+  --theme-shadow-color: rgba(255, 255, 255, 0.2);
+  --theme-glow-color: rgba(251, 191, 36, 0.5);
+  --theme-overlay-bg: rgba(0, 0, 0, 0.9);
+
+  /* 页面背景（纯色） */
+  --app-page-bg: #000000;
+
+  /* 面板背景 */
+  --app-panel-bg: #1a1a1a;
+  --app-panel-border: #525252;
+  --app-panel-shadow: 0 16px 36px rgba(0, 0, 0, 0.8);
+
+  /* 网格线 */
+  --app-grid-line: rgba(255, 255, 255, 0.1);
+  --app-grid-opacity-min: 0.5;
+  --app-grid-opacity-max: 0.7;
+
+  /* 环境光（禁用） */
+  --app-ambient-a: none;
+  --app-ambient-b: none;
+  --app-ambient-c: none;
+
+  /* 滚动条 */
+  --app-scroll-track: #1a1a1a;
+  --app-scroll-thumb: linear-gradient(180deg, #737373, #525252);
+  --app-scroll-thumb-hover: linear-gradient(180deg, #a3a3a3, #737373);
+}
+
+/* ============ Warm Light 主题 ============ */
+:root[data-theme="warm-light"] {
+  /* 背景色 */
+  --theme-bg-primary: #fefcf9;
+  --theme-bg-secondary: #faf7f2;
+  --theme-bg-tertiary: #f5f0e8;
+  --theme-bg-hover: #ede7dc;
+  --theme-bg-active: #e5ddd0;
+
+  /* 文本色 */
+  --theme-text-primary: #292524;
+  --theme-text-secondary: #57534e;
+  --theme-text-tertiary: #78716c;
+  --theme-text-disabled: #a8a29e;
+
+  /* 强调色 */
+  --theme-accent-primary: #f97316;
+  --theme-accent-secondary: #f59e0b;
+  --theme-accent-primary-rgb: 249, 115, 22;
+  --theme-accent-secondary-rgb: 245, 158, 11;
+  --theme-accent-hover: #ea580c;
+  --theme-accent-active: #c2410c;
+
+  /* 边框色 */
+  --theme-border-primary: #e7e5e4;
+  --theme-border-secondary: #d6d3d1;
+  --theme-border-focus: #f97316;
+
+  /* 状态色 */
+  --theme-success: #16a34a;
+  --theme-warning: #f59e0b;
+  --theme-error: #dc2626;
+  --theme-info: #0891b2;
+
+  /* 特殊效果 */
+  --theme-shadow-color: rgba(41, 37, 36, 0.1);
+  --theme-glow-color: rgba(249, 115, 22, 0.3);
+  --theme-overlay-bg: rgba(41, 37, 36, 0.5);
+
+  /* 页面背景（渐变） */
+  --app-page-bg: radial-gradient(1200px circle at 8% -8%, rgba(249, 115, 22, 0.12), transparent 52%),
+    radial-gradient(1200px circle at 92% 112%, rgba(245, 158, 11, 0.08), transparent 46%),
+    linear-gradient(180deg, #fefcf9 0%, #f5f0e8 100%);
+
+  /* 面板背景 */
+  --app-panel-bg: rgba(254, 252, 249, 0.84);
+  --app-panel-border: rgba(168, 162, 158, 0.34);
+  --app-panel-shadow: 0 14px 34px rgba(41, 37, 36, 0.08);
+
+  /* 网格线 */
+  --app-grid-line: rgba(120, 113, 108, 0.12);
+  --app-grid-opacity-min: 0.3;
+  --app-grid-opacity-max: 0.44;
+
+  /* 环境光 */
+  --app-ambient-a: radial-gradient(closest-side, rgba(249, 115, 22, 0.2), rgba(249, 115, 22, 0));
+  --app-ambient-b: radial-gradient(closest-side, rgba(245, 158, 11, 0.16), rgba(245, 158, 11, 0));
+  --app-ambient-c: radial-gradient(closest-side, rgba(22, 163, 74, 0.14), rgba(22, 163, 74, 0));
+
+  /* 滚动条 */
+  --app-scroll-track: rgba(231, 229, 228, 0.8);
+  --app-scroll-thumb: linear-gradient(180deg, rgba(249, 115, 22, 0.45), rgba(234, 88, 12, 0.45));
+  --app-scroll-thumb-hover: linear-gradient(180deg, rgba(249, 115, 22, 0.66), rgba(234, 88, 12, 0.66));
+}
+
+/* ============ 系统主题自动切换 ============ */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]):not([data-app-theme]) {
+    /* 自动应用暗色主题变量 */
+    --theme-bg-primary: #090b12;
+    --theme-bg-secondary: #111827;
+    --theme-bg-tertiary: #1f2937;
+    --theme-bg-hover: #334155;
+    --theme-bg-active: #475569;
+
+    --theme-text-primary: #f8fafc;
+    --theme-text-secondary: #d1d5db;
+    --theme-text-tertiary: #94a3b8;
+    --theme-text-disabled: #6b7280;
+
+    --theme-accent-primary: #06b6d4;
+    --theme-accent-secondary: #ec4899;
+    --theme-accent-primary-rgb: 6, 182, 212;
+    --theme-accent-secondary-rgb: 236, 72, 153;
+    --theme-accent-hover: #0891b2;
+    --theme-accent-active: #0e7490;
+
+    --theme-border-primary: #374151;
+    --theme-border-secondary: #4b5563;
+    --theme-border-focus: #06b6d4;
+
+    --theme-success: #10b981;
+    --theme-warning: #f59e0b;
+    --theme-error: #ef4444;
+    --theme-info: #06b6d4;
+
+    --theme-shadow-color: rgba(0, 0, 0, 0.5);
+    --theme-glow-color: rgba(148, 163, 184, 0.22);
+    --theme-overlay-bg: rgba(0, 0, 0, 0.7);
+
+    --app-page-bg: radial-gradient(1200px circle at 10% -8%, rgba(148, 163, 184, 0.08), transparent 52%),
+      radial-gradient(1200px circle at 88% 110%, rgba(91, 33, 182, 0.07), transparent 46%),
+      linear-gradient(180deg, #090b12 0%, #07080d 100%);
+
+    --app-panel-bg: rgba(17, 24, 39, 0.74);
+    --app-panel-border: rgba(100, 116, 139, 0.24);
+    --app-panel-shadow: 0 16px 36px rgba(2, 6, 23, 0.42);
+
+    --app-grid-line: rgba(148, 163, 184, 0.032);
+    --app-grid-opacity-min: 0.18;
+    --app-grid-opacity-max: 0.28;
+
+    --app-ambient-a: radial-gradient(closest-side, rgba(148, 163, 184, 0.16), rgba(148, 163, 184, 0));
+    --app-ambient-b: radial-gradient(closest-side, rgba(91, 33, 182, 0.12), rgba(91, 33, 182, 0));
+    --app-ambient-c: radial-gradient(closest-side, rgba(71, 85, 105, 0.14), rgba(71, 85, 105, 0));
+
+    --app-scroll-track: rgba(10, 14, 26, 0.6);
+    --app-scroll-thumb: linear-gradient(180deg, rgba(100, 116, 139, 0.58), rgba(71, 85, 105, 0.58));
+    --app-scroll-thumb-hover: linear-gradient(180deg, rgba(148, 163, 184, 0.74), rgba(100, 116, 139, 0.74));
+  }
+}

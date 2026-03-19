@@ -1,0 +1,191 @@
+:root {
+  --app-frame-bg: linear-gradient(
+    150deg,
+    color-mix(in srgb, var(--theme-bg-primary) 82%, white 18%),
+    color-mix(in srgb, var(--theme-bg-secondary) 72%, white 28%),
+    color-mix(in srgb, var(--theme-bg-secondary) 82%, var(--theme-bg-primary) 18%)
+  );
+  --app-frame-glow-a: color-mix(in srgb, var(--theme-accent-primary) 18%, transparent);
+  --app-frame-glow-b: color-mix(in srgb, var(--theme-accent-secondary) 12%, transparent);
+  --app-frame-glow-c: color-mix(in srgb, var(--theme-text-primary) 9%, transparent);
+  --app-frame-sweep: linear-gradient(125deg, transparent 0%, color-mix(in srgb, var(--theme-text-primary) 5%, transparent) 46%, transparent 100%);
+  --app-shell-custom-bg: none;
+  --app-shell-bg-image: radial-gradient(40rem circle at 14% 18%, color-mix(in srgb, var(--theme-text-tertiary) 18%, transparent), transparent 52%),
+    radial-gradient(34rem circle at 82% 12%, color-mix(in srgb, var(--theme-accent-primary) 12%, transparent), transparent 56%),
+    linear-gradient(155deg, color-mix(in srgb, var(--theme-bg-primary) 90%, white 10%) 0%, color-mix(in srgb, var(--theme-bg-secondary) 82%, white 18%) 48%, color-mix(in srgb, var(--theme-bg-tertiary) 72%, white 28%) 100%);
+  --app-shell-bg-overlay: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--theme-text-primary) 10%, transparent) 0%,
+    color-mix(in srgb, var(--theme-text-primary) 2%, transparent) 30%,
+    color-mix(in srgb, var(--theme-text-secondary) 14%, transparent) 100%
+  );
+}
+
+:root[data-app-theme="dark"] {
+  --app-frame-bg: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--theme-bg-primary) 84%, black 16%),
+    color-mix(in srgb, var(--theme-bg-secondary) 88%, black 12%),
+    color-mix(in srgb, var(--theme-bg-primary) 74%, var(--theme-bg-secondary) 26%)
+  );
+  --app-frame-glow-a: color-mix(in srgb, var(--theme-text-tertiary) 14%, transparent);
+  --app-frame-glow-b: color-mix(in srgb, var(--theme-accent-secondary) 10%, transparent);
+  --app-frame-glow-c: color-mix(in srgb, var(--theme-text-primary) 8%, transparent);
+  --app-frame-sweep: linear-gradient(125deg, transparent 0%, color-mix(in srgb, var(--theme-text-primary) 4%, transparent) 46%, transparent 100%);
+  --app-shell-bg-overlay: linear-gradient(
+    180deg,
+    color-mix(in srgb, black 28%, transparent) 0%,
+    color-mix(in srgb, black 10%, transparent) 30%,
+    color-mix(in srgb, black 36%, transparent) 100%
+  );
+}
+
+:root[data-app-shell-bg="scene-light-atlas"] {
+  --app-shell-bg-image: radial-gradient(48rem circle at 18% 16%, rgba(147, 197, 253, 0.34), transparent 58%),
+    radial-gradient(42rem circle at 86% 12%, rgba(103, 232, 249, 0.26), transparent 58%),
+    linear-gradient(160deg, #edf3ff 0%, #dbe7ff 46%, #c7d8f2 100%);
+}
+
+:root[data-app-shell-bg="scene-dark-nocturne"] {
+  --app-shell-bg-image: radial-gradient(46rem circle at 18% 14%, rgba(71, 85, 105, 0.18), transparent 58%),
+    radial-gradient(40rem circle at 84% 14%, rgba(88, 28, 135, 0.12), transparent 58%),
+    radial-gradient(34rem circle at 52% 110%, rgba(190, 24, 93, 0.06), transparent 60%),
+    linear-gradient(160deg, #070910 0%, #11131a 42%, #1a1821 100%);
+  --app-shell-bg-overlay: linear-gradient(
+    180deg,
+    rgba(2, 6, 23, 0.2) 0%,
+    rgba(2, 6, 23, 0.06) 30%,
+    rgba(2, 6, 23, 0.28) 100%
+  );
+  --app-frame-glow-a: rgba(100, 116, 139, 0.16);
+  --app-frame-glow-b: rgba(107, 33, 168, 0.1);
+  --app-frame-glow-c: rgba(190, 24, 93, 0.06);
+  --app-frame-sweep: linear-gradient(125deg, transparent 0%, rgba(148, 163, 184, 0.04) 46%, transparent 100%);
+}
+
+:root[data-app-shell-bg="scene-tech-blue-signal"] {
+  --app-shell-bg-image: radial-gradient(52rem circle at 16% 18%, rgba(14, 165, 233, 0.32), transparent 56%),
+    radial-gradient(44rem circle at 84% 16%, rgba(99, 102, 241, 0.24), transparent 58%),
+    radial-gradient(36rem circle at 56% 82%, rgba(168, 85, 247, 0.18), transparent 62%),
+    linear-gradient(156deg, #03111f 0%, #0b2239 44%, #102d4e 100%);
+  --app-shell-bg-overlay: linear-gradient(
+    180deg,
+    rgba(2, 8, 23, 0.18) 0%,
+    rgba(2, 8, 23, 0.04) 34%,
+    rgba(2, 8, 23, 0.24) 100%
+  );
+  --app-frame-glow-a: rgba(14, 165, 233, 0.18);
+  --app-frame-glow-b: rgba(99, 102, 241, 0.14);
+  --app-frame-glow-c: rgba(168, 85, 247, 0.12);
+}
+
+:root[data-app-shell-bg="scene-high-contrast-beacon"] {
+  --app-shell-bg-image: radial-gradient(48rem circle at 18% 18%, rgba(255, 255, 255, 0.14), transparent 56%),
+    radial-gradient(38rem circle at 84% 16%, rgba(251, 191, 36, 0.18), transparent 54%),
+    linear-gradient(160deg, #050505 0%, #111111 46%, #1b1b1b 100%);
+  --app-shell-bg-overlay: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.16) 0%,
+    rgba(0, 0, 0, 0.02) 30%,
+    rgba(0, 0, 0, 0.2) 100%
+  );
+  --app-frame-glow-a: rgba(255, 255, 255, 0.1);
+  --app-frame-glow-b: rgba(251, 191, 36, 0.12);
+  --app-frame-glow-c: rgba(255, 255, 255, 0.04);
+}
+
+:root[data-app-shell-bg="scene-warm-light-ember"] {
+  --app-shell-bg-image: radial-gradient(46rem circle at 16% 20%, rgba(251, 146, 60, 0.36), transparent 58%),
+    radial-gradient(40rem circle at 84% 14%, rgba(244, 114, 182, 0.22), transparent 62%),
+    linear-gradient(154deg, #fff1df 0%, #ffd7ba 44%, #f2c6a3 100%);
+}
+
+:root[data-app-shell-bg="scene-cyber-black-grid"] {
+  --app-shell-bg-image: radial-gradient(44rem circle at 18% 16%, rgba(0, 255, 159, 0.18), transparent 56%),
+    radial-gradient(38rem circle at 84% 14%, rgba(255, 0, 255, 0.14), transparent 58%),
+    radial-gradient(34rem circle at 56% 100%, rgba(0, 217, 255, 0.1), transparent 62%),
+    linear-gradient(160deg, #000000 0%, #070707 42%, #101010 100%);
+  --app-shell-bg-overlay: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.16) 0%,
+    rgba(0, 0, 0, 0.02) 30%,
+    rgba(0, 0, 0, 0.22) 100%
+  );
+  --app-frame-glow-a: rgba(0, 255, 159, 0.16);
+  --app-frame-glow-b: rgba(255, 0, 255, 0.12);
+  --app-frame-glow-c: rgba(0, 217, 255, 0.08);
+  --app-frame-sweep: linear-gradient(125deg, transparent 0%, rgba(0, 255, 159, 0.05) 46%, transparent 100%);
+}
+
+:root[data-app-shell-bg="custom"] {
+  --app-shell-bg-image: var(--app-shell-custom-bg),
+    linear-gradient(160deg, rgba(2, 6, 23, 0.2) 0%, rgba(15, 23, 42, 0.2) 100%);
+}
+
+.app-shell-frame {
+  position: relative;
+  background-color: var(--background);
+  background-image: var(--app-shell-bg-image), var(--app-frame-bg);
+  background-size: cover, cover;
+  background-position: center center, center center;
+  background-repeat: no-repeat, no-repeat;
+}
+
+.app-shell-frame::before {
+  content: "";
+  position: absolute;
+  inset: -18% -14%;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(36rem circle at 18% 14%, var(--app-frame-glow-a), transparent 58%),
+    radial-gradient(30rem circle at 82% 78%, var(--app-frame-glow-b), transparent 56%),
+    radial-gradient(24rem circle at 52% 42%, var(--app-frame-glow-c), transparent 52%);
+  opacity: 0.42;
+}
+
+.app-shell-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: var(--app-shell-bg-overlay), var(--app-frame-sweep);
+  background-size: cover, cover;
+  background-position: center center, center center;
+  background-repeat: no-repeat, no-repeat;
+  opacity: 0.56;
+}
+
+.ws-main-surface.app-terminal-shell-surface {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--background);
+  background-image: var(--app-shell-bg-image);
+  background-size: cover;
+  background-position: center center;
+  background-repeat: no-repeat;
+}
+
+.ws-main-surface.app-terminal-shell-surface::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: var(--app-shell-bg-overlay);
+}
+
+.ws-main-surface.app-terminal-shell-surface > * {
+  position: relative;
+  z-index: 1;
+}
+
+:root[data-app-low-perf="on"] .app-shell-frame {
+  background-image: none !important;
+  background-color: var(--theme-bg-primary) !important;
+}
+
+:root[data-app-low-perf="on"] .app-shell-frame::before,
+:root[data-app-low-perf="on"] .app-shell-frame::after {
+  display: none !important;
+}

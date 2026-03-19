@@ -1,0 +1,24 @@
+//! Shared type definitions across the application.
+
+mod connections;
+mod desktop;
+mod monitor;
+mod runtime;
+
+pub use connections::*;
+pub use desktop::*;
+pub use monitor::*;
+pub use runtime::*;
+
+/// Application configuration (runtime, env + toml merged).
+#[derive(Debug, Clone)]
+pub struct AppConfig {
+    // Configuration can be extended here if needed in the future
+}
+
+/// TOML file root (for deserialization).
+#[derive(Debug, Clone, serde::Deserialize, Default)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct ConfigFile {
+    // Configuration file structure can be extended here if needed
+}

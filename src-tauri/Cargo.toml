@@ -1,0 +1,72 @@
+[package]
+name = "mshellx"
+version = "0.1.0"
+description = "MShellX - Modern cross-platform desktop client"
+edition = "2021"
+rust-version = "1.77"
+
+[lib]
+name = "mshellx_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.5", features = [] }
+
+[dependencies]
+# Error handling and config
+anyhow = "1.0"
+thiserror = "2.0.18"
+toml = "1.0.6"
+
+# Async and concurrency
+async-trait = "0.1"
+dashmap = "6"
+pin-project-lite = "0.2"
+tokio = { version = "1", features = ["sync", "rt-multi-thread", "time", "fs", "net", "io-util", "macros"] }
+tokio-cron-scheduler = "0.15.1"
+tokio-rustls = "0.26"
+tokio-stream = "0.1"
+tokio-tungstenite = "0.28"
+
+# Serialization and data formats
+base64 = "0.22"
+futures-util = "0.3"
+log = "0.4"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+# Cryptography and TLS
+chacha20poly1305 = "0.10"
+des = "0.9.0-pre.2"
+rustls = "0.23"
+rustls-native-certs = "0.8"
+rustls-pemfile = "2.2"
+sha2 = "0.10"
+x509-cert = "0.2"
+
+# Compression and image codecs
+flate2 = "1.1"
+jpeg-decoder = "0.3"
+
+# Remote access and networking
+ironrdp = { version = "0.13.0", default-features = false, features = ["core", "pdu", "connector", "session", "graphics", "input", "cliprdr"] }
+ironrdp-blocking = "0.7.0"
+russh = { version = "0.57.1", default-features = false, features = ["ring", "rsa"] }
+russh-sftp = "2.1.1"
+sspi = { version = "0.16.1", features = ["network_client"] }
+
+# Storage and system integration
+rusqlite = { version = "0.38.0", features = ["bundled"] }
+serialport = "4.7"
+sysinfo = "0.38"
+
+# Application framework
+tauri = { version = "2.10", features = ["tray-icon"] }
+
+# Utilities
+portable-pty = "0.9"
+uuid = { version = "1", features = ["v4", "serde"] }
+encoding_rs = "0.8"
+
+[patch.crates-io]
+picky-krb = { path = "vendor/picky-krb-0.11.0" }

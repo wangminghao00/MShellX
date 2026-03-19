@@ -1,0 +1,293 @@
+import type { Dispatch, ReactNode, SetStateAction } from "react";
+import type { LucideIcon } from "lucide-react";
+import { Check } from "lucide-react";
+import { cn } from "@utils/cn";
+import type { ConnectionConfigDraft } from "@models/connections/connection-types";
+
+export type SectionId =
+  | "ssh"
+  | "mosh"
+  | "telnet"
+  | "rlogin"
+  | "serial"
+  | "terminal"
+  | "proxy"
+  | "rdp"
+  | "vnc"
+  | "vncGeneral"
+  | "vncOptions"
+  | "vncExpert";
+
+export type DraftSetter = Dispatch<SetStateAction<ConnectionConfigDraft>>;
+
+export const connectionEditorTypography = {
+  dialogTitle: "text-[15px] font-semibold leading-6",
+  sectionTitle: "text-sm font-semibold leading-6",
+  body: "text-sm leading-6",
+  label:
+    "text-[12px] font-medium leading-5 tracking-[0.01em] text-[color:var(--theme-form-label)]",
+  hint: "text-[13px] leading-5 text-[color:var(--theme-form-helper)]",
+  nav: "text-sm leading-5",
+};
+
+export const connectionEditorUi = {
+  card: "app-interactive-surface app-surface-dense rounded-[14px] p-2.5",
+  cardTitle:
+    "flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.14em] text-[color:var(--theme-text-secondary)]",
+  fieldGrid: "grid gap-3 sm:grid-cols-2",
+  input:
+    "h-9 border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_78%,transparent)] text-[var(--theme-text-primary)] placeholder:text-[color:var(--theme-text-secondary)] focus-visible:border-[var(--theme-accent-primary)]",
+  textarea:
+    "min-h-24 border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_78%,transparent)] text-[var(--theme-text-primary)] placeholder:text-[color:var(--theme-text-secondary)] focus-visible:border-[var(--theme-accent-primary)]",
+  selectTrigger:
+    "h-9 border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_78%,transparent)] text-[var(--theme-text-primary)] hover:bg-[color:var(--theme-bg-hover)] focus:border-[var(--theme-accent-primary)]",
+  tabButton:
+    "app-interactive-surface app-surface-dense flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition-all duration-200",
+  tabButtonActive:
+    "border-[color:color-mix(in_srgb,var(--theme-accent-primary)_32%,var(--theme-border-primary)_68%)] bg-[color:color-mix(in_srgb,var(--theme-accent-primary)_10%,var(--theme-bg-secondary)_90%)] shadow-[0_0_0_1px_color-mix(in_srgb,var(--theme-accent-primary)_10%,transparent)]",
+  tabButtonIdle:
+    "border-[color:var(--theme-border-primary)] text-[color:var(--theme-text-secondary)] hover:border-[color:var(--theme-border-secondary)] hover:bg-[color:var(--theme-bg-hover)] hover:text-[color:var(--theme-text-primary)]",
+  toggleRow:
+    "app-interactive-surface app-surface-dense flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left hover:border-[color:var(--theme-border-secondary)] hover:bg-[color:var(--theme-bg-hover)]",
+};
+
+export interface ConnectionEditorLabels {
+  cancel: string;
+  authentication: string;
+  authMode: string;
+  authPassword: string;
+  authPrivateKey: string;
+  authKeyboardInteractive: string;
+  authWindowsPassword: string;
+  common: string;
+  display: string;
+  fullscreen: string;
+  host: string;
+  localDrives: string;
+  mapClipboard: string;
+  mosh: string;
+  moshSshPort: string;
+  moshPredictMode: string;
+  moshServerCommand: string;
+  moshUdpPortRange: string;
+  name: string;
+  password: string;
+  port: string;
+  privateKey: string;
+  proxy: string;
+  protocolFirst: string;
+  protocolHint: string;
+  protocolListHint: string;
+  protocolMOSH: string;
+  protocolMOSHDesc: string;
+  protocolRDP: string;
+  protocolRDPDesc: string;
+  protocolRlogin: string;
+  protocolRloginDesc: string;
+  protocolSSH: string;
+  protocolSSHDesc: string;
+  protocolSerial: string;
+  protocolSerialDesc: string;
+  protocolTelnet: string;
+  protocolTelnetDesc: string;
+  protocolVNC: string;
+  protocolVNCDesc: string;
+  general: string;
+  options: string;
+  expert: string;
+  proxyHost: string;
+  proxyPassword: string;
+  proxyPort: string;
+  proxyType: string;
+  proxyUser: string;
+  rdp: string;
+  remark: string;
+  resolution: string;
+  rlogin: string;
+  rdpAdminMode: string;
+  rdpAudioMode: string;
+  rdpColorDepth: string;
+  rdpDomain: string;
+  serial: string;
+  serialDataBits: string;
+  serialDtrOnConnect: string;
+  serialFlowControl: string;
+  serialLocalEcho: string;
+  serialParity: string;
+  serialRtsOnConnect: string;
+  serialStopBits: string;
+  titleCreate: string;
+  titleEdit: string;
+  smartAcceleration: string;
+  ssh: string;
+  sshAgentForward: string;
+  sshCompression: string;
+  sshKeepaliveSeconds: string;
+  sshStrictHostKey: string;
+  sshX11Forward: string;
+  startupCommand: string;
+  telnet: string;
+  terminal: string;
+  terminalEncoding: string;
+  terminalType: string;
+  tunnel: string;
+  tunnelEnabled: string;
+  tunnelHost: string;
+  tunnelPort: string;
+  username: string;
+  vnc: string;
+  vncColorLevel: string;
+  vncCompressionLevel: string;
+  vncCursorMode: string;
+  vncPreferredEncoding: string;
+  vncQualityLevel: string;
+  vncSharedSession: string;
+  vncTlsMode: string;
+  vncTlsServerName: string;
+  vncViewOnly: string;
+  required: string;
+  sectionHintRDP: string;
+  sectionHintRlogin: string;
+  sectionHintSSH: string;
+  sectionHintMOSH: string;
+  sectionHintSerial: string;
+  sectionHintTelnet: string;
+  sectionHintTerminal: string;
+  sectionHintVNC: string;
+  save: string;
+}
+
+export interface ProtocolSectionProps {
+  draft: ConnectionConfigDraft;
+  setDraft: DraftSetter;
+  labels: ConnectionEditorLabels;
+  checkboxClassName: string;
+  isEnglish: boolean;
+}
+
+interface EditorCardProps {
+  title: string;
+  icon?: LucideIcon;
+  children: ReactNode;
+  className?: string;
+}
+
+export function EditorCard({
+  title,
+  icon: Icon,
+  children,
+  className,
+}: EditorCardProps) {
+  return (
+    <section className={cn(connectionEditorUi.card, className)}>
+      <div className={connectionEditorUi.cardTitle}>
+        {Icon ? <Icon className="h-3.5 w-3.5" /> : null}
+        <span>{title}</span>
+      </div>
+      <div className="mt-2.5 space-y-3">{children}</div>
+    </section>
+  );
+}
+
+interface EditorFieldProps {
+  label: string;
+  required?: boolean;
+  className?: string;
+  children: ReactNode;
+}
+
+export function RequiredMark() {
+  return <span className="form-required-mark">*</span>;
+}
+
+export function EditorField({
+  label,
+  required = false,
+  className,
+  children,
+}: EditorFieldProps) {
+  return (
+    <label className={cn("space-y-1.5", className)}>
+      <span className={connectionEditorTypography.label}>
+        {label}
+        {required ? <RequiredMark /> : null}
+      </span>
+      {children}
+    </label>
+  );
+}
+
+interface EditorChoiceButtonProps {
+  active: boolean;
+  label: string;
+  onClick: () => void;
+  icon?: LucideIcon;
+  className?: string;
+}
+
+export function EditorChoiceButton({
+  active,
+  label,
+  onClick,
+  icon: Icon,
+  className,
+}: EditorChoiceButtonProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        connectionEditorUi.tabButton,
+        active
+          ? connectionEditorUi.tabButtonActive
+          : connectionEditorUi.tabButtonIdle,
+        className,
+      )}
+    >
+      {Icon ? (
+        <span className="app-surface-card flex h-6 w-6 items-center justify-center rounded-lg border-transparent text-[color:var(--theme-text-secondary)] shadow-none">
+          <Icon className="h-3.5 w-3.5" />
+        </span>
+      ) : null}
+      <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-[color:var(--theme-text-primary)]">
+        {label}
+      </span>
+      {active ? (
+        <Check
+          className="h-3.5 w-3.5 text-[color:var(--theme-accent-primary)]"
+          strokeWidth={2.5}
+        />
+      ) : null}
+    </button>
+  );
+}
+
+interface EditorToggleProps {
+  label: string;
+  checked: boolean;
+  onToggle: () => void;
+}
+
+export function EditorToggle({ label, checked, onToggle }: EditorToggleProps) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      className={connectionEditorUi.toggleRow}
+    >
+      <span className="text-[13px] font-medium text-[color:var(--theme-text-primary)]">
+        {label}
+      </span>
+      <span
+        className={cn(
+          "rounded-full border px-2 py-0.5 text-[11px]",
+          checked
+            ? "border-[color:color-mix(in_srgb,var(--theme-accent-primary)_45%,transparent)] bg-[color:var(--theme-accent-primary)] text-[color:var(--theme-bg-primary)]"
+            : "app-surface-dense border-[color:var(--theme-border-primary)] text-[color:var(--theme-text-secondary)]",
+        )}
+      >
+        {checked ? "On" : "Off"}
+      </span>
+    </button>
+  );
+}

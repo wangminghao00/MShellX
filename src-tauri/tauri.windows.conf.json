@@ -1,0 +1,30 @@
+{
+  "bundle": {
+    "targets": ["nsis", "msi"],
+    "windows": {
+      "allowDowngrades": false,
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["SimpChinese", "English"],
+        "displayLanguageSelector": true,
+        "compression": "lzma",
+        "startMenuFolder": "MShellX",
+        "headerImage": "./windows/nsis/installer-header.bmp",
+        "sidebarImage": "./windows/nsis/installer-sidebar.bmp",
+        "installerIcon": "./icons/icon.ico",
+        "customLanguageFiles": {
+          "English": "./windows/nsis/English.nsh",
+          "SimpChinese": "./windows/nsis/SimpChinese.nsh"
+        }
+      },
+      "wix": {
+        "upgradeCode": "4c027e30-2a28-5ea6-9ca0-f232baf25eb5",
+        "language": ["zh-CN", "en-US"]
+      }
+    }
+  }
+}

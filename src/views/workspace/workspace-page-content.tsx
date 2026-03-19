@@ -1,0 +1,354 @@
+"use client";
+
+import { useCallback, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { toast } from "sonner";
+import { useI18n } from "@hooks/app/use-i18n";
+import { useSystemMonitor } from "@hooks/runtime/use-system-monitor";
+import { useConfigStore } from "@stores/config/use-config-store";
+import { normalizeTerminalFontSize } from "@models/config";
+import type { WorkspaceTerminalTab } from "@models/workspace/workspace-model";
+import { WorkspacePageContentLayout } from "@components/workspace/workspace-page-content-layout";
+import { useWorkspaceConnectionBrowser } from "@hooks/workspace/use-workspace-connection-browser";
+import { useWorkspaceLayoutResize } from "@hooks/workspace/use-workspace-layout-resize";
+import { useWorkspaceRuntimeEffects } from "@hooks/workspace/use-workspace-runtime-effects";
+import { useWorkspaceTerminals } from "@hooks/workspace/use-workspace-terminals";
+import { useWorkspaceRecentHistoryActions } from "@hooks/workspace/use-workspace-recent-history-actions";
+import { useWorkspaceTerminalActions } from "@hooks/workspace/use-workspace-terminal-actions";
+import { getWorkspaceRuntimeSessionId } from "@models/workspace/workspace-session";
+import {
+  formatBytes,
+  formatRate,
+  formatUptime,
+} from "@models/workspace/workspace-page-model";
+
+type TerminalTab = WorkspaceTerminalTab;
+
+type WorkspacePageContentProps = {
+  active?: boolean;
+  preloaded?: boolean;
+};
+
+export function WorkspacePageContent({
+  active = true,
+}: WorkspacePageContentProps) {
+  const searchParams = useSearchParams();
+  const { t, isEnglish } = useI18n();
+  const fontSize = useConfigStore((state) =>
+    normalizeTerminalFontSize(state.config.terminalFontSize),
+  );
+  const monitorShowNetworkChart = useConfigStore(
+    (state) => state.config.monitorShowNetworkChart,
+  );
+  const monitorShowProcessList = useConfigStore(
+    (state) => state.config.monitorShowProcessList,
+  );
+  const {
+    innerContainerRef,
+    innerLeftWidth,
+    outerContainerRef,
+    outerLeftWidth,
+    resizeState,
+    startResize,
+  } = useWorkspaceLayoutResize();
+  const {
+    activeMonitorSessionId,
+    activeTerminal,
+    activeTerminalId,
+    connectToTerminal,
+    createLauncherTab,
+    disconnectWorkspaceSession,
+    reconnectWorkspaceSession,
+    refreshTerminalWorkingDirectory,
+    setActiveTerminalId,
+    setTerminals,
+    terminals,
+    openStandaloneVncWindow,
+  } = useWorkspaceTerminals({
+    fontSize,
+    isEnglish,
+    outerContainerRef,
+    outerLeftWidth,
+    t,
+  });
+
+  const [systemInfoOpen, setSystemInfoOpen] = useState(false);
+  const [processManagerOpen, setProcessManagerOpen] = useState(false);
+
+  const {
+    summary,
+    systemInfoDetail,
+    processPreviews,
+    processDetailPage,
+    remoteTrend,
+    localTrend,
+    killProcess,
+    refreshSystemInfoDetail,
+    refreshProcessDetail,
+    processDetailQuery,
+    processDetailSortKey,
+    processDetailSortDirection,
+    processDetailStatusFilter,
+    processDetailPageIndex,
+    setProcessDetailQuery,
+    setProcessDetailSortKey,
+    setProcessDetailSortDirection,
+    setProcessDetailStatusFilter,
+    setProcessDetailPage,
+  } = useSystemMonitor(activeMonitorSessionId, {
+    enabled: active,
+    includeSystemInfo: true,
+    includeProcesses: monitorShowProcessList,
+    includeLocal: active,
+    systemInfoDetailOpen: systemInfoOpen,
+    processManagerOpen,
+  });
+  const [copiedIp, setCopiedIp] = useState(false);
+  const effectiveSummary = summary;
+  const latestLocalTrend = localTrend.at(-1);
+  const selectedNode = useMemo(() => {
+    const latestTrend = remoteTrend.at(-1);
+    const cpuUsage = Number.isFinite(effectiveSummary?.cpu.usage)
+      ? Math.max(
+          0,
+          Math.min(
+            100,
+            Math.round((effectiveSummary?.cpu.usage ?? 0) * 10) / 10,
+          ),
+        )
+      : 0;
+
+    return {
+      id: activeTerminal?.nodeId ?? "active-node",
+      name: activeTerminal?.nodeName ?? "Remote Node",
+      ip: activeTerminal?.nodeIp ?? "127.0.0.1",
+      os: "Linux",
+      cpu: cpuUsage,
+      memory: effectiveSummary?.memory.total
+        ? Math.round(
+            (effectiveSummary.memory.used /
+              effectiveSummary.memory.total) *
+              100,
+          )
+        : 0,
+      swap: effectiveSummary?.memory.swapTotal
+        ? Math.round(
+            (effectiveSummary.memory.swapUsed /
+              effectiveSummary.memory.swapTotal) *
+              100,
+          )
+        : 0,
+      uptime: formatUptime(effectiveSummary?.uptime ?? 0),
+      load: effectiveSummary?.loadAverage ?? "0.00, 0.00, 0.00",
+      networkRx: formatRate(latestTrend?.rx ?? 0),
+      networkTx: formatRate(latestTrend?.tx ?? 0),
+    };
+  }, [
+    activeTerminal?.nodeId,
+    activeTerminal?.nodeIp,
+    activeTerminal?.nodeName,
+    effectiveSummary,
+    remoteTrend,
+  ]);
+  const selectedNodeIp = selectedNode.ip;
+
+  const {
+    connectionSearch,
+    connectionTree,
+    filteredConnections,
+    filteredRecentConnections,
+    normalizedConnectionSearch,
+    openDetachedConnectionWindow,
+    recentSearch,
+    renderTreeNode,
+    setConnectionSearch,
+    setRecentConnections,
+    setRecentSearch,
+  } = useWorkspaceConnectionBrowser({
+    enabled: active,
+    isEnglish,
+    selectedNodeIp,
+    t,
+    connectToTerminal,
+  });
+
+  useWorkspaceRuntimeEffects({
+    active,
+    connectToTerminal,
+    connectionTree,
+    isEnglish,
+    reconnectWorkspaceSession,
+    refreshTerminalWorkingDirectory,
+    searchParams,
+    selectedNodeIp,
+    setTerminals,
+    terminals,
+    openStandaloneVncWindow,
+  });
+
+  const disks = useMemo(
+    () =>
+      (effectiveSummary?.disks ?? []).map((disk) => ({
+        mount: disk.mountPoint,
+        total: formatBytes(disk.total),
+        available: formatBytes(disk.available),
+      })),
+    [effectiveSummary],
+  );
+  const uiProcesses = useMemo(
+    () =>
+      processPreviews.map((process) => ({
+        pid: process.pid,
+        name: process.name,
+        user: process.status,
+        cpu: Math.round(process.cpuUsage * 10) / 10,
+        memory: formatBytes(process.memory),
+      })),
+    [processPreviews],
+  );
+  const openSystemInfo = useCallback(() => {
+    setSystemInfoOpen(true);
+    void refreshSystemInfoDetail();
+  }, [refreshSystemInfoDetail]);
+  const openProcessManager = useCallback(() => {
+    setProcessManagerOpen(true);
+    void refreshProcessDetail();
+  }, [refreshProcessDetail]);
+  const handleKillProcess = useCallback(
+    async (pid: number) => {
+      const success = await killProcess(pid);
+      if (success) {
+        toast.success(isEnglish ? `Process ${pid} terminated.` : `进程 ${pid} 已终止。`);
+        void refreshProcessDetail();
+      } else {
+        toast.error(isEnglish ? `Failed to terminate process ${pid}.` : `终止进程 ${pid} 失败。`);
+      }
+      return success;
+    },
+    [isEnglish, killProcess, refreshProcessDetail],
+  );
+
+  const { removeRecentConnection, clearRecentConnections } =
+    useWorkspaceRecentHistoryActions({ isEnglish, setRecentConnections });
+
+  const {
+    openHomeCard,
+    closeTerminal,
+    duplicateTerminal,
+    closeAllTerminals,
+    closeLeftTerminals,
+    closeRightTerminals,
+    reconnectActiveTerminal,
+    disconnectActiveTerminal,
+  } = useWorkspaceTerminalActions({
+    terminals: terminals as TerminalTab[],
+    activeTerminalId,
+    setTerminals,
+    setActiveTerminalId,
+    createLauncherTab: () => createLauncherTab(true),
+    disconnect: async (sessionId: string) => {
+      const terminal = terminals.find(
+        (item) => getWorkspaceRuntimeSessionId(item) === sessionId,
+      );
+      if (!terminal) {
+        return;
+      }
+      await disconnectWorkspaceSession(terminal);
+    },
+    reconnect: async (sessionId: string) => {
+      const terminal = terminals.find(
+        (item) => getWorkspaceRuntimeSessionId(item) === sessionId,
+      );
+      if (!terminal) {
+        throw new Error(isEnglish ? "Session not found." : "会话不存在。");
+      }
+      const nextSession = await reconnectWorkspaceSession(terminal);
+      return typeof nextSession === "string" ? nextSession : sessionId;
+    },
+    connectToTerminal,
+    refreshTerminalWorkingDirectory,
+    isEnglish,
+  });
+
+  const copyIp = () => {
+    navigator.clipboard.writeText(selectedNode.ip);
+    setCopiedIp(true);
+    toast.success(t("workspace.ipCopied"));
+    setTimeout(() => setCopiedIp(false), 2000);
+  };
+
+  return (
+    <WorkspacePageContentLayout
+      active={active}
+      t={t}
+      isEnglish={isEnglish}
+      outerContainerRef={outerContainerRef}
+      resizeState={resizeState}
+      outerLeftWidth={outerLeftWidth}
+      selectedNode={selectedNode}
+      hostNetwork={{
+        rx: formatRate(latestLocalTrend?.rx ?? 0),
+        tx: formatRate(latestLocalTrend?.tx ?? 0),
+      }}
+      remoteTrend={remoteTrend}
+      disks={disks}
+      uiProcesses={uiProcesses}
+      localTrend={localTrend}
+      monitorShowNetworkChart={monitorShowNetworkChart}
+      monitorShowProcessList={monitorShowProcessList}
+      copiedIp={copiedIp}
+      copyIp={copyIp}
+      openSystemInfo={openSystemInfo}
+      openProcessManager={openProcessManager}
+      refreshSystemInfo={refreshSystemInfoDetail}
+      refreshProcesses={refreshProcessDetail}
+      systemInfoOpen={systemInfoOpen}
+      setSystemInfoOpen={setSystemInfoOpen}
+      systemInfo={systemInfoDetail}
+      processManagerOpen={processManagerOpen}
+      setProcessManagerOpen={setProcessManagerOpen}
+      processes={processDetailPage?.rows ?? []}
+      processDetailPage={processDetailPage}
+      processDetailQuery={processDetailQuery}
+      processDetailSortKey={processDetailSortKey}
+      processDetailSortDirection={processDetailSortDirection}
+      processDetailStatusFilter={processDetailStatusFilter}
+      processDetailPageIndex={processDetailPageIndex}
+      setProcessDetailQuery={setProcessDetailQuery}
+      setProcessDetailSortKey={setProcessDetailSortKey}
+      setProcessDetailSortDirection={setProcessDetailSortDirection}
+      setProcessDetailStatusFilter={setProcessDetailStatusFilter}
+      setProcessDetailPage={setProcessDetailPage}
+      handleKillProcess={handleKillProcess}
+      startResize={startResize}
+      terminals={terminals}
+      setTerminals={setTerminals}
+      activeTerminalId={activeTerminalId}
+      setActiveTerminalId={setActiveTerminalId}
+      openHomeCard={openHomeCard}
+      closeTerminal={closeTerminal}
+      duplicateTerminal={duplicateTerminal}
+      closeAllTerminals={closeAllTerminals}
+      closeLeftTerminals={closeLeftTerminals}
+      closeRightTerminals={closeRightTerminals}
+      innerContainerRef={innerContainerRef}
+      innerLeftWidth={innerLeftWidth}
+      connectionSearch={connectionSearch}
+      setConnectionSearch={setConnectionSearch}
+      recentSearch={recentSearch}
+      setRecentSearch={setRecentSearch}
+      normalizedConnectionSearch={normalizedConnectionSearch}
+      filteredConnections={filteredConnections}
+      renderTreeNode={renderTreeNode}
+      filteredRecentConnections={filteredRecentConnections}
+      onDetachConnection={openDetachedConnectionWindow}
+      connectToTerminalFromRecent={(connection) =>
+        void connectToTerminal(connection.id, connection.name, connection.ip)
+      }
+      removeRecentConnection={removeRecentConnection}
+      clearRecentConnections={clearRecentConnections}
+      reconnectActiveTerminal={reconnectActiveTerminal}
+      disconnectActiveTerminal={disconnectActiveTerminal}
+    />
+  );
+}

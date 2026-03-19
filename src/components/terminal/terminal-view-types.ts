@@ -1,0 +1,122 @@
+"use client";
+
+export type ShellEventPayload = {
+  seq: number;
+  sessionId: string;
+  kind: "output" | "error" | "status";
+  data: string;
+};
+
+export type TerminalEventSnapshot = {
+  events: ShellEventPayload[];
+};
+
+export type ConnectionStatus =
+  | "connecting"
+  | "connected"
+  | "reconnecting"
+  | "degraded"
+  | "disconnected"
+  | "error";
+
+export type TerminalViewProps = {
+  sessionId: string;
+  initialStatus?: ConnectionStatus;
+  layoutVersion?: string | number;
+  searchOpen?: boolean;
+  searchQuery?: string;
+  onSearchResultsChange?: (payload: {
+    activeMatchIndex: number;
+    matchCount: number;
+  }) => void;
+  onCommandSubmit?: (command: string) => void;
+  onNewTerminal?: () => void;
+  onSplitTerminal?: () => void;
+  initialWorkingDirectory?: string;
+  homeDirectory?: string;
+  onCdCommand?: (targetPath: string | null) => void;
+  onSessionMissing?: (sessionId: string, message: string) => void;
+};
+
+export type TerminalHandle = {
+  focusTerminal: () => void;
+  findNext: () => void;
+  findPrevious: () => void;
+  clearSearch: () => void;
+  copySelection: () => void;
+  pasteClipboard: () => void;
+  applyHistoryCommand: (command: string, submit?: boolean) => void;
+};
+
+export type Disposable = { dispose: () => void };
+
+export type FitAddonLike = {
+  fit: () => void;
+};
+
+export type SearchDecorationOptions = {
+  matchBackground?: string;
+  matchBorder?: string;
+  matchOverviewRuler: string;
+  activeMatchBackground?: string;
+  activeMatchBorder?: string;
+  activeMatchColorOverviewRuler: string;
+};
+
+export type SearchAddonLike = {
+  findNext: (
+    term: string,
+    options?: {
+      incremental?: boolean;
+      decorations?: SearchDecorationOptions;
+    },
+  ) => boolean;
+  findPrevious: (
+    term: string,
+    options?: {
+      incremental?: boolean;
+      decorations?: SearchDecorationOptions;
+    },
+  ) => boolean;
+  clearDecorations: () => void;
+  clearActiveDecoration: () => void;
+  onDidChangeResults: (
+    callback: (results: { resultIndex: number; resultCount: number }) => void,
+  ) => Disposable;
+};
+
+export type XtermAddonLike = {
+  activate: (terminal: unknown) => void;
+  dispose: () => void;
+};
+
+export type XtermLike = {
+  write: (data: string) => void;
+  clear: () => void;
+  scrollLines?: (amount: number) => void;
+  focus?: () => void;
+  dispose: () => void;
+  open: (element: HTMLElement) => void;
+  loadAddon: (addon: XtermAddonLike) => void;
+  onData: (callback: (data: string) => void) => Disposable;
+  onSelectionChange: (callback: () => void) => Disposable;
+  getSelection: () => string;
+  options: {
+    overviewRulerWidth?: number;
+    rightClickSelectsWord?: boolean;
+    scrollback?: number;
+    tabStopWidth?: number;
+    windowsMode?: boolean;
+    cursorBlink?: boolean;
+    cursorInactiveStyle?: string;
+    cursorStyle?: string;
+    fontFamily?: string;
+    fontSize?: number;
+    lineHeight?: number;
+    letterSpacing?: number;
+    scrollSensitivity?: number;
+    theme?: unknown;
+  };
+  rows: number;
+  cols: number;
+};
