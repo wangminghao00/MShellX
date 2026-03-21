@@ -3,6 +3,7 @@ import {
   getWorkspaceTerminalSessionId,
 } from "@models/workspace/workspace-session";
 import { listConnections } from "@services/api/connections";
+import { ensureApiArray } from "@services/client/tauri-client";
 import { listScripts } from "@services/api/scripts";
 import { listSchedulerTasks } from "@services/api/scheduler";
 import { getAppConfig, updateAppConfig } from "@stores/config/config-snapshot";
@@ -139,7 +140,7 @@ export async function runAIAssistantTool(request: AIAssistantToolRequest): Promi
     }
 
     if (resource === "connections") {
-      const nodes = await listConnections();
+      const nodes = ensureApiArray(await listConnections());
       return {
         ok: true,
         name: request.name,
@@ -167,7 +168,7 @@ export async function runAIAssistantTool(request: AIAssistantToolRequest): Promi
     }
 
     if (resource === "tasks") {
-      const tasks = await listSchedulerTasks();
+      const tasks = ensureApiArray(await listSchedulerTasks());
       return {
         ok: true,
         name: request.name,
@@ -257,3 +258,5 @@ export async function runAIAssistantTool(request: AIAssistantToolRequest): Promi
     error: "Unsupported tool.",
   };
 }
+
+

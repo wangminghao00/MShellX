@@ -106,6 +106,8 @@ export function ConnectionTree({
     const nodeLabel = folder
       ? (parentNode?.name ?? labels.rootNode)
       : (parentNode?.name ?? labels.rootNode);
+    const hostLabel = config ? node.host : "--";
+    const typeLabel = folder ? labels.nodeType : config ? node.protocol.toUpperCase() : "--";
     const rowClassName = cn(
       "group grid h-[44px] grid-cols-[156px_minmax(0,1.05fr)_minmax(0,0.95fr)_88px_88px] items-center gap-2 border-b px-2.5 py-2 text-xs transition-colors last:border-b-0",
       selected
@@ -202,10 +204,10 @@ export function ConnectionTree({
           {node.name}
         </span>
         <span className="truncate font-mono text-[11px] text-[color:var(--theme-text-primary)]">
-          {folder ? "--" : node.host}
+          {hostLabel}
         </span>
         <span className="truncate text-[11px] text-[color:var(--theme-text-secondary)]">
-          {folder ? labels.nodeType : node.protocol.toUpperCase()}
+          {typeLabel}
         </span>
         <span className="truncate text-[11px] text-[color:var(--theme-text-tertiary)]">
           {dateFormatter.format(new Date(node.updatedAt))}

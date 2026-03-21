@@ -3,6 +3,7 @@ import {
   getWorkspaceTerminalSessionId,
 } from "@models/workspace/workspace-session";
 import { listConnections } from "@services/api/connections";
+import { ensureApiArray } from "@services/client/tauri-client";
 import { listScripts } from "@services/api/scripts";
 import { listSchedulerTasks } from "@services/api/scheduler";
 import { getAppConfig } from "@stores/config/config-snapshot";
@@ -48,7 +49,7 @@ function resolveWorkspaceContext(fallbackTitle: string): PageContextPayload {
 }
 
 async function resolveConnectionsContext(fallbackTitle: string): Promise<PageContextPayload> {
-  const nodes = await listConnections();
+  const nodes = ensureApiArray(await listConnections());
   const folderCount = nodes.filter((item) => item.kind === "folder").length;
   const connectionCount = nodes.filter((item) => item.kind === "config").length;
 
@@ -79,7 +80,7 @@ async function resolveScriptsContext(fallbackTitle: string): Promise<PageContext
 }
 
 async function resolveTasksContext(fallbackTitle: string): Promise<PageContextPayload> {
-  const tasks = await listSchedulerTasks();
+  const tasks = ensureApiArray(await listSchedulerTasks());
 
   return {
     pageId: "tasks",
@@ -165,3 +166,5 @@ export async function resolveCurrentPageContext(
     data: {},
   };
 }
+
+

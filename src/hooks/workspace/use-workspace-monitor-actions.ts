@@ -1,38 +1,33 @@
-﻿import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { toast } from "sonner";
+import type { TranslateFn } from "@i18n/messages";
 
 type UseWorkspaceMonitorActionsArgs = {
-  isEnglish: boolean;
+  t: TranslateFn;
   killProcess: (pid: number) => Promise<boolean>;
+  onProcessKilled?: () => void;
 };
 
-export function useWorkspaceMonitorActions({ isEnglish, killProcess }: UseWorkspaceMonitorActionsArgs) {
-  const [systemInfoOpen, setSystemInfoOpen] = useState(false);
-  const [processManagerOpen, setProcessManagerOpen] = useState(false);
-
-  const openSystemInfo = useCallback(() => setSystemInfoOpen(true), []);
-  const openProcessManager = useCallback(() => setProcessManagerOpen(true), []);
-
+export function useWorkspaceMonitorActions({
+  t,
+  killProcess,
+  onProcessKilled,
+}: UseWorkspaceMonitorActionsArgs) {
   const handleKillProcess = useCallback(
     async (pid: number) => {
       const success = await killProcess(pid);
       if (success) {
-        toast.success(isEnglish ? `Process ${pid} terminated.` : `进程 ${pid} 已终止。`);
+        toast.success(t("workspace.processTerminated", { pid }));
+        onProcessKilled?.();
       } else {
-        toast.error(isEnglish ? `Failed to terminate process ${pid}.` : `终止进程 ${pid} 失败。`);
+        toast.error(t("workspace.processTerminateFailed", { pid }));
       }
       return success;
     },
-    [isEnglish, killProcess]
+    [killProcess, onProcessKilled, t],
   );
 
   return {
-    systemInfoOpen,
-    setSystemInfoOpen,
-    processManagerOpen,
-    setProcessManagerOpen,
-    openSystemInfo,
-    openProcessManager,
     handleKillProcess,
   };
 }

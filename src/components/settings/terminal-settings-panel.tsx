@@ -14,28 +14,28 @@ type ColorOption = { value: AppConfig["terminalColorPreset"]; label: string; acc
 
 export function TerminalSettingsPanel() {
   const { config, updateConfig } = useConfigStore();
-  const { isEnglish } = useI18n();
+  const { t } = useI18n();
 
   const fontOptions = useMemo<FontOption[]>(() => [
-    { value: "mono", label: isEnglish ? "Mono" : "等宽", accent: "var(--theme-info)" },
-    { value: "system", label: isEnglish ? "System" : "系统", accent: "var(--theme-accent-secondary)" },
-    { value: "rounded", label: isEnglish ? "Rounded" : "圆角", accent: "var(--theme-accent-primary)" },
-    { value: "serif", label: isEnglish ? "Serif" : "衬线", accent: "var(--theme-warning)" },
-  ], [isEnglish]);
+    { value: "mono", label: t("terminalSettings.mono"), accent: "var(--theme-info)" },
+    { value: "system", label: t("terminalSettings.system"), accent: "var(--theme-accent-secondary)" },
+    { value: "rounded", label: t("terminalSettings.rounded"), accent: "var(--theme-accent-primary)" },
+    { value: "serif", label: t("terminalSettings.serif"), accent: "var(--theme-warning)" },
+  ], [t]);
 
   const colorOptions = useMemo<ColorOption[]>(() => [
-    { value: "cyan", label: isEnglish ? "Cyan" : "青蓝", accent: "var(--theme-accent-primary)" },
-    { value: "emerald", label: isEnglish ? "Emerald" : "翠绿", accent: "var(--theme-success)" },
-    { value: "amber", label: isEnglish ? "Amber" : "琥珀", accent: "var(--theme-warning)" },
-  ], [isEnglish]);
+    { value: "cyan", label: t("terminalSettings.cyan"), accent: "var(--theme-accent-primary)" },
+    { value: "emerald", label: t("terminalSettings.emerald"), accent: "var(--theme-success)" },
+    { value: "amber", label: t("terminalSettings.amber"), accent: "var(--theme-warning)" },
+  ], [t]);
 
   const hotkeyPresetOptions = useMemo(
     () => [
-      { value: "default" as const, label: isEnglish ? "Default" : "默认" },
+      { value: "default" as const, label: t("terminalPanel.defaultPreset") },
       { value: "vscode" as const, label: "VS Code" },
       { value: "iterm" as const, label: "iTerm" },
     ],
-    [isEnglish],
+    [t],
   );
 
   const resetTerminal = () => {
@@ -77,16 +77,16 @@ export function TerminalSettingsPanel() {
               <div className="app-surface-dense flex h-7 w-7 items-center justify-center rounded-lg border-[color:var(--theme-border-primary)] text-[color:var(--theme-accent-primary)]">
                 <TerminalSquare className="h-3.5 w-3.5" />
               </div>
-              <div className="text-sm font-medium text-[color:var(--theme-text-primary)]">{isEnglish ? "Terminal" : "终端"}</div>
+              <div className="text-sm font-medium text-[color:var(--theme-text-primary)]">{t("terminalPanel.terminal")}</div>
             </div>
             <Button variant="ghost" size="sm" onClick={resetTerminal} className="app-surface-dense h-7 rounded-full border-[color:var(--theme-border-primary)] px-2.5 text-[color:var(--theme-text-secondary)] hover:border-[color:var(--theme-border-secondary)] hover:bg-[color:var(--theme-bg-hover)] hover:text-[color:var(--theme-text-primary)]">
               <RefreshCcw className="mr-1 h-3.5 w-3.5" />
-              {isEnglish ? "Reset" : "重置"}
+              {t("terminalPanel.reset")}
             </Button>
           </div>
 
           <div className="grid gap-3 xl:grid-cols-[0.95fr_1.05fr]">
-            <SettingsGroup title={isEnglish ? "Typography" : "字体"}>
+            <SettingsGroup title={t("terminalSettings.typography")}>
               <div className="space-y-2">
                 {fontOptions.map((item) => (
                   <SettingsChoice key={item.value} active={config.terminalFontFamily === item.value} label={item.label} onClick={() => updateConfig({ terminalFontFamily: item.value })} accent={item.accent} />
@@ -94,7 +94,7 @@ export function TerminalSettingsPanel() {
               </div>
               <div className="app-surface-dense mt-2 rounded-xl px-3 py-2.5">
                 <div className="mb-2 flex items-center justify-between text-[13px] text-[color:var(--theme-text-primary)]">
-                  <span>{isEnglish ? "Font Size" : "字号"}</span>
+                  <span>{t("terminalSettings.fontSize")}</span>
                   <div className="flex items-center gap-1">
                     <button type="button" onClick={() => updateConfig({ terminalFontSize: Math.max(MIN_FONT_SIZE, config.terminalFontSize - 1) })} className="app-interactive-surface app-surface-dense flex h-7 w-7 items-center justify-center rounded-lg border-[color:var(--theme-border-primary)] hover:border-[color:var(--theme-border-secondary)] hover:bg-[color:var(--theme-bg-hover)]"><Minus className="h-3.5 w-3.5" /></button>
                     <span className="w-10 text-center">{config.terminalFontSize}px</span>
@@ -105,20 +105,20 @@ export function TerminalSettingsPanel() {
               </div>
             </SettingsGroup>
 
-            <SettingsGroup title={isEnglish ? "Behavior" : "行为"}>
+            <SettingsGroup title={t("terminalPanel.behavior")}>
               <div className="space-y-2">
-                <SettingsToggle label={isEnglish ? "Copy on Select" : "选中即复制"} value={config.terminalCopyOnSelect} onToggle={() => updateConfig({ terminalCopyOnSelect: !config.terminalCopyOnSelect })} />
-                <SettingsToggle label={isEnglish ? "Right Click Paste" : "右键粘贴"} value={config.terminalRightClickPaste} onToggle={() => updateConfig({ terminalRightClickPaste: !config.terminalRightClickPaste })} />
+                <SettingsToggle label={t("terminalSettings.copyOnSelect")} value={config.terminalCopyOnSelect} onToggle={() => updateConfig({ terminalCopyOnSelect: !config.terminalCopyOnSelect })} />
+                <SettingsToggle label={t("terminalSettings.rightClickPaste")} value={config.terminalRightClickPaste} onToggle={() => updateConfig({ terminalRightClickPaste: !config.terminalRightClickPaste })} />
               </div>
               <div className="mt-2">
-                <SettingsSlider label={isEnglish ? "Mouse Wheel" : "滚轮速度"} valueLabel={`${config.terminalMouseWheelSpeed}`} min={1} max={10} value={config.terminalMouseWheelSpeed} onChange={(value) => updateConfig({ terminalMouseWheelSpeed: value })} />
+                <SettingsSlider label={t("terminalSettings.wheel")} valueLabel={`${config.terminalMouseWheelSpeed}`} min={1} max={10} value={config.terminalMouseWheelSpeed} onChange={(value) => updateConfig({ terminalMouseWheelSpeed: value })} />
               </div>
             </SettingsGroup>
           </div>
         </SettingsPane>
 
         <SettingsPane>
-          <SettingsGroup title={isEnglish ? "Color Accent" : "色彩"}>
+          <SettingsGroup title={t("terminalPanel.colorAccent")}>
             <div className="grid gap-2 sm:grid-cols-3 xl:grid-cols-1">
               {colorOptions.map((item) => (
                 <SettingsChoice key={item.value} active={config.terminalColorPreset === item.value} label={item.label} onClick={() => updateConfig({ terminalColorPreset: item.value })} accent={item.accent} />
@@ -129,8 +129,8 @@ export function TerminalSettingsPanel() {
 
         <SettingsPane>
           <SettingsGroup
-            title={isEnglish ? "Hotkeys" : "快捷键"}
-            subtitle={isEnglish ? "Manage terminal shortcut presets and current bindings." : "管理终端快捷键预设与当前绑定。"}
+            title={t("terminalPanel.hotkeys")}
+            subtitle={t("terminalPanel.hotkeysDesc")}
           >
             <div className="grid gap-3 xl:grid-cols-[0.9fr_1.1fr]">
               <div className="grid gap-2 sm:grid-cols-3 xl:grid-cols-1">
@@ -146,9 +146,9 @@ export function TerminalSettingsPanel() {
               </div>
               <SettingsInfoList
                 items={[
-                  { label: isEnglish ? "New Tab" : "新建标签", value: config.terminalHotkeyNewTab },
-                  { label: isEnglish ? "Split" : "分屏", value: config.terminalHotkeySplit },
-                  { label: isEnglish ? "Clear" : "清屏", value: config.terminalHotkeyClear },
+                  { label: t("terminalSettings.newTab"), value: config.terminalHotkeyNewTab },
+                  { label: t("terminalSettings.split"), value: config.terminalHotkeySplit },
+                  { label: t("terminalSettings.clear"), value: config.terminalHotkeyClear },
                 ]}
               />
             </div>
@@ -158,20 +158,20 @@ export function TerminalSettingsPanel() {
 
       <aside className="app-surface-card self-start rounded-[18px] p-3 xl:h-[calc(100vh-9rem)] xl:overflow-auto">
         <div className="space-y-3">
-          <SettingsGroup title={isEnglish ? "Preview" : "预览"}>
+          <SettingsGroup title={t("terminalPanel.preview")}>
             <div className="app-surface-dense overflow-hidden rounded-[16px] p-3">
               <TerminalPreview backgroundStyle={previewBackgroundStyle} fontFamily={config.terminalFontFamily} fontPreviewStyle={fontPreviewStyle} fontSize={config.terminalFontSize} accentColor={activeColor.accent} />
             </div>
           </SettingsGroup>
 
-          <SettingsGroup title={isEnglish ? "Summary" : "摘要"}>
+          <SettingsGroup title={t("terminalPanel.summary")}>
             <SettingsInfoList
               items={[
-                { label: isEnglish ? "Font" : "字体", value: config.terminalFontFamily },
-                { label: isEnglish ? "Size" : "字号", value: `${config.terminalFontSize}px` },
-                { label: isEnglish ? "Color" : "颜色", value: activeColor.label },
-                { label: isEnglish ? "Wheel" : "滚轮", value: `${config.terminalMouseWheelSpeed}` },
-                { label: isEnglish ? "Hotkeys" : "快捷键", value: hotkeyPresetOptions.find((option) => option.value === config.terminalHotkeyPreset)?.label ?? config.terminalHotkeyPreset },
+                { label: t("theme.font"), value: config.terminalFontFamily },
+                { label: t("terminalSettings.fontSize"), value: `${config.terminalFontSize}px` },
+                { label: t("terminalSettings.color"), value: activeColor.label },
+                { label: t("terminalSettings.wheel"), value: `${config.terminalMouseWheelSpeed}` },
+                { label: t("terminalPanel.hotkeys"), value: hotkeyPresetOptions.find((option) => option.value === config.terminalHotkeyPreset)?.label ?? config.terminalHotkeyPreset },
               ]}
             />
           </SettingsGroup>

@@ -24,8 +24,8 @@ pub use self::models::{
 };
 pub use self::options::{
     DesktopDisplaySize, DesktopProxyOptions, DesktopProxyType, RdpConnectOptions, VncAuthMode,
-    VncColorLevel, VncConnectOptions, VncCursorMode, VncEncryptionPolicy,
-    VncPreferredEncoding, VncTlsMode, DEFAULT_DESKTOP_HEIGHT, DEFAULT_DESKTOP_WIDTH,
+    VncColorLevel, VncConnectOptions, VncCursorMode, VncEncryptionPolicy, VncPreferredEncoding,
+    VncTlsMode, DEFAULT_DESKTOP_HEIGHT, DEFAULT_DESKTOP_WIDTH,
 };
 pub use self::ring::{
     DesktopFrameData, DesktopFrameRing, DesktopFrameRingEntry, DesktopFrameRingEntryDescriptor,

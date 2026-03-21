@@ -7,8 +7,6 @@ import { MonitorSettingsPanel } from "@components/settings/monitor-settings-pane
 import { AiSettingsPanel } from "@components/settings/ai-settings-panel";
 import { TerminalSettingsPanel } from "@components/settings/terminal-settings-panel";
 import { HelpSettingsPanel } from "@components/settings/help-settings-panel";
-import { CloudSyncSettingsPanel } from "@components/settings/cloud-sync-settings-panel";
-import { UpdateSettingsPanel } from "@components/settings/update-settings-panel";
 
 type SettingsRootScreenProps = {
   pathname: string;
@@ -22,8 +20,6 @@ function resolveSettingsSection(pathname: string): SettingsSection {
   if (pathname.startsWith("/settings/ai")) return "ai";
   if (pathname.startsWith("/settings/terminal")) return "terminal";
   if (pathname.startsWith("/settings/help")) return "help";
-  if (pathname.startsWith("/settings/cloud-sync")) return "cloud-sync";
-  if (pathname.startsWith("/settings/updates")) return "updates";
   return "system";
 }
 
@@ -44,10 +40,6 @@ export default function SettingsRootScreen({
         return <TerminalSettingsPanel />;
       case "help":
         return <HelpSettingsPanel />;
-      case "cloud-sync":
-        return <CloudSyncSettingsPanel />;
-      case "updates":
-        return <UpdateSettingsPanel />;
       case "system":
       default:
         return <SystemSettingsPanel />;

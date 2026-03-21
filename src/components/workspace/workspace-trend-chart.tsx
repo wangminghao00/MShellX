@@ -24,6 +24,8 @@ type HoverState = {
 type WorkspaceTrendChartProps = {
   data: TrendPoint[];
   yMax: number;
+  rxLabel?: string;
+  txLabel?: string;
 };
 
 const VIEWBOX_WIDTH = 240;
@@ -132,7 +134,12 @@ function formatTrendTime(value: string | number) {
   });
 }
 
-export function WorkspaceTrendChart({ data, yMax }: WorkspaceTrendChartProps) {
+export function WorkspaceTrendChart({
+  data,
+  yMax,
+  rxLabel = "RX",
+  txLabel = "TX",
+}: WorkspaceTrendChartProps) {
   const gradientId = useId().replace(/[:]/g, "");
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [hover, setHover] = useState<HoverState | null>(null);
@@ -318,11 +325,11 @@ export function WorkspaceTrendChart({ data, yMax }: WorkspaceTrendChartProps) {
           <div className="ws-text-primary mb-1 font-semibold">{formatTrendTime(activeDatum.time)}</div>
           <div className="ws-chart-legend">
             <span className="ws-chart-dot" style={{ background: "var(--ws-chart-rx)" }} />
-            <span>RX {formatRateValue(activeDatum.rx)}</span>
+            <span>{rxLabel} {formatRateValue(activeDatum.rx)}</span>
           </div>
           <div className="ws-chart-legend">
             <span className="ws-chart-dot" style={{ background: "var(--ws-chart-tx)" }} />
-            <span>TX {formatRateValue(activeDatum.tx)}</span>
+            <span>{txLabel} {formatRateValue(activeDatum.tx)}</span>
           </div>
         </div>
       ) : null}

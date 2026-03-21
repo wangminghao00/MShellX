@@ -33,18 +33,6 @@ export type DesktopQuality = (typeof DESKTOP_QUALITY_OPTIONS)[number];
 export const DESKTOP_COLOR_DEPTH_OPTIONS = ["auto", "low", "medium", "high", "full"] as const;
 export type DesktopColorDepth = (typeof DESKTOP_COLOR_DEPTH_OPTIONS)[number];
 
-export const CLOUD_SYNC_PROVIDERS = ["icloud", "github", "webdav"] as const;
-export type CloudSyncProvider = (typeof CLOUD_SYNC_PROVIDERS)[number];
-
-export const CLOUD_SYNC_INTERVALS = [15, 30, 60] as const;
-export type CloudSyncInterval = (typeof CLOUD_SYNC_INTERVALS)[number];
-
-export const CLOUD_SYNC_CONFLICT_STRATEGIES = ["manual", "local-first", "remote-first"] as const;
-export type CloudSyncConflictStrategy = (typeof CLOUD_SYNC_CONFLICT_STRATEGIES)[number];
-
-export const UPDATE_CHANNELS = ["stable", "beta"] as const;
-export type UpdateChannel = (typeof UPDATE_CHANNELS)[number];
-
 export const HOVER_EFFECT_PRESETS = ["none", "lift", "glow", "tilt"] as const;
 export type HoverEffectPreset = (typeof HOVER_EFFECT_PRESETS)[number];
 
@@ -96,15 +84,6 @@ export interface AppConfig {
   desktopQuality: DesktopQuality;
   desktopColorDepth: DesktopColorDepth;
   vncAppPreferences: Record<string, string | number | boolean>;
-  cloudSyncEnabled: boolean;
-  cloudSyncProvider: CloudSyncProvider;
-  cloudSyncAutoSync: boolean;
-  cloudSyncEncrypt: boolean;
-  cloudSyncInterval: CloudSyncInterval;
-  cloudSyncConflictStrategy: CloudSyncConflictStrategy;
-  updateChannel: UpdateChannel;
-  updateAutoCheck: boolean;
-  updateAutoDownload: boolean;
   aiAssistantEnabled: boolean;
   aiAssistantModel: string;
   aiAssistantAgent: string;

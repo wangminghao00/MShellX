@@ -1,6 +1,7 @@
 use serde::Deserialize;
 
-use crate::api::tauri::support::normalize_required_string;
+use crate::api::response::ApiResponse;
+use crate::api::tauri::support::{ok_proxy, resolve_api_locale};
 use crate::bootstrap::AppContext;
 use crate::core::runtime_session::PortForwardRequest;
 use crate::errors::Result;
@@ -26,60 +27,78 @@ pub struct PortForwardStopRequest {
 #[tauri::command]
 pub async fn port_forwards_start_local(
     request: PortForwardStartRequest,
+    locale: Option<String>,
     context: tauri::State<'_, AppContext>,
-) -> Result<PortForwardInfo> {
-    let session_id = normalize_required_string(request.session_id, "session_id")?;
-    context
-        .port_forwards()
-        .start_local(
-            &session_id,
-            PortForwardRequest {
-                local_host: request.local_host,
-                local_port: request.local_port,
-                remote_host: request.remote_host,
-                remote_port: request.remote_port,
-            },
-        )
-        .await
+) -> Result<ApiResponse<PortForwardInfo>> {
+    let api_locale = resolve_api_locale(locale.clone());
+    ok_proxy(
+        locale,
+        context
+            .port_forwards()
+            .start_local(
+                api_locale,
+                &request.session_id,
+                PortForwardRequest {
+                    local_host: request.local_host,
+                    local_port: request.local_port,
+                    remote_host: request.remote_host,
+                    remote_port: request.remote_port,
+                },
+            )
+            .await,
+    )
 }
 
 #[tauri::command]
 pub async fn port_forwards_start_remote(
     request: PortForwardStartRequest,
+    locale: Option<String>,
     context: tauri::State<'_, AppContext>,
-) -> Result<PortForwardInfo> {
-    let session_id = normalize_required_string(request.session_id, "session_id")?;
-    context
-        .port_forwards()
-        .start_remote(
-            &session_id,
-            PortForwardRequest {
-                local_host: request.local_host,
-                local_port: request.local_port,
-                remote_host: request.remote_host,
-                remote_port: request.remote_port,
-            },
-        )
-        .await
+) -> Result<ApiResponse<PortForwardInfo>> {
+    let api_locale = resolve_api_locale(locale.clone());
+    ok_proxy(
+        locale,
+        context
+            .port_forwards()
+            .start_remote(
+                api_locale,
+                &request.session_id,
+                PortForwardRequest {
+                    local_host: request.local_host,
+                    local_port: request.local_port,
+                    remote_host: request.remote_host,
+                    remote_port: request.remote_port,
+                },
+            )
+            .await,
+    )
 }
 
 #[tauri::command]
 pub async fn port_forwards_stop(
     request: PortForwardStopRequest,
+    locale: Option<String>,
     context: tauri::State<'_, AppContext>,
-) -> Result<()> {
-    let session_id = normalize_required_string(request.session_id, "session_id")?;
-    let forward_id = normalize_required_string(request.forward_id, "forward_id")?;
-    context.port_forwards().stop(&session_id, &forward_id).await
+) -> Result<ApiResponse<()>> {
+    let api_locale = resolve_api_locale(locale.clone());
+    ok_proxy(
+        locale,
+        context
+            .port_forwards()
+            .stop(api_locale, &request.session_id, &request.forward_id)
+            .await,
+    )
 }
 
 #[tauri::command]
 pub async fn port_forwards_list(
     session_id: String,
+    locale: Option<String>,
     context: tauri::State<'_, AppContext>,
-) -> Result<Vec<PortForwardInfo>> {
-    context
-        .port_forwards()
-        .list(&normalize_required_string(session_id, "session_id")?)
-        .await
+) -> Result<ApiResponse<Vec<PortForwardInfo>>> {
+    let api_locale = resolve_api_locale(locale.clone());
+    ok_proxy(
+        locale,
+        context.port_forwards().list(api_locale, &session_id).await,
+    )
 }

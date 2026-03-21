@@ -37,7 +37,7 @@ pub struct VncAdvancedOptionDto {
 pub type VncAdvancedOptionsDto = std::collections::BTreeMap<String, VncAdvancedOptionDto>;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConnectionFolderNodeDto {
     pub id: String,
     pub kind: ConnectionNodeKind,
@@ -247,4 +247,103 @@ pub struct ConnectionConfigNodeDto {
 pub enum ConnectionNodeDto {
     Folder(ConnectionFolderNodeDto),
     Config(ConnectionConfigNodeDto),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ConnectionNodeDto, ConnectionProtocol};
+
+    #[test]
+    fn config_node_payload_deserializes_as_config_variant() {
+        let payload = r#"{
+            "id": "node-1",
+            "kind": "config",
+            "parentId": null,
+            "name": "server-a",
+            "createdAt": 1,
+            "updatedAt": 2,
+            "protocol": "ssh",
+            "host": "10.0.0.8",
+            "port": 22,
+            "remark": "",
+            "username": "ubuntu",
+            "password": "",
+            "privateKey": "",
+            "privateKeyPassphrase": "",
+            "terminalEncoding": "utf-8",
+            "terminalType": "xterm-256color",
+            "startupCommand": "",
+            "proxyType": "none",
+            "proxyHost": "",
+            "proxyPort": 1080,
+            "proxyUsername": "",
+            "proxyPassword": "",
+            "tunnelEnabled": false,
+            "tunnelHost": "",
+            "tunnelPort": 22,
+            "rdpResolution": "1920x1080",
+            "rdpFullscreen": false,
+            "rdpMapClipboard": true,
+            "rdpLocalDrives": false,
+            "rdpSmartAcceleration": true,
+            "sshAuthMode": "password",
+            "sshAgentForward": false,
+            "sshCompression": false,
+            "sshStrictHostKey": false,
+            "sshX11Forward": false,
+            "sshKeepaliveSeconds": 30,
+            "moshSshPort": 22,
+            "moshPredictMode": "adaptive",
+            "moshServerCommand": "",
+            "moshUdpPortRange": "",
+            "serialDataBits": 8,
+            "serialStopBits": "1",
+            "serialParity": "none",
+            "serialFlowControl": "none",
+            "serialLocalEcho": false,
+            "serialRtsOnConnect": true,
+            "serialDtrOnConnect": true,
+            "rdpDomain": "",
+            "rdpColorDepth": "32",
+            "rdpAudioMode": "redirect",
+            "rdpAdminMode": false,
+            "vncSchemaVersion": 2,
+            "vncLabels": [],
+            "vncViewOnly": false,
+            "vncSharedSession": true,
+            "vncFullscreen": false,
+            "vncMapClipboard": true,
+            "vncPictureQuality": "auto",
+            "vncScalingMode": "fit",
+            "vncPreserveAspectRatio": true,
+            "vncKeyPassthrough": true,
+            "vncPreferredEncoding": "auto",
+            "vncColorLevel": "full",
+            "vncCompressionLevel": 6,
+            "vncQualityLevel": 6,
+            "vncCursorMode": "remote",
+            "vncTlsMode": "auto",
+            "vncTlsServerName": "",
+            "vncAuthMode": "auto",
+            "vncEncryptionPolicy": "serverChoice",
+            "vncAdvancedOptions": {},
+            "transportPriority": "tcp,quic,relay",
+            "quicEnabled": false,
+            "natMode": "off",
+            "stunServers": "",
+            "turnServers": "",
+            "relayEndpoint": "",
+            "relayToken": ""
+        }"#;
+
+        let node: ConnectionNodeDto = serde_json::from_str(payload).expect("config node json");
+        match node {
+            ConnectionNodeDto::Config(config) => {
+                assert_eq!(config.protocol, ConnectionProtocol::Ssh);
+                assert_eq!(config.host, "10.0.0.8");
+                assert_eq!(config.username, "ubuntu");
+            }
+            ConnectionNodeDto::Folder(_) => panic!("config payload decoded as folder variant"),
+        }
+    }
 }

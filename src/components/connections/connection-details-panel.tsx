@@ -167,6 +167,7 @@ export function ConnectionDetailsPanel({
 
   const folder = isFolderNode(selectedNode);
   const config = isConfigNode(selectedNode);
+  const invalid = !folder && !config;
   const authMode = config
     ? getAuthModeLabel(
         selectedNode.protocol,
@@ -176,7 +177,9 @@ export function ConnectionDetailsPanel({
     : text.none;
   const endpoint = config
     ? getProtocolEndpointSummary(selectedNode, isEnglish)
-    : text.folder;
+    : folder
+      ? text.folder
+      : text.none;
   const proxySummary =
     config && selectedNode.proxyType !== "none"
       ? `${selectedNode.proxyType.toUpperCase()} 閻?${selectedNode.proxyHost || "--"}:${selectedNode.proxyPort}`
@@ -213,11 +216,13 @@ export function ConnectionDetailsPanel({
               <span className="rounded-full border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-hover)_72%,transparent)] px-2.5 py-1 text-[11px] text-[color:var(--theme-text-secondary)]">
                 {folder
                   ? text.folder
-                  : getProtocolLabel(selectedNode.protocol, isEnglish)}
+                  : config
+                    ? getProtocolLabel(selectedNode.protocol, isEnglish)
+                    : text.none}
               </span>
             </div>
             <p className="mt-1 text-xs text-[color:var(--theme-text-secondary)]">
-              {folder ? text.folderSummary : text.connectionSummary}
+              {folder ? text.folderSummary : invalid ? text.emptyDesc : text.connectionSummary}
             </p>
           </div>
         </div>

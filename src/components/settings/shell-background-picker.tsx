@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { cn } from "@utils/cn";
 import { motion } from "framer-motion";
 import type { AppConfig } from "@models/config";
+import { useI18n } from "@hooks/app/use-i18n";
 
 export type ShellBackgroundOption = {
   value: Exclude<AppConfig["shellBackgroundPreset"], "custom">;
@@ -15,7 +16,6 @@ export type ShellBackgroundOption = {
 };
 
 type ShellBackgroundPickerProps = {
-  isEnglish: boolean;
   options: ShellBackgroundOption[];
   preset: AppConfig["shellBackgroundPreset"];
   image: string | null;
@@ -24,24 +24,24 @@ type ShellBackgroundPickerProps = {
 };
 
 export function ShellBackgroundPicker({
-  isEnglish,
   options,
   preset,
   image,
   onPresetChange,
   onImageChange,
 }: ShellBackgroundPickerProps) {
+  const { t } = useI18n();
   const handleImport = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
-      toast.error(isEnglish ? "Please choose an image file" : "请选择图片文件");
+      toast.error(t("shellBackground.chooseImageFile"));
       return;
     }
     if (file.size > 3 * 1024 * 1024) {
-      toast.error(isEnglish ? "Image must be 3MB or smaller" : "图片大小需小于 3MB");
+      toast.error(t("shellBackground.imageTooLarge"));
       return;
     }
 
@@ -49,14 +49,14 @@ export function ShellBackgroundPicker({
     reader.onload = () => {
       const result = typeof reader.result === "string" ? reader.result : "";
       if (!result.startsWith("data:image/")) {
-        toast.error(isEnglish ? "Failed to import image" : "导入图片失败");
+        toast.error(t("shellBackground.importFailed"));
         return;
       }
       onImageChange(result);
       onPresetChange("custom");
-      toast.success(isEnglish ? "Background image imported" : "背景图片已导入");
+      toast.success(t("shellBackground.imported"));
     };
-    reader.onerror = () => toast.error(isEnglish ? "Failed to read image file" : "读取图片失败");
+    reader.onerror = () => toast.error(t("shellBackground.readFailed"));
     reader.readAsDataURL(file);
   };
 
@@ -106,7 +106,7 @@ export function ShellBackgroundPicker({
         <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-[color:var(--theme-border)] bg-[color:var(--theme-bg-secondary)] px-3 py-2.5 text-sm transition-all hover:border-[color:var(--theme-accent-primary)] hover:bg-[color:var(--theme-bg-tertiary)]">
           <Upload className="h-4 w-4 text-[color:var(--theme-text-secondary)]" />
           <span className="text-[color:var(--theme-text-primary)]">
-            {isEnglish ? "Upload Custom" : "上传自定义"}
+            {t("shellBackground.uploadCustom")}
           </span>
           <input
             type="file"
@@ -133,7 +133,7 @@ export function ShellBackgroundPicker({
             />
             <div className="flex items-center justify-between bg-[color:var(--theme-bg-secondary)] p-2">
               <p className="text-xs font-medium text-[color:var(--theme-text-primary)]">
-                {isEnglish ? "Custom Image" : "自定义图片"}
+                {t("shellBackground.customImage")}
               </p>
               <button
                 type="button"
@@ -144,7 +144,7 @@ export function ShellBackgroundPicker({
                 }}
                 className="text-xs text-[color:var(--theme-text-secondary)] hover:text-[color:var(--theme-text-primary)]"
               >
-                {isEnglish ? "Remove" : "移除"}
+                {t("shellBackground.remove")}
               </button>
             </div>
             {preset === "custom" && (

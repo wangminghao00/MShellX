@@ -35,7 +35,7 @@ pub struct SchedulerTaskDefinition {
     pub updated_at: i64,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SchedulerTaskEvent {
     pub task_id: String,

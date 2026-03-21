@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import type { WorkspaceTerminalTab } from "@models/workspace/workspace-model";
 import { getWorkspaceSessionDescriptor } from "@models/workspace/workspace-session";
 import { hasWorkspaceProtocolCapability } from "@models/workspace/workspace-protocols";
+import type { TranslateFn } from "@i18n/messages";
 
 type TerminalTab = WorkspaceTerminalTab;
 
@@ -26,7 +27,7 @@ type UseWorkspaceTerminalActionsArgs = {
     terminalId: number,
     sessionIdOverride?: string,
   ) => Promise<void>;
-  isEnglish: boolean;
+  t: TranslateFn;
 };
 
 export function useWorkspaceTerminalActions({
@@ -39,7 +40,7 @@ export function useWorkspaceTerminalActions({
   reconnect,
   connectToTerminal,
   refreshTerminalWorkingDirectory,
-  isEnglish,
+  t,
 }: UseWorkspaceTerminalActionsArgs) {
   const openHomeCard = useCallback(() => {
     createLauncherTab();
@@ -49,11 +50,14 @@ export function useWorkspaceTerminalActions({
     async (ids: number[]) => {
       if (ids.length === 0) return;
       const idSet = new Set(ids);
-      const sessionsToClose = terminals
-        .filter(
-          (terminal) =>
-            idSet.has(terminal.id) && Boolean(getWorkspaceSessionDescriptor(terminal)),
-        )
+      const removableTerminals = terminals.filter(
+        (terminal) =>
+          idSet.has(terminal.id) && terminal.transferState !== "transferring",
+      );
+      if (removableTerminals.length === 0) return;
+      const removableIdSet = new Set(removableTerminals.map((terminal) => terminal.id));
+      const sessionsToClose = removableTerminals
+        .filter((terminal) => Boolean(getWorkspaceSessionDescriptor(terminal)))
         .map((terminal) => getWorkspaceSessionDescriptor(terminal))
         .filter((value): value is NonNullable<typeof value> => Boolean(value))
         .map((session) => session.sessionId);
@@ -64,8 +68,15 @@ export function useWorkspaceTerminalActions({
         );
       }
 
-      const nextTerminals = terminals.filter((terminal) => !idSet.has(terminal.id));
-      setTerminals(nextTerminals);
+      // Use an updater function so we operate on the latest state rather
+      // than a potentially stale closure snapshot.  This prevents a race
+      // with commitTransferredTab (which also uses an updater) from
+      // overwriting each other's results.
+      let nextTerminals: TerminalTab[] = [];
+      setTerminals((prev) => {
+        nextTerminals = prev.filter((terminal) => !removableIdSet.has(terminal.id));
+        return nextTerminals;
+      });
 
       if (activeTerminalId !== null && idSet.has(activeTerminalId)) {
         setActiveTerminalId(nextTerminals.length > 0 ? nextTerminals[0]!.id : null);
@@ -105,7 +116,7 @@ export function useWorkspaceTerminalActions({
   const duplicateTerminal = useCallback(
     async (id: number) => {
       const target = terminals.find((terminal) => terminal.id === id);
-      if (!target) return;
+      if (!target || target.transferState === "transferring") return;
       await connectToTerminal(target.nodeId, target.nodeName, target.nodeIp, {
         duplicate: true,
       });
@@ -116,7 +127,11 @@ export function useWorkspaceTerminalActions({
   const reconnectActiveTerminal = useCallback(async () => {
     const active = terminals.find((terminal) => terminal.id === activeTerminalId);
     if (!active) {
-      toast.info(isEnglish ? "No active session." : "当前没有可重连的会话。");
+      toast.info(t("workspace.noActiveSession"));
+      return;
+    }
+    if (active.transferState === "transferring") {
+      toast.info(t("workspace.sessionTransferInProgress"));
       return;
     }
 
@@ -132,7 +147,7 @@ export function useWorkspaceTerminalActions({
       const activeSession = getWorkspaceSessionDescriptor(active);
       if (!activeSession) {
         await connectToTerminal(active.nodeId, active.nodeName, active.nodeIp);
-        toast.success(isEnglish ? "Session reconnected." : "会话已重新连接。");
+        toast.success(t("workspace.sessionReconnected"));
         return;
       }
 
@@ -159,14 +174,12 @@ export function useWorkspaceTerminalActions({
           () => undefined,
         );
       }
-      toast.success(isEnglish ? "Session reconnected." : "会话已重新连接。");
+      toast.success(t("workspace.sessionReconnected"));
     } catch (error) {
       const message =
         error instanceof Error
           ? error.message
-          : isEnglish
-            ? "Session reconnect failed"
-            : "会话重连失败";
+          : t("workspace.sessionReconnectFailed");
       setTerminals((prev) =>
         prev.map((terminal) =>
           terminal.id === active.id
@@ -179,22 +192,26 @@ export function useWorkspaceTerminalActions({
   }, [
     activeTerminalId,
     connectToTerminal,
-    isEnglish,
     reconnect,
     refreshTerminalWorkingDirectory,
     setTerminals,
+    t,
     terminals,
   ]);
 
   const disconnectActiveTerminal = useCallback(async () => {
     const active = terminals.find((terminal) => terminal.id === activeTerminalId);
     if (!active) {
-      toast.info(isEnglish ? "No active session." : "当前没有可断开的会话。");
+      toast.info(t("workspace.noActiveSession"));
+      return;
+    }
+    if (active.transferState === "transferring") {
+      toast.info(t("workspace.sessionTransferInProgress"));
       return;
     }
     const activeSession = getWorkspaceSessionDescriptor(active);
     if (!activeSession) {
-      toast.info(isEnglish ? "No active session." : "当前没有可断开的会话。");
+      toast.info(t("workspace.noActiveSession"));
       return;
     }
 
@@ -213,17 +230,15 @@ export function useWorkspaceTerminalActions({
             : terminal,
         ),
       );
-      toast.success(isEnglish ? "Session disconnected." : "会话已断开连接。");
+      toast.success(t("workspace.sessionDisconnected"));
     } catch (error) {
       const message =
         error instanceof Error
           ? error.message
-          : isEnglish
-            ? "Session disconnect failed"
-            : "会话断开失败";
+          : t("workspace.sessionDisconnectFailed");
       toast.error(message);
     }
-  }, [activeTerminalId, disconnect, isEnglish, setTerminals, terminals]);
+  }, [activeTerminalId, disconnect, setTerminals, t, terminals]);
 
   return {
     openHomeCard,

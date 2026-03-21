@@ -79,7 +79,8 @@ pub(super) async fn perform_tight_security(
                 VNC_SECURITY_NONE
             } else {
                 return Err(AppError::Other(
-                    "VNC auth mode requires no-authentication, but Tight server did not offer it".to_string(),
+                    "VNC auth mode requires no-authentication, but Tight server did not offer it"
+                        .to_string(),
                 ));
             }
         }
@@ -95,7 +96,8 @@ pub(super) async fn perform_tight_security(
         }
         VncAuthMode::Smartcard => {
             return Err(AppError::Other(
-                "VNC smartcard / certificate store authentication is not implemented yet".to_string(),
+                "VNC smartcard / certificate store authentication is not implemented yet"
+                    .to_string(),
             ));
         }
     };

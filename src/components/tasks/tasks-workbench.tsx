@@ -18,12 +18,19 @@ type TaskWorkbenchLabels = {
   subtitle: string;
   searchPlaceholder: string;
   selectedCount: (count: number) => string;
+  tasksBadge: (count: number) => string;
+  enabledBadge: (count: number) => string;
+  listTitle: string;
+  listDesc: string;
   deleteSelected: string;
   newTask: string;
   statusOn: string;
   statusOff: string;
   noTask: string;
   noTaskHint: string;
+  pagePrev: string;
+  pageNext: string;
+  pageIndicator: (current: number, total: number) => string;
 };
 
 export type TaskWorkbenchRow = {
@@ -36,7 +43,6 @@ export type TaskWorkbenchRow = {
 
 type TasksWorkbenchProps = {
   labels: TaskWorkbenchLabels;
-  isEnglish: boolean;
   tasksCount: number;
   enabledCount: number;
   query: string;
@@ -79,7 +85,6 @@ function getRunStatusClass(status: string | null) {
 
 export function TasksWorkbench({
   labels,
-  isEnglish,
   tasksCount,
   enabledCount,
   query,
@@ -121,10 +126,10 @@ export function TasksWorkbench({
                 </div>
                 <div className="mt-2 flex flex-wrap gap-2">
                   <span className="rounded-full border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-hover)_72%,transparent)] px-2.5 py-1 text-[11px] text-[color:var(--theme-text-secondary)]">
-                    {isEnglish ? `Tasks ${tasksCount}` : `任务 ${tasksCount}`}
+                    {labels.tasksBadge(tasksCount)}
                   </span>
                   <span className="rounded-full border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-hover)_72%,transparent)] px-2.5 py-1 text-[11px] text-[color:var(--theme-text-secondary)]">
-                    {isEnglish ? `Enabled ${enabledCount}` : `启用 ${enabledCount}`}
+                    {labels.enabledBadge(enabledCount)}
                   </span>
                 </div>
               </div>
@@ -155,12 +160,10 @@ export function TasksWorkbench({
             <div className="flex items-center justify-between border-b border-[color:var(--theme-border-primary)] px-3 py-2.5">
               <div>
                 <div className="text-[11px] font-medium uppercase tracking-[0.14em] text-[color:var(--theme-text-secondary)]">
-                  {isEnglish ? "Tasks" : "任务列表"}
+                  {labels.listTitle}
                 </div>
                 <div className="mt-1 text-xs text-[color:var(--theme-text-secondary)]">
-                  {isEnglish
-                    ? "Select, manage and execute scheduled tasks."
-                    : "选择、管理并执行定时任务。"}
+                  {labels.listDesc}
                 </div>
               </div>
               <span className="rounded-full border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-hover)_72%,transparent)] px-2.5 py-1 text-[11px] text-[color:var(--theme-text-secondary)]">
@@ -303,10 +306,10 @@ export function TasksWorkbench({
                   disabled={currentPage <= 1}
                   onClick={onPreviousPage}
                 >
-                  Prev
+                  {labels.pagePrev}
                 </Button>
                 <span>
-                  Page {currentPage} / {totalPages}
+                  {labels.pageIndicator(currentPage, totalPages)}
                 </span>
                 <Button
                   size="sm"
@@ -315,7 +318,7 @@ export function TasksWorkbench({
                   disabled={currentPage >= totalPages}
                   onClick={onNextPage}
                 >
-                  Next
+                  {labels.pageNext}
                 </Button>
               </div>
             ) : null}

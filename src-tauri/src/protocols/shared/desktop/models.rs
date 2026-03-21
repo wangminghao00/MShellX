@@ -2,14 +2,14 @@ use serde::{Deserialize, Serialize};
 
 use super::DesktopBandwidthMode;
 
-#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum DesktopProtocol {
     Rdp,
     Vnc,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum DesktopConnectionState {
     Connecting,
@@ -45,7 +45,7 @@ impl DesktopPerformanceProfile {
     }
 }
 
-#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum DesktopWorkerState {
     Starting,
@@ -56,7 +56,7 @@ pub enum DesktopWorkerState {
     Error,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopCapabilities {
     pub clipboard: bool,
@@ -67,7 +67,7 @@ pub struct DesktopCapabilities {
     pub smart_acceleration: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopSessionMetadata {
     pub session_id: String,
@@ -86,7 +86,7 @@ pub struct DesktopSessionMetadata {
     pub security: Option<DesktopSecurityMetadata>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopSecurityMetadata {
     pub transport: String,
@@ -101,7 +101,7 @@ pub struct DesktopSecurityMetadata {
     pub peer_certificate_fingerprint_sha256: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopRendererInfo {
     pub engine: String,
@@ -125,7 +125,7 @@ impl Default for DesktopRendererInfo {
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopTransportStats {
     pub queue_depth: u32,
@@ -185,7 +185,7 @@ impl Default for DesktopTransportStats {
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopCursorMetadata {
     pub x: u16,
@@ -197,7 +197,7 @@ pub struct DesktopCursorMetadata {
     pub visible: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopSessionSnapshot {
     pub metadata: DesktopSessionMetadata,
@@ -214,7 +214,7 @@ pub struct DesktopSessionSnapshot {
     pub clipboard_text: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopSessionMetrics {
     pub started_at: i64,
@@ -258,7 +258,7 @@ pub struct DesktopEventPayload {
     pub capabilities: Option<DesktopCapabilities>,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum DesktopViewerControlKind {
     Snapshot,
@@ -272,7 +272,7 @@ pub enum DesktopViewerControlKind {
     Cursor,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopViewerControlEventV2 {
     pub version: u8,

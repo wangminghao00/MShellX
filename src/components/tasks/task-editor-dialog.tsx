@@ -11,11 +11,37 @@ import type {
   TaskDraft,
   TaskStep,
 } from "@models/tasks/task-model";
+import type { TaskPageLabels } from "@views/tasks/task-page-labels";
 
 interface TaskEditorDialogProps {
   open: boolean;
   editing: boolean;
-  isEnglish: boolean;
+  labels: Pick<
+    TaskPageLabels,
+    | "newTask"
+    | "editTask"
+    | "scriptFlowHint"
+    | "taskName"
+    | "taskNamePlaceholder"
+    | "connection"
+    | "schedule"
+    | "scheduleHint"
+    | "enabled"
+    | "scriptFlow"
+    | "stepScript"
+    | "stepCondition"
+    | "addStep"
+    | "removeStep"
+    | "moveUp"
+    | "moveDown"
+    | "conditionAlways"
+    | "conditionSuccess"
+    | "conditionFailure"
+    | "firstConditionFixed"
+    | "saveCreate"
+    | "saveUpdate"
+    | "cancel"
+  >;
   draft: TaskDraft;
   connections: ConnectionOption[];
   scripts: ScriptOption[];
@@ -33,7 +59,7 @@ const CONDITION_OPTIONS: TaskCondition[] = ["always", "onSuccess", "onFailure"];
 export function TaskEditorDialog({
   open,
   editing,
-  isEnglish,
+  labels,
   draft,
   connections,
   scripts,
@@ -45,34 +71,6 @@ export function TaskEditorDialog({
   onUpdateStep,
   onSave,
 }: TaskEditorDialogProps) {
-  const labels = {
-    newTask: isEnglish ? "New Task" : "新增任务",
-    editTask: isEnglish ? "Edit Task" : "编辑任务",
-    scriptFlowHint: isEnglish
-      ? "Each step picks a script and an optional condition based on previous step result."
-      : "每一步选择一个脚本，并可基于前一步结果设置执行条件。",
-    taskName: isEnglish ? "Task Name" : "任务名称",
-    taskNamePlaceholder: isEnglish ? "e.g. nightly-maintenance" : "例如：nightly-maintenance",
-    connection: isEnglish ? "Target Connection" : "目标连接",
-    schedule: isEnglish ? "Cron Expression" : "Cron 表达式",
-    scheduleHint: isEnglish ? "Example: 0 */2 * * * (every 2 hours)" : "示例：0 */2 * * *（每 2 小时）",
-    enabled: isEnglish ? "Enable Task" : "启用任务",
-    scriptFlow: isEnglish ? "Script Execution Flow" : "脚本执行流程",
-    stepScript: isEnglish ? "Script" : "脚本",
-    stepCondition: isEnglish ? "Condition" : "条件",
-    addStep: isEnglish ? "Add Step" : "添加步骤",
-    removeStep: isEnglish ? "Remove Step" : "删除步骤",
-    moveUp: isEnglish ? "Move Up" : "上移",
-    moveDown: isEnglish ? "Move Down" : "下移",
-    conditionAlways: isEnglish ? "Always" : "总是执行",
-    conditionSuccess: isEnglish ? "If Previous Success" : "前一步成功时执行",
-    conditionFailure: isEnglish ? "If Previous Failed" : "前一步失败时执行",
-    firstConditionFixed: isEnglish ? "First step is always executed." : "第一步默认总是执行。",
-    saveCreate: isEnglish ? "Create Task" : "创建任务",
-    saveUpdate: isEnglish ? "Save Changes" : "保存修改",
-    cancel: isEnglish ? "Cancel" : "取消",
-  };
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="app-surface-overlay app-tech-panel w-[min(74rem,96vw)] max-w-none overflow-hidden border border-[color:var(--theme-border)] p-0 text-[color:var(--theme-text-primary)]">

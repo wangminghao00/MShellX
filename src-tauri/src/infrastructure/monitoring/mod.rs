@@ -16,7 +16,7 @@ pub(crate) use self::remote::build_monitor_summary;
 
 pub(super) const REMOTE_SYSTEM_INFO_COMMAND: &str = r#"sh -lc 'echo "__MSHELLX_HOST__"; hostname 2>/dev/null || echo unknown; echo "__MSHELLX_OS__"; (grep PRETTY_NAME /etc/os-release 2>/dev/null | cut -d= -f2-) || uname -s; echo "__MSHELLX_KERNEL__"; uname -r 2>/dev/null || echo unknown; echo "__MSHELLX_ARCH__"; uname -m 2>/dev/null || echo unknown; echo "__MSHELLX_CPU__"; cat /proc/stat; echo "__MSHELLX_MEM__"; cat /proc/meminfo; echo "__MSHELLX_UPTIME__"; cat /proc/uptime; echo "__MSHELLX_LOAD__"; cat /proc/loadavg; echo "__MSHELLX_FREQ__"; grep -m1 "^cpu MHz" /proc/cpuinfo 2>/dev/null || true; echo "__MSHELLX_DISKS__"; df -kP -T 2>/dev/null; echo "__MSHELLX_NET__"; cat /proc/net/dev; echo "__MSHELLX_IO__"; cat /proc/diskstats'"#;
 pub(super) const REMOTE_PROCESS_LIST_COMMAND: &str =
-    "sh -lc 'ps -eo pid=,comm=,%cpu=,rss=,stat= --sort=-%cpu'";
+    "sh -lc 'ps -eo pid=,%cpu=,rss=,stat=,comm=,args= --sort=-%cpu'";
 pub(super) const REMOTE_PROCESS_PORT_COMMAND: &str = "sh -lc 'ss -ltnp 2>/dev/null'";
 
 #[derive(Clone)]

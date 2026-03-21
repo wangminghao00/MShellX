@@ -10,6 +10,7 @@ mod runtime_sessions;
 mod runtime_state;
 mod scheduler;
 mod terminal_sessions;
+mod workspace_windows;
 
 pub use connections::ConnectionsApplicationService;
 pub use desktop_sessions::DesktopSessionsApplicationService;
@@ -24,3 +25,5 @@ pub use runtime_sessions::{
 };
 pub use scheduler::SchedulerApplicationService;
 pub use terminal_sessions::TerminalSessionsApplicationService;
+pub use workspace_windows::WorkspaceWindowsApplicationService;
+

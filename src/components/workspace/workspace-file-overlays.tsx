@@ -36,6 +36,7 @@ type Labels = {
   editorTitle: string;
   editorSave: string;
   editorClose: string;
+  editorUnsaved: string;
   open: string;
   refreshFolder: string;
   createInside: string;
@@ -63,7 +64,7 @@ type RemoteEditorOverlayProps = {
   onChange: (value: string) => void;
 };
 
-export function RemoteEditorOverlay({ isEnglish, labels, remoteFileEditor, onSave, onClose, onChange }: RemoteEditorOverlayProps) {
+export function RemoteEditorOverlay({ labels, remoteFileEditor, onSave, onClose, onChange }: RemoteEditorOverlayProps) {
   return (
     <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
       <DialogContent
@@ -80,7 +81,7 @@ export function RemoteEditorOverlay({ isEnglish, labels, remoteFileEditor, onSav
                 </DialogTitle>
                 <DialogDescription className="truncate text-[11px]">
                   {remoteFileEditor.path}
-                  {remoteFileEditor.dirty ? (isEnglish ? " · Unsaved changes" : " · 有未保存修改") : ""}
+                  {remoteFileEditor.dirty ? ` · ${labels.editorUnsaved}` : ""}
                 </DialogDescription>
               </div>
             </div>

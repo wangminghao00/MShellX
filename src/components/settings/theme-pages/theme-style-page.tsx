@@ -32,6 +32,8 @@ export function ThemeStylePage() {
         return <Eye className="settings-choice-icon h-4 w-4" />;
       case "warm-light":
         return <Flame className="settings-choice-icon h-4 w-4" />;
+      case "cyber-black":
+        return <Zap className="settings-choice-icon h-4 w-4" />;
       default:
         return null;
     }

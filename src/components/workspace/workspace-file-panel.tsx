@@ -19,6 +19,7 @@ import { useWorkspaceNativeFileDrop } from "@hooks/workspace/use-workspace-nativ
 import { WorkspaceFilePanelStateCard } from "./workspace-file-panel-state-card";
 import { useWorkspaceTransferRecord } from "@hooks/workspace/use-workspace-transfer-record";
 import { useAppDialog } from "@hooks/app/use-app-dialog";
+import { useI18n } from "@hooks/app/use-i18n";
 type WorkspaceFilePanelProps = {
   isEnglish: boolean;
   collapsed: boolean;
@@ -26,9 +27,6 @@ type WorkspaceFilePanelProps = {
   connection: WorkspaceConnection;
   sessionTargets: WorkspaceScriptSessionTarget[];
   commandHistory: WorkspaceCommandHistoryEntry[];
-  transferPanelOpen: boolean;
-  onTransferPanelOpenChange: (open: boolean) => void;
-  transferPanelAnchor?: { left: number; top: number } | null;
   onReconnect?: () => void;
   onDisconnect?: () => void;
   onCopyTerminalSelection?: () => void;
@@ -56,15 +54,13 @@ export function WorkspaceFilePanel({
   connection,
   sessionTargets,
   commandHistory,
-  transferPanelOpen,
-  onTransferPanelOpenChange,
-  transferPanelAnchor,
   onReconnect,
   onDisconnect,
   onCopyTerminalSelection,
   onPasteToTerminal,
   onApplyHistoryCommand,
 }: WorkspaceFilePanelProps) {
+  const { t } = useI18n();
   const router = useRouter();
   const [pathInput, setPathInput] = useState("/");
   const [nameQuery, setNameQuery] = useState("");
@@ -93,12 +89,14 @@ export function WorkspaceFilePanel({
   const [expandedDirectories, setExpandedDirectories] = useState<string[]>(["/"]);
   const portForwardLayerRef = useRef<HTMLDivElement | null>(null);
   const historyLayerRef = useRef<HTMLDivElement | null>(null);
-  const transferLayerRef = useRef<HTMLDivElement | null>(null);
   const splitPanelRef = useRef<HTMLDivElement | null>(null);
   const fileNameQueryInputRef = useRef<HTMLInputElement | null>(null);
   const inlineCreateCommittingRef = useRef(false);
   const appendTransferRecord = useWorkspaceTransferRecord(connection?.sessionId);
-  const labels = useMemo(() => buildWorkspaceFilePanelLabels(isEnglish, MAX_EDITABLE_FILE_SIZE), [isEnglish]);
+  const labels = useMemo(
+    () => buildWorkspaceFilePanelLabels(t, MAX_EDITABLE_FILE_SIZE),
+    [t],
+  );
   const clampTreePanelWidth = useCallback((nextWidth: number) => {
     const containerWidth = splitPanelRef.current?.clientWidth ?? 0;
     const maxByContainer =
@@ -135,24 +133,21 @@ export function WorkspaceFilePanel({
     };
   }, [clampTreePanelWidth, isResizingTreePanel]);
   useEffect(() => {
-    if (!portForwardOpen && !transferPanelOpen && !historyPanelOpen) return;
+    if (!portForwardOpen && !historyPanelOpen) return;
     const handlePointerDown = (event: MouseEvent) => {
       if (portForwardLayerRef.current?.contains(event.target as Node)) return;
       if (historyLayerRef.current?.contains(event.target as Node)) return;
-      if (transferLayerRef.current?.contains(event.target as Node)) return;
       setPortForwardOpen(false);
       setHistoryPanelOpen(false);
-      onTransferPanelOpenChange(false);
     };
     window.addEventListener("mousedown", handlePointerDown);
     return () => window.removeEventListener("mousedown", handlePointerDown);
-  }, [historyPanelOpen, onTransferPanelOpenChange, portForwardOpen, transferPanelOpen]);
+  }, [historyPanelOpen, portForwardOpen]);
   const {
     files,
     currentPath,
     loading,
     error,
-    transfers,
     listDir,
     refresh,
     createDir,
@@ -162,10 +157,6 @@ export function WorkspaceFilePanel({
     upload,
     download,
     downloadEntries,
-    retryTransfer,
-    clearCompletedTransfers,
-    cancelTransfer,
-    dismissTransfer,
   } = useSFTP(connection?.sessionId);
   useEffect(() => {
     const panel = splitPanelRef.current;
@@ -239,7 +230,6 @@ export function WorkspaceFilePanel({
   const handlers = useMemo(
     () =>
       createWorkspaceFilePanelHandlers({
-        isEnglish,
         isTauriRuntime,
         defaultDownloadPath,
         confirm,
@@ -411,13 +401,13 @@ export function WorkspaceFilePanel({
         await createFileAtPath(inlineCreateDraft.basePath, name);
       }
       setInlineCreateDraft(null);
-      toast.success(isEnglish ? "Created successfully." : "创建成功。");
+      toast.success(labels.createSuccess);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
     } finally {
       inlineCreateCommittingRef.current = false;
     }
-  }, [createDirAtPath, createFileAtPath, inlineCreateDraft, isEnglish]);
+  }, [createDirAtPath, createFileAtPath, inlineCreateDraft, labels.createSuccess]);
 
   return (
     <section
@@ -471,14 +461,6 @@ export function WorkspaceFilePanel({
         portForwardOpen={portForwardOpen}
         setPortForwardOpen={setPortForwardOpen}
         portForwardLayerRef={portForwardLayerRef}
-        transferPanelOpen={transferPanelOpen}
-        transferPanelAnchor={transferPanelAnchor}
-        transferLayerRef={transferLayerRef}
-        transfers={transfers}
-        clearCompletedTransfers={clearCompletedTransfers}
-        retryTransfer={retryTransfer}
-        cancelTransfer={cancelTransfer}
-        dismissTransfer={dismissTransfer}
       />
       {!collapsed ? (
       <div className="relative min-h-0 flex-1 overflow-hidden">
@@ -532,7 +514,7 @@ export function WorkspaceFilePanel({
                 <div
                   role="separator"
                   aria-orientation="vertical"
-                  aria-label={isEnglish ? "Resize folder tree width" : "调整目录树宽度"}
+                  aria-label={labels.resizeTreeWidth}
                   className={cn(
                     "group relative h-full cursor-col-resize touch-none select-none",
                     isResizingTreePanel ? "bg-[var(--theme-accent-primary)]/20" : "bg-transparent"

@@ -1,28 +1,37 @@
 /* ---- remote-ops-client migration base styles ---- */
 /* Custom scrollbars (desktop-friendly) */
 ::-webkit-scrollbar {
-  width: 4px;
-  height: 4px;
+  width: 8px;
+  height: 8px;
 }
 
 ::-webkit-scrollbar-track {
   background: var(--app-scroll-track);
-  border-radius: 2px;
+  border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb {
   background: var(--app-scroll-thumb);
-  border-radius: 2px;
-  border: 0;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
   background: var(--app-scroll-thumb-hover);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--theme-glow-color) 72%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--theme-accent-primary) 10%, transparent),
+    0 0 14px color-mix(in srgb, var(--theme-glow-color) 42%, transparent);
 }
 
 .neon-text {
   text-shadow: 0 0 5px color-mix(in srgb, var(--theme-glow-color) 82%, transparent),
     0 0 10px color-mix(in srgb, var(--theme-glow-color) 56%, transparent),
     0 0 15px color-mix(in srgb, var(--theme-glow-color) 36%, transparent);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--theme-accent-primary) 24%, var(--theme-border-primary) 76%)
+    var(--app-scroll-track);
 }

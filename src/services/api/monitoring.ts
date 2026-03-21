@@ -41,6 +41,7 @@ export type DiskIoInfo = {
 export type ProcessInfo = {
   pid: number;
   name: string;
+  command: string;
   cpuUsage: number;
   memory: number;
   status: string;
@@ -50,6 +51,7 @@ export type ProcessInfo = {
 export type ProcessPreview = {
   pid: number;
   name: string;
+  command: string;
   cpuUsage: number;
   memory: number;
   status: string;

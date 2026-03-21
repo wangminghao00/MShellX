@@ -33,6 +33,7 @@ pub struct DiskInfo {
 pub struct ProcessInfo {
     pub pid: u32,
     pub name: String,
+    pub command: String,
     pub cpu_usage: f32,
     pub memory: u64,
     pub status: String,
@@ -44,6 +45,7 @@ pub struct ProcessInfo {
 pub struct ProcessPreview {
     pub pid: u32,
     pub name: String,
+    pub command: String,
     pub cpu_usage: f32,
     pub memory: u64,
     pub status: String,

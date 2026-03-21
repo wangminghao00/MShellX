@@ -5,7 +5,6 @@ use std::sync::{
 };
 
 use dashmap::DashMap;
-use tauri::ipc::{Channel, Response};
 use tokio::sync::Notify;
 
 use crate::errors::{AppError, Result};
@@ -16,8 +15,105 @@ use super::{
     DesktopViewerControlEventV2,
 };
 
-pub type DesktopControlChannel = Channel<DesktopViewerControlEventV2>;
-pub type DesktopFrameChannel = Channel<Response>;
+trait DesktopControlSink: Send + Sync {
+    fn send(&self, event: DesktopViewerControlEventV2) -> Result<()>;
+}
+
+trait DesktopFrameSink: Send + Sync {
+    fn send(&self, bytes: Vec<u8>) -> Result<()>;
+}
+
+struct FnDesktopControlSink<F>(F);
+
+impl<F> DesktopControlSink for FnDesktopControlSink<F>
+where
+    F: Fn(DesktopViewerControlEventV2) -> Result<()> + Send + Sync + 'static,
+{
+    fn send(&self, event: DesktopViewerControlEventV2) -> Result<()> {
+        (self.0)(event)
+    }
+}
+
+struct FnDesktopFrameSink<F>(F);
+
+impl<F> DesktopFrameSink for FnDesktopFrameSink<F>
+where
+    F: Fn(Vec<u8>) -> Result<()> + Send + Sync + 'static,
+{
+    fn send(&self, bytes: Vec<u8>) -> Result<()> {
+        (self.0)(bytes)
+    }
+}
+
+#[derive(Clone)]
+pub struct DesktopControlChannel {
+    inner: Arc<dyn DesktopControlSink>,
+}
+
+impl fmt::Debug for DesktopControlChannel {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("DesktopControlChannel(..)")
+    }
+}
+
+impl DesktopControlChannel {
+    pub fn new<F>(sender: F) -> Self
+    where
+        F: Fn(DesktopViewerControlEventV2) -> Result<()> + Send + Sync + 'static,
+    {
+        Self {
+            inner: Arc::new(FnDesktopControlSink(sender)),
+        }
+    }
+
+    pub fn from_tauri(channel: tauri::ipc::Channel<DesktopViewerControlEventV2>) -> Self {
+        Self::new(move |event| {
+            channel.send(event).map_err(|error| {
+                AppError::Other(format!("Send desktop viewer control event failed: {error}"))
+            })
+        })
+    }
+
+    pub fn send(&self, event: DesktopViewerControlEventV2) -> Result<()> {
+        self.inner.send(event)
+    }
+}
+
+#[derive(Clone)]
+pub struct DesktopFrameChannel {
+    inner: Arc<dyn DesktopFrameSink>,
+}
+
+impl fmt::Debug for DesktopFrameChannel {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("DesktopFrameChannel(..)")
+    }
+}
+
+impl DesktopFrameChannel {
+    pub fn new<F>(sender: F) -> Self
+    where
+        F: Fn(Vec<u8>) -> Result<()> + Send + Sync + 'static,
+    {
+        Self {
+            inner: Arc::new(FnDesktopFrameSink(sender)),
+        }
+    }
+
+    pub fn from_tauri(channel: tauri::ipc::Channel<tauri::ipc::Response>) -> Self {
+        Self::new(move |bytes| {
+            channel
+                .send(tauri::ipc::Response::new(bytes))
+                .map_err(|error| {
+                    AppError::Other(format!("Send desktop viewer frame failed: {error}"))
+                })
+        })
+    }
+
+    pub fn send(&self, bytes: Vec<u8>) -> Result<()> {
+        self.inner.send(bytes)
+    }
+}
 
 const DESKTOP_FRAME_SLOT_COUNT: usize = 4;
 const DESKTOP_FRAME_SLOT_CAPACITY: usize = 16 * 1024 * 1024;
@@ -123,9 +219,7 @@ impl DesktopViewerRegistry {
             .get(session_id)
             .map(|entry| entry.value().clone())
             .ok_or_else(|| AppError::SessionNotFound(session_id.to_string()))?;
-        attachment.control_channel.send(event).map_err(|error| {
-            AppError::Other(format!("Send desktop viewer control event failed: {error}"))
-        })
+        attachment.control_channel.send(event)
     }
 
     pub async fn send_frame_record(
@@ -262,10 +356,7 @@ impl DesktopViewerFrameQueue {
     }
 
     fn send_frame(&self, frame: DesktopFrameRingEntry) -> Result<()> {
-        self.inner
-            .frame_channel
-            .send(Response::new(frame.data.into_bytes()?))
-            .map_err(|error| AppError::Other(format!("Send desktop viewer frame failed: {error}")))
+        self.inner.frame_channel.send(frame.data.into_bytes()?)
     }
 
     fn close(&self) {
@@ -305,11 +396,10 @@ async fn run_frame_pump(
 
 #[cfg(test)]
 mod tests {
-    use super::DesktopViewerFrameQueue;
+    use super::{DesktopFrameChannel, DesktopViewerFrameQueue};
     use crate::protocols::shared::desktop::{
         DesktopFrameData, DesktopFrameRecordKindV2, DesktopFrameSlotPool,
     };
-    use tauri::ipc::Channel;
 
     fn slot_frame(pool: &DesktopFrameSlotPool, bytes: &[u8]) -> DesktopFrameData {
         let lease = pool
@@ -328,7 +418,7 @@ mod tests {
     #[test]
     fn closing_queue_releases_slot_backed_frames() {
         let pool = DesktopFrameSlotPool::new(1, 16).unwrap();
-        let queue = DesktopViewerFrameQueue::new(Channel::new(|_| Ok(())));
+        let queue = DesktopViewerFrameQueue::new(DesktopFrameChannel::new(|_| Ok(())));
         queue
             .enqueue(
                 DesktopFrameRecordKindV2::FullFrame,

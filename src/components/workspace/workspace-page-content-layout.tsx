@@ -44,7 +44,6 @@ type WorkspacePageContentLayoutProps = {
   uiProcesses: Array<{
     pid: number;
     name: string;
-    user: string;
     cpu: number;
     memory: string;
   }>;
@@ -297,6 +296,8 @@ export function WorkspacePageContentLayout({
         onClearRecent={clearRecentConnections}
         onReconnectActive={reconnectActiveTerminal}
         onDisconnectActive={disconnectActiveTerminal}
+        onOpenSystemInfo={openSystemInfo}
+        onOpenProcessManager={openProcessManager}
       />
     </div>
   );

@@ -1,4 +1,5 @@
 import type { WorkspaceConnectionTreeNode } from "@models/connections/connection-types";
+import type { Locale } from "@i18n/messages";
 
 export type ConnectionTreeNode = {
   id: string;
@@ -154,16 +155,32 @@ export function mapWorkspaceTreeNode(
   };
 }
 
-export function formatRelativeTime(timestamp: number, isEnglish: boolean) {
+export function formatRelativeTime(timestamp: number, locale: Locale) {
+  const isEnglish = locale === "en-US";
+  const isTraditionalChinese = locale === "zh-TW";
   const diffMinutes = Math.max(0, Math.floor((Date.now() - timestamp) / 60000));
-  if (diffMinutes < 1) return isEnglish ? "just now" : "刚刚";
+  if (diffMinutes < 1) {
+    return isEnglish ? "just now" : isTraditionalChinese ? "剛剛" : "刚刚";
+  }
   if (diffMinutes < 60) {
-    return isEnglish ? `${diffMinutes}m ago` : `${diffMinutes} 分钟前`;
+    return isEnglish
+      ? `${diffMinutes}m ago`
+      : isTraditionalChinese
+        ? `${diffMinutes} 分鐘前`
+        : `${diffMinutes} 分钟前`;
   }
   const diffHours = Math.floor(diffMinutes / 60);
   if (diffHours < 24) {
-    return isEnglish ? `${diffHours}h ago` : `${diffHours} 小时前`;
+    return isEnglish
+      ? `${diffHours}h ago`
+      : isTraditionalChinese
+        ? `${diffHours} 小時前`
+        : `${diffHours} 小时前`;
   }
   const diffDays = Math.floor(diffHours / 24);
-  return isEnglish ? `${diffDays}d ago` : `${diffDays} 天前`;
+  return isEnglish
+    ? `${diffDays}d ago`
+    : isTraditionalChinese
+      ? `${diffDays} 天前`
+      : `${diffDays} 天前`;
 }

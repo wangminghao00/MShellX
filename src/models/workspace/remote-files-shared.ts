@@ -46,8 +46,6 @@ export function getFilePanelLabels(isEnglish: boolean) {
     refresh: isEnglish ? "Refresh" : "刷新",
     upload: isEnglish ? "Upload" : "上传",
     download: isEnglish ? "Download" : "下载",
-    transfer: isEnglish ? "Transfers" : "传输队列",
-    clearDone: isEnglish ? "Clear Done" : "清理已完成",
     mkdir: isEnglish ? "New Folder" : "新建文件夹",
     mkfile: isEnglish ? "New File" : "新建文件",
     empty: isEnglish ? "No files in current directory." : "当前目录没有文件。",
@@ -86,8 +84,6 @@ export function getFilePanelLabels(isEnglish: boolean) {
     info: isEnglish ? "Info" : "信息",
     rename: isEnglish ? "Rename" : "重命名",
     remove: isEnglish ? "Delete" : "删除",
-    retry: isEnglish ? "Retry" : "重试",
-    dismiss: isEnglish ? "Dismiss" : "移除",
   };
 }
 

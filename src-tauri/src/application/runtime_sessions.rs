@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::runtime_state::{
     delete_runtime_snapshot, list_recoverable_connection_ids, upsert_runtime_snapshot,
@@ -19,9 +19,9 @@ use crate::protocols::adapters::{
     SshSessionAdapter, TelnetSessionAdapter, VncSessionAdapter,
 };
 use crate::protocols::shared::desktop::{
-    DesktopDisplaySize, DesktopProxyOptions, DesktopProxyType, RdpConnectOptions, VncColorLevel,
-    VncConnectOptions, VncCursorMode, VncEncryptionPolicy, VncPreferredEncoding, VncTlsMode,
-    VncAuthMode, DEFAULT_DESKTOP_HEIGHT, DEFAULT_DESKTOP_WIDTH,
+    DesktopDisplaySize, DesktopProxyOptions, DesktopProxyType, RdpConnectOptions, VncAuthMode,
+    VncColorLevel, VncConnectOptions, VncCursorMode, VncEncryptionPolicy, VncPreferredEncoding,
+    VncTlsMode, DEFAULT_DESKTOP_HEIGHT, DEFAULT_DESKTOP_WIDTH,
 };
 use crate::services::connections::ConnectionService;
 use crate::services::ssh::SshConnectionOptions;
@@ -34,7 +34,7 @@ use crate::types::{
     StartupVncViewerCliRequestDto,
 };
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TerminalConnectRequest {
     pub protocol: ConnectionProtocol,
@@ -59,14 +59,14 @@ pub struct TerminalConnectRequest {
     pub mosh_udp_port_range: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, Deserialize)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum OpenSessionKind {
     Terminal,
     Desktop,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopConnectRequest {
     pub protocol: ConnectionProtocol,
@@ -105,7 +105,7 @@ pub struct DesktopConnectRequest {
     pub relay_token: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenSessionRequest {
     pub kind: OpenSessionKind,
@@ -274,7 +274,7 @@ impl From<DesktopConnectRequest> for OpenSessionRequest {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RuntimeDesktopPreferences {
     pub profile: Option<crate::protocols::shared::desktop::DesktopPerformanceProfile>,
@@ -1258,9 +1258,7 @@ fn build_vnc_request(request: &DesktopConnectRequest) -> VncConnectOptions {
         .vnc_encryption_policy
         .as_deref()
         .map(VncEncryptionPolicy::from_config)
-        .unwrap_or_else(|| {
-            vnc_encryption_policy_from_legacy_tls_mode(request.tls_mode.as_deref())
-        });
+        .unwrap_or_else(|| vnc_encryption_policy_from_legacy_tls_mode(request.tls_mode.as_deref()));
     let tls_mode = request
         .tls_mode
         .as_deref()

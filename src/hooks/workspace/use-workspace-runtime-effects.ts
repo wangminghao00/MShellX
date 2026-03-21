@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import type { ReadonlyURLSearchParams } from "next/navigation";
 import { toast } from "sonner";
+import { ensureApiSuccess, ensureApiValue } from "@services/client/tauri-client";
 import {
   getDesktopSessionSnapshot,
   type DesktopSessionSnapshot,
@@ -16,6 +17,7 @@ import {
 } from "@models/workspace/workspace-protocols";
 import { getWorkspaceTerminalSessionId } from "@models/workspace/workspace-session";
 import type { ConnectionTreeNode } from "@models/workspace/workspace-page-model";
+import type { TranslateFn } from "@i18n/messages";
 
 type TerminalTab = WorkspaceTerminalTab;
 
@@ -28,7 +30,7 @@ type UseWorkspaceRuntimeEffectsArgs = {
     options?: { duplicate?: boolean },
   ) => Promise<void>;
   connectionTree: ConnectionTreeNode[];
-  isEnglish: boolean;
+  t: TranslateFn;
   reconnectWorkspaceSession: (terminal: TerminalTab) => Promise<string>;
   refreshTerminalWorkingDirectory: (
     terminalId: number,
@@ -72,7 +74,7 @@ function mapDesktopSnapshotStatus(
 
 function getDesktopStatusMessage(
   snapshot: DesktopSessionSnapshot,
-  isEnglish: boolean,
+  t: TranslateFn,
 ) {
   const mappedStatus = mapDesktopSnapshotStatus(snapshot);
   if (mappedStatus === "connected" || mappedStatus === "connecting" || mappedStatus === "reconnecting") {
@@ -82,21 +84,19 @@ function getDesktopStatusMessage(
     return snapshot.lastError;
   }
   if (mappedStatus === "degraded") {
-    return isEnglish
-      ? "Desktop worker is degraded under viewer backpressure."
-      : "桌面工作线程因查看器背压进入降级状态。";
+    return t("workspaceRuntime.desktopWorkerDegraded");
   }
   if (mappedStatus === "disconnected") {
-    return isEnglish ? "Desktop session disconnected." : "桌面会话已断开。";
+    return t("workspaceRuntime.desktopDisconnected");
   }
-  return isEnglish ? "Desktop session reported an error." : "桌面会话报告了错误。";
+  return t("workspaceRuntime.desktopErrored");
 }
 
 export function useWorkspaceRuntimeEffects({
   active,
   connectToTerminal,
   connectionTree,
-  isEnglish,
+  t,
   reconnectWorkspaceSession,
   refreshTerminalWorkingDirectory,
   searchParams,
@@ -141,7 +141,7 @@ export function useWorkspaceRuntimeEffects({
         }),
       );
     });
-  }, [active, isEnglish, setTerminals]);
+  }, [active, setTerminals]);
 
   useEffect(() => {
     if (!active) {
@@ -164,7 +164,7 @@ export function useWorkspaceRuntimeEffects({
       void Promise.all(
         desktopTargets.map(async (terminal) => {
           try {
-            const snapshot = await getDesktopSessionSnapshot(terminal.runtimeSessionId!);
+            const snapshot = ensureApiValue(await getDesktopSessionSnapshot(terminal.runtimeSessionId!));
             return { terminalId: terminal.id, snapshot };
           } catch (error) {
             return {
@@ -172,9 +172,7 @@ export function useWorkspaceRuntimeEffects({
               error:
                 error instanceof Error
                   ? error.message
-                  : isEnglish
-                    ? "Desktop session snapshot unavailable."
-                    : "桌面会话快照不可用。",
+                  : t("workspaceRuntime.desktopSnapshotUnavailable"),
             };
           }
         }),
@@ -204,7 +202,7 @@ export function useWorkspaceRuntimeEffects({
               return {
                 ...terminal,
                 status: nextStatus,
-                errorMessage: getDesktopStatusMessage(result.snapshot, isEnglish),
+                errorMessage: getDesktopStatusMessage(result.snapshot, t),
                 lastConnectedAt:
                   result.snapshot.metrics.connectedAt ?? terminal.lastConnectedAt,
                 lastHealthCheckAt: Date.now(),
@@ -226,7 +224,7 @@ export function useWorkspaceRuntimeEffects({
       cancelled = true;
       window.clearInterval(interval);
     };
-  }, [active, isEnglish, setTerminals]);
+  }, [active, setTerminals, t]);
 
   useEffect(() => {
     if (!active) {
@@ -238,7 +236,8 @@ export function useWorkspaceRuntimeEffects({
     startupCliLaunchHandledRef.current = true;
 
     void launchStartupVncCliRequest()
-      .then(async (launch) => {
+       .then(async (response) => {
+        const launch = ensureApiSuccess(response);
         if (!launch) {
           return;
         }
@@ -254,12 +253,10 @@ export function useWorkspaceRuntimeEffects({
         toast.error(
           error instanceof Error
             ? error.message
-            : isEnglish
-              ? "Failed to launch startup VNC viewer request."
-              : "启动 VNC 查看器命令行请求失败。",
+            : t("workspaceRuntime.startupVncLaunchFailed"),
         );
       });
-  }, [active, isEnglish, openStandaloneVncWindow]);
+  }, [active, openStandaloneVncWindow, t]);
 
   useEffect(() => {
     if (!active) return;
@@ -324,9 +321,7 @@ export function useWorkspaceRuntimeEffects({
             const message =
               error instanceof Error
                 ? error.message
-                : isEnglish
-                  ? "Auto reconnect failed"
-                  : "自动重连失败";
+                : t("workspaceRuntime.autoReconnectFailed");
             setTerminals((prev) =>
               prev.map((terminal) =>
                 terminal.id === terminalId
@@ -382,9 +377,7 @@ export function useWorkspaceRuntimeEffects({
         const message =
           error instanceof Error
             ? error.message
-            : isEnglish
-              ? "Auto reconnect failed"
-              : "自动重连失败";
+            : t("workspaceRuntime.autoReconnectFailed");
         setTerminals((prev) =>
           prev.map((terminal) =>
             terminal.id === terminalId
@@ -401,10 +394,10 @@ export function useWorkspaceRuntimeEffects({
       }
     },
     [
-      isEnglish,
       reconnectWorkspaceSession,
       refreshTerminalWorkingDirectory,
       setTerminals,
+      t,
       terminals,
     ],
   );
@@ -449,3 +442,5 @@ export function useWorkspaceRuntimeEffects({
     };
   }, [active, performAutoReconnect]);
 }
+
+

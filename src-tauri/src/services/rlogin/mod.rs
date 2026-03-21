@@ -62,9 +62,13 @@ impl RloginClient {
         username: &str,
         proxy: Option<DesktopProxyOptions>,
     ) -> Result<RloginSessionInfo> {
-        let stream =
-            connect_tcp_async(host, port, proxy.as_ref(), std::time::Duration::from_secs(10))
-                .await?;
+        let stream = connect_tcp_async(
+            host,
+            port,
+            proxy.as_ref(),
+            std::time::Duration::from_secs(10),
+        )
+        .await?;
 
         let (reader, writer) = stream.into_split();
         let writer = Arc::new(Mutex::new(writer));

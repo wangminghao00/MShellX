@@ -1,12 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { LoaderCircle, SendHorizontal, Square, Trash2 } from "lucide-react";
 import { Button } from "@components/ui/button";
 import type { AIAssistantMessage } from "@stores/assistant/use-ai-assistant-store";
+import { useI18n } from "@hooks/app/use-i18n";
 
 type AIAssistantChatPanelProps = {
-  isEnglish: boolean;
   messages: AIAssistantMessage[];
   busy: boolean;
   onSend: (value: string) => void;
@@ -14,35 +14,22 @@ type AIAssistantChatPanelProps = {
   onClear: () => void;
 };
 
-function formatTime(timestamp: number) {
-  return new Date(timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+function formatTime(timestamp: number, locale: string) {
+  return new Date(timestamp).toLocaleTimeString(locale, {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 export function AIAssistantChatPanel({
-  isEnglish,
   messages,
   busy,
   onSend,
   onStop,
   onClear,
 }: AIAssistantChatPanelProps) {
+  const { t, locale } = useI18n();
   const [draft, setDraft] = useState("");
-  const labels = useMemo(
-    () => ({
-      inputPlaceholder: isEnglish ? "Ask assistant to inspect this page..." : "让助手检查当前页面或执行操作...",
-      send: isEnglish ? "Send" : "发送",
-      stop: isEnglish ? "Stop" : "停止",
-      clear: isEnglish ? "Clear" : "清空",
-      empty: isEnglish ? "No messages yet." : "还没有消息。",
-      emptyHint: isEnglish
-        ? "Try: read current page, fetch workspace data, or prepare a change plan."
-        : "例如：读取当前页面、获取工作区数据、生成修改方案。",
-      roleUser: isEnglish ? "You" : "你",
-      roleAssistant: isEnglish ? "Assistant" : "助手",
-      roleSystem: isEnglish ? "System" : "系统",
-    }),
-    [isEnglish]
-  );
 
   const handleSubmit = () => {
     const value = draft.trim();
@@ -69,12 +56,12 @@ export function AIAssistantChatPanel({
               <div className="mb-1 flex items-center justify-between gap-2 text-[10px] text-[var(--theme-text-secondary)]">
                 <span className="font-medium">
                   {message.role === "user"
-                    ? labels.roleUser
+                    ? t("aiAssistant.roleUser")
                     : message.role === "assistant"
-                      ? labels.roleAssistant
-                      : labels.roleSystem}
+                      ? t("aiAssistant.roleAssistant")
+                      : t("aiAssistant.roleSystem")}
                 </span>
-                <span>{formatTime(message.createdAt)}</span>
+                <span>{formatTime(message.createdAt, locale)}</span>
               </div>
               <div className="whitespace-pre-wrap break-words text-[var(--theme-text-primary)]">
                 {message.content}
@@ -84,14 +71,14 @@ export function AIAssistantChatPanel({
         ) : (
           <div className="flex min-h-[120px] flex-1 items-center justify-center rounded-lg border border-dashed border-[color:var(--theme-border-primary)] px-4 text-center text-[11px] text-[var(--theme-text-secondary)]">
             <div>
-              <div className="font-medium">{labels.empty}</div>
-              <div className="mt-1">{labels.emptyHint}</div>
+              <div className="font-medium">{t("aiAssistant.empty")}</div>
+              <div className="mt-1">{t("aiAssistant.emptyHint")}</div>
             </div>
           </div>
         )}
       </div>
 
-        <div className="app-surface-card mt-2.5 rounded-xl p-2">
+      <div className="app-surface-card mt-2.5 rounded-xl p-2">
         <textarea
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
@@ -101,7 +88,7 @@ export function AIAssistantChatPanel({
               handleSubmit();
             }
           }}
-          placeholder={labels.inputPlaceholder}
+          placeholder={t("aiAssistant.inputPlaceholder")}
           className="h-20 w-full resize-none bg-transparent px-1 py-1.5 text-xs text-[var(--theme-text-primary)] outline-none placeholder:text-[var(--theme-text-tertiary)]"
         />
         <div className="mt-2 flex items-center justify-between">
@@ -113,7 +100,7 @@ export function AIAssistantChatPanel({
             className="h-7 px-2 text-[11px]"
           >
             <Trash2 className="h-3.5 w-3.5" />
-            {labels.clear}
+            {t("aiAssistant.clear")}
           </Button>
           <div className="flex items-center gap-1.5">
             {busy ? (
@@ -125,7 +112,7 @@ export function AIAssistantChatPanel({
                 className="h-7 px-2 text-[11px]"
               >
                 <Square className="h-3.5 w-3.5" />
-                {labels.stop}
+                {t("aiAssistant.stop")}
               </Button>
             ) : null}
             <Button
@@ -136,7 +123,7 @@ export function AIAssistantChatPanel({
               disabled={!draft.trim() || busy}
             >
               {busy ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <SendHorizontal className="h-3.5 w-3.5" />}
-              {labels.send}
+              {t("aiAssistant.send")}
             </Button>
           </div>
         </div>
@@ -144,4 +131,3 @@ export function AIAssistantChatPanel({
     </div>
   );
 }
-

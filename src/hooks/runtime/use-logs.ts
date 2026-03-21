@@ -9,6 +9,7 @@ import {
   setLogsEnabled,
   type LogEntry,
 } from "@services/api/logs";
+import { ensureApiArray, ensureApiSuccess } from "@services/client/tauri-client";
 
 export type { LogEntry };
 
@@ -18,7 +19,7 @@ export function useLogs() {
 
   useEffect(() => {
     void getLogs()
-      .then((entries) => setInitialLogs(entries))
+      .then((entries) => setInitialLogs(ensureApiArray(entries)))
       .catch(() => undefined);
   }, []);
 
@@ -34,12 +35,12 @@ export function useLogs() {
   ].slice(0, 500);
 
   const clear = async () => {
-    await clearLogs();
+    ensureApiSuccess(await clearLogs());
     setInitialLogs([]);
   };
 
   const setEnabled = async (enabled: boolean) => {
-    await setLogsEnabled(enabled);
+    ensureApiSuccess(await setLogsEnabled(enabled));
   };
 
   return {

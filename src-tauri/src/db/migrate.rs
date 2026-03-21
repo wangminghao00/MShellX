@@ -31,7 +31,9 @@ fn drop_legacy_connection_configs_table(connection: &Connection) -> Result<()> {
     connection
         .execute_batch("DROP TABLE IF EXISTS connection_configs;")
         .map_err(|error| {
-            AppError::Database(format!("Drop legacy connection_configs table failed: {error}"))
+            AppError::Database(format!(
+                "Drop legacy connection_configs table failed: {error}"
+            ))
         })?;
     Ok(())
 }
@@ -72,7 +74,6 @@ fn migrate_ssh_known_hosts_schema(connection: &Connection) -> Result<()> {
         })?;
     Ok(())
 }
-
 
 fn migrate_secrets_store_encryption(connection: &Connection) -> Result<()> {
     let mut stmt = connection

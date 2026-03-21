@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { Activity, BarChart3 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -9,31 +9,37 @@ import { SettingsChoice, SettingsGroup, SettingsInfoList, SettingsPane, Settings
 
 export function MonitorSettingsPanel() {
   const router = useRouter();
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const { config, updateConfig } = useConfigStore();
-  const isEnglish = locale === "en-US";
 
   const labels = {
-    refreshTitle: isEnglish ? "Refresh Interval" : "刷新间隔",
-    refreshDesc: isEnglish ? "Control monitor polling cadence." : "控制监控轮询节奏。",
-    speedFast: isEnglish ? "Fast" : "快速",
-    speedBalanced: isEnglish ? "Balanced" : "均衡",
-    speedLight: isEnglish ? "Low load" : "低负载",
-    panelTitle: isEnglish ? "Workspace Monitor Panels" : "工作区监控面板",
-    panelDesc: isEnglish ? "Control which monitor modules are visible." : "控制监控模块的显示状态。",
-    networkTrend: isEnglish ? "Network Trend" : "网络趋势",
-    networkTrendDesc: isEnglish ? "Show network charts in workspace monitor surfaces." : "在工作区监控视图中显示网络趋势图。",
-    presetTitle: isEnglish ? "Monitor Presets" : "监控预设",
-    presetDesc: isEnglish ? "Quickly balance freshness and render cost." : "快速平衡刷新及时性与渲染成本。",
-    snapshotTitle: isEnglish ? "Runtime Snapshot" : "运行时快照",
-    actionTitle: isEnglish ? "Actions" : "操作",
-    resetMonitor: isEnglish ? "Reset Monitor" : "重置监控",
-    resetMonitorDesc: isEnglish ? "Restore monitor settings to defaults." : "将监控设置恢复为默认值。",
-    openWorkspace: isEnglish ? "Open Workspace" : "打开工作区",
-    openWorkspaceDesc: isEnglish ? "Preview monitor surfaces in the workspace." : "在工作区中预览监控面板效果。",
-    refresh: isEnglish ? "Refresh" : "刷新",
-    chartPanel: isEnglish ? "Chart Panel" : "图表面板",
-    processPanel: isEnglish ? "Process Panel" : "进程面板",
+    refreshTitle: t("monitorSettings.refreshTitle"),
+    refreshDesc: t("monitorSettings.refreshDesc"),
+    speedFast: t("monitorSettings.speedFast"),
+    speedBalanced: t("monitorSettings.speedBalanced"),
+    speedLight: t("monitorSettings.speedLight"),
+    panelTitle: t("monitorSettings.panelTitle"),
+    panelDesc: t("monitorSettings.panelDesc"),
+    networkTrend: t("monitorSettings.networkTrend"),
+    networkTrendDesc: t("monitorSettings.networkTrendDesc"),
+    presetTitle: t("monitorSettings.presetTitle"),
+    presetDesc: t("monitorSettings.presetDesc"),
+    snapshotTitle: t("monitorSettings.snapshotTitle"),
+    actionTitle: t("monitorSettings.actionTitle"),
+    resetMonitor: t("monitorSettings.resetMonitor"),
+    resetMonitorDesc: t("monitorSettings.resetMonitorDesc"),
+    openWorkspace: t("monitorSettings.openWorkspace"),
+    openWorkspaceDesc: t("monitorSettings.openWorkspaceDesc"),
+    refresh: t("monitorSettings.refresh"),
+    chartPanel: t("monitorSettings.chartPanel"),
+    processPanel: t("monitorSettings.processPanel"),
+    realtime: t("monitorSettings.realtime"),
+    balanced: t("monitorSettings.balanced"),
+    light: t("monitorSettings.light"),
+    fullCharts: t("monitorSettings.fullCharts"),
+    recommended: t("monitorSettings.recommended"),
+    lowerCost: t("monitorSettings.lowerCost"),
+    signals: t("monitorSettings.signals"),
   };
 
   return (
@@ -49,7 +55,13 @@ export function MonitorSettingsPanel() {
                       key={interval}
                       active={config.monitorRefreshInterval === interval}
                       label={`${interval}ms`}
-                      description={interval <= 2000 ? labels.speedFast : interval === 5000 ? labels.speedBalanced : labels.speedLight}
+                      description={
+                        interval <= 2000
+                          ? labels.speedFast
+                          : interval === 5000
+                            ? labels.speedBalanced
+                            : labels.speedLight
+                      }
                       onClick={() => updateConfig({ monitorRefreshInterval: interval })}
                       accent="var(--theme-accent-primary)"
                     />
@@ -80,9 +92,9 @@ export function MonitorSettingsPanel() {
         <SettingsPane>
           <SettingsGroup title={labels.presetTitle} subtitle={labels.presetDesc}>
             <div className="grid gap-2 sm:grid-cols-3">
-              <SettingsChoice active={config.monitorRefreshInterval === 1000 && config.monitorShowNetworkChart && config.monitorShowProcessList} label={isEnglish ? "Realtime" : "实时"} description="1000ms · full charts" onClick={() => updateConfig({ monitorRefreshInterval: 1000, monitorShowNetworkChart: true, monitorShowProcessList: true })} accent="var(--theme-success)" />
-              <SettingsChoice active={config.monitorRefreshInterval === 5000 && config.monitorShowNetworkChart && config.monitorShowProcessList} label={isEnglish ? "Balanced" : "均衡"} description="5000ms · recommended" onClick={() => updateConfig({ monitorRefreshInterval: 5000, monitorShowNetworkChart: true, monitorShowProcessList: true })} accent="var(--theme-accent-primary)" />
-              <SettingsChoice active={config.monitorRefreshInterval === 10000 && !config.monitorShowNetworkChart} label={isEnglish ? "Light" : "轻量"} description="10000ms · lower cost" onClick={() => updateConfig({ monitorRefreshInterval: 10000, monitorShowNetworkChart: false, monitorShowProcessList: true })} accent="var(--theme-warning)" />
+              <SettingsChoice active={config.monitorRefreshInterval === 1000 && config.monitorShowNetworkChart && config.monitorShowProcessList} label={labels.realtime} description={labels.fullCharts} onClick={() => updateConfig({ monitorRefreshInterval: 1000, monitorShowNetworkChart: true, monitorShowProcessList: true })} accent="var(--theme-success)" />
+              <SettingsChoice active={config.monitorRefreshInterval === 5000 && config.monitorShowNetworkChart && config.monitorShowProcessList} label={labels.balanced} description={labels.recommended} onClick={() => updateConfig({ monitorRefreshInterval: 5000, monitorShowNetworkChart: true, monitorShowProcessList: true })} accent="var(--theme-accent-primary)" />
+              <SettingsChoice active={config.monitorRefreshInterval === 10000 && !config.monitorShowNetworkChart} label={labels.light} description={labels.lowerCost} onClick={() => updateConfig({ monitorRefreshInterval: 10000, monitorShowNetworkChart: false, monitorShowProcessList: true })} accent="var(--theme-warning)" />
             </div>
           </SettingsGroup>
         </SettingsPane>
@@ -103,11 +115,11 @@ export function MonitorSettingsPanel() {
           <SettingsGroup title={labels.actionTitle}>
             <div className="grid gap-2">
               <SettingsChoice active label={labels.resetMonitor} description={labels.resetMonitorDesc} onClick={() => updateConfig({ monitorRefreshInterval: DEFAULT_CONFIG.monitorRefreshInterval, monitorShowNetworkChart: DEFAULT_CONFIG.monitorShowNetworkChart, monitorShowProcessList: DEFAULT_CONFIG.monitorShowProcessList })} accent="var(--theme-error)" />
-              <SettingsChoice active label={labels.openWorkspace} description={labels.openWorkspaceDesc} onClick={() => router.push('/workspace')} accent="var(--theme-accent-secondary)" />
+              <SettingsChoice active label={labels.openWorkspace} description={labels.openWorkspaceDesc} onClick={() => router.push("/workspace")} accent="var(--theme-accent-secondary)" />
             </div>
           </SettingsGroup>
 
-          <SettingsGroup title={isEnglish ? "Signals" : "监控信号"}>
+          <SettingsGroup title={labels.signals}>
             <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
               <div className="app-surface-dense rounded-2xl px-3 py-2.5">
                 <div className="mb-1 inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.12em] text-[color:var(--theme-text-secondary)]">

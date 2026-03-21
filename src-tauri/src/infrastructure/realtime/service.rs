@@ -63,7 +63,7 @@ struct TerminalHistoryBuffer {
 
 impl TerminalHistoryBuffer {
     fn push(&self, payload: &TerminalEventPayload) {
-        match payload.kind {
+        match payload.kind.as_str() {
             "output" | "error" => self.push_stream(payload),
             _ => {}
         }
@@ -80,7 +80,7 @@ impl TerminalHistoryBuffer {
                     .map(|entry| TerminalEventPayload {
                         seq: entry.payload.seq,
                         session_id: session_id.to_string(),
-                        kind: entry.payload.kind,
+                        kind: entry.payload.kind.clone(),
                         data: entry.payload.data.clone(),
                     })
                     .collect()
@@ -190,6 +190,12 @@ impl SessionMonitorDemand {
 struct SubscriptionState {
     connection_id: String,
     request: RealtimeSubscribeRequest,
+}
+
+#[derive(Debug, Clone)]
+struct TerminalViewOwner {
+    connection_id: String,
+    window_id: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -320,7 +326,7 @@ enum RealtimeServerMessage {
     },
     TerminalEvent {
         session_id: String,
-        kind: &'static str,
+        kind: String,
         data: String,
         seq: u64,
     },
@@ -365,6 +371,7 @@ pub struct WebSocketService {
     terminal_history: Arc<DashMap<String, Arc<TerminalHistoryBuffer>>>,
     connections: Arc<DashMap<String, RealtimeConnection>>,
     subscriptions: Arc<DashMap<String, SubscriptionState>>,
+    terminal_view_owners: Arc<DashMap<String, TerminalViewOwner>>,
     session_supervisors: Arc<DashMap<String, SessionSupervisorHandle>>,
 }
 
@@ -391,6 +398,7 @@ impl WebSocketService {
             terminal_history: Arc::new(DashMap::new()),
             connections: Arc::new(DashMap::new()),
             subscriptions: Arc::new(DashMap::new()),
+            terminal_view_owners: Arc::new(DashMap::new()),
             session_supervisors: Arc::new(DashMap::new()),
         }
     }
@@ -413,7 +421,7 @@ impl WebSocketService {
     pub async fn get_config(&self, window_id: String) -> Result<WebSocketRuntimeConfig> {
         let runtime = self.ensure_server_started().await?;
         Ok(WebSocketRuntimeConfig {
-            transport: "native-websocket",
+            transport: "native-websocket".to_string(),
             url: runtime.url,
             token: runtime.token,
             window_id,
@@ -589,7 +597,7 @@ impl WebSocketService {
         Ok(())
     }
 
-    pub fn broadcast_terminal_event(&self, session_id: &str, kind: &'static str, data: &str) {
+    pub fn broadcast_terminal_event(&self, session_id: &str, kind: &str, data: &str) {
         let payload = self.push_terminal_event(session_id, kind, data);
         self.history_buffer(session_id).push(&payload);
         self.send_terminal_event_to_slots(session_id, &payload);
@@ -617,6 +625,17 @@ impl WebSocketService {
                 if data.is_empty() {
                     return Ok(());
                 }
+                if !self.ensure_terminal_view_owner(&session_id, connection_id, window_id) {
+                    self.send_to_connection(
+                        connection_id,
+                        RealtimeServerMessage::Error {
+                            message: format!(
+                                "Terminal session {session_id} is currently controlled by another window"
+                            ),
+                        },
+                    );
+                    return Ok(());
+                }
                 self.registry.terminal(&session_id)?.write(&data).await?;
             }
             RealtimeClientMessage::TerminalResize {
@@ -624,6 +643,17 @@ impl WebSocketService {
                 rows,
                 cols,
             } => {
+                if !self.ensure_terminal_view_owner(&session_id, connection_id, window_id) {
+                    self.send_to_connection(
+                        connection_id,
+                        RealtimeServerMessage::Error {
+                            message: format!(
+                                "Terminal session {session_id} is currently controlled by another window"
+                            ),
+                        },
+                    );
+                    return Ok(());
+                }
                 self.registry
                     .terminal(&session_id)?
                     .resize(rows, cols)
@@ -668,6 +698,16 @@ impl WebSocketService {
 
         match &request {
             RealtimeSubscribeRequest::ActiveTerminalView { session_id, .. } => {
+                if let Some(previous_session_id) = old_session_id {
+                    if previous_session_id != *session_id {
+                        self.release_terminal_view_owner(
+                            &previous_session_id,
+                            connection_id,
+                            window_id,
+                        );
+                    }
+                }
+                self.assign_terminal_view_owner(session_id, connection_id, window_id);
                 let snapshot = match self.registry.terminal(session_id) {
                     Ok(terminal) => terminal.snapshot().await.unwrap_or_default(),
                     Err(_) => self.snapshot_buffer(session_id),
@@ -706,6 +746,9 @@ impl WebSocketService {
         let slot_key = build_slot_key(window_id, slot_id);
         let removed = self.subscriptions.remove(&slot_key);
         if let Some((_, subscription)) = removed {
+            if let RealtimeSubscribeRequest::ActiveTerminalView { session_id, .. } = &subscription.request {
+                self.release_terminal_view_owner(session_id, &subscription.connection_id, window_id);
+            }
             self.send_to_connection(
                 &subscription.connection_id,
                 RealtimeServerMessage::Unsubscribed {
@@ -735,6 +778,13 @@ impl WebSocketService {
         let mut sessions_to_notify = HashSet::new();
         for key in removed {
             if let Some((_, subscription)) = self.subscriptions.remove(&key) {
+                if let RealtimeSubscribeRequest::ActiveTerminalView { session_id, .. } = &subscription.request {
+                    self.release_terminal_view_owner(
+                        session_id,
+                        &subscription.connection_id,
+                        window_id_from_slot_key(&key),
+                    );
+                }
                 if !matches!(
                     subscription.request,
                     RealtimeSubscribeRequest::ActiveTerminalView { .. }
@@ -747,6 +797,46 @@ impl WebSocketService {
         for session_id in sessions_to_notify {
             self.notify_supervisor(&session_id).await;
         }
+    }
+
+    fn assign_terminal_view_owner(&self, session_id: &str, connection_id: &str, window_id: &str) {
+        self.terminal_view_owners.insert(
+            session_id.to_string(),
+            TerminalViewOwner {
+                connection_id: connection_id.to_string(),
+                window_id: window_id.to_string(),
+            },
+        );
+    }
+
+    fn release_terminal_view_owner(
+        &self,
+        session_id: &str,
+        connection_id: &str,
+        window_id: &str,
+    ) {
+        if self
+            .terminal_view_owners
+            .get(session_id)
+            .is_some_and(|entry| {
+                entry.connection_id == connection_id && entry.window_id == window_id
+            })
+        {
+            self.terminal_view_owners.remove(session_id);
+        }
+    }
+
+    fn ensure_terminal_view_owner(
+        &self,
+        session_id: &str,
+        connection_id: &str,
+        window_id: &str,
+    ) -> bool {
+        if let Some(entry) = self.terminal_view_owners.get(session_id) {
+            return entry.connection_id == connection_id && entry.window_id == window_id;
+        }
+        self.assign_terminal_view_owner(session_id, connection_id, window_id);
+        true
     }
 
     async fn ensure_supervisor(&self, session_id: &str) -> Result<()> {
@@ -1008,7 +1098,7 @@ impl WebSocketService {
                         &entry.value().connection_id,
                         RealtimeServerMessage::TerminalEvent {
                             session_id: payload.session_id.clone(),
-                            kind: payload.kind,
+                            kind: payload.kind.clone(),
                             data: payload.data.clone(),
                             seq: payload.seq,
                         },
@@ -1018,7 +1108,7 @@ impl WebSocketService {
         }
     }
 
-    fn broadcast_session_status_if_needed(&self, session_id: &str, kind: &'static str, data: &str) {
+    fn broadcast_session_status_if_needed(&self, session_id: &str, kind: &str, data: &str) {
         let status = if kind == "status" && data == "connected" {
             Some(("connected".to_string(), None))
         } else if kind == "status" && data.starts_with("closed") {
@@ -1061,13 +1151,13 @@ impl WebSocketService {
     fn push_terminal_event(
         &self,
         session_id: &str,
-        kind: &'static str,
+        kind: &str,
         data: &str,
     ) -> TerminalEventPayload {
         TerminalEventPayload {
             seq: self.next_terminal_seq(session_id),
             session_id: session_id.to_string(),
-            kind,
+            kind: kind.to_string(),
             data: data.to_string(),
         }
     }
@@ -1082,6 +1172,13 @@ impl WebSocketService {
 
 fn build_slot_key(window_id: &str, slot_id: &str) -> String {
     format!("{window_id}:{slot_id}")
+}
+
+fn window_id_from_slot_key(slot_key: &str) -> &str {
+    slot_key
+        .rsplit_once(':')
+        .map(|(window_id, _)| window_id)
+        .unwrap_or(slot_key)
 }
 
 fn count_terminal_history_lines(data: &str) -> usize {
@@ -1108,6 +1205,7 @@ fn build_process_detail_page(
             }
 
             process.name.to_lowercase().contains(&normalized_query)
+                || process.command.to_lowercase().contains(&normalized_query)
                 || process.pid.to_string().contains(&normalized_query)
         })
         .cloned()

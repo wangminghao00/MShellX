@@ -11,6 +11,7 @@ import {
   type SchedulerTaskDefinition,
   type SchedulerTaskEvent,
 } from "@services/api/scheduler";
+import { ensureApiArray, ensureApiSuccess } from "@services/client/tauri-client";
 
 export type { SchedulerTaskDefinition, SchedulerTaskEvent };
 
@@ -44,11 +45,18 @@ export function useScheduler(enabled = true) {
   return useMemo(
     () => ({
       events,
-      upsertTask: upsertSchedulerTask,
-      removeTask: removeSchedulerTask,
-      runNow: runSchedulerTaskNow,
-      listTasks: listSchedulerTasks,
-      listRuns: listSchedulerRuns,
+      upsertTask: async (task: SchedulerTaskDefinition) => {
+        ensureApiSuccess(await upsertSchedulerTask(task));
+      },
+      removeTask: async (taskId: string) => {
+        ensureApiSuccess(await removeSchedulerTask(taskId));
+      },
+      runNow: async (taskId: string) => {
+        ensureApiSuccess(await runSchedulerTaskNow(taskId));
+      },
+      listTasks: async () => ensureApiArray(await listSchedulerTasks()),
+      listRuns: async (taskId?: string) =>
+        ensureApiArray(await listSchedulerRuns(taskId)),
     }),
     [events],
   );

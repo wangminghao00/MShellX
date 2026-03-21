@@ -33,6 +33,7 @@ import {
   writeStoredWorkspaceNodes,
 } from "@services/workspace/workspace-script-tree-storage";
 import { useAppDialog } from "@hooks/app/use-app-dialog";
+import { useI18n } from "@hooks/app/use-i18n";
 
 export type WorkspaceScriptSessionTarget = {
   sessionId: string;
@@ -84,6 +85,7 @@ export function WorkspaceScriptPanel({
   currentSessionId,
   sessionTargets: _sessionTargets,
 }: WorkspaceScriptPanelProps) {
+  const { t } = useI18n();
   void _sessionTargets;
   const [nodes, setNodes] = useState<WorkspaceScriptNode[]>([]);
   const [ready, setReady] = useState(false);
@@ -102,25 +104,25 @@ export function WorkspaceScriptPanel({
 
   const labels = useMemo(
     () => ({
-      emptyTree: isEnglish ? "No scripts available." : "暂无脚本数据。",
-      createFolder: isEnglish ? "New Folder" : "新建文件夹",
-      createScript: isEnglish ? "New Script" : "新建脚本",
-      rename: isEnglish ? "Rename" : "重命名",
-      remove: isEnglish ? "Delete" : "删除",
-      createFolderPrompt: isEnglish ? "Folder name" : "文件夹名称",
-      createScriptPrompt: isEnglish ? "Script name" : "脚本名称",
-      renamePrompt: isEnglish ? "Rename to" : "重命名为",
-      deleteConfirm: isEnglish ? "Delete selected item?" : "确认删除当前项目吗？",
-      reset: isEnglish ? "Reset" : "重置",
-      save: isEnglish ? "Save" : "保存",
-      saveDone: isEnglish ? "Saved." : "已保存。",
-      sendScript: isEnglish ? "Send Script" : "发送脚本",
-      sendNoTarget: isEnglish ? "Current session is unavailable." : "当前会话不可用。",
-      sendOnlyScript: isEnglish ? "Only script items can be sent." : "仅脚本项可发送。",
-      sendEmpty: isEnglish ? "Script content is empty." : "脚本内容为空。",
-      sendDone: isEnglish ? "Script sent to current session." : "脚本已发送到当前会话。",
+      emptyTree: t("workspaceScripts.emptyTree"),
+      createFolder: t("workspaceScripts.newFolder"),
+      createScript: t("workspaceScripts.newScript"),
+      rename: t("workspaceScripts.rename"),
+      remove: t("workspaceScripts.remove"),
+      createFolderPrompt: t("workspaceScripts.createFolderPrompt"),
+      createScriptPrompt: t("workspaceScripts.createScriptPrompt"),
+      renamePrompt: t("workspaceFiles.renamePrompt"),
+      deleteConfirm: t("workspaceScripts.deleteConfirm"),
+      reset: t("workspaceScripts.reset"),
+      save: t("workspaceScripts.save"),
+      saveDone: t("workspaceScripts.saveDone"),
+      sendScript: t("workspaceScripts.sendScript"),
+      sendNoTarget: t("workspaceScripts.sendNoCurrent"),
+      sendOnlyScript: t("workspaceScripts.sendOnlyScript"),
+      sendEmpty: t("workspaceScripts.sendEmpty"),
+      sendDone: t("workspaceScripts.sentCurrent"),
     }),
-    [isEnglish],
+    [t],
   );
 
   useEffect(() => {
@@ -346,12 +348,12 @@ export function WorkspaceScriptPanel({
     const node = nodes.find((item) => item.id === targetId);
     if (!node) return;
     const value = await prompt({
-      title: isEnglish ? "Rename Item" : "重命名",
+      title: t("workspaceScripts.renameItemTitle"),
       message: labels.renamePrompt,
       defaultValue: node.name,
       placeholder: node.name,
-      confirmText: isEnglish ? "Rename" : "重命名",
-      cancelText: isEnglish ? "Cancel" : "取消",
+      confirmText: t("workspaceScripts.renameAction"),
+      cancelText: t("common.cancel"),
     });
     if (!value?.trim()) return;
     const now = Date.now();
@@ -360,15 +362,15 @@ export function WorkspaceScriptPanel({
         item.id === node.id ? { ...item, name: value.trim(), updatedAt: now } : item,
       ),
     );
-  }, [isEnglish, labels.renamePrompt, nodes, prompt]);
+  }, [labels.renamePrompt, nodes, prompt, t]);
 
   const removeNode = useCallback(async (targetId: string | null) => {
     if (!targetId) return;
     const confirmed = await confirm({
-      title: isEnglish ? "Delete Item" : "删除项目",
+      title: t("workspaceScripts.deleteItemTitle"),
       message: labels.deleteConfirm,
-      confirmText: isEnglish ? "Delete" : "删除",
-      cancelText: isEnglish ? "Cancel" : "取消",
+      confirmText: t("workspaceFiles.deleteConfirmText"),
+      cancelText: t("common.cancel"),
       destructive: true,
     });
     if (!confirmed) return;
@@ -384,7 +386,7 @@ export function WorkspaceScriptPanel({
     setNodes((prev) => prev.filter((node) => !removeIds.has(node.id)));
     setExpandedFolderIds((prev) => prev.filter((id) => !removeIds.has(id)));
     setSelectedNodeId((prev) => (prev && removeIds.has(prev) ? null : prev));
-  }, [childrenMap, confirm, isEnglish, labels.deleteConfirm]);
+  }, [childrenMap, confirm, labels.deleteConfirm, t]);
 
   useEffect(() => {
     if (!treeMenu) return;

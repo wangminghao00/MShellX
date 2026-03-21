@@ -68,7 +68,14 @@ pub(crate) fn route_label(request: &DesktopConnectionRequest) -> String {
         "proxy" => request
             .proxy
             .as_ref()
-            .map(|proxy| format!("{} proxy {}:{}", proxy.proxy_type.label(), proxy.host, proxy.port))
+            .map(|proxy| {
+                format!(
+                    "{} proxy {}:{}",
+                    proxy.proxy_type.label(),
+                    proxy.host,
+                    proxy.port
+                )
+            })
             .unwrap_or_else(|| "proxy".to_string()),
         "relay" => request
             .relay_endpoint

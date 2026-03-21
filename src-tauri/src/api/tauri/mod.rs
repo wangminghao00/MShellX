@@ -12,6 +12,7 @@ pub mod ssh_known_hosts;
 pub mod support;
 pub mod system;
 pub mod terminal_sessions;
+pub mod workspace_windows;
 
 macro_rules! command_handler {
     () => {
@@ -96,8 +97,19 @@ macro_rules! command_handler {
             $crate::api::tauri::scheduler::scheduler_list_runs,
             $crate::api::tauri::system::system_get_install_dir,
             $crate::api::tauri::realtime::realtime_get_config,
+            $crate::api::tauri::workspace_windows::workspace_windows_create_intent,
+            $crate::api::tauri::workspace_windows::workspace_windows_claim_intent,
+            $crate::api::tauri::workspace_windows::workspace_windows_commit_intent,
+            $crate::api::tauri::workspace_windows::workspace_windows_abort_intent,
+            $crate::api::tauri::workspace_windows::workspace_windows_get_intent,
+            $crate::api::tauri::workspace_windows::workspace_windows_spawn_process,
+            $crate::api::tauri::workspace_windows::workspace_windows_get_launch_context,
         ]
     };
 }
 
 pub(crate) use command_handler;
+
+
+
+

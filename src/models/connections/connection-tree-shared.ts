@@ -16,7 +16,13 @@ export function isFolderNode(
 export function isConfigNode(
   node: ConnectionNode | null | undefined,
 ): node is ConnectionConfigNode {
-  return Boolean(node && node.kind === "config");
+  return Boolean(
+    node &&
+      node.kind === "config" &&
+      protocolFromUnknown((node as Partial<ConnectionConfigNode>).protocol) !== null &&
+      typeof (node as Partial<ConnectionConfigNode>).host === "string" &&
+      typeof (node as Partial<ConnectionConfigNode>).username === "string",
+  );
 }
 
 export function defaultPortByProtocol(protocol: ConnectionProtocol): number {

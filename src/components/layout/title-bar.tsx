@@ -12,7 +12,7 @@ export function TitleBar() {
   const [isMaximized, setIsMaximized] = useState(false);
   const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
   const closeConfirmRef = useRef<HTMLDivElement | null>(null);
-  const { t, isEnglish } = useI18n();
+  const { t } = useI18n();
 
   useEffect(() => {
     let unlisten: (() => void) | null = null;
@@ -199,12 +199,10 @@ export function TitleBar() {
                 }}
               >
                 <div className="mb-1 text-center text-base font-semibold text-[color:var(--theme-text-primary)]">
-                  {isEnglish ? "Close MShellX?" : "关闭 MShellX？"}
+                  {t("titleBar.closeConfirmTitle")}
                 </div>
                 <div className="mb-4 text-center text-sm leading-6 text-[color:var(--theme-text-secondary)]">
-                  {isEnglish
-                    ? "You can minimize the app to the system tray or confirm to exit."
-                    : "你可以将应用最小化到系统托盘，或确认直接退出。"}
+                  {t("titleBar.closeConfirmHint")}
                 </div>
                 <div className="flex items-center justify-center gap-2">
                   <Button
@@ -214,7 +212,7 @@ export function TitleBar() {
                     className="h-9 rounded-full px-4"
                     onClick={handleHideToTray}
                   >
-                    {isEnglish ? "Minimize to Tray" : "最小化到托盘"}
+                    {t("titleBar.minimizeToTray")}
                   </Button>
                   <Button
                     type="button"
@@ -223,7 +221,7 @@ export function TitleBar() {
                     className="h-9 rounded-full px-4"
                     onClick={handleConfirmClose}
                   >
-                    {isEnglish ? "Confirm Exit" : "确认退出"}
+                    {t("titleBar.confirmExit")}
                   </Button>
                 </div>
               </div>
@@ -234,3 +232,6 @@ export function TitleBar() {
     </div>
   );
 }
+
+
+

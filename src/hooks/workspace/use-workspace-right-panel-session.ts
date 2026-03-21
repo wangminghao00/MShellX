@@ -6,6 +6,7 @@ import { getWorkspaceTerminalSessionId } from "@models/workspace/workspace-sessi
 import { useSftpTransferStore } from "@stores/transfer/use-sftp-transfer-store";
 import type { TerminalHandle } from "@components/terminal/terminal-view";
 import type { TerminalTab } from "@models/workspace/workspace-right-panel-types";
+import type { TranslateFn } from "@i18n/messages";
 
 function searchStatesEqual(
   left: NonNullable<TerminalTab["search"]>,
@@ -24,7 +25,7 @@ type Args = {
   terminals: TerminalTab[];
   activeTerminalId: number | null;
   setTerminals: React.Dispatch<React.SetStateAction<TerminalTab[]>>;
-  isEnglish: boolean;
+  t: TranslateFn;
   getTerminalHandle: (terminalId: number | null | undefined) => TerminalHandle | null;
 };
 
@@ -33,7 +34,7 @@ export function useWorkspaceRightPanelSession({
   terminals,
   activeTerminalId,
   setTerminals,
-  isEnglish,
+  t,
   getTerminalHandle,
 }: Args) {
   const allTransfers = useSftpTransferStore((state) => state.transfers);
@@ -130,9 +131,7 @@ export function useWorkspaceRightPanelSession({
   const handleTerminalSessionMissing = useCallback(
     (sessionId: string, message: string) => {
       const fallbackMessage = message.includes("Session not found")
-        ? isEnglish
-          ? "Shell session expired. Please reconnect."
-          : "Shell 会话已失效，请重新连接。"
+        ? t("workspace.shellSessionExpired")
         : message;
 
       setTerminals((prev) => {
@@ -145,7 +144,6 @@ export function useWorkspaceRightPanelSession({
           changed = true;
           return {
             ...terminal,
-            terminalSessionId: undefined,
             status: "error" as const,
             errorMessage: fallbackMessage,
             search: terminal.search
@@ -163,11 +161,12 @@ export function useWorkspaceRightPanelSession({
         return changed ? next : prev;
       });
     },
-    [isEnglish, setTerminals],
+    [setTerminals, t],
   );
 
   const activeConnection =
     activeTerminal &&
+    activeTerminal.transferState !== "transferring" &&
     activeTerminal.kind !== "launcher" &&
     hasWorkspaceProtocolCapability(activeTerminal.protocol, "fileTransfer")
       ? {

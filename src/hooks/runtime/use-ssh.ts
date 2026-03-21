@@ -10,6 +10,7 @@ import {
 } from "@services/api/port-forwards";
 import { runRemoteCommand, type RemoteExecResult } from "@services/api/remote-exec";
 import { openTerminalSession } from "@services/api/terminal-sessions";
+import { ensureApiArray, ensureApiSuccess, ensureApiValue } from "@services/client/tauri-client";
 import type { TerminalConnectRequest } from "@models/runtime/runtime-types";
 import type { SshAuthMode } from "@models/connections/connection-types";
 
@@ -80,7 +81,7 @@ export function useSSH() {
     async (opts: SSHConnectionOptions) => {
       setConnecting(true);
       try {
-        const session = await withError(() =>
+        const response = await withError(() =>
           openTerminalSession({
             protocol: opts.protocol ?? "ssh",
             host: opts.host,
@@ -109,7 +110,7 @@ export function useSSH() {
             moshUdpPortRange: opts.moshUdpPortRange ?? null,
           } satisfies TerminalConnectRequest),
         );
-        return session.sessionId;
+        return ensureApiValue(response).sessionId;
       } finally {
         setConnecting(false);
       }
@@ -117,15 +118,16 @@ export function useSSH() {
     [withError],
   );
 
-  const exec = useCallback((sessionId: string, command: string): Promise<RemoteExecResult> => {
-    return runRemoteCommand(sessionId, command);
+  const exec = useCallback(async (sessionId: string, command: string): Promise<RemoteExecResult> => {
+    return ensureApiValue(await runRemoteCommand(sessionId, command));
   }, []);
 
   const startLocalForward = useCallback(
     async (options: LocalPortForwardOptions) => {
       setForwarding(true);
       try {
-        const forward = await withError(() => startLocalPortForward(options));
+        const response = await withError(() => startLocalPortForward(options));
+        const forward = ensureApiValue(response);
         setForwards((prev) => [forward, ...prev.filter((item) => item.id !== forward.id)]);
         return forward;
       } finally {
@@ -139,7 +141,8 @@ export function useSSH() {
     async (sessionId: string, forwardId: string) => {
       setForwarding(true);
       try {
-        await withError(() => stopPortForward({ sessionId, forwardId }));
+        const response = await withError(() => stopPortForward({ sessionId, forwardId }));
+        ensureApiSuccess(response);
         setForwards((prev) => prev.filter((item) => item.id !== forwardId));
       } finally {
         setForwarding(false);
@@ -157,8 +160,9 @@ export function useSSH() {
       setForwarding(true);
       try {
         const result = await withError(() => listPortForwards(sessionId));
-        setForwards(result);
-        return result;
+        const rows = ensureApiArray(result);
+        setForwards(rows);
+        return rows;
       } finally {
         setForwarding(false);
       }
@@ -170,7 +174,8 @@ export function useSSH() {
     async (options: RemotePortForwardOptions) => {
       setForwarding(true);
       try {
-        const forward = await withError(() => startRemotePortForward(options));
+        const response = await withError(() => startRemotePortForward(options));
+        const forward = ensureApiValue(response);
         setForwards((prev) => [forward, ...prev.filter((item) => item.id !== forward.id)]);
         return forward;
       } finally {

@@ -37,12 +37,14 @@ import {
   type VncTrustedCertificate,
 } from "@services/api/desktop-sessions";
 import { closeRuntimeSession, reconnectRuntimeSession } from "@services/api/runtime-sessions";
+import { ensureApiArray, ensureApiSuccess, ensureApiValue } from "@services/client/tauri-client";
 import { createVncWheelButtonPulses, mapDesktopPointerButtons } from "@models/runtime/vnc-pointer";
 import { useConfigStore } from "@stores/config/use-config-store";
 import { WorkspaceDesktopSidebar } from "./workspace-desktop-sidebar";
 import { Button } from "@components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@components/ui/select";
 import { cn } from "@utils/cn";
+import { useI18n } from "@hooks/app/use-i18n";
 
 type WorkspaceDesktopViewProps = {
   sessionId: string;
@@ -56,10 +58,10 @@ type ScaleMode = "fit" | "fill" | "actual" | "custom";
 type BandwidthMode = "auto" | "manual" | "unlimited";
 type ViewerCursorState = NonNullable<DesktopViewerControlEventV2["cursor"]>;
 
-const PROFILE_OPTIONS: Array<[DesktopPerformanceProfile, string, string]> = [
-  ["lan1080p60", "LAN 1080p60", "局域网 1080p60"],
-  ["qhd60", "QHD 60", "QHD 60"],
-  ["wanBalanced", "WAN Balanced", "广域网平衡"],
+const PROFILE_OPTIONS: Array<[DesktopPerformanceProfile, string]> = [
+  ["lan1080p60", "workspaceDesktopView.profileLan1080p60"],
+  ["qhd60", "workspaceDesktopView.profileQhd60"],
+  ["wanBalanced", "workspaceDesktopView.profileWanBalanced"],
 ];
 
 const SPECIAL_KEYS: Array<[string, string[]]> = [
@@ -76,40 +78,26 @@ export function WorkspaceDesktopView({
   onReconnect,
   onDisconnect,
 }: WorkspaceDesktopViewProps) {
+  const { t } = useI18n();
   const lowPerfMode = useConfigStore((state) => state.config.lowPerfMode);
   const desktopFPS = useConfigStore((state) => state.config.desktopFPS);
   const desktopQuality = useConfigStore((state) => state.config.desktopQuality);
   const desktopColorDepth = useConfigStore((state) => state.config.desktopColorDepth);
   const text = useMemo(
-    () =>
-      isEnglish
-        ? {
-            refresh: "Refresh",
-            full: "Full",
-            reconnect: "Reconnect",
-            disconnect: "Disconnect",
-            pause: "Pause",
-            resume: "Resume",
-            fullscreen: "Fullscreen",
-            screenshot: "Screenshot",
-            record: "Record",
-            stop: "Stop",
-            waiting: "Viewer attached, waiting for frames...",
-          }
-        : {
-            refresh: "刷新",
-            full: "全量",
-            reconnect: "重连",
-            disconnect: "断开",
-            pause: "暂停",
-            resume: "恢复",
-            fullscreen: "全屏",
-            screenshot: "截图",
-            record: "录制",
-            stop: "停止",
-            waiting: "查看器已附着，等待帧流...",
-          },
-    [isEnglish]
+    () => ({
+      refresh: t("workspaceDesktopView.refresh"),
+      full: t("workspaceDesktopView.full"),
+      reconnect: t("workspaceDesktopView.reconnect"),
+      disconnect: t("workspaceDesktopView.disconnect"),
+      pause: t("workspaceDesktopView.pause"),
+      resume: t("workspaceDesktopView.resume"),
+      fullscreen: t("workspaceDesktopView.fullscreen"),
+      screenshot: t("workspaceDesktopView.screenshot"),
+      record: t("workspaceDesktopView.record"),
+      stop: t("workspaceDesktopView.stop"),
+      waiting: t("workspaceDesktopView.waiting"),
+    }),
+    [t]
   );
   const [snapshot, setSnapshot] = useState<DesktopSessionSnapshot | null>(null);
   const [statusMessage, setStatusMessage] = useState("");
@@ -142,6 +130,7 @@ export function WorkspaceDesktopView({
   const appliedSessionPrefsRef = useRef<string | null>(null);
   const adaptiveStatsRef = useRef({ overloadHits: 0, stableHits: 0, lastDropped: 0 });
   const [adaptiveDegraded, setAdaptiveDegraded] = useState(false);
+  const snapshotPollIntervalMs = lowPerfMode ? 12000 : 5000;
 
   const syncSnapshot = (next: DesktopSessionSnapshot) => {
     setSnapshot(next);
@@ -265,17 +254,17 @@ export function WorkspaceDesktopView({
   };
 
   useEffect(() => {
-    void getDesktopSessionSnapshot(sessionId).then(syncSnapshot).catch(() => undefined);
+    void getDesktopSessionSnapshot(sessionId).then(ensureApiValue).then(syncSnapshot).catch(() => undefined);
     if (protocol === "vnc") {
-      void listVncCertificates(sessionId).then(setTrustedCertificates).catch(() => undefined);
-      void listVncCustomCas(sessionId).then(setCustomCas).catch(() => undefined);
+      void listVncCertificates(sessionId).then(ensureApiArray).then(setTrustedCertificates).catch(() => undefined);
+      void listVncCustomCas(sessionId).then(ensureApiArray).then(setCustomCas).catch(() => undefined);
     }
-  }, [protocol, sessionId]);
+  }, [protocol, sessionId, snapshotPollIntervalMs]);
 
   useEffect(() => {
-    void setDesktopDisplayPaused({ sessionId, paused: false }).catch(() => undefined);
+    void setDesktopDisplayPaused({ sessionId, paused: false }).then(ensureApiSuccess).catch(() => undefined);
     return () => {
-      void setDesktopDisplayPaused({ sessionId, paused: true }).catch(() => undefined);
+      void setDesktopDisplayPaused({ sessionId, paused: true }).then(ensureApiSuccess).catch(() => undefined);
     };
   }, [sessionId]);
 
@@ -320,7 +309,7 @@ export function WorkspaceDesktopView({
         syncCursorOverlay();
       }
       if (event.kind === "bell" && !event.message) {
-        pushEventLog(isEnglish ? "Remote desktop bell" : "远程桌面响铃");
+        pushEventLog("Remote desktop bell");
       }
     };
     const frameChannel = new Channel<ArrayBuffer>();
@@ -328,9 +317,9 @@ export function WorkspaceDesktopView({
       coordinator.enqueueBytes(buffer);
       syncViewerStatsState(coordinator.getStats());
     };
-    void attachDesktopViewer({ sessionId, controlChannel, frameChannel }).catch((error) => setStatusMessage(String(error)));
+    void attachDesktopViewer({ sessionId, controlChannel, frameChannel }).then(ensureApiSuccess).catch((error) => setStatusMessage(String(error)));
     return () => {
-      void detachDesktopViewer(sessionId).catch(() => undefined);
+      void detachDesktopViewer(sessionId).then(ensureApiSuccess).catch(() => undefined);
       if (pointerFlushFrameRef.current !== null) {
         window.cancelAnimationFrame(pointerFlushFrameRef.current);
         pointerFlushFrameRef.current = null;
@@ -347,19 +336,20 @@ export function WorkspaceDesktopView({
       coordinator.destroy();
       coordinatorRef.current = null;
     };
-  }, [isEnglish, protocol, sessionId]);
+  }, [protocol, sessionId]);
 
   useEffect(() => {
     const poll = window.setInterval(() => {
       void getDesktopSessionSnapshot(sessionId)
+        .then(ensureApiValue)
         .then((next) => {
           syncSnapshot(next);
           if (coordinatorRef.current) syncViewerStatsState(coordinatorRef.current.getStats());
         })
         .catch(() => undefined);
-    }, 5000);
+    }, snapshotPollIntervalMs);
     return () => window.clearInterval(poll);
-  }, [protocol, sessionId]);
+  }, [protocol, sessionId, snapshotPollIntervalMs]);
 
   useEffect(() => {
     adaptiveStatsRef.current = { overloadHits: 0, stableHits: 0, lastDropped: 0 };
@@ -440,11 +430,11 @@ export function WorkspaceDesktopView({
     void setDesktopPerformanceProfile({
       sessionId,
       profile: effectiveDesktopProfile,
-    }).catch((error) => setStatusMessage(String(error)));
+    }).then(ensureApiSuccess).catch((error) => setStatusMessage(String(error)));
     void setDesktopTargetFps({
       sessionId,
       targetFps: effectiveDesktopTargetFps,
-    }).catch((error) => setStatusMessage(String(error)));
+    }).then(ensureApiSuccess).catch((error) => setStatusMessage(String(error)));
   }, [
     effectiveDesktopProfile,
     effectiveDesktopTargetFps,
@@ -473,7 +463,7 @@ export function WorkspaceDesktopView({
           sessionId,
           width: Math.max(640, Math.round(entry.contentRect.width)),
           height: Math.max(420, Math.round(entry.contentRect.height)),
-        }).catch(() => undefined);
+        }).then(ensureApiSuccess).catch(() => undefined);
       }, 200);
     });
     if (surfaceRef.current) observer.observe(surfaceRef.current);
@@ -499,7 +489,7 @@ export function WorkspaceDesktopView({
       const keys = Array.from(pressedKeysRef.current);
       pressedKeysRef.current.clear();
       for (const key of keys) {
-        void sendDesktopKey({ sessionId, key, down: false });
+        void sendDesktopKey({ sessionId, key, down: false }).then(ensureApiSuccess);
       }
     };
     window.addEventListener("blur", releaseKeys);
@@ -507,16 +497,16 @@ export function WorkspaceDesktopView({
       window.removeEventListener("blur", releaseKeys);
       releaseKeys();
     };
-  }, [protocol, sessionId]);
+  }, [protocol, sessionId, snapshotPollIntervalMs]);
 
   useEffect(() => {
     const onFullscreenChange = () => {
       const next = document.fullscreenElement === surfaceRef.current;
-      void setDesktopFullscreen({ sessionId, fullscreen: next }).catch(() => undefined);
+      void setDesktopFullscreen({ sessionId, fullscreen: next }).then(ensureApiSuccess).catch(() => undefined);
     };
     document.addEventListener("fullscreenchange", onFullscreenChange);
     return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
-  }, [protocol, sessionId]);
+  }, [protocol, sessionId, snapshotPollIntervalMs]);
 
   const remoteWidth = snapshot?.metadata.width ?? viewerStats.surface.width;
   const remoteHeight = snapshot?.metadata.height ?? viewerStats.surface.height;
@@ -535,6 +525,9 @@ export function WorkspaceDesktopView({
     snapshot?.state === "ready" ||
     snapshot?.state === "degraded";
   const displayPaused = snapshot?.metadata.displayPaused ?? false;
+  const reportActionError = (error: unknown) => {
+    setStatusMessage(error instanceof Error ? error.message : String(error));
+  };
 
   const resolveRemotePoint = (clientX: number, clientY: number) => {
     const rect = canvasRef.current?.getBoundingClientRect();
@@ -558,13 +551,13 @@ export function WorkspaceDesktopView({
       const pending = pendingPointerRef.current;
       pendingPointerRef.current = null;
       if (!pending) return;
-      void sendDesktopPointer({ sessionId, ...pending });
+      void sendDesktopPointer({ sessionId, ...pending }).then(ensureApiSuccess);
     });
   };
 
   const sendKeyCombo = (keys: string[]) => {
-    for (const key of keys) void sendDesktopKey({ sessionId, key, down: true });
-    for (const key of [...keys].reverse()) void sendDesktopKey({ sessionId, key, down: false });
+    for (const key of keys) void sendDesktopKey({ sessionId, key, down: true }).then(ensureApiSuccess);
+    for (const key of [...keys].reverse()) void sendDesktopKey({ sessionId, key, down: false }).then(ensureApiSuccess);
   };
 
   return (
@@ -573,20 +566,20 @@ export function WorkspaceDesktopView({
         <div className="flex flex-wrap items-center gap-2">
           <Select value={profile} onValueChange={(value) => {
             setProfileState(value as DesktopPerformanceProfile);
-            void setDesktopPerformanceProfile({ sessionId, profile: value as DesktopPerformanceProfile }).catch((error) => setStatusMessage(String(error)));
+            void setDesktopPerformanceProfile({ sessionId, profile: value as DesktopPerformanceProfile }).then(ensureApiSuccess).catch(reportActionError);
           }}>
             <SelectTrigger className="h-9 w-48 rounded-full"><SelectValue /></SelectTrigger>
-            <SelectContent>{PROFILE_OPTIONS.map(([value, en, zh]) => <SelectItem key={value} value={value}>{isEnglish ? en : zh}</SelectItem>)}</SelectContent>
+            <SelectContent>{PROFILE_OPTIONS.map(([value, key]) => <SelectItem key={value} value={value}>{t(key)}</SelectItem>)}</SelectContent>
           </Select>
-          <Button size="sm" variant="secondary" className="rounded-full" onClick={() => void refreshDesktopSession({ sessionId, full: false })}><RefreshCcw className="mr-2 h-4 w-4" />{text.refresh}</Button>
-          <Button size="sm" variant="secondary" className="rounded-full" onClick={() => void refreshDesktopSession({ sessionId, full: true })}><RotateCcw className="mr-2 h-4 w-4" />{text.full}</Button>
-          <Button size="sm" variant="secondary" className="rounded-full" onClick={() => void setDesktopDisplayPaused({ sessionId, paused: !displayPaused })}>{displayPaused ? <Play className="mr-2 h-4 w-4" /> : <Pause className="mr-2 h-4 w-4" />}{displayPaused ? text.resume : text.pause}</Button>
+          <Button size="sm" variant="secondary" className="rounded-full" onClick={() => void refreshDesktopSession({ sessionId, full: false }).then(ensureApiSuccess).catch(reportActionError)}><RefreshCcw className="mr-2 h-4 w-4" />{text.refresh}</Button>
+          <Button size="sm" variant="secondary" className="rounded-full" onClick={() => void refreshDesktopSession({ sessionId, full: true }).then(ensureApiSuccess).catch(reportActionError)}><RotateCcw className="mr-2 h-4 w-4" />{text.full}</Button>
+          <Button size="sm" variant="secondary" className="rounded-full" onClick={() => void setDesktopDisplayPaused({ sessionId, paused: !displayPaused }).then(ensureApiSuccess).catch(reportActionError)}>{displayPaused ? <Play className="mr-2 h-4 w-4" /> : <Pause className="mr-2 h-4 w-4" />}{displayPaused ? text.resume : text.pause}</Button>
           <Button size="sm" variant="secondary" className="rounded-full" onClick={() => {
             if (document.fullscreenElement === surfaceRef.current) void document.exitFullscreen().catch(() => undefined);
             else void surfaceRef.current?.requestFullscreen().catch(() => undefined);
           }}><Expand className="mr-2 h-4 w-4" />{text.fullscreen}</Button>
-          <Button size="sm" variant="outline" className="rounded-full" onClick={() => void reconnectRuntimeSession(sessionId).then(() => onReconnect?.()).catch((error) => setStatusMessage(String(error)))}>{text.reconnect}</Button>
-          <Button size="sm" variant="outline" className="rounded-full" onClick={() => void closeRuntimeSession(sessionId).then(() => onDisconnect?.()).catch((error) => setStatusMessage(String(error)))}>{text.disconnect}</Button>
+          <Button size="sm" variant="outline" className="rounded-full" onClick={() => void reconnectRuntimeSession(sessionId).then(ensureApiSuccess).then(() => onReconnect?.()).catch((error) => setStatusMessage(String(error)))}>{text.reconnect}</Button>
+          <Button size="sm" variant="outline" className="rounded-full" onClick={() => void closeRuntimeSession(sessionId).then(ensureApiSuccess).then(() => onDisconnect?.()).catch((error) => setStatusMessage(String(error)))}>{text.disconnect}</Button>
           <Button size="sm" variant="secondary" className="rounded-full" onClick={() => {
             const canvas = canvasRef.current;
             if (!canvas) return;
@@ -653,7 +646,7 @@ export function WorkspaceDesktopView({
             const point = resolveRemotePoint(event.clientX, event.clientY);
             if (!point) return;
             for (const buttons of createVncWheelButtonPulses(event.deltaY)) {
-              void sendDesktopPointer({ sessionId, x: point.x, y: point.y, buttons });
+              void sendDesktopPointer({ sessionId, x: point.x, y: point.y, buttons }).then(ensureApiSuccess);
             }
           }}
           onKeyDown={(event) => {
@@ -662,14 +655,14 @@ export function WorkspaceDesktopView({
             const key = event.code.startsWith("Key") || event.code.startsWith("Digit") ? event.key : event.code || event.key;
             if (pressedKeysRef.current.has(key)) return;
             pressedKeysRef.current.add(key);
-            void sendDesktopKey({ sessionId, key, down: true });
+            void sendDesktopKey({ sessionId, key, down: true }).then(ensureApiSuccess);
           }}
           onKeyUp={(event) => {
             if (!sessionInteractive || !snapshot?.capabilities.keyboardInput) return;
             event.preventDefault();
             const key = event.code.startsWith("Key") || event.code.startsWith("Digit") ? event.key : event.code || event.key;
             pressedKeysRef.current.delete(key);
-            void sendDesktopKey({ sessionId, key, down: false });
+            void sendDesktopKey({ sessionId, key, down: false }).then(ensureApiSuccess);
           }}>
           <div className="flex h-full w-full items-center justify-center overflow-auto p-4">
             <canvas ref={canvasRef} className="rounded-2xl shadow-[0_24px_90px_rgba(0,0,0,0.34)]" style={canvasStyle} />
@@ -680,7 +673,7 @@ export function WorkspaceDesktopView({
           <div className={cn(
             "pointer-events-none absolute left-4 top-4 rounded-full bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_78%,black)] px-3 py-2 text-xs text-[color:var(--theme-text-primary)]",
             lowPerfMode ? "" : "backdrop-blur"
-          )}>{statusMessage || (!sessionInteractive ? text.waiting : `${snapshot?.transport.viewerAttached ? "viewer" : "detached"} / ${snapshot?.workerState ?? "--"}`)}</div>
+          )}>{statusMessage || (!sessionInteractive ? text.waiting : `${snapshot?.transport.viewerAttached ? t("workspaceDesktopView.viewer") : t("workspaceDesktopView.detached")} / ${snapshot?.workerState ?? "--"}`)}</div>
         </div>
 
         <WorkspaceDesktopSidebar
@@ -706,12 +699,12 @@ export function WorkspaceDesktopView({
           onZoomInputChange={(value) => setZoomInput(value.replace(/[^\d]/g, ""))}
           onTargetFpsInputChange={(value) => setTargetFpsInput(value.replace(/[^\d]/g, ""))}
           onBandwidthModeChange={setBandwidthMode} onBandwidthLimitInputChange={(value) => setBandwidthLimitInput(value.replace(/[^\d]/g, ""))}
-          onPushClipboard={() => void setDesktopClipboard({ sessionId, text: clipboardText }).catch((error) => setStatusMessage(String(error)))}
+          onPushClipboard={() => void setDesktopClipboard({ sessionId, text: clipboardText }).then(ensureApiSuccess).catch(reportActionError)}
           onApplyTargetFps={() =>
             void setDesktopTargetFps({
               sessionId,
               targetFps: Math.min(60, Math.max(1, Number.parseInt(targetFpsInput, 10) || 30)),
-            }).catch((error) => setStatusMessage(String(error)))
+            }).then(ensureApiSuccess).catch(reportActionError)
           }
           onApplyBandwidth={() =>
             void configureDesktopBandwidth({
@@ -721,12 +714,13 @@ export function WorkspaceDesktopView({
                 bandwidthMode === "manual"
                   ? Math.max(0, Number.parseInt(bandwidthLimitInput, 10) || 0)
                   : 0,
-            }).catch((error) => setStatusMessage(String(error)))
+            }).then(ensureApiSuccess).catch(reportActionError)
           }
           onSendKeyCombo={sendKeyCombo}
           onApproveCertificate={() =>
             void approveVncCertificate(sessionId)
-              .then(() => listVncCertificates(sessionId).then(setTrustedCertificates))
+              .then(ensureApiSuccess)
+              .then(() => listVncCertificates(sessionId).then(ensureApiArray).then(setTrustedCertificates))
               .catch((error) => setStatusMessage(String(error)))
           }
           onImportCustomCa={(file) => void file.arrayBuffer().then((buffer) => {
@@ -734,15 +728,17 @@ export function WorkspaceDesktopView({
             let binary = "";
             for (const value of bytes) binary += String.fromCharCode(value);
             return importVncCustomCa({ sessionId, displayName: file.name, certificateBase64: btoa(binary) });
-          }).then(setCustomCas).catch((error) => setStatusMessage(String(error)))}
+          }) .then(ensureApiArray).then(setCustomCas).catch((error) => setStatusMessage(String(error)))}
           onRevokeCertificate={(fingerprintSha256) =>
             void revokeVncCertificate({ sessionId, fingerprintSha256 })
-              .then(() => listVncCertificates(sessionId).then(setTrustedCertificates))
+              .then(ensureApiSuccess)
+              .then(() => listVncCertificates(sessionId).then(ensureApiArray).then(setTrustedCertificates))
               .catch((error) => setStatusMessage(String(error)))
           }
           onRevokeCustomCa={(fingerprintSha256) =>
             void revokeVncCustomCa({ sessionId, fingerprintSha256 })
-              .then(() => listVncCustomCas(sessionId).then(setCustomCas))
+              .then(ensureApiSuccess)
+              .then(() => listVncCustomCas(sessionId).then(ensureApiArray).then(setCustomCas))
               .catch((error) => setStatusMessage(String(error)))
           }
         />

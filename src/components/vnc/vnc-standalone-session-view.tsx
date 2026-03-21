@@ -24,6 +24,7 @@ import {
   type DesktopViewerControlEventV2,
 } from "@services/api/desktop-sessions";
 import { closeRuntimeSession } from "@services/api/runtime-sessions";
+import { ensureApiSuccess, ensureApiValue } from "@services/client/tauri-client";
 import {
   VncStandaloneRenderCoordinator,
   VncStandaloneRenderer,
@@ -46,6 +47,7 @@ export function VncStandaloneSessionView({
   onSessionClosed,
 }: VncStandaloneSessionViewProps) {
   const vncAppPreferences = useConfigStore((state) => state.config.vncAppPreferences);
+  const lowPerfMode = useConfigStore((state) => state.config.lowPerfMode === true);
   const text = useMemo(
     () =>
       isEnglish
@@ -116,6 +118,10 @@ export function VncStandaloneSessionView({
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordingChunksRef = useRef<Blob[]>([]);
   const [displayPaused, setDisplayPaused] = useState(false);
+  const snapshotPollIntervalMs = lowPerfMode ? 10000 : 4000;
+  const reportActionError = (error: unknown) => {
+    setStatusMessage(error instanceof Error ? error.message : String(error));
+  };
 
   const syncCursorOverlay = useEffectEvent(() => {
     const surface = surfaceRef.current;
@@ -153,6 +159,7 @@ export function VncStandaloneSessionView({
     }
     let cancelled = false;
     void getConnection(connectionId)
+      .then(ensureApiValue)
       .then((node) => {
         if (cancelled || node.kind !== "config" || node.protocol !== "vnc") {
           return;
@@ -203,13 +210,14 @@ export function VncStandaloneSessionView({
 
   useEffect(() => {
     void getDesktopSessionSnapshot(sessionId)
+      .then(ensureApiValue)
       .then((next) => {
         setSnapshot(next);
         setClipboardText(next.clipboardText ?? "");
         setDisplayPaused(next.metadata.displayPaused);
       })
       .catch(() => undefined);
-  }, [sessionId]);
+  }, [sessionId, snapshotPollIntervalMs]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -270,12 +278,12 @@ export function VncStandaloneSessionView({
       setViewerStats(coordinator.getStats());
     };
 
-    void attachDesktopViewer({ sessionId, controlChannel, frameChannel }).catch((error) =>
-      setStatusMessage(String(error)),
-    );
+    void attachDesktopViewer({ sessionId, controlChannel, frameChannel })
+      .then(ensureApiSuccess)
+      .catch(reportActionError);
 
     return () => {
-      void detachDesktopViewer(sessionId).catch(() => undefined);
+      void detachDesktopViewer(sessionId).then(ensureApiSuccess).catch(() => undefined);
       if (pointerFrameRef.current !== null) {
         window.cancelAnimationFrame(pointerFrameRef.current);
         pointerFrameRef.current = null;
@@ -284,14 +292,14 @@ export function VncStandaloneSessionView({
       coordinator.destroy();
       coordinatorRef.current = null;
     };
-  }, [sessionId]);
+  }, [sessionId, snapshotPollIntervalMs]);
 
   useEffect(() => {
     const onBlur = () => {
       const keys = Array.from(pressedKeysRef.current);
       pressedKeysRef.current.clear();
       for (const key of keys) {
-        void sendDesktopKey({ sessionId, key, down: false });
+        void sendDesktopKey({ sessionId, key, down: false }).then(ensureApiSuccess);
       }
     };
     window.addEventListener("blur", onBlur);
@@ -299,20 +307,21 @@ export function VncStandaloneSessionView({
       window.removeEventListener("blur", onBlur);
       onBlur();
     };
-  }, [sessionId]);
+  }, [sessionId, snapshotPollIntervalMs]);
 
   useEffect(() => {
     const poll = window.setInterval(() => {
       void getDesktopSessionSnapshot(sessionId)
+        .then(ensureApiValue)
         .then((next) => {
           setSnapshot(next);
           setDisplayPaused(next.metadata.displayPaused);
           setClipboardText((current) => (current === "" ? (next.clipboardText ?? "") : current));
         })
         .catch(() => undefined);
-    }, 4000);
+    }, snapshotPollIntervalMs);
     return () => window.clearInterval(poll);
-  }, [sessionId]);
+  }, [sessionId, snapshotPollIntervalMs]);
 
   useEffect(() => {
     syncCursorOverlay();
@@ -365,7 +374,7 @@ export function VncStandaloneSessionView({
       const pending = pendingPointerRef.current;
       pendingPointerRef.current = null;
       if (!pending) return;
-      void sendDesktopPointer({ sessionId, ...pending });
+      void sendDesktopPointer({ sessionId, ...pending }).then(ensureApiSuccess);
     });
   };
 
@@ -385,7 +394,7 @@ export function VncStandaloneSessionView({
   return (
     <div className="flex h-full min-h-0 flex-col bg-[var(--app-page-bg)] text-[color:var(--theme-text-primary)]">
       <div className="flex flex-wrap items-center gap-2 border-b border-[color:var(--theme-border-primary)] px-3 py-2">
-        <Button size="sm" variant="secondary" className="rounded-full" onClick={() => void reconnectDesktopSession(sessionId)}>
+        <Button size="sm" variant="secondary" className="rounded-full" onClick={() => void reconnectDesktopSession(sessionId).then(ensureApiSuccess).catch(reportActionError)}>
           {text.reconnect}
         </Button>
         <Button
@@ -393,18 +402,18 @@ export function VncStandaloneSessionView({
           variant="outline"
           className="rounded-full"
           onClick={() =>
-            void closeRuntimeSession(sessionId)
+            void closeRuntimeSession(sessionId).then(ensureApiSuccess)
               .then(() => onSessionClosed?.())
-              .catch((error) => setStatusMessage(String(error)))
+              .catch(reportActionError)
           }
         >
           {text.disconnect}
         </Button>
-        <Button size="sm" variant="secondary" className="rounded-full" onClick={() => void refreshDesktopSession({ sessionId, full: false })}>
+        <Button size="sm" variant="secondary" className="rounded-full" onClick={() => void refreshDesktopSession({ sessionId, full: false }).then(ensureApiSuccess).catch(reportActionError)}>
           <RefreshCcw className="mr-1 h-4 w-4" />
           {text.refresh}
         </Button>
-        <Button size="sm" variant="secondary" className="rounded-full" onClick={() => void refreshDesktopSession({ sessionId, full: true })}>
+        <Button size="sm" variant="secondary" className="rounded-full" onClick={() => void refreshDesktopSession({ sessionId, full: true }).then(ensureApiSuccess).catch(reportActionError)}>
           <RotateCcw className="mr-1 h-4 w-4" />
           {text.fullRefresh}
         </Button>
@@ -413,9 +422,8 @@ export function VncStandaloneSessionView({
           variant="secondary"
           className="rounded-full"
           onClick={() =>
-            void setDesktopDisplayPaused({ sessionId, paused: !displayPaused })
-              .then(() => setDisplayPaused((prev) => !prev))
-              .catch((error) => setStatusMessage(String(error)))
+            void setDesktopDisplayPaused({ sessionId, paused: !displayPaused }).then(ensureApiSuccess).then(() => setDisplayPaused((prev) => !prev))
+              .catch(reportActionError)
           }
         >
           {displayPaused ? <Play className="mr-1 h-4 w-4" /> : <Pause className="mr-1 h-4 w-4" />}
@@ -428,10 +436,10 @@ export function VncStandaloneSessionView({
           onClick={() => {
             if (document.fullscreenElement === surfaceRef.current) {
               void document.exitFullscreen().catch(() => undefined);
-              void setDesktopFullscreen({ sessionId, fullscreen: false }).catch(() => undefined);
+              void setDesktopFullscreen({ sessionId, fullscreen: false }).then(ensureApiSuccess).catch(() => undefined);
             } else {
               void surfaceRef.current?.requestFullscreen().then(() => {
-                void setDesktopFullscreen({ sessionId, fullscreen: true }).catch(() => undefined);
+                void setDesktopFullscreen({ sessionId, fullscreen: true }).then(ensureApiSuccess).catch(() => undefined);
               }).catch(() => undefined);
             }
           }}
@@ -526,7 +534,7 @@ export function VncStandaloneSessionView({
             size="sm"
             variant="secondary"
             className="rounded-full"
-            onClick={() => void setDesktopClipboard({ sessionId, text: clipboardText }).catch((error) => setStatusMessage(String(error)))}
+            onClick={() => void setDesktopClipboard({ sessionId, text: clipboardText }).then(ensureApiSuccess).catch(reportActionError)}
           >
             {text.copy}
           </Button>
@@ -551,7 +559,7 @@ export function VncStandaloneSessionView({
           const point = resolveRemotePoint(event.clientX, event.clientY);
           if (!point) return;
           for (const buttons of createVncWheelButtonPulses(event.deltaY)) {
-            void sendDesktopPointer({ sessionId, x: point.x, y: point.y, buttons });
+            void sendDesktopPointer({ sessionId, x: point.x, y: point.y, buttons }).then(ensureApiSuccess);
           }
         }}
         onKeyDown={(event) => {
@@ -563,7 +571,7 @@ export function VncStandaloneSessionView({
           const key = event.code.startsWith("Key") || event.code.startsWith("Digit") ? event.key : event.code || event.key;
           if (pressedKeysRef.current.has(key)) return;
           pressedKeysRef.current.add(key);
-          void sendDesktopKey({ sessionId, key, down: true });
+          void sendDesktopKey({ sessionId, key, down: true }).then(ensureApiSuccess);
         }}
         onKeyUp={(event) => {
           if (!pointerInteractive || !snapshot?.capabilities.keyboardInput) return;
@@ -573,7 +581,7 @@ export function VncStandaloneSessionView({
           event.preventDefault();
           const key = event.code.startsWith("Key") || event.code.startsWith("Digit") ? event.key : event.code || event.key;
           pressedKeysRef.current.delete(key);
-          void sendDesktopKey({ sessionId, key, down: false });
+          void sendDesktopKey({ sessionId, key, down: false }).then(ensureApiSuccess);
         }}
       >
         <div className="flex h-full w-full items-center justify-center overflow-auto p-4">

@@ -3,7 +3,6 @@
 import type { ConnectionStatus } from "./terminal-view-types";
 
 export const initializedShellSessions = new Set<string>();
-export const terminalSessionsPendingHistoryReplay = new Set<string>();
 export const CONNECTION_STATUS_TIMEOUT_MS = 15000;
 
 export function extractPromptTail(history: string) {

@@ -3,8 +3,8 @@ use crate::services::connections::ConnectionService;
 use crate::types::{
     ConnectionConfigNodeDto, ConnectionExportPayloadDto, ConnectionFolderNodeDto,
     ConnectionNodeDto, ConnectionProfileDto, CreateConfigRequest, CreateFolderRequest,
-    CreateProfileRequest, ImportConnectionsRequest, RecentConnectionDto,
-    UpdateConfigRequest, UpdateFolderRequest, UpdateProfileRequest, WorkspaceConnectionTreeNode,
+    CreateProfileRequest, ImportConnectionsRequest, RecentConnectionDto, UpdateConfigRequest,
+    UpdateFolderRequest, UpdateProfileRequest, WorkspaceConnectionTreeNode,
 };
 
 #[derive(Debug, Clone)]

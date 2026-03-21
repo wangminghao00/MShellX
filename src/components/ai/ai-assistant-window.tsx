@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo } from "react";
 import { Bot, Check, Minus, Plus, Sparkles, X } from "lucide-react";
 import { Button } from "@components/ui/button";
 import { AIAssistantChatPanel } from "./ai-assistant-chat-panel";
+import { useI18n } from "@hooks/app/use-i18n";
 import type {
   AIAssistantMessage,
   AIAssistantSessionContext,
@@ -11,7 +11,6 @@ import type {
 } from "@stores/assistant/use-ai-assistant-store";
 
 type AIAssistantWindowProps = {
-  isEnglish: boolean;
   windowState: AIAssistantWindowState;
   context: AIAssistantSessionContext;
   messages: AIAssistantMessage[];
@@ -29,7 +28,6 @@ type AIAssistantWindowProps = {
 };
 
 export function AIAssistantWindow({
-  isEnglish,
   windowState,
   context,
   messages,
@@ -45,26 +43,7 @@ export function AIAssistantWindow({
   onClear,
   onQuickTool,
 }: AIAssistantWindowProps) {
-  const labels = useMemo(
-    () => ({
-      title: isEnglish ? "AI Assistant" : "AI Assistant",
-      currentPage: isEnglish ? "Page" : "Page",
-      readPage: isEnglish ? "Read Page" : "Read Page",
-      readData: isEnglish ? "Read Data" : "Read Data",
-      applyChanges: isEnglish ? "Apply Changes" : "Apply Changes",
-      confirmTitle: isEnglish ? "Write confirmation required" : "Write confirmation required",
-      confirmHint: isEnglish
-        ? "Review this preview before applying changes."
-        : "Review this preview before applying changes.",
-      confirm: isEnglish ? "Confirm" : "Confirm",
-      cancel: isEnglish ? "Cancel" : "Cancel",
-      increase: isEnglish ? "Larger" : "Larger",
-      decrease: isEnglish ? "Smaller" : "Smaller",
-      minimize: isEnglish ? "Minimize" : "Minimize",
-      close: isEnglish ? "Close" : "Close",
-    }),
-    [isEnglish]
-  );
+  const { t } = useI18n();
 
   return (
     <section
@@ -83,10 +62,10 @@ export function AIAssistantWindow({
           </div>
           <div className="min-w-0 flex-1">
             <div className="truncate text-xs font-semibold text-[var(--theme-text-primary)]">
-              {labels.title}
+              {t("aiAssistant.title")}
             </div>
             <div className="truncate text-[10px] text-[var(--theme-text-secondary)]">
-              {labels.currentPage}: {context.pagePath}
+              {t("aiAssistant.currentPage")}: {context.pagePath}
             </div>
           </div>
 
@@ -95,7 +74,7 @@ export function AIAssistantWindow({
               type="button"
               variant="ghost"
               size="icon-sm"
-              title={labels.decrease}
+              title={t("aiAssistant.decrease")}
               className="h-7 w-7"
               onClick={() => onResize(-40)}
             >
@@ -105,7 +84,7 @@ export function AIAssistantWindow({
               type="button"
               variant="ghost"
               size="icon-sm"
-              title={labels.increase}
+              title={t("aiAssistant.increase")}
               className="h-7 w-7"
               onClick={() => onResize(40)}
             >
@@ -115,7 +94,7 @@ export function AIAssistantWindow({
               type="button"
               variant="ghost"
               size="icon-sm"
-              title={labels.minimize}
+              title={t("aiAssistant.minimize")}
               className="h-7 w-7"
               onClick={onMinimize}
             >
@@ -125,7 +104,7 @@ export function AIAssistantWindow({
               type="button"
               variant="ghost"
               size="icon-sm"
-              title={labels.close}
+              title={t("aiAssistant.close")}
               className="h-7 w-7"
               onClick={onClose}
             >
@@ -142,7 +121,7 @@ export function AIAssistantWindow({
             className="h-7 px-2 text-[11px]"
             onClick={() => onQuickTool("readPageContent")}
           >
-            {labels.readPage}
+            {t("aiAssistant.readPage")}
           </Button>
           <Button
             type="button"
@@ -151,7 +130,7 @@ export function AIAssistantWindow({
             className="h-7 px-2 text-[11px]"
             onClick={() => onQuickTool("readData")}
           >
-            {labels.readData}
+            {t("aiAssistant.readData")}
           </Button>
           <Button
             type="button"
@@ -160,17 +139,17 @@ export function AIAssistantWindow({
             className="h-7 px-2 text-[11px]"
             onClick={() => onQuickTool("applyChanges")}
           >
-            {labels.applyChanges}
+            {t("aiAssistant.applyChanges")}
           </Button>
         </div>
 
         {pendingConfirmPreview ? (
           <div className="mx-2.5 mt-2 rounded-xl border border-[color:color-mix(in_srgb,var(--theme-warning)_36%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-warning)_14%,var(--theme-bg-secondary)_86%)] p-2.5">
             <div className="text-[11px] font-semibold text-[var(--theme-text-primary)]">
-              {labels.confirmTitle}
+              {t("aiAssistant.confirmTitle")}
             </div>
             <div className="mt-0.5 text-[10px] text-[var(--theme-text-secondary)]">
-              {labels.confirmHint}
+              {t("aiAssistant.confirmHint")}
             </div>
             <pre className="mt-2 max-h-[120px] overflow-auto whitespace-pre-wrap rounded-lg border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] p-2 text-[10px] text-[var(--theme-text-primary)]">
               {pendingConfirmPreview}
@@ -183,7 +162,7 @@ export function AIAssistantWindow({
                 className="h-7 px-2 text-[11px]"
                 onClick={onCancelPending}
               >
-                {labels.cancel}
+                {t("aiAssistant.cancel")}
               </Button>
               <Button
                 type="button"
@@ -193,7 +172,7 @@ export function AIAssistantWindow({
                 disabled={busy}
               >
                 <Check className="h-3.5 w-3.5" />
-                {labels.confirm}
+                {t("aiAssistant.confirm")}
               </Button>
             </div>
           </div>
@@ -201,7 +180,6 @@ export function AIAssistantWindow({
 
         <div className="min-h-0 flex-1 p-2.5">
           <AIAssistantChatPanel
-            isEnglish={isEnglish}
             messages={messages}
             busy={busy}
             onSend={onSend}

@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { closeRuntimeSession, reconnectRuntimeSession } from "@services/api/runtime-sessions";
+import { ensureApiSuccess, ensureApiValue } from "@services/client/tauri-client";
 
 export function useTerminal() {
   const [connecting, setConnecting] = useState(false);
@@ -19,7 +20,7 @@ export function useTerminal() {
   }, []);
 
   const disconnect = useCallback(async (sessionId: string) => {
-    await closeRuntimeSession(sessionId);
+    ensureApiSuccess(await closeRuntimeSession(sessionId));
   }, []);
 
   const reconnect = useCallback(
@@ -42,3 +43,5 @@ export function useTerminal() {
     error,
   };
 }
+
+

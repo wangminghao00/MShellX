@@ -7,13 +7,14 @@ import { WorkspaceDesktopView } from "@components/workspace/workspace-desktop-vi
 import { VncStandaloneSessionView } from "@components/vnc/vnc-standalone-session-view";
 import { useI18n } from "@hooks/app/use-i18n";
 import { closeRuntimeSession } from "@services/api/runtime-sessions";
+import { ensureApiSuccess } from "@services/client/tauri-client";
 
 type DesktopProtocol = "vnc" | "rdp";
 
 function WorkspaceDesktopWindowContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { isEnglish } = useI18n();
+  const { t, locale } = useI18n();
   const sessionId = searchParams.get("sessionId")?.trim() ?? "";
   const connectionId = searchParams.get("connectionId")?.trim() ?? null;
   const protocolParam = searchParams.get("protocol")?.trim().toLowerCase();
@@ -39,18 +40,18 @@ function WorkspaceDesktopWindowContent() {
     }
     releasingRef.current = true;
     debugLifecycle("release-session");
-    await closeRuntimeSession(sessionId).catch(() => undefined);
+    await closeRuntimeSession(sessionId).then(ensureApiSuccess).catch(() => undefined);
   }, [debugLifecycle, protocol, sessionId]);
 
   const title = useMemo(() => {
     if (!protocol || !sessionId) {
-      return isEnglish ? "Desktop Session" : "桌面会话";
+      return t("workspaceDesktop.titleDefault");
     }
     if (protocol === "vnc") {
-      return isEnglish ? "VNC Session" : "VNC 会话";
+      return t("workspaceDesktop.titleVnc");
     }
-    return isEnglish ? "RDP Detached Viewer" : "RDP 独立查看器";
-  }, [isEnglish, protocol, sessionId]);
+    return t("workspaceDesktop.titleRdp");
+  }, [protocol, sessionId, t]);
 
   useEffect(() => {
     document.title = title;
@@ -108,22 +109,20 @@ function WorkspaceDesktopWindowContent() {
       <main className="workspace-shell flex min-h-screen items-center justify-center bg-[var(--app-page-bg)] px-6 py-8 text-[color:var(--theme-text-primary)]">
         <div className="app-surface-card-strong w-full max-w-lg rounded-[28px] p-6">
           <div className="text-sm font-semibold uppercase tracking-[0.24em] text-[color:color-mix(in_srgb,var(--theme-accent-primary)_72%,var(--theme-accent-secondary)_28%)]">
-            {isEnglish ? "Desktop Session" : "桌面会话"}
+            {t("workspaceDesktop.titleDefault")}
           </div>
           <h1 className="mt-3 text-2xl font-semibold text-[color:var(--theme-text-primary)]">
-            {isEnglish ? "Session parameters are missing" : "缺少会话参数"}
+            {t("workspaceDesktop.missingTitle")}
           </h1>
           <p className="mt-3 text-sm leading-6 text-[color:var(--theme-text-secondary)]">
-            {isEnglish
-              ? "Open this page from a runtime session so the session parameters are passed to this window."
-              : "请从运行时会话入口打开该页面，以便将会话参数传入窗口。"}
+            {t("workspaceDesktop.missingDesc")}
           </p>
           <div className="mt-5 flex gap-2">
             <Button type="button" className="rounded-full px-4" onClick={() => router.push("/workspace")}>
-              {isEnglish ? "Open Workspace" : "打开工作区"}
+              {t("workspaceDesktop.openWorkspace")}
             </Button>
             <Button type="button" variant="ghost" className="rounded-full px-4" onClick={() => window.close()}>
-              {isEnglish ? "Close Window" : "关闭窗口"}
+              {t("workspaceDesktop.closeWindow")}
             </Button>
           </div>
         </div>
@@ -135,7 +134,7 @@ function WorkspaceDesktopWindowContent() {
     return (
       <main className="h-screen overflow-hidden bg-[var(--app-page-bg)] text-[color:var(--theme-text-primary)]">
         <header className="flex items-center gap-3 border-b border-[color:var(--theme-border-primary)] px-4 py-2">
-          <div className="text-sm font-medium">{isEnglish ? "VNC Session Window" : "VNC 会话窗口"}</div>
+          <div className="text-sm font-medium">{t("workspaceDesktop.vncWindow")}</div>
           {connectionId ? (
             <div className="rounded-full border border-[color:var(--theme-border-primary)] px-3 py-1 text-xs text-[color:var(--theme-text-secondary)]">
               {connectionId}
@@ -153,14 +152,14 @@ function WorkspaceDesktopWindowContent() {
               void releaseSession().finally(() => window.close());
             }}
           >
-            {isEnglish ? "Close" : "关闭"}
+            {t("workspaceDesktop.close")}
           </Button>
         </header>
         <div className="h-[calc(100vh-49px)]">
           <VncStandaloneSessionView
             sessionId={sessionId}
             connectionId={connectionId}
-            isEnglish={isEnglish}
+            isEnglish={locale === "en-US"}
             onSessionClosed={() => {
               void releaseSession().finally(() => window.close());
             }}
@@ -176,10 +175,10 @@ function WorkspaceDesktopWindowContent() {
         <div className="app-surface-card-strong mb-3 flex items-center gap-3 rounded-[24px] px-4 py-3">
           <div>
             <div className="text-[11px] uppercase tracking-[0.22em] text-[color:color-mix(in_srgb,var(--theme-accent-primary)_72%,var(--theme-accent-secondary)_28%)]">
-              {isEnglish ? "Detached Viewer" : "独立查看器"}
+              {t("workspaceDesktop.detachedViewer")}
             </div>
             <div className="mt-1 text-sm font-medium text-[color:var(--theme-text-primary)]">
-              {isEnglish ? "RDP Compatibility Window" : "RDP 兼容窗口"}
+              {t("workspaceDesktop.rdpCompatibilityWindow")}
             </div>
           </div>
           <div className="rounded-full border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] px-3 py-1 text-[11px] text-[color:var(--theme-text-secondary)]">
@@ -192,11 +191,11 @@ function WorkspaceDesktopWindowContent() {
             className="ml-auto rounded-full px-3"
             onClick={() => window.close()}
           >
-            {isEnglish ? "Close" : "关闭"}
+            {t("workspaceDesktop.close")}
           </Button>
         </div>
         <div className="app-surface-card-strong min-h-0 flex-1 overflow-hidden rounded-[28px]">
-          <WorkspaceDesktopView sessionId={sessionId} protocol={protocol} isEnglish={isEnglish} />
+          <WorkspaceDesktopView sessionId={sessionId} protocol={protocol} isEnglish={locale === "en-US"} />
         </div>
       </div>
     </main>
@@ -210,3 +209,5 @@ export default function WorkspaceDesktopWindowPage() {
     </Suspense>
   );
 }
+
+

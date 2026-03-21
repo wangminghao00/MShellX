@@ -1,5 +1,6 @@
-﻿"use client";
+"use client";
 
+import { useRouter } from "next/navigation";
 import type { DragEvent, MutableRefObject, ReactNode } from "react";
 import { motion, type Transition } from "framer-motion";
 import {
@@ -56,7 +57,6 @@ type WorkspaceHomeCardProps = {
 
 export function WorkspaceHomeCard({
   t,
-  isEnglish,
   transition,
   innerContainerRef,
   innerLeftWidth,
@@ -75,6 +75,7 @@ export function WorkspaceHomeCard({
   onDeleteRecent,
   onClearRecent,
 }: WorkspaceHomeCardProps) {
+  const router = useRouter();
   const handleDetachConnection = (
     event: DragEvent<HTMLDivElement>,
     connection: { id: string; name: string; ip?: string },
@@ -103,16 +104,16 @@ export function WorkspaceHomeCard({
         className="flex h-full w-full overflow-hidden"
       >
         <div
-          className="flex shrink-0 flex-col border-r-0 rounded-none border-b-0 border-l-0 border-t-0 p-3 pb-4"
+          className="flex shrink-0 flex-col p-0"
           style={{ width: `${innerLeftWidth}px` }}
         >
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="app-interactive-surface app-surface-card relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-l-[18px] rounded-r-none p-3">
+            <div className="app-interactive-surface app-surface-card relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl rounded-r-none p-3">
               <div className="relative z-10 mb-2 flex items-center justify-between">
-                <h3 className="flex items-center gap-2 text-sm font-medium text-[var(--theme-text-primary)]">
+                <button type="button" onClick={() => router.push("/connections")} className="flex items-center gap-2 text-sm font-medium text-[var(--theme-text-primary)] hover:text-[var(--theme-accent-primary)] transition-colors">
                   <FolderTree className="h-4 w-4 text-[var(--theme-accent-primary)]" />
                   {t("workspace.connectionManager")}
-                </h3>
+                </button>
               </div>
               <label className="relative z-10 mb-2 block">
                 <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--theme-text-tertiary)]" />
@@ -121,7 +122,7 @@ export function WorkspaceHomeCard({
                   type="search"
                   value={connectionSearch}
                   onChange={(event) => setConnectionSearch(event.target.value)}
-                  placeholder={isEnglish ? "Search connections" : "搜索连接"}
+                  placeholder={t("workspace.searchConnections")}
                   className="h-9 border-[color:color-mix(in_srgb,var(--theme-border-primary)_72%,transparent)] bg-transparent pl-8 text-xs text-[color:var(--theme-text-primary)]"
                 />
               </label>
@@ -134,7 +135,7 @@ export function WorkspaceHomeCard({
                   )
                 ) : (
                   <div className="px-3 py-2 text-xs text-[var(--theme-text-tertiary)]">
-                    {isEnglish ? "No matching connections" : "无匹配的连接"}
+                    {t("workspace.noMatchingConnections")}
                   </div>
                 )}
               </div>
@@ -202,9 +203,7 @@ export function WorkspaceHomeCard({
                   type="search"
                   value={recentSearch}
                   onChange={(event) => setRecentSearch(event.target.value)}
-                  placeholder={
-                    isEnglish ? "Search quick start" : "搜索快速开始"
-                  }
+                  placeholder={t("workspace.searchQuickStart")}
                   className="h-9 border-[color:color-mix(in_srgb,var(--theme-border-primary)_72%,transparent)] bg-transparent pl-8 text-xs text-[color:var(--theme-text-primary)]"
                 />
               </label>
@@ -227,7 +226,7 @@ export function WorkspaceHomeCard({
                           ip: conn.ip,
                         })
                       }
-                      title={isEnglish ? "Double-click to connect" : "双击连接"}
+                      title={t("workspace.doubleClickConnect")}
                     >
                       <History className="h-4 w-4 shrink-0 text-[var(--theme-accent-primary)]" />
                       <span className="flex-1 truncate font-medium text-[var(--theme-text-primary)]">
@@ -248,7 +247,7 @@ export function WorkspaceHomeCard({
                         }}
                         className="h-6 rounded-full px-2 text-[10px]"
                       >
-                        {isEnglish ? "Connect" : "连接"}
+                        {t("workspace.connect")}
                       </Button>
                       <Button
                         variant="ghost"
@@ -258,7 +257,7 @@ export function WorkspaceHomeCard({
                           onDeleteRecent(conn);
                         }}
                         onMouseDown={triggerWorkspaceRipple}
-                        title={isEnglish ? "Delete history" : "删除历史"}
+                        title={t("workspace.deleteHistory")}
                         className="h-6 w-6"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -267,7 +266,7 @@ export function WorkspaceHomeCard({
                   ))
                 ) : (
                   <div className="px-2.5 py-3 text-left text-xs text-[var(--theme-text-tertiary)]">
-                    {isEnglish ? "No matching history" : "无匹配的历史记录"}
+                    {t("workspace.noMatchingHistory")}
                   </div>
                 )}
               </div>

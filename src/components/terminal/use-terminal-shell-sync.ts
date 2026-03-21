@@ -1,8 +1,12 @@
 "use client";
 
-import { useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import {
+  useEffect,
+  type Dispatch,
+  type MutableRefObject,
+  type SetStateAction,
+} from "react";
 import { toast } from "sonner";
-import { getTerminalSessionSnapshot } from "@services/api/terminal-sessions";
 import { appWebSocketClient } from "@services/client/app-websocket-client";
 import type {
   ConnectionStatus,
@@ -12,17 +16,13 @@ import type {
 import {
   CONNECTION_STATUS_TIMEOUT_MS,
   normalizeOutputNewlines,
-  terminalSessionsPendingHistoryReplay,
 } from "./terminal-view-utils";
 
 type UseTerminalShellSyncOptions = {
   sessionId: string;
   terminalEpoch: number;
-  searchOpen?: boolean;
-  searchQuery?: string;
   finalizeBootstrap: () => void;
   handleMissingSession: (message: string) => void;
-  runSearch: (direction: "next" | "previous", incremental?: boolean) => boolean;
   terminalRef: MutableRefObject<XtermLike | null>;
   hasConnectedMessageRef: MutableRefObject<boolean>;
   suppressBootstrapOutputRef: MutableRefObject<boolean>;
@@ -35,11 +35,8 @@ type UseTerminalShellSyncOptions = {
 export function useTerminalShellSync({
   sessionId,
   terminalEpoch,
-  searchOpen,
-  searchQuery,
   finalizeBootstrap,
   handleMissingSession,
-  runSearch,
   terminalRef,
   hasConnectedMessageRef,
   suppressBootstrapOutputRef,
@@ -57,15 +54,18 @@ export function useTerminalShellSync({
     let hydrationComplete = false;
     const pendingEvents: ShellEventPayload[] = [];
     let maxHydratedSeq = 0;
-    let fallbackSnapshotEvents: ShellEventPayload[] | null = null;
-    const replaySnapshotOnSubscribe =
-      terminalSessionsPendingHistoryReplay.has(sessionId);
-    if (replaySnapshotOnSubscribe) {
-      terminalSessionsPendingHistoryReplay.delete(sessionId);
-    }
     let releaseActiveTerminalView:
       | (() => Promise<void>)
       | null = null;
+
+    const flushPendingEvents = () => {
+      while (pendingEvents.length > 0) {
+        const next = pendingEvents.shift();
+        if (next) {
+          applyShellEvent(next);
+        }
+      }
+    };
 
     const hydrateFromSnapshot = (events: ShellEventPayload[]) => {
       lastShellEventSeqRef.current = 0;
@@ -75,27 +75,12 @@ export function useTerminalShellSync({
       );
       lastShellEventSeqRef.current = maxHydratedSeq;
       hydrationComplete = true;
-      while (pendingEvents.length > 0) {
-        const next = pendingEvents.shift();
-        if (next) {
-          applyShellEvent(next);
-        }
-      }
+      flushPendingEvents();
     };
 
-    const markHydratedWithoutReplay = (events: ShellEventPayload[]) => {
-      maxHydratedSeq = 0;
-      events.forEach((payload) => {
-        maxHydratedSeq = Math.max(maxHydratedSeq, payload.seq);
-      });
-      lastShellEventSeqRef.current = maxHydratedSeq;
+    const markHydratedWithoutSnapshot = () => {
       hydrationComplete = true;
-      while (pendingEvents.length > 0) {
-        const next = pendingEvents.shift();
-        if (next) {
-          applyShellEvent(next);
-        }
-      }
+      flushPendingEvents();
     };
 
     const applyShellEvent = (
@@ -108,7 +93,9 @@ export function useTerminalShellSync({
       }
 
       const terminal = terminalRef.current;
-      if (!terminal) return;
+      if (!terminal) {
+        return;
+      }
       if (replayingSnapshot) {
         maxHydratedSeq = Math.max(maxHydratedSeq, payload.seq);
       } else {
@@ -116,7 +103,6 @@ export function useTerminalShellSync({
       }
 
       if (payload.kind === "output") {
-        // 直接渲染，不缓存
         terminal.write(normalizeOutputNewlines(payload.data));
         return;
       }
@@ -151,6 +137,62 @@ export function useTerminalShellSync({
       }
     };
 
+    const unsubscribe = appWebSocketClient.subscribeTerminal((event) => {
+      if (disposed || event.sessionId !== sessionId) {
+        return;
+      }
+
+      if (event.type === "terminalSnapshot") {
+        if (hydrationComplete) {
+          for (const payload of event.events) {
+            maxHydratedSeq = Math.max(maxHydratedSeq, payload.seq);
+          }
+          lastShellEventSeqRef.current = Math.max(
+            lastShellEventSeqRef.current,
+            maxHydratedSeq,
+          );
+          return;
+        }
+        hydrateFromSnapshot(event.events);
+        return;
+      }
+
+      const payload: ShellEventPayload = {
+        seq: event.seq,
+        sessionId: event.sessionId,
+        kind: event.kind,
+        data: event.data,
+      };
+
+      if (!hydrationComplete) {
+        pendingEvents.push(payload);
+        markHydratedWithoutSnapshot();
+        return;
+      }
+
+      applyShellEvent(payload);
+    });
+
+    const isMissingSessionMessage = (message: string) => {
+      const normalized = message.trim().toLowerCase();
+      return (
+        normalized.includes("session not found") ||
+        normalized.includes("runtime session not found") ||
+        normalized.includes("会话不存在")
+      );
+    };
+
+    const isRecoverableRealtimeConnectError = (message: string) => {
+      const normalized = message.trim().toLowerCase();
+      return (
+        normalized.includes("websocket connect failed") ||
+        normalized.includes("websocket auth failed") ||
+        normalized.includes("websocket auth timed out") ||
+        normalized.includes("websocket closed before auth") ||
+        normalized.includes("websocket is not connected")
+      );
+    };
+
     void appWebSocketClient
       .acquireActiveTerminalView(sessionId)
       .then((handle) => {
@@ -163,79 +205,17 @@ export function useTerminalShellSync({
       .catch((error) => {
         if (disposed) return;
         const message = error instanceof Error ? error.message : String(error);
-        handleMissingSession(message);
+        if (isMissingSessionMessage(message)) {
+          handleMissingSession(message);
+          return;
+        }
+        if (isRecoverableRealtimeConnectError(message)) {
+          return;
+        }
+        connectionStatusRef.current = "error";
+        setConnectionStatus("error");
+        toast.error(message);
       });
-
-    if (replaySnapshotOnSubscribe) {
-      if (process.env.NODE_ENV === "development") {
-        console.debug("[mshellx] terminal history replay request", {
-          sessionId,
-          terminalEpoch,
-        });
-      }
-      void getTerminalSessionSnapshot(sessionId)
-        .then((snapshot) => {
-          if (disposed) return;
-          if (process.env.NODE_ENV === "development") {
-            console.debug("[mshellx] terminal history replay response", {
-              sessionId,
-              events: snapshot.events.length,
-            });
-          }
-          hydrateFromSnapshot(snapshot.events);
-        })
-        .catch(() => {
-          if (disposed) return;
-          if (fallbackSnapshotEvents) {
-            hydrateFromSnapshot(fallbackSnapshotEvents);
-            return;
-          }
-          hydrationComplete = true;
-          while (pendingEvents.length > 0) {
-            const next = pendingEvents.shift();
-            if (next) {
-              applyShellEvent(next);
-            }
-          }
-        });
-    }
-
-    const unsubscribe = appWebSocketClient.subscribeTerminal((event) => {
-      if (disposed || event.sessionId !== sessionId) return;
-
-      if (event.type === "terminalSnapshot") {
-        if (process.env.NODE_ENV === "development") {
-          console.debug("[mshellx] terminal websocket snapshot", {
-            sessionId,
-            replaySnapshotOnSubscribe,
-            events: event.events.length,
-          });
-        }
-        if (replaySnapshotOnSubscribe) {
-          fallbackSnapshotEvents = event.events;
-          return;
-        }
-        if (!hydrationComplete) {
-          hydrateFromSnapshot(event.events);
-          return;
-        }
-        markHydratedWithoutReplay(event.events);
-        return;
-      }
-
-      const payload: ShellEventPayload = {
-        seq: event.seq,
-        sessionId: event.sessionId,
-        kind: event.kind,
-        data: event.data,
-      };
-
-      if (hydrationComplete) {
-        applyShellEvent(payload);
-      } else {
-        pendingEvents.push(payload);
-      }
-    });
 
     if (connectionStatusRef.current === "connecting") {
       connectionTimeoutRef.current = window.setTimeout(() => {
@@ -263,9 +243,6 @@ export function useTerminalShellSync({
     handleMissingSession,
     hasConnectedMessageRef,
     lastShellEventSeqRef,
-    runSearch,
-    searchOpen,
-    searchQuery,
     sessionId,
     setConnectionStatus,
     suppressBootstrapOutputRef,

@@ -1,6 +1,7 @@
 use serde::Deserialize;
 
-use crate::api::tauri::support::{normalize_required_string, require_positive_dimension};
+use crate::api::response::ApiResponse;
+use crate::api::tauri::support::{ensure_non_blank, ok_empty};
 use crate::errors::Result;
 use crate::services::ssh::{SshKnownHostTarget, SshKnownHosts};
 
@@ -14,15 +15,21 @@ pub struct SshKnownHostApproveRequest {
 }
 
 #[tauri::command]
-pub async fn ssh_known_hosts_approve(request: SshKnownHostApproveRequest) -> Result<()> {
-    let host = normalize_required_string(request.host, "host")?;
-    let port = require_positive_dimension(request.port, "port")?;
-    let key_type = normalize_required_string(request.key_type, "key_type")?;
-    let fingerprint = normalize_required_string(request.fingerprint_sha256, "fingerprint_sha256")?;
-
-    SshKnownHosts::new().approve(
-        &SshKnownHostTarget::new(&host, port),
-        &key_type,
-        &fingerprint,
+pub async fn ssh_known_hosts_approve(
+    request: SshKnownHostApproveRequest,
+    locale: Option<String>,
+) -> Result<ApiResponse<()>> {
+    ok_empty(
+        locale,
+        (|| {
+            ensure_non_blank(&request.host, "host")?;
+            ensure_non_blank(&request.key_type, "key_type")?;
+            ensure_non_blank(&request.fingerprint_sha256, "fingerprint_sha256")?;
+            SshKnownHosts::new().approve(
+                &SshKnownHostTarget::new(&request.host, request.port),
+                &request.key_type,
+                &request.fingerprint_sha256,
+            )
+        })(),
     )
 }

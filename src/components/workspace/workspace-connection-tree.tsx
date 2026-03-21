@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import type { ReactNode } from "react";
 import { ChevronDown, ChevronRight, Folder, Server } from "lucide-react";
@@ -41,7 +41,7 @@ function renderNode({
     return (
       <div
         key={node.id}
-        className="app-interactive-surface ws-tree-node group flex cursor-pointer items-center gap-2 rounded-xl px-2.5 py-2 text-sm"
+        className="ws-tree-node group flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-[color:color-mix(in_srgb,var(--theme-bg-hover)_70%,transparent)] transition-colors"
         style={{ paddingLeft: indent }}
         onDoubleClick={() =>
           onConnect({ ...node, ip: node.ip ?? selectedNodeIp })
@@ -67,7 +67,7 @@ function renderNode({
             onDetachConnection({ ...node, ip: node.ip ?? selectedNodeIp });
           }
         }}
-        title={isEnglish ? "Double-click to connect" : "双击连接"}
+        title={t("workspace.doubleClickConnect")}
       >
         {nodeGuide}
         <Server className="ws-text-accent h-4 w-4" />
@@ -81,7 +81,7 @@ function renderNode({
   return (
     <div key={node.id}>
       <div
-        className="app-interactive-surface ws-tree-node group flex cursor-pointer items-center gap-2 rounded-xl px-2.5 py-2 text-sm"
+        className="ws-tree-node group flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-[color:color-mix(in_srgb,var(--theme-bg-hover)_70%,transparent)] transition-colors"
         onClick={() => onToggleFolder(node.id)}
         style={{ paddingLeft: indent }}
       >

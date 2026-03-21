@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ensureApiValue } from "@services/client/tauri-client";
 import {
   getLocalSystemInfo,
   killProcess as killRemoteProcess,
@@ -189,7 +190,7 @@ export function useSystemMonitor(
   const killProcess = useCallback(
     async (pid: number) => {
       if (!sessionId) return false;
-      return killRemoteProcess(sessionId, pid);
+      return ensureApiValue(await killRemoteProcess(sessionId, pid));
     },
     [sessionId],
   );
@@ -202,7 +203,7 @@ export function useSystemMonitor(
     let disposed = false;
     const pullLocal = async () => {
       try {
-        const snapshot = await getLocalSystemInfo();
+        const snapshot = ensureApiValue(await getLocalSystemInfo());
         if (disposed) return;
         const totals = snapshot.network.reduce(
           (aggregate, item) => ({
@@ -394,3 +395,5 @@ export function useSystemMonitor(
     ],
   );
 }
+
+

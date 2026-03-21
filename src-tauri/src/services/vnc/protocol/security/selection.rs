@@ -34,7 +34,13 @@ pub(super) fn select_security_type(
                 Ok(VNC_SECURITY_VENCRYPT)
             } else {
                 select_legacy_security_type(security_types, auth_mode, has_username, has_password)
-                    .ok_or_else(|| unsupported_security_type_error(security_types, auth_mode, encryption_policy))
+                    .ok_or_else(|| {
+                        unsupported_security_type_error(
+                            security_types,
+                            auth_mode,
+                            encryption_policy,
+                        )
+                    })
             }
         }
         VncEncryptionPolicy::PreferOff => {

@@ -7,10 +7,13 @@ import { Button } from "@components/ui/button";
 import { Input } from "@components/ui/input";
 import { useSSH } from "@hooks/runtime/use-ssh";
 import { cn } from "@utils/cn";
+import { useI18n } from "@hooks/app/use-i18n";
 
 type WorkspacePortForwardPanelProps = {
   isEnglish: boolean;
   sessionId?: string;
+  embedded?: boolean;
+  compact?: boolean;
 };
 
 type ForwardMode = "local" | "remote";
@@ -29,30 +32,35 @@ const DEFAULT_DRAFT: ForwardDraft = {
   remotePort: "3306",
 };
 
-export function WorkspacePortForwardPanel({ isEnglish, sessionId }: WorkspacePortForwardPanelProps) {
+export function WorkspacePortForwardPanel({
+  sessionId,
+  embedded = false,
+  compact = false,
+}: WorkspacePortForwardPanelProps) {
+  const { t } = useI18n();
   const { startLocalForward, startRemoteForward, stopForward, refreshForwards, forwards, forwarding } = useSSH();
   const [mode, setMode] = useState<ForwardMode>("local");
   const [draft, setDraft] = useState<ForwardDraft>(DEFAULT_DRAFT);
 
   const labels = useMemo(
     () => ({
-      title: isEnglish ? "Port Forwarding" : "端口转发",
-      empty: isEnglish ? "No active forwards." : "暂无活动转发。",
-      create: isEnglish ? "Create Forward" : "创建转发",
-      refresh: isEnglish ? "Refresh" : "刷新",
-      sessionHint: isEnglish ? "Open an SSH session first." : "请先打开 SSH 会话。",
-      local: isEnglish ? "Local" : "本地",
-      remote: isEnglish ? "Remote" : "远程",
-      localHost: isEnglish ? "Local Host" : "本地主机",
-      localPort: isEnglish ? "Local Port" : "本地端口",
-      remoteHost: isEnglish ? "Remote Host" : "远程主机",
-      remotePort: isEnglish ? "Remote Port" : "远程端口",
-      activeCount: isEnglish ? "Active" : "活动中",
-      stop: isEnglish ? "Stop" : "停止",
-      directionLocal: isEnglish ? "Local Forward" : "本地转发",
-      directionRemote: isEnglish ? "Remote Forward" : "远程转发",
+      title: t("workspaceForward.dialogTitle"),
+      empty: t("workspaceForward.empty"),
+      create: t("workspaceForward.create"),
+      refresh: t("workspaceForward.refresh"),
+      sessionHint: t("workspaceForward.sessionHint"),
+      local: t("workspaceForward.local"),
+      remote: t("workspaceForward.remote"),
+      localHost: t("workspaceForward.localHost"),
+      localPort: t("workspaceForward.localPort"),
+      remoteHost: t("workspaceForward.remoteHost"),
+      remotePort: t("workspaceForward.remotePort"),
+      activeCount: t("workspaceForward.activeCount"),
+      stop: t("workspaceForward.stop"),
+      directionLocal: t("workspaceForward.directionLocal"),
+      directionRemote: t("workspaceForward.directionRemote"),
     }),
-    [isEnglish]
+    [t],
   );
 
   useEffect(() => {
@@ -89,8 +97,7 @@ export function WorkspacePortForwardPanel({ isEnglish, sessionId }: WorkspacePor
     const localPort = Number(draft.localPort);
     const remotePort = Number(draft.remotePort);
     if (!Number.isFinite(localPort) || !Number.isFinite(remotePort)) {
-      toast.error(isEnglish ? "Ports must be valid numbers." : "端口必须是有效数字。",
-      );
+      toast.error(t("workspaceForward.invalidPort"));
       return;
     }
 
@@ -114,7 +121,7 @@ export function WorkspacePortForwardPanel({ isEnglish, sessionId }: WorkspacePor
       }
 
       await reload();
-      toast.success(isEnglish ? "Port forward started." : "端口转发已启动。");
+      toast.success(t("workspaceForward.started"));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
     }
@@ -129,15 +136,21 @@ export function WorkspacePortForwardPanel({ isEnglish, sessionId }: WorkspacePor
     try {
       await stopForward(sessionId, forwardId);
       await reload();
-      toast.success(isEnglish ? "Port forward stopped." : "端口转发已停止。");
+      toast.success(t("workspaceForward.stopped"));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
     }
   };
 
   return (
-    <section className="rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-secondary)]/50 p-3 shadow-2xl">
-      <div className="mb-3 flex items-center justify-between gap-2">
+    <section
+      className={cn(
+        embedded
+          ? "px-0 py-0"
+          : "rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-secondary)]/50 p-3 shadow-2xl",
+      )}
+    >
+      <div className={cn("flex items-center justify-between gap-2", compact ? "mb-2.5" : "mb-3")}>
         <div className="flex items-center gap-2 text-sm font-semibold text-[var(--theme-text-primary)]">
           <ArrowLeftRight className="h-4 w-4 text-[var(--theme-accent-primary)]" />
           {labels.title}
@@ -150,22 +163,22 @@ export function WorkspacePortForwardPanel({ isEnglish, sessionId }: WorkspacePor
         </div>
       </div>
 
-      <div className="mb-3 grid grid-cols-3 gap-2 text-[11px]">
-        <div className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-tertiary)] px-3 py-2 text-center">
+      <div className={cn("grid grid-cols-3 gap-2 text-[11px]", compact ? "mb-2.5" : "mb-3")}>
+        <div className={cn("rounded-xl bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] text-center", compact ? "px-2 py-1.5" : "px-3 py-2")}>
           <div className="text-[var(--theme-text-secondary)]">{labels.activeCount}</div>
           <div className="mt-1 font-semibold text-[var(--theme-text-primary)]">{counts.total}</div>
         </div>
-        <div className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-tertiary)] px-3 py-2 text-center">
+        <div className={cn("rounded-xl bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] text-center", compact ? "px-2 py-1.5" : "px-3 py-2")}>
           <div className="text-[var(--theme-text-secondary)]">{labels.local}</div>
           <div className="mt-1 font-semibold text-[var(--theme-text-primary)]">{counts.local}</div>
         </div>
-        <div className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-tertiary)] px-3 py-2 text-center">
+        <div className={cn("rounded-xl bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] text-center", compact ? "px-2 py-1.5" : "px-3 py-2")}>
           <div className="text-[var(--theme-text-secondary)]">{labels.remote}</div>
           <div className="mt-1 font-semibold text-[var(--theme-text-primary)]">{counts.remote}</div>
         </div>
       </div>
 
-      <div className="mb-3 flex gap-2">
+      <div className={cn("flex gap-2", compact ? "mb-2.5" : "mb-3")}>
         <Button
           variant={mode === "local" ? "default" : "ghost"}
           size="sm"
@@ -184,7 +197,7 @@ export function WorkspacePortForwardPanel({ isEnglish, sessionId }: WorkspacePor
         </Button>
       </div>
 
-      <div className="grid gap-2 md:grid-cols-2">
+      <div className={cn("grid gap-2", compact ? "grid-cols-1" : "md:grid-cols-2")}>
         <label className="text-xs text-[var(--theme-text-secondary)]">
           <div className="mb-1">{labels.localHost}</div>
           <Input
@@ -219,7 +232,7 @@ export function WorkspacePortForwardPanel({ isEnglish, sessionId }: WorkspacePor
         </label>
       </div>
 
-      <div className="mt-3 flex justify-end">
+      <div className={cn("flex justify-end", compact ? "mt-2.5" : "mt-3")}>
         <Button
           variant="default"
           size="sm"
@@ -232,10 +245,16 @@ export function WorkspacePortForwardPanel({ isEnglish, sessionId }: WorkspacePor
         </Button>
       </div>
 
-      <div className="mt-4 space-y-2 text-xs">
+      <div className={cn("space-y-2 text-xs", compact ? "mt-3 max-h-[160px] overflow-y-auto pr-1" : "mt-4")}>
         {items.length > 0 ? (
           items.map((item) => (
-            <div key={item.id} className="flex items-center justify-between rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-tertiary)] px-3 py-2">
+            <div
+              key={item.id}
+              className={cn(
+                "flex items-center justify-between rounded-xl bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)]",
+                compact ? "px-2.5 py-2" : "px-3 py-2",
+              )}
+            >
               <div>
                 <div className="font-medium text-[var(--theme-text-primary)]">
                   <span className="mr-2 rounded-full border border-[var(--theme-border)] px-2 py-0.5 text-[10px] uppercase text-[var(--theme-text-secondary)]">

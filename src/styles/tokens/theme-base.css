@@ -54,6 +54,24 @@
   --app-motion-duration: 200ms;
   --app-motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --app-hover-lift: -1px;
+  --app-focus-ring: color-mix(in srgb, var(--theme-accent-primary) 42%, transparent);
+  --app-focus-ring-strong: color-mix(in srgb, var(--theme-accent-primary) 68%, transparent);
+  --app-focus-offset: color-mix(in srgb, var(--theme-bg-primary) 92%, white 8%);
+  --app-toolbar-border: color-mix(in srgb, var(--theme-border-primary) 78%, transparent);
+  --app-toolbar-bg: color-mix(in srgb, var(--app-panel-bg) 82%, var(--theme-bg-primary) 18%);
+  --app-toolbar-shadow: 0 10px 24px color-mix(in srgb, var(--theme-shadow-color) 12%, transparent);
+  --app-surface-highlight: inset 0 1px 0 color-mix(in srgb, white 42%, transparent);
+  --app-surface-highlight-soft: inset 0 1px 0 color-mix(in srgb, white 22%, transparent);
+  --app-control-bg: color-mix(in srgb, var(--theme-bg-secondary) 72%, transparent);
+  --app-control-hover: color-mix(in srgb, var(--theme-bg-hover) 82%, transparent);
+  --app-control-border: color-mix(in srgb, var(--theme-border-primary) 82%, transparent);
+  --app-page-texture: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--theme-text-primary) 1.8%, transparent),
+    transparent 18%,
+    transparent 82%,
+    color-mix(in srgb, var(--theme-text-primary) 1.2%, transparent)
+  );
 
   /* ============ Z-Index ============ */
   --z-dropdown: 1000;

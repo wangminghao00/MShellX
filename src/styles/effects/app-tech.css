@@ -1,12 +1,12 @@
 :root {
-  --app-tech-wave: color-mix(in srgb, var(--theme-accent-primary) 14%, transparent);
-  --app-tech-line: color-mix(in srgb, var(--theme-accent-primary) 44%, transparent);
-  --app-tech-edge: color-mix(in srgb, var(--theme-accent-secondary) 34%, transparent);
-  --app-tech-scan: color-mix(in srgb, var(--theme-info) 18%, transparent);
-  --app-tech-row-hover: color-mix(in srgb, var(--theme-bg-hover) 72%, transparent);
-  --app-tech-badge-bg: color-mix(in srgb, var(--theme-accent-primary) 12%, transparent);
-  --app-tech-badge-border: color-mix(in srgb, var(--theme-accent-primary) 24%, transparent);
-  --app-tech-badge-fg: color-mix(in srgb, var(--theme-accent-primary) 82%, var(--theme-text-primary) 18%);
+  --app-tech-wave: color-mix(in srgb, var(--theme-accent-primary) 10%, transparent);
+  --app-tech-line: color-mix(in srgb, var(--theme-accent-primary) 28%, transparent);
+  --app-tech-edge: color-mix(in srgb, var(--theme-accent-secondary) 18%, transparent);
+  --app-tech-scan: color-mix(in srgb, var(--theme-info) 10%, transparent);
+  --app-tech-row-hover: color-mix(in srgb, var(--theme-bg-hover) 78%, var(--theme-bg-secondary) 22%);
+  --app-tech-badge-bg: color-mix(in srgb, var(--theme-accent-primary) 9%, var(--theme-bg-secondary) 91%);
+  --app-tech-badge-border: color-mix(in srgb, var(--theme-accent-primary) 18%, transparent);
+  --app-tech-badge-fg: color-mix(in srgb, var(--theme-accent-primary) 76%, var(--theme-text-primary) 24%);
 }
 
 .app-tech-page {
@@ -38,7 +38,7 @@
     transparent 100%
   );
   mix-blend-mode: soft-light;
-  opacity: 0.28;
+  opacity: 0.16;
 }
 
 .app-tech-chrome::after {
@@ -50,7 +50,7 @@
   height: 1px;
   pointer-events: none;
   background: linear-gradient(90deg, transparent 0%, var(--app-tech-line) 48%, transparent 100%);
-  opacity: 0.6;
+  opacity: 0.38;
 }
 
 .app-tech-panel {
@@ -66,7 +66,7 @@
   padding: 1px;
   pointer-events: none;
   background: linear-gradient(120deg, transparent 15%, var(--app-tech-edge) 50%, transparent 85%);
-  opacity: 0.5;
+  opacity: 0.26;
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
@@ -79,7 +79,7 @@
   inset: 0;
   pointer-events: none;
   background: linear-gradient(104deg, transparent 0%, transparent 44%, var(--app-tech-scan) 50%, transparent 56%, transparent 100%);
-  opacity: 0.14;
+  opacity: 0.08;
 }
 
 .app-tech-row {
@@ -90,11 +90,14 @@
 
 .app-tech-row:hover {
   background: var(--app-tech-row-hover);
-  transform: translateY(var(--app-hover-lift));
+  transform: translateY(calc(var(--app-hover-lift) * 0.6));
 }
 
 .app-tech-badge {
   border: 1px solid var(--app-tech-badge-border);
   background: var(--app-tech-badge-bg);
   color: var(--app-tech-badge-fg);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, white 24%, transparent),
+    0 8px 18px color-mix(in srgb, var(--theme-shadow-color) 10%, transparent);
 }

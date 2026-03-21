@@ -72,7 +72,10 @@ pub(super) async fn perform_vnc_auth_33(
                     "VNC encryption is required, but RFB 3.3 server selected legacy VNC authentication"
                         .to_string(),
                 ))
-            } else if !matches!(request.auth_mode, VncAuthMode::Auto | VncAuthMode::VncPassword) {
+            } else if !matches!(
+                request.auth_mode,
+                VncAuthMode::Auto | VncAuthMode::VncPassword
+            ) {
                 Err(AppError::Other(
                     "VNC server selected password authentication, but current auth mode does not allow it"
                         .to_string(),
@@ -101,9 +104,7 @@ pub(super) async fn perform_vnc_auth_33(
                 .await
             }
         }
-        19 => {
-            vencrypt::perform_vencrypt_security(stream, request, trust_store).await
-        }
+        19 => vencrypt::perform_vencrypt_security(stream, request, trust_store).await,
         other => Err(AppError::Other(format!(
             "Unsupported VNC 3.3 security type: {other}"
         ))),
@@ -127,7 +128,12 @@ pub(super) async fn perform_vnc_security(
                 })
         }
         super::VNC_SECURITY_TIGHT => {
-            tight::perform_tight_security(stream, request.auth_mode, request.connection.password.as_deref()).await
+            tight::perform_tight_security(
+                stream,
+                request.auth_mode,
+                request.connection.password.as_deref(),
+            )
+            .await
         }
         super::VNC_SECURITY_VENCRYPT => {
             vencrypt::perform_vencrypt_security(stream, request, trust_store).await

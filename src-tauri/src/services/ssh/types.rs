@@ -1,4 +1,4 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::core::terminal::TerminalEventSnapshot;
 use crate::protocols::shared::desktop::DesktopProxyOptions;
@@ -53,7 +53,7 @@ pub(crate) enum ShellCommand {
 
 pub type ShellEventSnapshot = TerminalEventSnapshot;
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PortForwardInfo {
     pub id: String,

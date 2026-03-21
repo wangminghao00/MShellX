@@ -4,9 +4,6 @@ import {
   normalizeAIAssistantDefaultScope,
   normalizeAIAssistantSkills,
   normalizeAnimationPreset,
-  normalizeCloudSyncConflictStrategy,
-  normalizeCloudSyncInterval,
-  normalizeCloudSyncProvider,
   normalizeDesktopColorDepth,
   normalizeDesktopFps,
   normalizeDesktopQuality,
@@ -22,7 +19,6 @@ import {
   normalizeTerminalFontSize,
   normalizeTerminalHotkeyPreset,
   normalizeTerminalMouseWheelSpeed,
-  normalizeUpdateChannel,
 } from "@models/config/normalizers";
 import { DEFAULT_CONFIG } from "@models/config/defaults";
 import { THEME_PRESETS } from "@models/config/schema";
@@ -38,6 +34,15 @@ const REMOVED_CONFIG_KEYS = new Set([
   "pageTransitionPreset",
   "pointerEffectEnabled",
   "clickEffectEnabled",
+  "cloudSyncEnabled",
+  "cloudSyncProvider",
+  "cloudSyncAutoSync",
+  "cloudSyncEncrypt",
+  "cloudSyncInterval",
+  "cloudSyncConflictStrategy",
+  "updateChannel",
+  "updateAutoCheck",
+  "updateAutoDownload",
 ]);
 
 function normalizeVncAppPreferences(
@@ -147,30 +152,6 @@ export function migrateConfigState(persistedState: unknown, persistedVersion: nu
   const nextDesktopQuality = normalizeDesktopQuality(state.config?.desktopQuality);
   const nextDesktopColorDepth = normalizeDesktopColorDepth(state.config?.desktopColorDepth);
   const nextVncAppPreferences = normalizeVncAppPreferences(state.config?.vncAppPreferences);
-  const nextCloudSyncEnabled =
-    typeof state.config?.cloudSyncEnabled === "boolean"
-      ? state.config.cloudSyncEnabled
-      : DEFAULT_CONFIG.cloudSyncEnabled;
-  const nextCloudSyncProvider = normalizeCloudSyncProvider(state.config?.cloudSyncProvider);
-  const nextCloudSyncAutoSync =
-    typeof state.config?.cloudSyncAutoSync === "boolean"
-      ? state.config.cloudSyncAutoSync
-      : DEFAULT_CONFIG.cloudSyncAutoSync;
-  const nextCloudSyncEncrypt =
-    typeof state.config?.cloudSyncEncrypt === "boolean"
-      ? state.config.cloudSyncEncrypt
-      : DEFAULT_CONFIG.cloudSyncEncrypt;
-  const nextCloudSyncInterval = normalizeCloudSyncInterval(state.config?.cloudSyncInterval);
-  const nextCloudSyncConflictStrategy = normalizeCloudSyncConflictStrategy(state.config?.cloudSyncConflictStrategy);
-  const nextUpdateChannel = normalizeUpdateChannel(state.config?.updateChannel);
-  const nextUpdateAutoCheck =
-    typeof state.config?.updateAutoCheck === "boolean"
-      ? state.config.updateAutoCheck
-      : DEFAULT_CONFIG.updateAutoCheck;
-  const nextUpdateAutoDownload =
-    typeof state.config?.updateAutoDownload === "boolean"
-      ? state.config.updateAutoDownload
-      : DEFAULT_CONFIG.updateAutoDownload;
   const nextAiAssistantEnabled =
     typeof state.config?.aiAssistantEnabled === "boolean"
       ? state.config.aiAssistantEnabled
@@ -236,15 +217,6 @@ export function migrateConfigState(persistedState: unknown, persistedVersion: nu
       desktopQuality: nextDesktopQuality,
       desktopColorDepth: nextDesktopColorDepth,
       vncAppPreferences: nextVncAppPreferences,
-      cloudSyncEnabled: nextCloudSyncEnabled,
-      cloudSyncProvider: nextCloudSyncProvider,
-      cloudSyncAutoSync: nextCloudSyncAutoSync,
-      cloudSyncEncrypt: nextCloudSyncEncrypt,
-      cloudSyncInterval: nextCloudSyncInterval,
-      cloudSyncConflictStrategy: nextCloudSyncConflictStrategy,
-      updateChannel: nextUpdateChannel,
-      updateAutoCheck: nextUpdateAutoCheck,
-      updateAutoDownload: nextUpdateAutoDownload,
       aiAssistantEnabled: nextAiAssistantEnabled,
       aiAssistantModel: nextAiAssistantModel,
       aiAssistantAgent: nextAiAssistantAgent,

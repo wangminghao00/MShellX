@@ -16,6 +16,7 @@ import { resolveDesktopPerformanceProfile, resolveEffectiveDesktopFps } from "@m
 import { humanizeConnectionError } from "@models/runtime/runtime-connect-errors";
 import { getConnection, recordConnectionHistory } from "@services/api/connections";
 import { closeRuntimeSession, openRuntimeConnection, reconnectRuntimeSession } from "@services/api/runtime-sessions";
+import { ensureApiSuccess, ensureApiValue } from "@services/client/tauri-client";
 import { approveSshKnownHost } from "@services/api/ssh-known-hosts";
 import { openTerminalSession } from "@services/api/terminal-sessions";
 import { parseUnknownSshHostKeyError } from "@models/runtime/ssh-host-key-errors";
@@ -24,6 +25,7 @@ import { estimateInitialTerminalSize, normalizeWorkspaceRemotePath } from "@mode
 import { hasWorkspaceProtocolCapability, isDesktopProtocol, isTerminalProtocol } from "@models/workspace/workspace-protocols";
 import { useTerminal } from "@hooks/terminal/use-terminal";
 import { useWorkspaceStore } from "@stores/workspace/use-workspace-store";
+import { useWorkspaceLaunchStore } from "@stores/workspace/use-workspace-launch-store";
 import { useConfigStore } from "@stores/config/use-config-store";
 import { getWorkspaceTerminalSessionId } from "@models/workspace/workspace-session";
 import { createTerminalSearchState } from "@models/workspace/workspace-terminal-search";
@@ -63,6 +65,10 @@ export function useWorkspaceTerminals({
     (state) => state.setActiveTerminalId,
   );
   const connectingNodeIdsRef = useRef<Set<string>>(new Set());
+  const launchReady = useWorkspaceLaunchStore((state) => state.ready);
+  const pendingLaunchContext = useWorkspaceLaunchStore(
+    (state) => state.ready && !state.consumed && state.context !== null,
+  );
 
   const activeTerminal = useMemo(() => {
     if (activeTerminalId !== null) {
@@ -87,7 +93,7 @@ export function useWorkspaceTerminals({
     (id: number): TerminalTab => ({
       id,
       nodeId: `launcher-${id}`,
-      nodeName: isEnglish ? "New Connection" : "\u65b0\u5efa\u8fde\u63a5",
+      nodeName: t("workspaceTerminals.newConnection"),
       nodeIp: "",
       kind: "launcher",
       status: "idle",
@@ -97,7 +103,7 @@ export function useWorkspaceTerminals({
       uiPaused: false,
       viewerAttached: false,
     }),
-    [isEnglish],
+    [t],
   );
 
   const createLauncherTab = useCallback(
@@ -118,6 +124,9 @@ export function useWorkspaceTerminals({
 
   useEffect(() => {
     if (terminals.length === 0) {
+      if (!launchReady || pendingLaunchContext) {
+        return;
+      }
       createLauncherTab(true);
       return;
     }
@@ -127,7 +136,41 @@ export function useWorkspaceTerminals({
     ) {
       setActiveTerminalId(terminals[0]!.id);
     }
-  }, [activeTerminalId, createLauncherTab, setActiveTerminalId, terminals]);
+  }, [
+    activeTerminalId,
+    createLauncherTab,
+    launchReady,
+    pendingLaunchContext,
+    setActiveTerminalId,
+    terminals,
+  ]);
+
+  useEffect(() => {
+    const hasLauncher = terminals.some((terminal) => terminal.kind === "launcher");
+    const hasSessionTab = terminals.some((terminal) => terminal.kind !== "launcher");
+    if (!hasLauncher || !hasSessionTab) {
+      return;
+    }
+
+    let nextActiveId = activeTerminalId;
+    setTerminals((prev) => {
+      const next = prev.filter((terminal) => terminal.kind !== "launcher");
+      if (next.length === prev.length) {
+        return prev;
+      }
+      if (
+        nextActiveId === null ||
+        !next.some((terminal) => terminal.id === nextActiveId)
+      ) {
+        nextActiveId = next[0]?.id ?? null;
+      }
+      return next;
+    });
+
+    if (nextActiveId !== activeTerminalId) {
+      setActiveTerminalId(nextActiveId);
+    }
+  }, [activeTerminalId, setActiveTerminalId, setTerminals, terminals]);
 
   const ensureTerminal = useCallback(
     (
@@ -329,7 +372,7 @@ export function useWorkspaceTerminals({
       );
 
       try {
-        const connection = await getConnection(nodeId);
+        const connection = ensureApiValue(await getConnection(nodeId));
         if (connection.kind !== "config") {
           const message = t("workspace.connectionManager");
           setTerminals((prev) =>
@@ -346,7 +389,7 @@ export function useWorkspaceTerminals({
 
         if (!isTerminalProtocol(connection.protocol)) {
           if (isDesktopProtocol(connection.protocol)) {
-            const launch = await openRuntimeConnection(nodeId, {
+            const launch = ensureApiValue(await openRuntimeConnection(nodeId, {
               profile: resolveDesktopPerformanceProfile({
                 desktopQuality,
                 desktopColorDepth,
@@ -356,7 +399,7 @@ export function useWorkspaceTerminals({
                 desktopFPS,
                 lowPerfMode,
               }),
-            });
+            }));
 
             if (connection.protocol === "vnc") {
               await openStandaloneVncWindow({
@@ -402,8 +445,8 @@ export function useWorkspaceTerminals({
           }
 
           const message = isEnglish
-            ? "This protocol is not implemented in workspace runtime."
-            : "\u5f53\u524d\u534f\u8bae\u6682\u672a\u63a5\u5165\u5de5\u4f5c\u533a\u8fd0\u884c\u65f6\u3002";
+            ? t("workspaceTerminals.unsupportedWorkspaceProtocol")
+            : t("workspaceTerminals.unsupportedWorkspaceProtocol");
           setTerminals((prev) =>
             prev.map((item) =>
               item.id === terminalId
@@ -431,7 +474,7 @@ export function useWorkspaceTerminals({
               )
             : openTerminalSession(
                 buildWorkspaceLegacyTerminalRequest(connection),
-              ).then((session) => session.sessionId);
+              ).then((response) => ensureApiValue(response).sessionId);
 
         let terminalSessionId: string;
         try {
@@ -444,27 +487,24 @@ export function useWorkspaceTerminals({
           }
 
           const confirmed = await confirm({
-            title: isEnglish ? "Trust SSH Host Key" : "信任 SSH 主机密钥",
-            message: isEnglish
-              ? `SSH host key for ${unknownHostKey.host}:${unknownHostKey.port} is not trusted yet.\n\nType: ${unknownHostKey.keyType}\nFingerprint: ${unknownHostKey.fingerprintSha256}\n\nTrust this fingerprint and retry the connection?`
-              : `SSH \u4e3b\u673a ${unknownHostKey.host}:${unknownHostKey.port} \u7684\u4e3b\u673a\u5bc6\u94a5\u5c1a\u672a\u4fe1\u4efb\u3002\n\n\u7c7b\u578b: ${unknownHostKey.keyType}\n\u6307\u7eb9: ${unknownHostKey.fingerprintSha256}\n\n\u8981\u4fe1\u4efb\u8fd9\u4e2a\u6307\u7eb9\u5e76\u91cd\u65b0\u8fde\u63a5\u5417\uff1f`,
-            confirmText: isEnglish ? "Trust & Retry" : "信任并重试",
-            cancelText: isEnglish ? "Cancel" : "取消",
+            title: t("workspaceTerminals.trustHostKeyTitle"),
+            message: t("workspaceTerminals.trustHostKeyMessage", {
+              host: unknownHostKey.host,
+              port: unknownHostKey.port,
+              keyType: unknownHostKey.keyType,
+              fingerprint: unknownHostKey.fingerprintSha256,
+            }),
+            confirmText: t("workspaceTerminals.trustAndRetry"),
+            cancelText: t("common.cancel"),
           });
           if (!confirmed) {
             throw new Error(
-              isEnglish
-                ? "SSH connection canceled because the host key was not trusted."
-                : "SSH \u8fde\u63a5\u5df2\u53d6\u6d88\uff0c\u56e0\u4e3a\u8be5\u4e3b\u673a\u5bc6\u94a5\u5c1a\u672a\u88ab\u4fe1\u4efb\u3002",
+              t("workspaceTerminals.trustCanceled"),
             );
           }
 
-          await approveSshKnownHost(unknownHostKey);
-          toast.success(
-            isEnglish
-              ? "SSH host key trusted. Reconnecting..."
-              : "SSH \u4e3b\u673a\u5bc6\u94a5\u5df2\u4fe1\u4efb\uff0c\u6b63\u5728\u91cd\u65b0\u8fde\u63a5\u3002",
-          );
+          ensureApiSuccess(await approveSshKnownHost(unknownHostKey));
+          toast.success(t("workspaceTerminals.trustedReconnect"));
           terminalSessionId = await openWorkspaceTerminal();
         }
         setTerminals((prev) =>
@@ -494,14 +534,12 @@ export function useWorkspaceTerminals({
           );
         }
         toast.success(t("workspace.connectTo", { name: nodeName }));
-        void recordConnectionHistory(nodeId).catch(() => undefined);
+        void recordConnectionHistory(nodeId).then(ensureApiSuccess).catch(() => undefined);
       } catch (error) {
         const rawMessage =
           error instanceof Error
             ? error.message
-            : isEnglish
-              ? "Terminal connect failed"
-              : "\u7ec8\u7aef\u8fde\u63a5\u5931\u8d25";
+            : t("workspaceTerminals.terminalConnectFailed");
         const message = humanizeConnectionError(rawMessage, { isEnglish, protocol: errorContext?.protocol, host: errorContext?.host, port: errorContext?.port });
         setTerminals((prev) =>
           prev.map((item) =>
@@ -551,7 +589,7 @@ export function useWorkspaceTerminals({
     async (terminal: TerminalTab) => {
       if (isDesktopProtocol(terminal.protocol)) {
         if (terminal.runtimeSessionId) {
-          await closeRuntimeSession(terminal.runtimeSessionId);
+          ensureApiSuccess(await closeRuntimeSession(terminal.runtimeSessionId));
         }
         return;
       }
@@ -568,19 +606,15 @@ export function useWorkspaceTerminals({
     async (terminal: TerminalTab) => {
       if (isDesktopProtocol(terminal.protocol)) {
         if (!terminal.runtimeSessionId) {
-          throw new Error(
-            isEnglish ? "Desktop runtime is not ready." : "\u684c\u9762\u8fd0\u884c\u65f6\u5c1a\u672a\u5c31\u7eea\u3002",
-          );
+        throw new Error(t("workspaceTerminals.desktopRuntimeNotReady"));
         }
-        await reconnectRuntimeSession(terminal.runtimeSessionId);
+        ensureApiSuccess(await reconnectRuntimeSession(terminal.runtimeSessionId));
         return terminal.runtimeSessionId;
       }
 
       const terminalSessionId = getWorkspaceTerminalSessionId(terminal);
       if (!terminalSessionId) {
-        throw new Error(
-          isEnglish ? "Shell session is not ready." : "\u7ec8\u7aef\u4f1a\u8bdd\u5c1a\u672a\u5c31\u7eea\u3002",
-        );
+        throw new Error(t("workspaceTerminals.shellSessionNotReady"));
       }
       return reconnect(terminalSessionId);
     },
@@ -603,3 +637,9 @@ export function useWorkspaceTerminals({
     openStandaloneVncWindow,
   };
 }
+
+
+
+
+
+

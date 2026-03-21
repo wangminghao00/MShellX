@@ -3,9 +3,6 @@ import {
   ACCENT_TONE_PRESETS,
   AI_ASSISTANT_DEFAULT_SCOPES,
   ANIMATION_PRESETS,
-  CLOUD_SYNC_CONFLICT_STRATEGIES,
-  CLOUD_SYNC_INTERVALS,
-  CLOUD_SYNC_PROVIDERS,
   DESKTOP_COLOR_DEPTH_OPTIONS,
   DESKTOP_FPS_OPTIONS,
   DESKTOP_QUALITY_OPTIONS,
@@ -21,9 +18,6 @@ import {
   type AIAssistantDefaultScope,
   type AccentTonePreset,
   type AnimationPreset,
-  type CloudSyncConflictStrategy,
-  type CloudSyncInterval,
-  type CloudSyncProvider,
   type DesktopColorDepth,
   type DesktopFps,
   type DesktopQuality,
@@ -35,8 +29,6 @@ import {
   type TerminalColorPreset,
   type TerminalHotkeyPreset,
   type ThemePreset,
-  type UpdateChannel,
-  UPDATE_CHANNELS,
 } from "./schema";
 
 export function normalizeFontSize(raw: unknown): number {
@@ -146,34 +138,6 @@ export function normalizeDesktopColorDepth(raw: unknown): DesktopColorDepth {
     return raw as DesktopColorDepth;
   }
   return DEFAULT_CONFIG.desktopColorDepth;
-}
-
-export function normalizeCloudSyncProvider(raw: unknown): CloudSyncProvider {
-  if (typeof raw === "string" && CLOUD_SYNC_PROVIDERS.includes(raw as CloudSyncProvider)) {
-    return raw as CloudSyncProvider;
-  }
-  return DEFAULT_CONFIG.cloudSyncProvider;
-}
-
-export function normalizeCloudSyncInterval(raw: unknown): CloudSyncInterval {
-  if (typeof raw === "number" && CLOUD_SYNC_INTERVALS.includes(raw as CloudSyncInterval)) {
-    return raw as CloudSyncInterval;
-  }
-  return DEFAULT_CONFIG.cloudSyncInterval;
-}
-
-export function normalizeCloudSyncConflictStrategy(raw: unknown): CloudSyncConflictStrategy {
-  if (typeof raw === "string" && CLOUD_SYNC_CONFLICT_STRATEGIES.includes(raw as CloudSyncConflictStrategy)) {
-    return raw as CloudSyncConflictStrategy;
-  }
-  return DEFAULT_CONFIG.cloudSyncConflictStrategy;
-}
-
-export function normalizeUpdateChannel(raw: unknown): UpdateChannel {
-  if (typeof raw === "string" && UPDATE_CHANNELS.includes(raw as UpdateChannel)) {
-    return raw as UpdateChannel;
-  }
-  return DEFAULT_CONFIG.updateChannel;
 }
 
 export function getThemeMatchedShellBackground(theme: ThemePreset): Exclude<ShellBackgroundPreset, "custom"> {

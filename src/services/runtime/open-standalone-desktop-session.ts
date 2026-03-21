@@ -2,6 +2,7 @@
 
 import type { DesktopProtocol } from "@services/api/desktop-sessions";
 import { closeRuntimeSession } from "@services/api/runtime-sessions";
+import { ensureApiSuccess } from "@services/client/tauri-client";
 
 type OpenStandaloneDesktopSessionParams = {
   sessionId: string;
@@ -191,7 +192,9 @@ export async function openStandaloneDesktopSessionWithRollback(
   try {
     await openStandaloneDesktopSession(params);
   } catch (error) {
-    await closeRuntimeSession(params.sessionId).catch(() => undefined);
+    await closeRuntimeSession(params.sessionId).then(ensureApiSuccess).catch(() => undefined);
     throw error;
   }
 }
+
+

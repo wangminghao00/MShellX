@@ -3,6 +3,7 @@
 import type { CSSProperties } from "react";
 import type { AppConfig } from "@models/config";
 import { DEFAULT_CONFIG } from "@models/config";
+import type { TranslateFn } from "@i18n/messages";
 
 export type ThemePanelKey = "theme" | "config";
 
@@ -26,10 +27,17 @@ export type AnimationOption = {
   desc: string;
 };
 
-export type TranslateFn = (key: string, params?: Record<string, string | number>) => string;
-
 export function resolveThemeValue(raw: AppConfig["theme"] | undefined): AppConfig["theme"] {
-  if (raw === "dark" || raw === "light" || raw === "tech-blue" || raw === "high-contrast" || raw === "warm-light") return raw;
+  if (
+    raw === "dark" ||
+    raw === "light" ||
+    raw === "tech-blue" ||
+    raw === "high-contrast" ||
+    raw === "warm-light" ||
+    raw === "cyber-black"
+  ) {
+    return raw;
+  }
   return DEFAULT_CONFIG.theme;
 }
 
@@ -39,7 +47,7 @@ export function resolveFontFamilyValue(raw: AppConfig["fontFamily"] | undefined)
 }
 
 export function resolveLanguageValue(raw: AppConfig["language"] | undefined): AppConfig["language"] {
-  if (raw === "zh-CN" || raw === "en-US") return raw;
+  if (raw === "zh-CN" || raw === "zh-TW" || raw === "en-US") return raw;
   return DEFAULT_CONFIG.language;
 }
 
@@ -50,6 +58,7 @@ export function buildThemeOptions(t: TranslateFn): ThemeOption[] {
     { value: "tech-blue", label: t("theme.modeTechBlue"), desc: t("theme.modeTechBlueDesc") },
     { value: "high-contrast", label: t("theme.modeHighContrast"), desc: t("theme.modeHighContrastDesc") },
     { value: "warm-light", label: t("theme.modeWarmLight"), desc: t("theme.modeWarmLightDesc") },
+    { value: "cyber-black", label: t("theme.modeCyberBlack"), desc: t("theme.modeCyberBlackDesc") },
   ];
 }
 

@@ -3,21 +3,22 @@ import type {
   TaskCondition,
   TaskRecord,
 } from "@models/tasks/task-model";
+import type { TranslateFn } from "@i18n/messages";
 
 export function describeTaskSteps(
   task: TaskRecord,
   scripts: ScriptOption[],
-  isEnglish: boolean,
+  t: TranslateFn,
 ): string {
   const scriptMap = new Map(scripts.map((item) => [item.id, item]));
   const parts = task.steps.map((step, index) => {
     const script = scriptMap.get(step.scriptId);
-    const name = script?.name ?? (isEnglish ? "Unknown Script" : "未知脚本");
+    const name = script?.name ?? t("taskDetails.unknownScript");
     if (index === 0 || step.condition === "always") return name;
     if (step.condition === "onSuccess") {
-      return isEnglish ? `[if success] ${name}` : `[前一步成功] ${name}`;
+      return `[${t("taskPage.conditionSuccess")}] ${name}`;
     }
-    return isEnglish ? `[if failed] ${name}` : `[前一步失败] ${name}`;
+    return `[${t("taskPage.conditionFailure")}] ${name}`;
   });
   return parts.join(" -> ");
 }

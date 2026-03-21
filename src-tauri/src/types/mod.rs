@@ -4,11 +4,13 @@ mod connections;
 mod desktop;
 mod monitor;
 mod runtime;
+mod workspace_window;
 
 pub use connections::*;
 pub use desktop::*;
 pub use monitor::*;
 pub use runtime::*;
+pub use workspace_window::*;
 
 /// Application configuration (runtime, env + toml merged).
 #[derive(Debug, Clone)]
@@ -22,3 +24,4 @@ pub struct AppConfig {
 pub struct ConfigFile {
     // Configuration file structure can be extended here if needed
 }
+

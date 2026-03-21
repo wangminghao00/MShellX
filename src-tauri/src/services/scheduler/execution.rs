@@ -1,4 +1,3 @@
-use tauri::{AppHandle, Emitter};
 use tokio::time::{sleep, Duration};
 
 use crate::core::runtime_session::{EphemeralExecRequest, EphemeralRemoteExecPort};
@@ -8,11 +7,8 @@ use crate::protocols::shared::desktop::{DesktopProxyOptions, DesktopProxyType};
 use crate::services::ConnectionService;
 
 use super::storage::{delete_run_state, get_run_state, upsert_run_state};
-use super::{
-    SchedulerRunState, SchedulerTaskCondition, SchedulerTaskDefinition, SchedulerTaskEvent,
-};
+use super::{SchedulerRunState, SchedulerTaskCondition, SchedulerTaskDefinition};
 
-const SCHEDULER_EVENT: &str = "scheduler-task-event";
 const SCHEDULER_MAX_RETRIES: usize = 3;
 const SCHEDULER_RETRY_DELAY_SECS: u64 = 5;
 
@@ -20,7 +16,6 @@ pub(super) async fn execute_task(
     connections: &ConnectionService,
     remote_exec: std::sync::Arc<dyn EphemeralRemoteExecPort>,
     task: &SchedulerTaskDefinition,
-    app: &AppHandle,
 ) -> Result<()> {
     let previous_state = get_run_state(&task.id)?;
     let mut attempt = previous_state
@@ -30,7 +25,6 @@ pub(super) async fn execute_task(
 
     loop {
         emit_scheduler_event(
-            app,
             task,
             "running",
             &format!("Task started (attempt {attempt}/{SCHEDULER_MAX_RETRIES})"),
@@ -52,18 +46,17 @@ pub(super) async fn execute_task(
             "",
         )?;
 
-        let result =
-            execute_task_attempt(connections, remote_exec.clone(), task, app, attempt).await;
+        let result = execute_task_attempt(connections, remote_exec.clone(), task, attempt).await;
         match result {
             Ok(()) => {
-                emit_scheduler_event(app, task, "completed", "Task finished");
+                emit_scheduler_event(task, "completed", "Task finished");
                 persist_run(task, "completed", "Task finished")?;
                 let _ = delete_run_state(&task.id);
                 return Ok(());
             }
             Err(error) => {
                 let message = error.to_string();
-                emit_scheduler_event(app, task, "failed", &message);
+                emit_scheduler_event(task, "failed", &message);
                 persist_run(task, "failed", &message)?;
                 persist_state(task, "failed", attempt, task.steps.len(), false, &message)?;
 
@@ -75,7 +68,7 @@ pub(super) async fn execute_task(
                 let retry_message = format!(
                     "Retrying in {SCHEDULER_RETRY_DELAY_SECS}s (attempt {attempt}/{SCHEDULER_MAX_RETRIES})"
                 );
-                emit_scheduler_event(app, task, "retrying", &retry_message);
+                emit_scheduler_event(task, "retrying", &retry_message);
                 persist_run(task, "retrying", &retry_message)?;
                 persist_state(task, "retrying", attempt, 0, false, &retry_message)?;
                 sleep(Duration::from_secs(SCHEDULER_RETRY_DELAY_SECS)).await;
@@ -88,7 +81,6 @@ async fn execute_task_attempt(
     connections: &ConnectionService,
     remote_exec: std::sync::Arc<dyn EphemeralRemoteExecPort>,
     task: &SchedulerTaskDefinition,
-    app: &AppHandle,
     attempt: usize,
 ) -> Result<()> {
     let connection = connections.get_runtime_config(&task.connection_id)?;
@@ -120,7 +112,7 @@ async fn execute_task_attempt(
         match session.exec_with_status(&step.command).await {
             Ok(result) if result.exit_code.unwrap_or_default() == 0 => {
                 last_success = true;
-                emit_scheduler_event(app, task, "stepSuccess", result.stdout.trim());
+                emit_scheduler_event(task, "stepSuccess", result.stdout.trim());
                 persist_run(task, "stepSuccess", result.stdout.trim())?;
                 persist_state(
                     task,
@@ -145,13 +137,13 @@ async fn execute_task_attempt(
                         result.stderr.trim()
                     )
                 };
-                emit_scheduler_event(app, task, "stepFailed", &message);
+                emit_scheduler_event(task, "stepFailed", &message);
                 persist_run(task, "stepFailed", &message)?;
                 persist_state(task, "running", attempt, index + 1, false, &message)?;
             }
             Err(error) => {
                 last_success = false;
-                emit_scheduler_event(app, task, "stepFailed", &error.to_string());
+                emit_scheduler_event(task, "stepFailed", &error.to_string());
                 persist_run(task, "stepFailed", &error.to_string())?;
                 persist_state(
                     task,
@@ -173,24 +165,7 @@ async fn execute_task_attempt(
     }
 }
 
-fn emit_scheduler_event(
-    app: &AppHandle,
-    task: &SchedulerTaskDefinition,
-    status: &'static str,
-    message: &str,
-) {
-    let created_at = crate::utils::unix_timestamp_ms() as i64;
-    let _ = app.emit(
-        SCHEDULER_EVENT,
-        SchedulerTaskEvent {
-            task_id: task.id.clone(),
-            task_name: task.name.clone(),
-            status: status.to_string(),
-            message: message.to_string(),
-            created_at,
-        },
-    );
-}
+fn emit_scheduler_event(_task: &SchedulerTaskDefinition, _status: &'static str, _message: &str) {}
 
 fn to_exec_request(config: crate::types::ConnectionConfigNodeDto) -> EphemeralExecRequest {
     let proxy = {

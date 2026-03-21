@@ -13,9 +13,9 @@ use crate::types::{
     CreateConfigRequest, CreateFolderRequest, CreateProfileRequest, EndpointProfile,
     ImportConnectionsRequest, MoshProtocolExtension, ProfileCommon, ProfileSecretPayloadDto,
     ProtocolExtension, RdpProtocolExtension, RecentConnectionDto, RetryPolicy, SecretRefs,
-    SecurityPolicy, SerialProtocolExtension, SshProtocolExtension, TerminalPolicy,
-    TransportPolicy, UpdateConfigRequest, UpdateFolderRequest, UpdateProfileRequest,
-    VncProtocolExtension, WorkspaceConnectionTreeNode,
+    SecurityPolicy, SerialProtocolExtension, SshProtocolExtension, TerminalPolicy, TransportPolicy,
+    UpdateConfigRequest, UpdateFolderRequest, UpdateProfileRequest, VncProtocolExtension,
+    WorkspaceConnectionTreeNode,
 };
 
 #[derive(Debug, Clone)]
@@ -517,7 +517,13 @@ impl ConnectionService {
                    port = excluded.port,
                    username = excluded.username,
                    remark = excluded.remark",
-                params![profile_id, config.host, config.port, config.username, config.remark],
+                params![
+                    profile_id,
+                    config.host,
+                    config.port,
+                    config.username,
+                    config.remark
+                ],
             )?;
 
             let password_ref = format!("{profile_id}:password");
@@ -724,8 +730,8 @@ impl ConnectionService {
                     )?;
                 }
                 ConnectionProtocol::Vnc => {
-                    let vnc_labels_json =
-                        serde_json::to_string(&config.vnc_labels).unwrap_or_else(|_| "[]".to_string());
+                    let vnc_labels_json = serde_json::to_string(&config.vnc_labels)
+                        .unwrap_or_else(|_| "[]".to_string());
                     let vnc_advanced_options_json =
                         serde_json::to_string(&config.vnc_advanced_options)
                             .unwrap_or_else(|_| "{}".to_string());

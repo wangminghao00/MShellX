@@ -69,7 +69,10 @@ fn vnc_options_apply_vnc_specific_preferences() {
     assert_eq!(options.quality_level, 0);
     assert_eq!(options.cursor_mode, VncCursorMode::Local);
     assert_eq!(options.auth_mode, VncAuthMode::UserPass);
-    assert_eq!(options.encryption_policy, VncEncryptionPolicy::AlwaysMaximum);
+    assert_eq!(
+        options.encryption_policy,
+        VncEncryptionPolicy::AlwaysMaximum
+    );
     assert_eq!(options.tls_mode, VncTlsMode::Require);
     assert_eq!(
         options.tls_server_name.as_deref(),

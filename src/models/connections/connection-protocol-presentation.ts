@@ -85,7 +85,15 @@ export function resolveNodeAuthMode(node: ConnectionConfigNode): SshAuthMode {
 }
 
 export function isRuntimeConnectableProtocol(protocol: ConnectionProtocol): boolean {
-  return protocol === "ssh" || protocol === "mosh" || protocol === "rdp" || protocol === "vnc";
+  return (
+    protocol === "ssh" ||
+    protocol === "mosh" ||
+    protocol === "telnet" ||
+    protocol === "rlogin" ||
+    protocol === "serial" ||
+    protocol === "rdp" ||
+    protocol === "vnc"
+  );
 }
 
 export function getProtocolEndpointSummary(node: ConnectionConfigNode, isEnglish: boolean): string {

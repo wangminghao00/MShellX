@@ -1,14 +1,14 @@
 :root {
   --app-frame-bg: linear-gradient(
     150deg,
-    color-mix(in srgb, var(--theme-bg-primary) 82%, white 18%),
-    color-mix(in srgb, var(--theme-bg-secondary) 72%, white 28%),
-    color-mix(in srgb, var(--theme-bg-secondary) 82%, var(--theme-bg-primary) 18%)
+    color-mix(in srgb, var(--theme-bg-primary) 88%, white 12%),
+    color-mix(in srgb, var(--theme-bg-secondary) 78%, white 22%),
+    color-mix(in srgb, var(--theme-bg-secondary) 84%, var(--theme-bg-primary) 16%)
   );
-  --app-frame-glow-a: color-mix(in srgb, var(--theme-accent-primary) 18%, transparent);
-  --app-frame-glow-b: color-mix(in srgb, var(--theme-accent-secondary) 12%, transparent);
-  --app-frame-glow-c: color-mix(in srgb, var(--theme-text-primary) 9%, transparent);
-  --app-frame-sweep: linear-gradient(125deg, transparent 0%, color-mix(in srgb, var(--theme-text-primary) 5%, transparent) 46%, transparent 100%);
+  --app-frame-glow-a: color-mix(in srgb, var(--theme-accent-primary) 12%, transparent);
+  --app-frame-glow-b: color-mix(in srgb, var(--theme-accent-secondary) 8%, transparent);
+  --app-frame-glow-c: color-mix(in srgb, var(--theme-text-primary) 6%, transparent);
+  --app-frame-sweep: linear-gradient(125deg, transparent 0%, color-mix(in srgb, var(--theme-text-primary) 3%, transparent) 46%, transparent 100%);
   --app-shell-custom-bg: none;
   --app-shell-bg-image: radial-gradient(40rem circle at 14% 18%, color-mix(in srgb, var(--theme-text-tertiary) 18%, transparent), transparent 52%),
     radial-gradient(34rem circle at 82% 12%, color-mix(in srgb, var(--theme-accent-primary) 12%, transparent), transparent 56%),
@@ -140,7 +140,7 @@
   background: radial-gradient(36rem circle at 18% 14%, var(--app-frame-glow-a), transparent 58%),
     radial-gradient(30rem circle at 82% 78%, var(--app-frame-glow-b), transparent 56%),
     radial-gradient(24rem circle at 52% 42%, var(--app-frame-glow-c), transparent 52%);
-  opacity: 0.42;
+  opacity: 0.28;
 }
 
 .app-shell-frame::after {
@@ -153,7 +153,7 @@
   background-size: cover, cover;
   background-position: center center, center center;
   background-repeat: no-repeat, no-repeat;
-  opacity: 0.56;
+  opacity: 0.42;
 }
 
 .ws-main-surface.app-terminal-shell-surface {

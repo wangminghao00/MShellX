@@ -1,4 +1,5 @@
-use crate::api::tauri::support::{ensure_non_blank, normalize_required_string};
+use crate::api::response::ApiResponse;
+use crate::api::tauri::support::{ok_proxy, resolve_api_locale};
 use crate::bootstrap::AppContext;
 use crate::core::runtime_session::RemoteExecResult;
 use crate::errors::Result;
@@ -7,9 +8,15 @@ use crate::errors::Result;
 pub async fn remote_exec_run(
     session_id: String,
     command: String,
+    locale: Option<String>,
     context: tauri::State<'_, AppContext>,
-) -> Result<RemoteExecResult> {
-    let session_id = normalize_required_string(session_id, "session_id")?;
-    ensure_non_blank(&command, "command")?;
-    context.remote_exec().run(&session_id, &command).await
+) -> Result<ApiResponse<RemoteExecResult>> {
+    let api_locale = resolve_api_locale(locale.clone());
+    ok_proxy(
+        locale,
+        context
+            .remote_exec()
+            .run(api_locale, &session_id, &command)
+            .await,
+    )
 }

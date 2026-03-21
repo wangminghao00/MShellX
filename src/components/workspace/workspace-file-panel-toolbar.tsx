@@ -12,9 +12,7 @@ import {
   Unplug,
 } from "lucide-react";
 import { Button } from "@components/ui/button";
-import type { SftpTransfer } from "@models/runtime/sftp";
 import type { WorkspaceCommandHistoryEntry } from "@models/workspace/workspace-model";
-import { TransferPanel } from "./workspace-transfer-panel";
 import { WorkspacePortForwardPanel } from "./workspace-port-forward-panel";
 import { WorkspaceFileSelectionActions } from "./workspace-file-selection-actions";
 import type { buildWorkspaceFilePanelLabels } from "@models/workspace/workspace-file-panel-labels";
@@ -52,14 +50,6 @@ type WorkspaceFilePanelToolbarProps = {
   portForwardOpen: boolean;
   setPortForwardOpen: (open: boolean | ((value: boolean) => boolean)) => void;
   portForwardLayerRef: MutableRefObject<HTMLDivElement | null>;
-  transferPanelOpen: boolean;
-  transferPanelAnchor?: { left: number; top: number } | null;
-  transferLayerRef: MutableRefObject<HTMLDivElement | null>;
-  transfers: SftpTransfer[];
-  clearCompletedTransfers: () => void;
-  retryTransfer: (transfer: SftpTransfer) => Promise<void>;
-  cancelTransfer: (id: string) => Promise<void>;
-  dismissTransfer: (id: string) => void;
 };
 
 export function WorkspaceFilePanelToolbar({
@@ -86,14 +76,6 @@ export function WorkspaceFilePanelToolbar({
   portForwardOpen,
   setPortForwardOpen,
   portForwardLayerRef,
-  transferPanelOpen,
-  transferPanelAnchor,
-  transferLayerRef,
-  transfers,
-  clearCompletedTransfers,
-  retryTransfer,
-  cancelTransfer,
-  dismissTransfer,
 }: WorkspaceFilePanelToolbarProps) {
   const canUseTerminalActions = Boolean(sessionId);
   const connectedLike =
@@ -102,8 +84,8 @@ export function WorkspaceFilePanelToolbar({
     connectionStatus === "reconnecting" ||
     connectionStatus === "degraded";
   const connectionButtonTitle = connectedLike
-    ? (isEnglish ? "Disconnect" : "断开")
-    : (isEnglish ? "Reconnect" : "重连");
+    ? labels.disconnect
+    : labels.reconnect;
   const connectionAction = connectedLike ? onDisconnect : onReconnect;
   const connectionDisabled = connectedLike
     ? (!sessionId || !onDisconnect)
@@ -251,24 +233,6 @@ export function WorkspaceFilePanelToolbar({
               </div>
             ) : null}
           </div>
-          <TransferPanel
-            isEnglish={isEnglish}
-            labels={{
-              transfers: labels.transfer,
-              clearCompleted: labels.clearDone,
-              retry: labels.retry,
-              dismiss: labels.dismiss,
-              empty: labels.empty,
-            }}
-            transferPanelOpen={transferPanelOpen}
-            transferPanelAnchor={transferPanelAnchor}
-            transferLayerRef={transferLayerRef}
-            transfers={transfers}
-            clearCompletedTransfers={clearCompletedTransfers}
-            retryTransfer={retryTransfer}
-            cancelTransfer={cancelTransfer}
-            dismissTransfer={dismissTransfer}
-          />
           <Button
             variant="ghost"
             size="icon-sm"

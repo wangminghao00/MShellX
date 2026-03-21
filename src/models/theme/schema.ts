@@ -156,34 +156,34 @@ export interface ThemeConfig {
  * 亮色主题颜色
  */
 export const LIGHT_THEME_COLORS: ThemeColors = {
-  bgPrimary: "#ffffff",
-  bgSecondary: "#f8fafc",
-  bgTertiary: "#f1f5f9",
-  bgHover: "#e2e8f0",
-  bgActive: "#cbd5e1",
+  bgPrimary: "#fffdfa",
+  bgSecondary: "#f8f3eb",
+  bgTertiary: "#efe6d9",
+  bgHover: "#e7dac8",
+  bgActive: "#dccbb7",
 
-  textPrimary: "#0f172a",
-  textSecondary: "#475569",
-  textTertiary: "#64748b",
-  textDisabled: "#94a3b8",
+  textPrimary: "#2d2118",
+  textSecondary: "#645549",
+  textTertiary: "#857366",
+  textDisabled: "#b6a79a",
 
-  accentPrimary: "#3b82f6",
-  accentSecondary: "#8b5cf6",
-  accentHover: "#2563eb",
-  accentActive: "#1d4ed8",
+  accentPrimary: "#c77740",
+  accentSecondary: "#937053",
+  accentHover: "#b36b38",
+  accentActive: "#97572a",
 
-  borderPrimary: "#e2e8f0",
-  borderSecondary: "#cbd5e1",
-  borderFocus: "#3b82f6",
+  borderPrimary: "#eadfce",
+  borderSecondary: "#d6c6b1",
+  borderFocus: "#c77740",
 
-  success: "#10b981",
-  warning: "#f59e0b",
-  error: "#ef4444",
-  info: "#06b6d4",
+  success: "#4f8b5d",
+  warning: "#d29443",
+  error: "#d35e47",
+  info: "#5d8b99",
 
-  shadowColor: "rgba(0, 0, 0, 0.1)",
-  glowColor: "rgba(59, 130, 246, 0.3)",
-  overlayBg: "rgba(0, 0, 0, 0.5)",
+  shadowColor: "rgba(45, 33, 24, 0.12)",
+  glowColor: "rgba(199, 119, 64, 0.24)",
+  overlayBg: "rgba(45, 33, 24, 0.42)",
 };
 
 /**
@@ -292,34 +292,34 @@ export const HIGH_CONTRAST_THEME_COLORS: ThemeColors = {
  * 暖色调主题颜色
  */
 export const WARM_LIGHT_THEME_COLORS: ThemeColors = {
-  bgPrimary: "#fefcf9",
-  bgSecondary: "#faf7f2",
-  bgTertiary: "#f5f0e8",
-  bgHover: "#ede7dc",
-  bgActive: "#e5ddd0",
+  bgPrimary: "#fdf8f1",
+  bgSecondary: "#f7efe3",
+  bgTertiary: "#efe1ce",
+  bgHover: "#e6d4bb",
+  bgActive: "#dbc3a6",
 
-  textPrimary: "#292524",
-  textSecondary: "#57534e",
-  textTertiary: "#78716c",
-  textDisabled: "#a8a29e",
+  textPrimary: "#312319",
+  textSecondary: "#6e5b4b",
+  textTertiary: "#8b7563",
+  textDisabled: "#b7a392",
 
-  accentPrimary: "#f97316",
-  accentSecondary: "#f59e0b",
-  accentHover: "#ea580c",
-  accentActive: "#c2410c",
+  accentPrimary: "#cb7641",
+  accentSecondary: "#b88a58",
+  accentHover: "#b56837",
+  accentActive: "#98532a",
 
-  borderPrimary: "#e7e5e4",
-  borderSecondary: "#d6d3d1",
-  borderFocus: "#f97316",
+  borderPrimary: "#e7d8c4",
+  borderSecondary: "#d2bea5",
+  borderFocus: "#cb7641",
 
-  success: "#16a34a",
-  warning: "#f59e0b",
-  error: "#dc2626",
-  info: "#0891b2",
+  success: "#4f8b5d",
+  warning: "#d0943d",
+  error: "#cd6047",
+  info: "#6c8fa0",
 
-  shadowColor: "rgba(41, 37, 36, 0.1)",
-  glowColor: "rgba(249, 115, 22, 0.3)",
-  overlayBg: "rgba(41, 37, 36, 0.5)",
+  shadowColor: "rgba(49, 35, 25, 0.12)",
+  glowColor: "rgba(203, 118, 65, 0.28)",
+  overlayBg: "rgba(49, 35, 25, 0.42)",
 };
 
 /**

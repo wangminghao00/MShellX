@@ -2,6 +2,11 @@ import type { WorkspaceRuntimeProtocol } from "@models/workspace/workspace-sessi
 
 export type WorkspaceTabKind = "terminal" | "desktop" | "launcher";
 
+export type WorkspaceTabTransferState =
+  | "idle"
+  | "transferring"
+  | "failedRecovering";
+
 export type WorkspaceCommandHistoryEntry = {
   id: string;
   command: string;
@@ -42,4 +47,6 @@ export type WorkspaceTerminalTab = {
   commandHistory?: WorkspaceCommandHistoryEntry[];
   uiPaused?: boolean;
   viewerAttached?: boolean;
+  transferState?: WorkspaceTabTransferState;
+  transferIntentId?: string | null;
 };

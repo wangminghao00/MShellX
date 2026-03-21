@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useConfigStore } from "@stores/config/use-config-store";
 import { getInstallDir } from "@services/api/system";
+import { ensureApiValue } from "@services/client/tauri-client";
 import {
   DEFAULT_CONFIG,
   normalizeAccentTonePreset,
@@ -71,7 +72,8 @@ export function useConfigSync() {
 
     let cancelled = false;
     void getInstallDir()
-      .then((path) => {
+       .then((response) => {
+        const path = ensureApiValue(response);
         if (cancelled) return;
         const normalized = path.trim();
         if (!normalized) return;
@@ -172,3 +174,5 @@ export function useConfigSync() {
 
   return config;
 }
+
+

@@ -13,6 +13,7 @@ import { Button } from "@components/ui/button";
 import { cn } from "@utils/cn";
 import type { ScriptRecord } from "@models/scripts/script-model";
 import type { ConnectionOption, TaskRecord, TaskStep } from "@models/tasks/task-model";
+import type { Locale, TranslateFn } from "@i18n/messages";
 
 type TaskDetailScript = {
   step: TaskStep;
@@ -21,7 +22,8 @@ type TaskDetailScript = {
 };
 
 type TaskDetailsPanelProps = {
-  isEnglish: boolean;
+  locale: Locale;
+  t: TranslateFn;
   selectedTask: TaskRecord | null;
   connection: ConnectionOption | null;
   scriptItems: TaskDetailScript[];
@@ -35,8 +37,8 @@ type TaskDetailsPanelProps = {
   onDeleteTask: (task: TaskRecord) => void;
 };
 
-function formatDateTime(value: number, isEnglish: boolean) {
-  return new Intl.DateTimeFormat(isEnglish ? "en-US" : "zh-CN", {
+function formatDateTime(value: number, locale: Locale) {
+  return new Intl.DateTimeFormat(locale, {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -71,18 +73,19 @@ function DetailField({
   );
 }
 
-function getConditionLabel(condition: TaskStep["condition"], isEnglish: boolean) {
+function getConditionLabel(condition: TaskStep["condition"], t: TranslateFn) {
   if (condition === "always") {
-    return isEnglish ? "Always" : "总是执行";
+    return t("taskPage.conditionAlways");
   }
   if (condition === "onSuccess") {
-    return isEnglish ? "If Previous Success" : "前一步成功时执行";
+    return t("taskPage.conditionSuccess");
   }
-  return isEnglish ? "If Previous Failed" : "前一步失败时执行";
+  return t("taskPage.conditionFailure");
 }
 
 export function TaskDetailsPanel({
-  isEnglish,
+  locale,
+  t,
   selectedTask,
   connection,
   scriptItems,
@@ -91,36 +94,6 @@ export function TaskDetailsPanel({
   onEditTask,
   onDeleteTask,
 }: TaskDetailsPanelProps) {
-  const text = {
-    title: isEnglish ? "Task Details" : "任务详情",
-    subtitle: isEnglish
-      ? "Review task metadata and the script flow on the right."
-      : "查看任务元信息与脚本流程。",
-    emptyTitle: isEnglish ? "No task selected" : "未选择任务",
-    emptyDesc: isEnglish
-      ? "Select a task from the left list to inspect and manage it."
-      : "从左侧列表中选择一个任务查看和管理。",
-    connection: isEnglish ? "Connection" : "连接",
-    schedule: isEnglish ? "Schedule" : "调度",
-    status: isEnglish ? "Status" : "状态",
-    createdAt: isEnglish ? "Created" : "创建时间",
-    updatedAt: isEnglish ? "Updated" : "更新时间",
-    lastRun: isEnglish ? "Last Run" : "最近执行",
-    runNow: isEnglish ? "Run Now" : "立即执行",
-    edit: isEnglish ? "Edit" : "编辑",
-    delete: isEnglish ? "Delete" : "删除",
-    scriptList: isEnglish ? "Script List" : "脚本列表",
-    noScripts: isEnglish ? "No scripts in this task." : "当前任务没有脚本。",
-    latestMessage: isEnglish ? "Latest Message" : "最近消息",
-    step: isEnglish ? "Step" : "步骤",
-    scriptType: isEnglish ? "Type" : "类型",
-    commands: isEnglish ? "Commands" : "命令数",
-    moreCommands: (count: number) =>
-      isEnglish ? `+${count} more commands` : `另有 ${count} 条命令`,
-    unknownScript: isEnglish ? "Unknown Script" : "未知脚本",
-    unknownConnection: isEnglish ? "Unknown Connection" : "未知连接",
-  };
-
   if (!selectedTask) {
     return (
       <aside className="app-surface-card flex h-full min-h-[24rem] flex-col rounded-[18px] p-2">
@@ -130,10 +103,10 @@ export function TaskDetailsPanel({
           </div>
           <div>
             <h2 className="text-sm font-semibold text-[color:var(--theme-text-primary)]">
-              {text.title}
+              {t("taskDetails.title")}
             </h2>
             <p className="text-xs text-[color:var(--theme-text-secondary)]">
-              {text.subtitle}
+              {t("taskDetails.subtitle")}
             </p>
           </div>
         </div>
@@ -143,10 +116,10 @@ export function TaskDetailsPanel({
             <ScrollText className="h-6 w-6" />
           </div>
           <h3 className="mt-4 text-base font-semibold text-[color:var(--theme-text-primary)]">
-            {text.emptyTitle}
+            {t("taskDetails.emptyTitle")}
           </h3>
           <p className="mt-2 max-w-sm text-sm leading-6 text-[color:var(--theme-text-secondary)]">
-            {text.emptyDesc}
+            {t("taskDetails.emptyDesc")}
           </p>
         </div>
       </aside>
@@ -154,11 +127,11 @@ export function TaskDetailsPanel({
   }
 
   const latestRunLabel = latestRun
-    ? `${latestRun.status} · ${formatDateTime(latestRun.createdAt, isEnglish)}`
+    ? `${latestRun.status} · ${formatDateTime(latestRun.createdAt, locale)}`
     : "--";
 
   return (
-      <aside className="app-surface-card flex h-full min-h-[24rem] flex-col overflow-hidden rounded-[18px] p-2">
+    <aside className="app-surface-card flex h-full min-h-[24rem] flex-col overflow-hidden rounded-[18px] p-2">
       <div className="rounded-[14px] border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_64%,transparent)] px-4 py-4">
         <div className="flex items-start gap-3">
           <div className="flex h-12 w-12 items-center justify-center rounded-[14px] border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-hover)_68%,transparent)] text-[var(--theme-accent-primary)]">
@@ -177,11 +150,11 @@ export function TaskDetailsPanel({
                     : "border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] text-[color:var(--theme-text-secondary)]",
                 )}
               >
-                {selectedTask.enabled ? (isEnglish ? "Enabled" : "启用") : (isEnglish ? "Disabled" : "停用")}
+                {selectedTask.enabled ? t("taskPage.statusOn") : t("taskPage.statusOff")}
               </span>
             </div>
             <p className="mt-1 text-xs text-[color:var(--theme-text-secondary)]">
-              {text.subtitle}
+              {t("taskDetails.subtitle")}
             </p>
           </div>
         </div>
@@ -189,11 +162,11 @@ export function TaskDetailsPanel({
         <div className="mt-4 flex flex-wrap gap-2">
           <Button size="sm" onClick={() => onRunTask(selectedTask)}>
             <Play className="h-4 w-4" />
-            {text.runNow}
+            {t("taskDetails.runNow")}
           </Button>
           <Button size="sm" variant="outline" onClick={() => onEditTask(selectedTask)}>
             <Edit3 className="h-4 w-4" />
-            {text.edit}
+            {t("taskDetails.edit")}
           </Button>
           <Button
             size="sm"
@@ -202,7 +175,7 @@ export function TaskDetailsPanel({
             onClick={() => onDeleteTask(selectedTask)}
           >
             <Trash2 className="h-4 w-4" />
-            {text.delete}
+            {t("taskDetails.delete")}
           </Button>
         </div>
       </div>
@@ -210,27 +183,27 @@ export function TaskDetailsPanel({
       <div className="min-h-0 flex-1 overflow-auto px-1 py-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <DetailField
-            label={text.connection}
+            label={t("taskDetails.connection")}
             value={
               connection
                 ? `${connection.name} (${connection.protocol.toUpperCase()} ${connection.host}:${connection.port})`
-                : text.unknownConnection
+                : t("taskDetails.unknownConnection")
             }
           />
-          <DetailField label={text.schedule} value={selectedTask.cronExpression} mono />
+          <DetailField label={t("taskDetails.schedule")} value={selectedTask.cronExpression} mono />
           <DetailField
-            label={text.status}
-            value={selectedTask.enabled ? (isEnglish ? "Enabled" : "启用") : (isEnglish ? "Disabled" : "停用")}
+            label={t("taskDetails.status")}
+            value={selectedTask.enabled ? t("taskPage.statusOn") : t("taskPage.statusOff")}
           />
-          <DetailField label={text.lastRun} value={latestRunLabel} />
-          <DetailField label={text.createdAt} value={formatDateTime(selectedTask.createdAt, isEnglish)} />
-          <DetailField label={text.updatedAt} value={formatDateTime(selectedTask.updatedAt, isEnglish)} />
+          <DetailField label={t("taskDetails.lastRun")} value={latestRunLabel} />
+          <DetailField label={t("taskDetails.createdAt")} value={formatDateTime(selectedTask.createdAt, locale)} />
+          <DetailField label={t("taskDetails.updatedAt")} value={formatDateTime(selectedTask.updatedAt, locale)} />
         </div>
 
         <div className="mt-4 rounded-[14px] border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_64%,transparent)] p-4">
           <div className="mb-3 flex items-center gap-2 text-xs text-[color:var(--theme-text-secondary)]">
             <Server className="h-4 w-4" />
-            <span>{text.scriptList}</span>
+            <span>{t("taskDetails.scriptList")}</span>
           </div>
 
           {scriptItems.length > 0 ? (
@@ -245,24 +218,24 @@ export function TaskDetailsPanel({
                     <div className="flex items-center justify-between gap-3">
                       <div className="min-w-0">
                         <div className="text-[11px] uppercase tracking-[0.12em] text-[color:var(--theme-text-secondary)]">
-                          {text.step} #{index + 1}
+                          {t("taskDetails.step")} #{index + 1}
                         </div>
                         <div className="mt-1 truncate text-sm font-semibold text-[color:var(--theme-text-primary)]">
-                          {script?.name ?? text.unknownScript}
+                          {script?.name ?? t("taskDetails.unknownScript")}
                         </div>
                       </div>
                       <span className="rounded-full border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] px-2 py-0.5 text-[11px] text-[color:var(--theme-text-secondary)]">
-                        {getConditionLabel(step.condition, isEnglish)}
+                        {getConditionLabel(step.condition, t)}
                       </span>
                     </div>
 
                     <div className="mt-3 grid gap-2 sm:grid-cols-2">
                       <DetailField
-                        label={text.scriptType}
-                        value={script?.type ?? text.unknownScript}
+                        label={t("taskDetails.scriptType")}
+                        value={script?.type ?? t("taskDetails.unknownScript")}
                       />
                       <DetailField
-                        label={text.commands}
+                        label={t("taskDetails.commands")}
                         value={String(commands.length)}
                       />
                     </div>
@@ -278,7 +251,7 @@ export function TaskDetailsPanel({
                         </div>
                         {commands.length > 4 ? (
                           <div className="mt-2 text-[11px] text-[color:var(--theme-text-tertiary)]">
-                            {text.moreCommands(commands.length - 4)}
+                            {t("taskDetails.moreCommands", { count: commands.length - 4 })}
                           </div>
                         ) : null}
                       </div>
@@ -289,7 +262,7 @@ export function TaskDetailsPanel({
             </div>
           ) : (
             <div className="rounded-[14px] border border-dashed border-[color:var(--theme-border-primary)] px-4 py-6 text-center text-sm text-[color:var(--theme-text-secondary)]">
-              {text.noScripts}
+              {t("taskDetails.noScripts")}
             </div>
           )}
         </div>
@@ -298,7 +271,7 @@ export function TaskDetailsPanel({
           <div className="mt-4 rounded-[14px] border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_64%,transparent)] p-4">
             <div className="mb-2 flex items-center gap-2 text-xs text-[color:var(--theme-text-secondary)]">
               <Clock3 className="h-4 w-4" />
-              <span>{text.latestMessage}</span>
+              <span>{t("taskDetails.latestMessage")}</span>
             </div>
             <p className="break-words text-sm leading-6 text-[color:var(--theme-text-primary)]">
               {latestRun.message}

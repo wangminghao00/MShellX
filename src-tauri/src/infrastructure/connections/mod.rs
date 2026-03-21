@@ -273,7 +273,6 @@ impl ConnectionRepository {
         db::execute("DELETE FROM connection_history", [])?;
         Ok(())
     }
-
 }
 
 fn config_node_from_draft(

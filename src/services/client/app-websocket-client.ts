@@ -6,6 +6,7 @@ import {
   type SystemInfoSnapshot,
 } from "@services/api/monitoring";
 import { getRealtimeConfig, type RealtimeConfig } from "@services/api/realtime";
+import { ensureApiValue } from "@services/client/tauri-client";
 
 type WebSocketConfig = RealtimeConfig;
 
@@ -170,7 +171,10 @@ class AppWebSocketClient {
   private stateListeners = new Set<(state: SocketConnectionState) => void>();
   private slotSubscriptions = new Map<string, SubscribeFrame>();
   private slotGenerations = new Map<string, number>();
-  private activeTerminalViewOwnerToken: string | null = null;
+  private activeTerminalViewSessionId: string | null = null;
+  private activeTerminalViewGeneration = 0;
+  private activeTerminalViewRefCount = 0;
+  private activeTerminalViewReleaseTimer: number | null = null;
 
   getState() {
     return this.state;
@@ -229,11 +233,23 @@ class AppWebSocketClient {
   }
 
   async setActiveTerminalView(sessionId?: string | null) {
+    if (this.activeTerminalViewReleaseTimer !== null) {
+      window.clearTimeout(this.activeTerminalViewReleaseTimer);
+      this.activeTerminalViewReleaseTimer = null;
+    }
     if (!sessionId) {
+      this.activeTerminalViewSessionId = null;
+      this.activeTerminalViewGeneration = 0;
+       this.activeTerminalViewRefCount = 0;
       await this.clearSlot(SLOT_ACTIVE_TERMINAL);
       return 0;
     }
+    if (this.activeTerminalViewSessionId === sessionId) {
+      return this.activeTerminalViewGeneration;
+    }
     const generation = this.nextGeneration(SLOT_ACTIVE_TERMINAL);
+    this.activeTerminalViewSessionId = sessionId;
+    this.activeTerminalViewGeneration = generation;
     await this.upsertSlot({
       type: "subscribe",
       slotId: SLOT_ACTIVE_TERMINAL,
@@ -244,18 +260,36 @@ class AppWebSocketClient {
   }
 
   async acquireActiveTerminalView(sessionId: string) {
-    const ownerToken = `active-terminal:${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 8)}`;
-    this.activeTerminalViewOwnerToken = ownerToken;
+    if (this.activeTerminalViewReleaseTimer !== null) {
+      window.clearTimeout(this.activeTerminalViewReleaseTimer);
+      this.activeTerminalViewReleaseTimer = null;
+    }
     const generation = await this.setActiveTerminalView(sessionId);
+    this.activeTerminalViewRefCount += 1;
+    let released = false;
 
     return {
       generation,
       release: async () => {
-        if (this.activeTerminalViewOwnerToken !== ownerToken) {
+        if (released || this.activeTerminalViewSessionId !== sessionId) {
           return;
         }
-        this.activeTerminalViewOwnerToken = null;
-        await this.clearSlot(SLOT_ACTIVE_TERMINAL);
+        released = true;
+        this.activeTerminalViewRefCount = Math.max(
+          0,
+          this.activeTerminalViewRefCount - 1,
+        );
+        if (this.activeTerminalViewRefCount > 0) {
+          return;
+        }
+        this.activeTerminalViewReleaseTimer = window.setTimeout(() => {
+          if (
+            this.activeTerminalViewRefCount === 0 &&
+            this.activeTerminalViewSessionId === sessionId
+          ) {
+            void this.setActiveTerminalView(null);
+          }
+        }, 120);
       },
     };
   }
@@ -362,7 +396,7 @@ class AppWebSocketClient {
     if (this.config) {
       return this.config;
     }
-    this.config = await getRealtimeConfig();
+    this.config = ensureApiValue(await getRealtimeConfig());
     return this.config;
   }
 
@@ -575,3 +609,6 @@ class AppWebSocketClient {
 }
 
 export const appWebSocketClient = new AppWebSocketClient();
+
+
+

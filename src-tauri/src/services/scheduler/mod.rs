@@ -5,7 +5,6 @@ mod types;
 use std::sync::Arc;
 
 use dashmap::DashMap;
-use tauri::AppHandle;
 use tokio::sync::RwLock;
 use tokio_cron_scheduler::{Job, JobScheduler};
 
@@ -61,7 +60,7 @@ impl SchedulerService {
         Ok(())
     }
 
-    pub async fn upsert_task(&self, task: SchedulerTaskDefinition, app: AppHandle) -> Result<()> {
+    pub async fn upsert_task(&self, task: SchedulerTaskDefinition) -> Result<()> {
         self.ensure_started().await?;
         self.remove_task(&task.id).await?;
         persist_task(&task)?;
@@ -74,15 +73,13 @@ impl SchedulerService {
         let connections = self.connections.clone();
         let remote_exec = self.remote_exec.clone();
         let task_clone = task.clone();
-        let app_clone = app.clone();
 
         let job = Job::new_async(task.cron_expression.as_str(), move |_id, _lock| {
             let connections = connections.clone();
             let remote_exec = remote_exec.clone();
             let task = task_clone.clone();
-            let app = app_clone.clone();
             Box::pin(async move {
-                let _ = execute_task(&connections, remote_exec, &task, &app).await;
+                let _ = execute_task(&connections, remote_exec, &task).await;
             })
         })
         .map_err(|error| AppError::Other(format!("Create cron job failed - {error}")))?;
@@ -118,20 +115,20 @@ impl SchedulerService {
             .collect()
     }
 
-    pub async fn run_now(&self, task_id: &str, app: AppHandle) -> Result<()> {
+    pub async fn run_now(&self, task_id: &str) -> Result<()> {
         let task = self
             .tasks
             .get(task_id)
             .map(|entry| entry.value().clone())
             .ok_or_else(|| AppError::Other(format!("Task not found: {task_id}")))?;
-        execute_task(&self.connections, self.remote_exec.clone(), &task, &app).await
+        execute_task(&self.connections, self.remote_exec.clone(), &task).await
     }
 
-    pub async fn restore_tasks(&self, app: AppHandle) -> Result<()> {
+    pub async fn restore_tasks(&self) -> Result<()> {
         self.ensure_started().await?;
         let tasks = load_tasks()?;
         for task in tasks {
-            self.upsert_task(task, app.clone()).await?;
+            self.upsert_task(task).await?;
         }
         let incomplete = list_incomplete_run_states()?;
         for state in incomplete {
@@ -142,9 +139,8 @@ impl SchedulerService {
             {
                 let connections = self.connections.clone();
                 let remote_exec = self.remote_exec.clone();
-                let app_handle = app.clone();
                 tokio::spawn(async move {
-                    let _ = execute_task(&connections, remote_exec, &task, &app_handle).await;
+                    let _ = execute_task(&connections, remote_exec, &task).await;
                 });
             }
         }

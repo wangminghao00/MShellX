@@ -12,28 +12,28 @@ import { useTransition } from "@hooks/app/use-animation-config";
  * 使用主题 CSS 变量实现统一的主题适配
  */
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 relative overflow-hidden",
+  "inline-flex items-center justify-center gap-2 rounded-xl font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--app-focus-ring-strong)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--app-focus-offset)] disabled:pointer-events-none disabled:opacity-50 relative overflow-hidden border border-transparent",
   {
     variants: {
       variant: {
         // 主要按钮 - 使用主题强调色
         default:
-          "bg-[var(--theme-accent-primary)] text-[var(--theme-bg-primary)] hover:bg-[var(--theme-accent-hover)] active:bg-[var(--theme-accent-active)] focus-visible:ring-[var(--theme-accent-primary)]",
+          "bg-[linear-gradient(135deg,var(--theme-accent-primary),color-mix(in_srgb,var(--theme-accent-secondary)_18%,var(--theme-accent-primary)_82%))] text-[var(--theme-bg-primary)] shadow-[0_10px_24px_color-mix(in_srgb,var(--theme-accent-primary)_22%,transparent)] hover:brightness-[1.02] active:brightness-[0.96]",
         // 次要按钮 - 使用主题次要背景色
         secondary:
-          "bg-[var(--theme-bg-secondary)] text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] active:bg-[var(--theme-bg-active)] border border-[var(--theme-border-primary)]",
+          "bg-[color:var(--app-control-bg)] text-[var(--theme-text-primary)] border-[color:var(--app-control-border)] shadow-[inset_0_1px_0_color-mix(in_srgb,white_24%,transparent)] hover:bg-[color:var(--app-control-hover)] active:bg-[color:var(--theme-bg-active)]",
         // 轮廓按钮 - 透明背景，边框
         outline:
-          "border-2 border-[var(--theme-accent-primary)] bg-transparent text-[var(--theme-accent-primary)] hover:bg-[var(--theme-accent-primary)] hover:text-[var(--theme-bg-primary)] active:bg-[var(--theme-accent-active)]",
+          "border-[color:color-mix(in_srgb,var(--theme-accent-primary)_42%,var(--theme-border-primary)_58%)] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_56%,transparent)] text-[var(--theme-accent-primary)] hover:bg-[color:color-mix(in_srgb,var(--theme-accent-primary)_10%,var(--theme-bg-primary)_90%)] active:bg-[color:color-mix(in_srgb,var(--theme-accent-primary)_16%,var(--theme-bg-primary)_84%)]",
         // 幽灵按钮 - 无边框，悬停显示背景
         ghost:
-          "bg-transparent text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] active:bg-[var(--theme-bg-active)]",
+          "bg-transparent text-[var(--theme-text-primary)] hover:bg-[color:var(--app-control-hover)] active:bg-[color:var(--theme-bg-active)]",
         // 危险按钮 - 使用错误色
         destructive:
-          "bg-[var(--theme-error)] text-[var(--theme-bg-primary)] hover:bg-[var(--theme-error)]/90 active:bg-[var(--theme-error)]/80 focus-visible:ring-[var(--theme-error)]",
+          "bg-[linear-gradient(135deg,var(--theme-error),color-mix(in_srgb,var(--theme-error)_84%,black_16%))] text-[var(--theme-bg-primary)] shadow-[0_10px_22px_color-mix(in_srgb,var(--theme-error)_20%,transparent)] hover:brightness-[1.02] active:brightness-[0.96]",
         // 成功按钮 - 使用成功色
         success:
-          "bg-[var(--theme-success)] text-[var(--theme-bg-primary)] hover:bg-[var(--theme-success)]/90 active:bg-[var(--theme-success)]/80 focus-visible:ring-[var(--theme-success)]",
+          "bg-[linear-gradient(135deg,var(--theme-success),color-mix(in_srgb,var(--theme-success)_82%,black_18%))] text-[var(--theme-bg-primary)] shadow-[0_10px_22px_color-mix(in_srgb,var(--theme-success)_18%,transparent)] hover:brightness-[1.02] active:brightness-[0.96]",
         // 链接按钮 - 文本样式
         link: "text-[var(--theme-accent-primary)] underline-offset-4 hover:underline",
       },
@@ -43,7 +43,7 @@ const buttonVariants = cva(
         lg: "h-11 px-6 text-base",
         xl: "h-12 px-8 text-lg",
         icon: "h-10 w-10",
-        "icon-sm": "h-8 w-8",
+        "icon-sm": "h-8 w-8 rounded-lg",
         "icon-lg": "h-12 w-12",
       },
     },
@@ -213,3 +213,4 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
 Button.displayName = "Button";
 
 export { Button, buttonVariants };
+

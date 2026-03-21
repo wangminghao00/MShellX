@@ -6,6 +6,7 @@ import { Textarea } from "@components/ui/input";
 import { SettingsChoice, SettingsGroup, SettingsInfoList, SettingsPane } from "./settings-primitives";
 import { useConfigStore } from "@stores/config/use-config-store";
 import type { AIAssistantDefaultScope } from "@models/config";
+import { useI18n } from "@hooks/app/use-i18n";
 
 const DEFAULT_MODEL_OPTIONS = ["gpt-5", "gpt-5-mini", "gpt-4.1", "custom"];
 const DEFAULT_AGENT_OPTIONS = ["default", "planner", "operator", "reviewer"];
@@ -24,36 +25,39 @@ function normalizeSkills(raw: string) {
 
 export function AiSettingsPanel() {
   const { config, updateConfig } = useConfigStore();
-  const isEnglish = config.language === "en-US";
+  const { t } = useI18n();
 
   const labels = useMemo(
     () => ({
-      title: isEnglish ? "AI Assistant Settings" : "AI 助手设置",
-      subtitle: isEnglish ? "Configure global assistant model, agent and skills." : "配置全局助手的模型、Agent 与 Skills。",
-      enabled: isEnglish ? "Enable AI Assistant" : "启用 AI 助手",
-      enabledDesc: isEnglish
-        ? "Show draggable global floating entry on every page."
-        : "在每个页面显示可拖拽的全局悬浮入口。",
-      model: isEnglish ? "Model" : "模型",
-      modelDesc: isEnglish ? "Default model used by assistant runtime." : "助手运行时默认使用的模型。",
-      agent: isEnglish ? "Agent Profile" : "Agent 配置",
-      agentDesc: isEnglish ? "Select planning style and execution behavior." : "选择规划风格与执行行为。",
-      skills: isEnglish ? "Skills" : "技能",
-      skillsDesc: isEnglish ? "Comma or newline separated tool skills." : "按逗号或换行输入可用技能。",
-      scope: isEnglish ? "Default Scope" : "默认作用域",
-      scopeDesc: isEnglish ? "Assistant context scope for new sessions." : "新会话默认上下文作用范围。",
-      scopeCurrent: isEnglish ? "Current Page" : "当前页面",
-      scopeWorkspace: isEnglish ? "Workspace" : "工作区",
-      scopeGlobal: isEnglish ? "Global" : "全局",
-      runtime: isEnglish ? "Runtime Snapshot" : "运行快照",
-      runtimeEnabled: isEnglish ? "Assistant" : "助手状态",
-      runtimeModel: isEnglish ? "Model" : "模型",
-      runtimeAgent: isEnglish ? "Agent" : "Agent",
-      runtimeSkills: isEnglish ? "Skills Count" : "技能数",
-      on: isEnglish ? "On" : "开启",
-      off: isEnglish ? "Off" : "关闭",
+      title: t("aiSettings.title"),
+      subtitle: t("aiSettings.subtitle"),
+      enabled: t("aiSettings.enabled"),
+      enabledDesc: t("aiSettings.enabledDesc"),
+      model: t("aiSettings.model"),
+      modelDesc: t("aiSettings.modelDesc"),
+      agent: t("aiSettings.agent"),
+      agentDesc: t("aiSettings.agentDesc"),
+      skills: t("aiSettings.skills"),
+      skillsDesc: t("aiSettings.skillsDesc"),
+      scope: t("aiSettings.scope"),
+      scopeDesc: t("aiSettings.scopeDesc"),
+      scopeCurrent: t("aiSettings.scopeCurrent"),
+      scopeWorkspace: t("aiSettings.scopeWorkspace"),
+      scopeGlobal: t("aiSettings.scopeGlobal"),
+      runtime: t("aiSettings.runtime"),
+      runtimeEnabled: t("aiSettings.runtimeEnabled"),
+      runtimeModel: t("aiSettings.runtimeModel"),
+      runtimeAgent: t("aiSettings.runtimeAgent"),
+      runtimeSkills: t("aiSettings.runtimeSkills"),
+      on: t("aiSettings.on"),
+      off: t("aiSettings.off"),
+      capabilities: t("aiSettings.capabilities"),
+      inspectPage: t("aiSettings.inspectPage"),
+      readWhitelistedData: t("aiSettings.readWhitelistedData"),
+      applyGuardedChanges: t("aiSettings.applyGuardedChanges"),
+      indicators: t("aiSettings.indicators"),
     }),
-    [isEnglish]
+    [t],
   );
 
   const scopeLabelMap: Record<AIAssistantDefaultScope, string> = {
@@ -137,19 +141,19 @@ export function AiSettingsPanel() {
             />
           </SettingsGroup>
 
-          <SettingsGroup title={isEnglish ? "Capabilities" : "能力"}>
+          <SettingsGroup title={labels.capabilities}>
             <div className="grid gap-2">
-              <SettingsChoice active label="readPageContent" description={isEnglish ? "Inspect current page content" : "读取当前页面内容"} onClick={() => updateConfig({ aiAssistantSkills: Array.from(new Set([...config.aiAssistantSkills, "readPageContent"])) })} accent="var(--theme-success)" />
-              <SettingsChoice active label="readData" description={isEnglish ? "Read whitelisted page data" : "读取白名单数据资源"} onClick={() => updateConfig({ aiAssistantSkills: Array.from(new Set([...config.aiAssistantSkills, "readData"])) })} accent="var(--theme-accent-primary)" />
-              <SettingsChoice active label="applyChanges" description={isEnglish ? "Apply guarded write operations" : "执行受控写入操作"} onClick={() => updateConfig({ aiAssistantSkills: Array.from(new Set([...config.aiAssistantSkills, "applyChanges"])) })} accent="var(--theme-warning)" />
+              <SettingsChoice active label="readPageContent" description={labels.inspectPage} onClick={() => updateConfig({ aiAssistantSkills: Array.from(new Set([...config.aiAssistantSkills, "readPageContent"])) })} accent="var(--theme-success)" />
+              <SettingsChoice active label="readData" description={labels.readWhitelistedData} onClick={() => updateConfig({ aiAssistantSkills: Array.from(new Set([...config.aiAssistantSkills, "readData"])) })} accent="var(--theme-accent-primary)" />
+              <SettingsChoice active label="applyChanges" description={labels.applyGuardedChanges} onClick={() => updateConfig({ aiAssistantSkills: Array.from(new Set([...config.aiAssistantSkills, "applyChanges"])) })} accent="var(--theme-warning)" />
             </div>
           </SettingsGroup>
 
-          <SettingsGroup title={isEnglish ? "Indicators" : "状态指示"}>
+          <SettingsGroup title={labels.indicators}>
             <div className="grid grid-cols-2 gap-2">
               <div className="app-surface-dense rounded-xl p-3 text-center">
                 <Bot className="mx-auto h-4 w-4 text-[color:var(--theme-accent-primary)]" />
-                <div className="mt-1 text-[11px] text-[color:var(--theme-text-secondary)]">Assistant</div>
+                <div className="mt-1 text-[11px] text-[color:var(--theme-text-secondary)]">{labels.runtimeEnabled}</div>
               </div>
               <div className="app-surface-dense rounded-xl p-3 text-center">
                 <Cpu className="mx-auto h-4 w-4 text-[color:var(--theme-accent-primary)]" />
@@ -157,7 +161,7 @@ export function AiSettingsPanel() {
               </div>
               <div className="app-surface-dense rounded-xl p-3 text-center">
                 <Braces className="mx-auto h-4 w-4 text-[color:var(--theme-accent-primary)]" />
-                <div className="mt-1 text-[11px] text-[color:var(--theme-text-secondary)]">Agent</div>
+                <div className="mt-1 text-[11px] text-[color:var(--theme-text-secondary)]">{labels.agent}</div>
               </div>
               <div className="app-surface-dense rounded-xl p-3 text-center">
                 <Wrench className="mx-auto h-4 w-4 text-[color:var(--theme-accent-primary)]" />
@@ -170,4 +174,3 @@ export function AiSettingsPanel() {
     </div>
   );
 }
-

@@ -2,6 +2,7 @@ import { toast } from "sonner";
 import type { Dispatch, SetStateAction } from "react";
 import type { SftpFileInfo } from "@models/runtime/sftp";
 import { runRemoteCommand } from "@services/api/remote-exec";
+import { ensureApiSuccess, ensureApiValue } from "@services/client/tauri-client";
 import { listRemoteDir, uploadRemoteEntries } from "@services/api/remote-fs";
 import type { DirectoryNode, SortKey } from "@models/workspace/remote-files-shared";
 import {
@@ -25,7 +26,6 @@ type RemoteFileEditorState = {
 };
 
 type WorkspaceFilePanelHandlersContext = {
-  isEnglish: boolean;
   isTauriRuntime: boolean;
   defaultDownloadPath: string;
   confirm: (options: {
@@ -45,6 +45,7 @@ type WorkspaceFilePanelHandlersContext = {
     destructive?: boolean;
   }) => Promise<string | null>;
   labels: {
+    download: string;
     createPrompt: string;
     createFilePrompt: string;
     renamePrompt: string;
@@ -55,6 +56,17 @@ type WorkspaceFilePanelHandlersContext = {
     editorSaveSuccess: string;
     editorTooLarge: string;
     editorOpenSuccess: string;
+    downloadPathTitle: string;
+    renameTitle: string;
+    deleteTitle: string;
+    createFolderTitle: string;
+    createFileTitle: string;
+    folderNamePlaceholder: string;
+    fileNamePlaceholder: string;
+    confirmText: string;
+    deleteConfirmText: string;
+    createText: string;
+    cancelText: string;
   };
   panelMode: "files" | "scripts";
   connectionSessionId?: string;
@@ -99,15 +111,10 @@ type WorkspaceFilePanelHandlersContext = {
 };
 
 function quoteShellPath(path: string) {
-  return `'${path.replace(/'/g, `'"'"'`)}'`;
+  return `'${path.replace(/'/g, `"'"'`)}'`;
 }
 
-function ensureExecSuccess(result: {
-  stdout: string;
-  stderr: string;
-  exitCode?: number | null;
-  combined: string;
-}) {
+function ensureExecSuccess(result: import("@services/api/remote-exec").RemoteExecResult) {
   if ((result.exitCode ?? 0) === 0) {
     return result;
   }
@@ -135,6 +142,15 @@ function joinLocalPath(basePath: string, fileName: string) {
   return `${normalizedBase}${separator}${trimmedName}`;
 }
 
+function joinRemotePath(basePath: string, name: string) {
+  const base = normalizeRemotePath(basePath);
+  const trimmedName = name.trim().replace(/^\/+|\/+$/g, "");
+  if (!trimmedName) {
+    return base;
+  }
+  return base === "/" ? `/${trimmedName}` : `${base}/${trimmedName}`;
+}
+
 export function createWorkspaceFilePanelHandlers(ctx: WorkspaceFilePanelHandlersContext) {
   const resolveDownloadBasePath = async (suggested: string) => {
     const configured = ctx.defaultDownloadPath.trim();
@@ -142,15 +158,15 @@ export function createWorkspaceFilePanelHandlers(ctx: WorkspaceFilePanelHandlers
       return configured;
     }
     if (!ctx.isTauriRuntime) {
-      return "Downloads";
+      return ctx.labels.download;
     }
     const input = await ctx.prompt({
-      title: ctx.isEnglish ? "Download Path" : "下载路径",
+      title: ctx.labels.downloadPathTitle,
       message: ctx.labels.savePathPrompt,
       defaultValue: suggested,
       placeholder: suggested,
-      confirmText: ctx.isEnglish ? "Confirm" : "确认",
-      cancelText: ctx.isEnglish ? "Cancel" : "取消",
+      confirmText: ctx.labels.confirmText,
+      cancelText: ctx.labels.cancelText ?? "Cancel",
     });
     return input?.trim() || null;
   };
@@ -173,7 +189,7 @@ export function createWorkspaceFilePanelHandlers(ctx: WorkspaceFilePanelHandlers
     await runRemoteCommand(
       ctx.connectionSessionId,
       `touch ${quoteShellPath(targetPath)}`,
-    ).then(ensureExecSuccess);
+    ).then(ensureApiValue).then(ensureExecSuccess);
     if (targetBase !== ctx.currentPath) {
       await fetchDirectoryTree(targetBase);
     }
@@ -210,7 +226,7 @@ export function createWorkspaceFilePanelHandlers(ctx: WorkspaceFilePanelHandlers
     }));
 
     try {
-      const result = await listRemoteDir(ctx.connectionSessionId, targetPath);
+      const result = ensureApiValue(await listRemoteDir(ctx.connectionSessionId, targetPath));
 
       const directoryItems = result.filter((item) => item.isDir).sort((left, right) => left.name.localeCompare(right.name, undefined, { sensitivity: "base" }));
 
@@ -258,447 +274,351 @@ export function createWorkspaceFilePanelHandlers(ctx: WorkspaceFilePanelHandlers
 
     ctx.setExpandedDirectories((prev) => (prev.includes(targetPath) ? prev.filter((item) => item !== targetPath) : [...prev, targetPath]));
 
-    if (!isExpanded && !ctx.directoryTree[targetPath]?.loaded) {
+    const node = ctx.directoryTree[targetPath];
+    if (!isExpanded && (!node || !node.loaded)) {
       await fetchDirectoryTree(targetPath);
     }
   };
 
-  const handleTreeNavigate = async (path: string) => {
+  const selectPath = (path: string, checked: boolean) => {
     const targetPath = normalizeRemotePath(path);
-    const ancestors = buildAncestorPaths(targetPath);
-    ctx.setExpandedDirectories((prev) => Array.from(new Set([...prev, ...ancestors])));
-    await handleNavigate(targetPath);
-    if (!ctx.directoryTree[targetPath]?.loaded) {
-      await fetchDirectoryTree(targetPath);
-    }
-  };
-
-  const handleCreateDir = async () => {
-    const name = await ctx.prompt({
-      title: ctx.isEnglish ? "Create Folder" : "新建文件夹",
-      message: ctx.labels.createPrompt,
-      defaultValue: "new-folder",
-      placeholder: "new-folder",
-      confirmText: ctx.isEnglish ? "Create" : "创建",
-      cancelText: ctx.isEnglish ? "Cancel" : "取消",
-    });
-    if (!name?.trim()) return;
-    try {
-      await createDirAtPath(ctx.currentPath, name.trim());
-      toast.success(ctx.isEnglish ? "Folder created." : "文件夹已创建。");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  const handleCreateFile = async () => {
-    if (!ctx.connectionSessionId) return;
-    const name = await ctx.prompt({
-      title: ctx.isEnglish ? "Create File" : "新建文件",
-      message: ctx.labels.createFilePrompt,
-      defaultValue: "new-file.txt",
-      placeholder: "new-file.txt",
-      confirmText: ctx.isEnglish ? "Create" : "创建",
-      cancelText: ctx.isEnglish ? "Cancel" : "取消",
-    });
-    if (!name?.trim()) return;
-
-    const trimmed = name.trim();
-    try {
-      if (trimmed.startsWith("/")) {
-        await createFileAtPath("/", trimmed.replace(/^\/+/, ""));
-      } else {
-        await createFileAtPath(ctx.currentPath, trimmed);
+    ctx.setSelectedPaths((prev) => {
+      if (checked) {
+        return prev.includes(targetPath) ? prev : [...prev, targetPath];
       }
-      toast.success(ctx.isEnglish ? "File created." : "文件已创建。");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  const handleCreateDirAt = async (basePath: string) => {
-    const name = await ctx.prompt({
-      title: ctx.isEnglish ? "Create Folder" : "新建文件夹",
-      message: ctx.labels.createPrompt,
-      defaultValue: "new-folder",
-      placeholder: "new-folder",
-      confirmText: ctx.isEnglish ? "Create" : "创建",
-      cancelText: ctx.isEnglish ? "Cancel" : "取消",
+      return prev.filter((item) => item !== targetPath);
     });
-    if (!name?.trim()) return;
-
-    try {
-      await createDirAtPath(basePath, name.trim());
-      toast.success(ctx.isEnglish ? "Folder created." : "文件夹已创建。");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-    }
   };
 
-  const handleRename = async (file: SftpFileInfo) => {
-    const value = await ctx.prompt({
-      title: ctx.isEnglish ? "Rename" : "重命名",
-      message: ctx.labels.renamePrompt,
-      defaultValue: file.name,
-      placeholder: file.name,
-      confirmText: ctx.isEnglish ? "Rename" : "重命名",
-      cancelText: ctx.isEnglish ? "Cancel" : "取消",
-    });
-    if (!value?.trim() || value.trim() === file.name) return;
-    try {
-      await ctx.rename(file.path, value.trim());
-      toast.success(ctx.isEnglish ? "Renamed successfully." : "重命名成功。");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  const handleRenameDirectoryPath = async (path: string) => {
-    if (path === "/") return;
-
-    const currentName = getRemotePathName(path);
-    const value = await ctx.prompt({
-      title: ctx.isEnglish ? "Rename" : "重命名",
-      message: ctx.labels.renamePrompt,
-      defaultValue: currentName,
-      placeholder: currentName,
-      confirmText: ctx.isEnglish ? "Rename" : "重命名",
-      cancelText: ctx.isEnglish ? "Cancel" : "取消",
-    });
-    if (!value?.trim() || value.trim() === currentName) return;
-
-    const parentPath = path.split("/").filter(Boolean).slice(0, -1).join("/");
-    const nextPath = parentPath ? `/${parentPath}/${value.trim()}` : `/${value.trim()}`;
-
-    try {
-      await ctx.rename(path, nextPath);
-      await fetchDirectoryTree("/");
-      if (ctx.currentPath === path || ctx.currentPath.startsWith(`${path}/`)) {
-        await handleTreeNavigate(nextPath);
-      } else {
-        await ctx.refresh();
-      }
-      toast.success(ctx.isEnglish ? "Renamed successfully." : "重命名成功。");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  const handleDelete = async (file: SftpFileInfo) => {
-    const confirmed = await ctx.confirm({
-      title: ctx.isEnglish ? "Delete" : "删除",
-      message: `${ctx.labels.deleteConfirm}\n${file.path}`,
-      confirmText: ctx.isEnglish ? "Delete" : "删除",
-      cancelText: ctx.isEnglish ? "Cancel" : "取消",
-      destructive: true,
-    });
-    if (!confirmed) return;
-    try {
-      await ctx.deleteFile(file.path, file.isDir);
-      toast.success(ctx.isEnglish ? "Deleted successfully." : "删除成功。");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  const handleDeleteDirectoryPath = async (path: string) => {
-    if (path === "/") return;
-    const confirmed = await ctx.confirm({
-      title: ctx.isEnglish ? "Delete" : "删除",
-      message: `${ctx.labels.deleteConfirm}\n${path}`,
-      confirmText: ctx.isEnglish ? "Delete" : "删除",
-      cancelText: ctx.isEnglish ? "Cancel" : "取消",
-      destructive: true,
-    });
-    if (!confirmed) return;
-
-    try {
-      await ctx.deleteFile(path, true);
-      const parentPath = normalizeRemotePath(path.split("/").filter(Boolean).slice(0, -1).join("/") || "/");
-      await fetchDirectoryTree(parentPath);
-      if (ctx.currentPath === path || ctx.currentPath.startsWith(`${path}/`)) {
-        await handleTreeNavigate(parentPath);
-      } else if (parentPath === ctx.currentPath) {
-        await ctx.refresh();
-      }
-      toast.success(ctx.isEnglish ? "Deleted successfully." : "删除成功。");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  const handleRefreshDirectoryPath = async (path: string) => {
-    const targetPath = normalizeRemotePath(path);
-    try {
-      await fetchDirectoryTree(targetPath);
-      if (targetPath === ctx.currentPath) {
-        await ctx.refresh();
-      }
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  const handleSaveRemoteEditor = async () => {
-    if (!ctx.connectionSessionId || !ctx.remoteFileEditor) return;
-    const content = ctx.remoteFileEditor.content.replace(/\r\n/g, "\n");
-    const bytes = new TextEncoder().encode(content).length;
-
-    ctx.setRemoteFileEditor((prev) => (prev ? { ...prev, saving: true } : prev));
-    try {
-      if (content.length === 0) {
-        await runRemoteCommand(
-          ctx.connectionSessionId,
-          `: > ${quoteShellPath(ctx.remoteFileEditor.path)}`,
-        ).then(ensureExecSuccess);
-      } else {
-        let delimiter = `__MSHELLX_EDITOR_${Date.now().toString(36)}__`;
-        while (content.includes(delimiter)) {
-          delimiter = `__MSHELLX_EDITOR_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}__`;
-        }
-        const command = `cat > ${quoteShellPath(ctx.remoteFileEditor.path)} <<'${delimiter}'\n${content}\n${delimiter}`;
-        await runRemoteCommand(ctx.connectionSessionId, command).then(ensureExecSuccess);
-      }
-
-      ctx.setRemoteFileEditor((prev) => (prev ? { ...prev, dirty: false, saving: false } : prev));
-      ctx.appendTransferRecord({
-        direction: "upload",
-        path: ctx.remoteFileEditor.path,
-        status: "completed",
-        total: Math.max(bytes, 1),
-        transferred: Math.max(bytes, 1),
-      });
-      void ctx.refresh();
-      toast.success(ctx.labels.editorSaveSuccess);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      ctx.setRemoteFileEditor((prev) => (prev ? { ...prev, saving: false } : prev));
-      ctx.appendTransferRecord({
-        direction: "upload",
-        path: ctx.remoteFileEditor.path,
-        status: "failed",
-        total: Math.max(bytes, 1),
-        transferred: 0,
-        error: message,
-      });
-      toast.error(message);
-    }
-  };
-
-  const handleOpen = async (file: SftpFileInfo) => {
-    if (file.isDir) {
-      await handleNavigate(file.path);
+  const selectAllVisible = () => {
+    if (ctx.allVisibleSelected) {
+      ctx.setSelectedPaths([]);
       return;
     }
+    ctx.setSelectedPaths(ctx.filteredFiles.map((item) => normalizeRemotePath(item.path)));
+  };
 
+  const startUploadFromLocalPath = async (localPath: string) => {
     if (!ctx.connectionSessionId) return;
+    const name = localPath.split(/[\\/]/).filter(Boolean).pop() ?? "upload";
+    const remotePath = joinRemotePath(ctx.currentPath, name);
+    ctx.appendTransferRecord({
+      direction: "upload",
+      path: remotePath,
+      status: "running",
+      total: 0,
+      transferred: 0,
+      localPath,
+    });
+    await ctx.upload(localPath, remotePath);
+    await ctx.refresh();
+  };
 
-    if (file.size > MAX_EDITABLE_FILE_SIZE) {
+  const uploadEntriesAtPath = async (localPaths: string[], targetPath: string) => {
+    if (!ctx.connectionSessionId || localPaths.length === 0) {
+      return;
+    }
+    ensureApiSuccess(
+      await uploadRemoteEntries(
+        ctx.connectionSessionId,
+        localPaths,
+        normalizeRemotePath(targetPath),
+      ),
+    );
+    await ctx.refresh();
+  };
+
+  const uploadEntriesAtCurrentPath = async (localPaths: string[]) => {
+    await uploadEntriesAtPath(localPaths, ctx.currentPath);
+  };
+
+  const downloadFileAtPath = async (remotePath: string) => {
+    if (!ctx.connectionSessionId) return;
+    const fileName = getRemotePathName(remotePath);
+    const suggestedBasePath = ctx.defaultDownloadPath.trim() || ctx.labels.download;
+    const basePath = await resolveDownloadBasePath(suggestedBasePath);
+    if (!basePath) return;
+
+    const targetPath = joinLocalPath(basePath, fileName);
+    ctx.appendTransferRecord({
+      direction: "download",
+      path: remotePath,
+      status: "running",
+      total: 0,
+      transferred: 0,
+      localPath: targetPath,
+    });
+    await ctx.download(remotePath, targetPath);
+  };
+
+  const downloadSelectedFiles = async () => {
+    if (!ctx.connectionSessionId || ctx.selectedPaths.length === 0) {
+      return;
+    }
+    const suggestedBasePath = ctx.defaultDownloadPath.trim() || ctx.labels.download;
+    const basePath = await resolveDownloadBasePath(suggestedBasePath);
+    if (!basePath) return;
+    await ctx.downloadEntries(ctx.selectedPaths, basePath);
+  };
+
+  const saveRemoteFileEditor = async () => {
+    if (!ctx.remoteFileEditor || !ctx.connectionSessionId) return;
+    const editor = ctx.remoteFileEditor;
+    ctx.setRemoteFileEditor((prev) => (prev ? { ...prev, saving: true } : prev));
+    await runRemoteCommand(
+      ctx.connectionSessionId,
+      `cat > ${quoteShellPath(editor.path)} <<'MSHELLX_EOF'\n${editor.content}\nMSHELLX_EOF`,
+    ).then(ensureApiValue).then(ensureExecSuccess);
+    ctx.setRemoteFileEditor((prev) =>
+      prev
+        ? {
+            ...prev,
+            saving: false,
+            dirty: false,
+          }
+        : prev,
+    );
+    toast.success(ctx.labels.editorSaveSuccess);
+    await ctx.refresh();
+  };
+
+  const openRemoteFileEditor = async (file: SftpFileInfo) => {
+    if (!ctx.connectionSessionId) return;
+    if (!file.isDir && file.size > MAX_EDITABLE_FILE_SIZE) {
       toast.info(ctx.labels.editorTooLarge);
       return;
     }
-
-    ctx.setRemoteFileEditor({ path: file.path, name: file.name, content: "", dirty: false, loading: true, saving: false });
-
-    try {
-      const output = await runRemoteCommand(
-        ctx.connectionSessionId,
-        `cat ${quoteShellPath(file.path)}`,
-      ).then(ensureExecSuccess);
-      const normalized = output.stdout.replace(/\r\n/g, "\n");
-      const bytes = new TextEncoder().encode(normalized).length;
-      ctx.setRemoteFileEditor({ path: file.path, name: file.name, content: normalized, dirty: false, loading: false, saving: false });
-      ctx.appendTransferRecord({
-        direction: "download",
-        path: file.path,
-        status: "completed",
-        total: Math.max(bytes, 1),
-        transferred: Math.max(bytes, 1),
-      });
-      toast.success(ctx.labels.editorOpenSuccess);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      ctx.setRemoteFileEditor(null);
-      ctx.appendTransferRecord({
-        direction: "download",
-        path: file.path,
-        status: "failed",
-        total: Math.max(file.size, 1),
-        transferred: 0,
-        error: message,
-      });
-      toast.error(message);
-    }
-  };
-
-  const handleStat = async (file: SftpFileInfo) => {
-    try {
-      const result = await ctx.stat(file.path);
-      if (!result) return;
-      toast.info(`${ctx.labels.statTitle}: ${result.path} | ${formatFileSize(result.size)} | ${formatModified(result.modified)}`);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  const handleDropUploadPaths = async (
-    localPaths: string[],
-    targetDirectoryPath = ctx.currentPath,
-  ) => {
-    if (!localPaths.length || !ctx.connectionSessionId) return;
-
-    const uploadTargetDirectory = normalizeRemotePath(targetDirectoryPath);
-    const normalizedLocalPaths = localPaths
-      .map((path) => path.trim())
-      .filter((path) => path.length > 0);
-
-    if (!normalizedLocalPaths.length) {
-      toast.error(ctx.labels.dragUnsupported);
-      return;
-    }
-
-    try {
-      await uploadRemoteEntries(
-        ctx.connectionSessionId,
-        normalizedLocalPaths,
-        uploadTargetDirectory,
-      );
-      if (uploadTargetDirectory === ctx.currentPath) {
-        await ctx.refresh();
-      } else {
-        await fetchDirectoryTree(uploadTargetDirectory);
-      }
-      toast.success(ctx.isEnglish ? "Dropped files uploaded." : "拖拽文件已上传。");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  const handleDropUpload = async (
-    fileList: FileList | null,
-    targetDirectoryPath = ctx.currentPath,
-  ) => {
-    if (!fileList?.length) return;
-
-    const droppedFiles = Array.from(fileList) as Array<File & { path?: string }>;
-    const localPaths = droppedFiles
-      .map((file) => file.path?.trim())
-      .filter((path): path is string => Boolean(path));
-
-    if (!localPaths.length) {
-      toast.error(ctx.labels.dragUnsupported);
-      return;
-    }
-
-    await handleDropUploadPaths(localPaths, targetDirectoryPath);
-  };
-
-  const handleDownload = async (file: SftpFileInfo) => {
-    const basePath = await resolveDownloadBasePath(file.name);
-    if (!basePath?.trim()) return;
-    try {
-      if (file.isDir) {
-        await ctx.downloadEntries([file.path], basePath.trim());
-      } else {
-        const localPath = joinLocalPath(basePath.trim(), file.name);
-        await ctx.download(file.path, localPath.trim());
-      }
-      toast.success(ctx.isEnglish ? "Download completed." : "下载完成。");
-    } catch (err) {
-      if (!ctx.defaultDownloadPath.trim() && !ctx.isTauriRuntime && basePath.trim() === "Downloads") {
-        const manualPath = await ctx.prompt({
-          title: ctx.isEnglish ? "Retry Download Path" : "重试下载路径",
-          message: ctx.labels.savePathPrompt,
-          defaultValue: basePath.trim(),
-          placeholder: file.name,
-          confirmText: ctx.isEnglish ? "Retry" : "重试",
-          cancelText: ctx.isEnglish ? "Cancel" : "取消",
-        });
-        if (manualPath?.trim()) {
-          try {
-            if (file.isDir) {
-              await ctx.downloadEntries([file.path], manualPath.trim());
-            } else {
-              const localPath = joinLocalPath(manualPath.trim(), file.name);
-              await ctx.download(file.path, localPath.trim());
-            }
-            toast.success(ctx.isEnglish ? "Download completed." : "下载完成。");
-            return;
-          } catch (retryError) {
-            toast.error(retryError instanceof Error ? retryError.message : String(retryError));
-            return;
-          }
-        }
-      }
-      toast.error(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  const toggleSelected = (path: string) => {
-    ctx.setSelectedPaths((prev) => (prev.includes(path) ? prev.filter((item) => item !== path) : [...prev, path]));
-  };
-
-  const toggleSelectAllVisible = () => {
-    ctx.setSelectedPaths((prev) => {
-      if (ctx.allVisibleSelected) {
-        return prev.filter((path) => !ctx.filteredFiles.some((file) => file.path === path));
-      }
-      const next = new Set(prev);
-      ctx.filteredFiles.forEach((file) => next.add(file.path));
-      return [...next];
+    ctx.setRemoteFileEditor({
+      path: normalizeRemotePath(file.path),
+      name: file.name,
+      content: "",
+      dirty: false,
+      loading: true,
+      saving: false,
     });
+    const output = await runRemoteCommand(
+      ctx.connectionSessionId,
+      `cat ${quoteShellPath(file.path)}`,
+    ).then(ensureApiValue).then(ensureExecSuccess);
+    ctx.setRemoteFileEditor({
+      path: normalizeRemotePath(file.path),
+      name: file.name,
+      content: output.stdout,
+      dirty: false,
+      loading: false,
+      saving: false,
+    });
+    toast.success(ctx.labels.editorOpenSuccess);
   };
 
-  const handleBatchDelete = async () => {
-    if (!ctx.selectedFiles.length) return;
+  const showRemoteFileStat = async (path: string) => {
+    const result = await ctx.stat(normalizeRemotePath(path));
+    if (!result) return;
+    toast.info(`${ctx.labels.statTitle}: ${result.path} | ${formatFileSize(result.size)} | ${formatModified(result.modified)}`);
+  };
+
+  const renamePath = async (path: string) => {
+    const currentName = getRemotePathName(path);
+    const nextName = await ctx.prompt({
+      title: ctx.labels.renameTitle,
+      message: ctx.labels.renamePrompt,
+      defaultValue: currentName,
+      placeholder: currentName,
+      confirmText: ctx.labels.confirmText,
+      cancelText: ctx.labels.cancelText ?? "Cancel",
+    });
+    if (!nextName) return;
+    const basePath = normalizeRemotePath(path).split("/").slice(0, -1).join("/") || "/";
+    await ctx.rename(path, joinRemotePath(basePath, nextName));
+  };
+
+  const deletePath = async (path: string, isDir: boolean) => {
     const confirmed = await ctx.confirm({
-      title: ctx.isEnglish ? "Delete Selected" : "删除所选",
+      title: ctx.labels.deleteTitle,
+      message: `${ctx.labels.deleteConfirm}\n${path}`,
+      confirmText: ctx.labels.deleteConfirmText,
+      cancelText: ctx.labels.cancelText ?? "Cancel",
+      destructive: true,
+    });
+    if (!confirmed) return;
+    await ctx.deleteFile(path, isDir);
+  };
+
+  const deleteSelectedPaths = async () => {
+    if (ctx.selectedFiles.length === 0) return;
+    const confirmed = await ctx.confirm({
+      title: ctx.labels.deleteTitle,
       message: `${ctx.labels.deleteConfirm}\n${ctx.selectedFiles.map((file) => file.path).join("\n")}`,
-      confirmText: ctx.isEnglish ? "Delete" : "删除",
-      cancelText: ctx.isEnglish ? "Cancel" : "取消",
+      confirmText: ctx.labels.deleteConfirmText,
+      cancelText: ctx.labels.cancelText ?? "Cancel",
       destructive: true,
     });
     if (!confirmed) return;
     for (const file of ctx.selectedFiles) {
-      try {
-        await ctx.deleteFile(file.path, file.isDir);
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : String(err));
-        return;
-      }
+      await ctx.deleteFile(file.path, file.isDir);
     }
     ctx.setSelectedPaths([]);
-    toast.success(ctx.isEnglish ? "Selected items deleted." : "已删除所选项。");
+  };
+
+  const createDirectoryAtCurrentPath = async () => {
+    const input = await ctx.prompt({
+      title: ctx.labels.createFolderTitle,
+      message: ctx.labels.createPrompt,
+      placeholder: ctx.labels.folderNamePlaceholder,
+      confirmText: ctx.labels.createText,
+      cancelText: ctx.labels.cancelText ?? "Cancel",
+    });
+    if (!input) return;
+    await createDirAtPath(ctx.currentPath, input);
+  };
+
+  const createFileAtCurrentPath = async () => {
+    const input = await ctx.prompt({
+      title: ctx.labels.createFileTitle,
+      message: ctx.labels.createFilePrompt,
+      placeholder: ctx.labels.fileNamePlaceholder,
+      confirmText: ctx.labels.createText,
+      cancelText: ctx.labels.cancelText ?? "Cancel",
+    });
+    if (!input) return;
+    await createFileAtPath(ctx.currentPath, input);
+  };
+
+  const handleNativeDropUpload = async (localPaths: string[]) => {
+    if (!ctx.connectionSessionId) {
+      toast.error(ctx.labels.dragUnsupported);
+      return;
+    }
+    if (localPaths.length === 0) {
+      toast.error(ctx.labels.dragUnsupported);
+      return;
+    }
+    await uploadEntriesAtCurrentPath(localPaths);
+  };
+
+  const handleTreeCreateInside = async (path: string) => {
+    const input = await ctx.prompt({
+      title: ctx.labels.createFolderTitle,
+      message: ctx.labels.createPrompt,
+      placeholder: ctx.labels.folderNamePlaceholder,
+      confirmText: ctx.labels.createText,
+      cancelText: ctx.labels.cancelText ?? "Cancel",
+    });
+    if (!input) return;
+    await createDirAtPath(path, input);
+  };
+
+  const expandDirectoryAncestors = (path: string) => {
+    const ancestors = buildAncestorPaths(path);
+    ctx.setExpandedDirectories((prev) => Array.from(new Set([...prev, ...ancestors])));
+  };
+
+  const handleTreeNavigate = async (path: string) => {
+    expandDirectoryAncestors(path);
+    await handleNavigate(path);
+  };
+
+  const handleRename = async (file: SftpFileInfo) => {
+    await renamePath(file.path);
+  };
+
+  const handleRenameDirectoryPath = async (path: string) => {
+    await renamePath(path);
+  };
+
+  const handleDelete = async (file: SftpFileInfo) => {
+    await deletePath(file.path, file.isDir);
+  };
+
+  const handleDeleteDirectoryPath = async (path: string) => {
+    await deletePath(path, true);
+  };
+
+  const handleRefreshDirectoryPath = async (path: string) => {
+    await fetchDirectoryTree(path);
+    if (normalizeRemotePath(path) === ctx.currentPath) {
+      await ctx.refresh();
+    }
+  };
+
+  const handleSaveRemoteEditor = async () => {
+    await saveRemoteFileEditor();
+  };
+
+  const handleOpen = async (file: SftpFileInfo) => {
+    if (file.isDir) {
+      await handleTreeNavigate(file.path);
+      return;
+    }
+    await openRemoteFileEditor(file);
+  };
+
+  const handleStat = async (file: SftpFileInfo) => {
+    await showRemoteFileStat(file.path);
+  };
+
+  const extractLocalPathsFromFileList = (files: FileList | null) => {
+    if (!files) {
+      return [];
+    }
+    return Array.from(files)
+      .map((file) => {
+        const candidate = (
+          file as File & {
+            path?: string;
+          }
+        ).path;
+        return typeof candidate === "string" ? candidate.trim() : "";
+      })
+      .filter(Boolean);
+  };
+
+  const handleDropUpload = async (
+    files: FileList | null,
+    targetPath = ctx.currentPath,
+  ) => {
+    const localPaths = extractLocalPathsFromFileList(files);
+    if (localPaths.length === 0) {
+      toast.error(ctx.labels.dragUnsupported);
+      return;
+    }
+    await uploadEntriesAtPath(localPaths, targetPath);
+  };
+
+  const handleDropUploadPaths = async (
+    localPaths: string[],
+    targetPath = ctx.currentPath,
+  ) => {
+    await uploadEntriesAtPath(localPaths, targetPath);
+  };
+
+  const handleDownload = async (file: SftpFileInfo) => {
+    await downloadFileAtPath(file.path);
+  };
+
+  const toggleSelected = (path: string) => {
+    const normalizedPath = normalizeRemotePath(path);
+    selectPath(normalizedPath, !ctx.selectedPaths.includes(normalizedPath));
+  };
+
+  const toggleSelectAllVisible = () => {
+    selectAllVisible();
+  };
+
+  const handleBatchDelete = async () => {
+    await deleteSelectedPaths();
   };
 
   const handleBatchDownload = async () => {
-    const targets = ctx.selectedFiles;
-    if (!targets.length) return;
-    const basePath = await resolveDownloadBasePath(targets[0]?.name ?? "download");
-    if (!basePath?.trim()) return;
-    try {
-      const dirPaths = targets.filter((file) => file.isDir).map((file) => file.path);
-      if (dirPaths.length > 0) {
-        await ctx.downloadEntries(dirPaths, basePath.trim());
-      }
-      for (const file of targets.filter((item) => !item.isDir)) {
-        const localPath = joinLocalPath(basePath.trim(), file.name);
-        await ctx.download(file.path, localPath.trim());
-      }
-      toast.success(ctx.isEnglish ? "Selected downloads completed." : "批量下载完成。");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-      return;
-    }
+    await downloadSelectedFiles();
   };
 
-  const handleSortChange = (nextKey: SortKey) => {
-    if (ctx.sortKey === nextKey) {
-      ctx.setSortAsc((value) => !value);
+  const handleSortChange = (nextSortKey: SortKey) => {
+    if (ctx.sortKey === nextSortKey) {
+      ctx.setSortAsc((prev) => !prev);
       return;
     }
-
-    ctx.setSortKey(nextKey);
+    ctx.setSortKey(nextSortKey);
     ctx.setSortAsc(true);
   };
 
@@ -707,26 +627,41 @@ export function createWorkspaceFilePanelHandlers(ctx: WorkspaceFilePanelHandlers
     fetchDirectoryTree,
     toggleDirectory,
     handleTreeNavigate,
-    handleCreateDir,
-    handleCreateFile,
-    handleCreateDirAt,
+    selectPath,
+    toggleSelected,
+    selectAllVisible,
+    toggleSelectAllVisible,
+    createDirectoryAtCurrentPath,
+    createFileAtCurrentPath,
+    handleTreeCreateInside,
+    createDirAtPath,
+    createFileAtPath,
+    renamePath,
     handleRename,
     handleRenameDirectoryPath,
+    deletePath,
     handleDelete,
     handleDeleteDirectoryPath,
     handleRefreshDirectoryPath,
-    handleSaveRemoteEditor,
-    handleOpen,
-    handleStat,
-    handleDropUpload,
-    handleDropUploadPaths,
-    handleDownload,
-    toggleSelected,
-    toggleSelectAllVisible,
+    deleteSelectedPaths,
     handleBatchDelete,
+    startUploadFromLocalPath,
+    handleDropUpload,
+    uploadEntriesAtCurrentPath,
+    handleDropUploadPaths,
+    downloadFileAtPath,
+    handleDownload,
+    downloadSelectedFiles,
     handleBatchDownload,
+    saveRemoteFileEditor,
+    handleSaveRemoteEditor,
+    openRemoteFileEditor,
+    handleOpen,
+    showRemoteFileStat,
+    handleStat,
+    handleNativeDropUpload,
+    expandDirectoryAncestors,
     handleSortChange,
-    createDirAtPath,
-    createFileAtPath,
   };
 }
+

@@ -5,7 +5,7 @@ use dashmap::DashMap;
 use rusqlite::params;
 use rustls::pki_types::CertificateDer;
 use rustls::RootCertStore;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::db;
@@ -32,7 +32,7 @@ pub struct VncTrustObservation {
     pub observed_at: i64,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VncTrustApprovalRecord {
     pub host: String,
@@ -43,7 +43,7 @@ pub struct VncTrustApprovalRecord {
     pub last_used_at: i64,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VncCustomCaCertificateRecord {
     pub display_name: String,

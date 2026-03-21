@@ -2,13 +2,13 @@ use std::future::Future;
 use std::sync::Arc;
 
 use dashmap::DashMap;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tokio::sync::Semaphore;
 
 use crate::errors::{AppError, Result};
 use crate::utils;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TransferStatus {
     Pending,
@@ -18,7 +18,7 @@ pub enum TransferStatus {
     Canceled,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TransferTaskStatus {
     pub task_id: String,
@@ -113,5 +113,7 @@ impl TransferQueue {
 }
 
 fn is_cancelled_error(error: &AppError) -> bool {
-    matches!(error, AppError::Ssh(message) if message.eq_ignore_ascii_case("transfer cancelled"))
+    error
+        .to_string()
+        .eq_ignore_ascii_case("SSH error: Transfer cancelled")
 }

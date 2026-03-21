@@ -1,4 +1,6 @@
-﻿export interface ConnectionPageText {
+import type { TranslateFn } from "@i18n/messages";
+
+export interface ConnectionPageText {
   title: string;
   subtitle: string;
   searchPlaceholder: string;
@@ -23,39 +25,53 @@
   confirmImportReplace: string;
   connectTo: (name: string) => string;
   importFailedRead: string;
+  deleteDialogTitle: string;
+  importDialogTitle: string;
+  replaceImport: string;
+  copySuffix: string;
+  loadDetailFail: string;
+  invalidNodeEdit: string;
+  standaloneVncOpenSuccess: (name: string) => string;
+  standaloneVncOpenFail: string;
+  detachedWorkspaceOpenFail: string;
 }
 
-export function getConnectionPageText(isEnglish: boolean): ConnectionPageText {
+export function getConnectionPageText(t: TranslateFn): ConnectionPageText {
   return {
-    title: isEnglish ? "Connection Manager" : "连接管理",
-    subtitle: isEnglish
-      ? "Multi-level tree configuration management (double click to connect)"
-      : "多级树形连接配置管理（双击快速连接）",
-    searchPlaceholder: isEnglish ? "Search node / host / protocol..." : "搜索节点 / 主机 / 协议...",
-    addNode: isEnglish ? "Add Node" : "添加节点",
-    addConfig: isEnglish ? "Add Config" : "添加配置",
-    import: isEnglish ? "Import" : "导入",
-    export: isEnglish ? "Export" : "导出",
-    deleteSelected: isEnglish ? "Delete Selected" : "批量删除",
-    selectedCount: (count: number) => (isEnglish ? `${count} selected` : `已选 ${count} 项`),
+    title: t("connectionPage.title"),
+    subtitle: t("connectionPage.subtitle"),
+    searchPlaceholder: t("connectionPage.searchPlaceholder"),
+    addNode: t("connectionPage.addNode"),
+    addConfig: t("connectionPage.addConfig"),
+    import: t("connectionPage.import"),
+    export: t("connectionPage.export"),
+    deleteSelected: t("connectionPage.deleteSelected"),
+    selectedCount: (count: number) => `${t("connectionPage.selected")} ${count}`,
     stats: (folders: number, connections: number) =>
-      isEnglish ? `${folders} nodes · ${connections} configs` : `${folders} 个节点 · ${connections} 条配置`,
-    selectNodeFirst: isEnglish ? "Select a node first, then add a connection config." : "请先选择节点，再添加连接配置。",
-    invalidImport: isEnglish ? "Import failed. Invalid file format." : "导入失败，文件格式无效。",
-    importSuccess: (count: number) => (isEnglish ? `Imported ${count} items.` : `已导入 ${count} 项配置。`),
-    exportSuccess: isEnglish ? "Export completed." : "导出成功。",
-    created: isEnglish ? "Created successfully." : "创建成功。",
-    updated: isEnglish ? "Updated successfully." : "更新成功。",
-    deleted: (count: number) => (isEnglish ? `Deleted ${count} items.` : `已删除 ${count} 项。`),
-    copyOk: isEnglish ? "Configuration copied." : "配置已复制。",
-    pasteOk: isEnglish ? "Configuration pasted." : "配置已粘贴。",
-    noClipboard: isEnglish ? "No copied configuration." : "暂无可粘贴的配置。",
-    confirmDelete: (count: number) =>
-      isEnglish ? `Delete ${count} selected item(s)?` : `确认删除选中的 ${count} 项吗？`,
-    confirmImportReplace: isEnglish
-      ? "Import will replace the current list. Continue?"
-      : "导入将覆盖当前列表，是否继续？",
-    connectTo: (name: string) => (isEnglish ? `Connecting to ${name}...` : `正在连接 ${name}...`),
-    importFailedRead: isEnglish ? "Failed to read import file." : "读取导入文件失败。",
+      t("connectionPage.stats", { folders, connections }),
+    selectNodeFirst: t("connectionPage.selectNodeFirst"),
+    invalidImport: t("connectionPage.invalidImport"),
+    importSuccess: (count: number) => t("connectionPage.importSuccess", { count }),
+    exportSuccess: t("connectionPage.exportSuccess"),
+    created: t("connectionPage.created"),
+    updated: t("connectionPage.updated"),
+    deleted: (count: number) => t("connectionPage.deleted", { count }),
+    copyOk: t("connectionPage.copyOk"),
+    pasteOk: t("connectionPage.pasteOk"),
+    noClipboard: t("connectionPage.noClipboard"),
+    confirmDelete: (count: number) => t("connectionPage.confirmDelete", { count }),
+    confirmImportReplace: t("connectionPage.confirmImportReplace"),
+    connectTo: (name: string) => t("connectionPage.connectingTo", { name }),
+    importFailedRead: t("connectionPage.importFailedRead"),
+    deleteDialogTitle: t("connectionPage.deleteDialogTitle"),
+    importDialogTitle: t("connectionPage.importDialogTitle"),
+    replaceImport: t("connectionPage.replaceImport"),
+    copySuffix: t("connectionPage.copySuffix"),
+    loadDetailFail: t("connectionPage.loadDetailFail"),
+    invalidNodeEdit: t("connectionPage.invalidNodeEdit"),
+    standaloneVncOpenSuccess: (name: string) =>
+      t("connectionPage.standaloneVncOpenSuccess", { name }),
+    standaloneVncOpenFail: t("connectionPage.standaloneVncOpenFail"),
+    detachedWorkspaceOpenFail: t("connectionPage.detachedWorkspaceOpenFail"),
   };
 }

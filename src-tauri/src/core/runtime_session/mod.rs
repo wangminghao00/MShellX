@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use dashmap::DashMap;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::core::terminal::TerminalEventSnapshot;
 use crate::errors::{AppError, Result};
@@ -15,7 +15,7 @@ use crate::services::ssh::PortForwardInfo;
 use crate::services::vnc::{VncCustomCaCertificateRecord, VncTrustApprovalRecord};
 use crate::types::SshAuthMode;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RuntimeSessionType {
     Ssh,
@@ -27,7 +27,7 @@ pub enum RuntimeSessionType {
     Vnc,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum RuntimeSessionCapability {
     TerminalIo,
@@ -39,7 +39,7 @@ pub enum RuntimeSessionCapability {
     DesktopSecurity,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RuntimeSessionDescriptor {
     pub session_id: String,
@@ -80,7 +80,7 @@ pub struct EphemeralExecRequest {
     pub ssh_strict_host_key: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteExecResult {
     pub stdout: String,
@@ -329,8 +329,5 @@ impl RuntimeSessionRegistry {
 }
 
 fn unsupported_capability(session_id: &str, capability: RuntimeSessionCapability) -> AppError {
-    AppError::UnsupportedSessionCapability {
-        session_id: session_id.to_string(),
-        capability: format!("{capability:?}"),
-    }
+    AppError::UnsupportedSessionCapability(session_id.to_string(), format!("{capability:?}"))
 }

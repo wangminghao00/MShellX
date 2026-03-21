@@ -10,7 +10,7 @@ import type {
   ProfileSecretPayload,
   ProtocolExtension,
 } from "@models/connections/connection-profile";
-import { tauriInvoke } from "@services/client/tauri-client";
+import { ensureApiValue, tauriInvoke } from "@services/client/tauri-client";
 
 export interface RecentConnectionItem {
   id: string;
@@ -225,18 +225,18 @@ function draftToSecretPayload(
 
 export async function createConnectionConfig(parentId: string | null, draft: ConnectionConfigDraft) {
   const profile = draftToProfile(draft);
-  const created = await tauriInvoke<ConnectionProfile>("connections_create_profile", {
+  const created = ensureApiValue(await tauriInvoke<ConnectionProfile>("connections_create_profile", {
     request: {
       parentId,
       profile,
       secretPayload: draftToSecretPayload(draft, false),
     },
-  });
+  }));
   return getConnection(created.nodeId);
 }
 
 export async function updateConnectionConfig(id: string, draft: ConnectionConfigDraft) {
-  const existing = await getConnectionProfile(id);
+  const existing = ensureApiValue(await getConnectionProfile(id));
   const profile = draftToProfile(draft, id);
   profile.profileId = existing.profileId;
   profile.parentId = existing.parentId ?? null;
@@ -249,13 +249,13 @@ export async function updateConnectionConfig(id: string, draft: ConnectionConfig
   profile.secretRefs.relayTokenSecretRef = existing.secretRefs.relayTokenSecretRef ?? null;
   profile.createdAt = existing.createdAt;
 
-  const updated = await tauriInvoke<ConnectionProfile>("connections_update_profile", {
+  const updated = ensureApiValue(await tauriInvoke<ConnectionProfile>("connections_update_profile", {
     id,
     request: {
       profile,
       secretPayload: draftToSecretPayload(draft, true),
     },
-  });
+  }));
   return getConnection(updated.nodeId);
 }
 

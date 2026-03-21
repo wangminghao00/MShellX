@@ -1,7 +1,7 @@
 "use client";
 
-import type { MutableRefObject, RefObject } from "react";
-import { History, Plus, Search, X } from "lucide-react";
+import type { DragEvent as ReactDragEvent, MutableRefObject, RefObject } from "react";
+import { PanelsTopLeft, Plus, Search, X } from "lucide-react";
 import { Button } from "@components/ui/button";
 import {
   getTerminalStatusStyles,
@@ -32,11 +32,12 @@ type WorkspaceRightPanelTabbarProps = {
   };
   toggleTerminalSearch: () => void;
   searchAvailable: boolean;
-  transferAvailable: boolean;
+  sessionToolsOpen: boolean;
+  sessionToolsAvailable: boolean;
   hasActiveTransfers: boolean;
-  transferButtonRef: RefObject<HTMLButtonElement | null>;
-  setTransferPanelOpen: (updater: boolean | ((prev: boolean) => boolean)) => void;
-  updateTransferPanelAnchor: () => void;
+  sessionToolsButtonRef: RefObject<HTMLButtonElement | null>;
+  setSessionToolsOpen: (updater: boolean | ((prev: boolean) => boolean)) => void;
+  updateSessionToolsAnchor: () => void;
   tabContextMenu: TabContextMenuState;
   setTabContextMenu: (value: TabContextMenuState) => void;
   contextTarget: TerminalTab | null;
@@ -44,8 +45,12 @@ type WorkspaceRightPanelTabbarProps = {
   closeAllTerminals: () => void | Promise<void>;
   closeLeftTerminals: (id: number) => void | Promise<void>;
   closeRightTerminals: (id: number) => void | Promise<void>;
-  startTabDetachDrag: (
-    event: React.MouseEvent<HTMLButtonElement>,
+  handleTabDragStart: (
+    event: ReactDragEvent<HTMLButtonElement>,
+    terminal: TerminalTab,
+  ) => void;
+  handleTabDragEnd: (
+    event: ReactDragEvent<HTMLButtonElement>,
     terminal: TerminalTab,
   ) => void;
   suppressTabClickRef: MutableRefObject<number | null>;
@@ -53,7 +58,6 @@ type WorkspaceRightPanelTabbarProps = {
 
 export function WorkspaceRightPanelTabbar({
   t,
-  isEnglish,
   terminals,
   activeTerminalId,
   setActiveTerminalId,
@@ -62,11 +66,12 @@ export function WorkspaceRightPanelTabbar({
   activeSearchState,
   toggleTerminalSearch,
   searchAvailable,
-  transferAvailable,
+  sessionToolsOpen,
+  sessionToolsAvailable,
   hasActiveTransfers,
-  transferButtonRef,
-  setTransferPanelOpen,
-  updateTransferPanelAnchor,
+  sessionToolsButtonRef,
+  setSessionToolsOpen,
+  updateSessionToolsAnchor,
   tabContextMenu,
   setTabContextMenu,
   contextTarget,
@@ -74,7 +79,8 @@ export function WorkspaceRightPanelTabbar({
   closeAllTerminals,
   closeLeftTerminals,
   closeRightTerminals,
-  startTabDetachDrag,
+  handleTabDragStart,
+  handleTabDragEnd,
   suppressTabClickRef,
 }: WorkspaceRightPanelTabbarProps) {
   const tabbar = getTerminalTabbarClasses();
@@ -118,6 +124,7 @@ export function WorkspaceRightPanelTabbar({
               >
                 <button
                   type="button"
+                  draggable={terminal.kind === "terminal" && terminal.transferState !== "transferring"}
                   onClick={() => {
                     if (suppressTabClickRef.current === terminal.id) {
                       suppressTabClickRef.current = null;
@@ -126,7 +133,8 @@ export function WorkspaceRightPanelTabbar({
                     setActiveTerminalId(terminal.id);
                   }}
                   onMouseDown={triggerWorkspaceRipple}
-                  onMouseDownCapture={(event) => startTabDetachDrag(event, terminal)}
+                  onDragStart={(event) => handleTabDragStart(event, terminal)}
+                  onDragEnd={(event) => handleTabDragEnd(event, terminal)}
                   className={tabbar.tabButton}
                 >
                   <span
@@ -139,6 +147,7 @@ export function WorkspaceRightPanelTabbar({
                 </button>
                 <button
                   type="button"
+                  disabled={terminal.transferState === "transferring"}
                   onClick={() => closeTerminal(terminal.id)}
                   onMouseDown={triggerWorkspaceRipple}
                   className={tabbar.tabClose}
@@ -168,30 +177,30 @@ export function WorkspaceRightPanelTabbar({
               size="icon-sm"
               onClick={toggleTerminalSearch}
               onMouseDown={triggerWorkspaceRipple}
-              aria-label={isEnglish ? "Search terminal output" : "搜索终端输出"}
-              title={isEnglish ? "Search terminal output" : "搜索终端输出"}
+              aria-label={t("workspaceRightPanel.searchTerminalOutput")}
+              title={t("workspaceRightPanel.searchTerminalOutput")}
             >
               <Search className="h-4 w-4" />
             </Button>
           ) : null}
           <Button
-            ref={transferButtonRef}
-            variant="ghost"
+            ref={sessionToolsButtonRef}
+            variant={sessionToolsOpen ? "secondary" : "ghost"}
             size="icon-sm"
             onClick={() => {
-              if (!transferAvailable) return;
-              setTransferPanelOpen((value) => {
+              if (!sessionToolsAvailable) return;
+              setSessionToolsOpen((value) => {
                 const next = !value;
                 if (next) {
-                  updateTransferPanelAnchor();
+                  updateSessionToolsAnchor();
                 }
                 return next;
               });
             }}
             onMouseDown={triggerWorkspaceRipple}
-            aria-label={isEnglish ? "Transfer Records" : "传输记录"}
-            title={isEnglish ? "Transfer Records" : "传输记录"}
-            disabled={!transferAvailable}
+            aria-label={t("workspaceRightPanel.sessionTools")}
+            title={t("workspaceRightPanel.sessionTools")}
+            disabled={!sessionToolsAvailable}
             className={[
               "relative h-8 w-8",
               hasActiveTransfers
@@ -199,12 +208,7 @@ export function WorkspaceRightPanelTabbar({
                 : "text-[var(--theme-text-secondary)]",
             ].join(" ")}
           >
-            <History
-              className={[
-                "h-4 w-4",
-                hasActiveTransfers ? "text-[color:var(--theme-warning)]" : "",
-              ].join(" ")}
-            />
+            <PanelsTopLeft className="h-4 w-4" />
             {hasActiveTransfers ? (
               <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[color:var(--theme-warning)] shadow-[0_0_10px_color-mix(in_srgb,var(--theme-warning)_72%,transparent)]" />
             ) : null}
@@ -228,7 +232,7 @@ export function WorkspaceRightPanelTabbar({
                 void duplicateTerminal(contextTarget.id);
               }}
             >
-              {isEnglish ? "New Same Connection Terminal" : "新开同连接终端"}
+              {t("workspaceRightPanel.newSameConnectionTerminal")}
             </Button>
           ) : (
             <Button
@@ -240,7 +244,7 @@ export function WorkspaceRightPanelTabbar({
                 openHomeCard();
               }}
             >
-              {isEnglish ? "New Launcher Tab" : "新建启动标签"}
+              {t("workspaceRightPanel.newLauncherTab")}
             </Button>
           )}
           <Button
@@ -252,7 +256,7 @@ export function WorkspaceRightPanelTabbar({
               void closeAllTerminals();
             }}
           >
-            {isEnglish ? "Close All" : "关闭所有"}
+            {t("workspace.closeAll")}
           </Button>
           <Button
             variant="ghost"
@@ -263,7 +267,7 @@ export function WorkspaceRightPanelTabbar({
               void closeLeftTerminals(contextTarget.id);
             }}
           >
-            {isEnglish ? "Close Left" : "关闭左侧"}
+            {t("workspace.closeLeft")}
           </Button>
           <Button
             variant="ghost"
@@ -274,7 +278,7 @@ export function WorkspaceRightPanelTabbar({
               void closeRightTerminals(contextTarget.id);
             }}
           >
-            {isEnglish ? "Close Right" : "关闭右侧"}
+            {t("workspace.closeRight")}
           </Button>
         </div>
       ) : null}

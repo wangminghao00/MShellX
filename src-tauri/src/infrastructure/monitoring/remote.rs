@@ -13,6 +13,8 @@ use super::{
     REMOTE_SYSTEM_INFO_COMMAND,
 };
 
+const SUMMARY_TOP_PROCESS_LIMIT: usize = 4;
+
 impl SystemMonitor {
     pub async fn get_remote_system_info(
         &self,
@@ -140,10 +142,11 @@ pub fn build_monitor_summary(
 
     let top_processes = processes
         .iter()
-        .take(3)
+        .take(SUMMARY_TOP_PROCESS_LIMIT)
         .map(|process| ProcessPreview {
             pid: process.pid,
             name: process.name.clone(),
+            command: process.command.clone(),
             cpu_usage: process.cpu_usage,
             memory: process.memory,
             status: process.status.clone(),

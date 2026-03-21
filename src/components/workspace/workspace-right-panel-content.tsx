@@ -103,9 +103,6 @@ type WorkspaceRightPanelContentProps = {
   } | null;
   scriptSessionTargets: Array<{ sessionId: string; label: string }>;
   activeCommandHistory: Array<{ id: string; command: string; recordedAt: number }>;
-  effectiveTransferPanelOpen: boolean;
-  setTransferPanelOpen: (open: boolean) => void;
-  transferPanelAnchor?: { left: number; top: number } | null;
   copyActiveTerminalSelection: () => void;
   pasteToActiveTerminal: () => void;
   applyHistoryCommand: (command: string, submit?: boolean) => void;
@@ -155,9 +152,6 @@ export function WorkspaceRightPanelContent({
   activeConnection,
   scriptSessionTargets,
   activeCommandHistory,
-  effectiveTransferPanelOpen,
-  setTransferPanelOpen,
-  transferPanelAnchor,
   copyActiveTerminalSelection,
   pasteToActiveTerminal,
   applyHistoryCommand,
@@ -215,6 +209,7 @@ export function WorkspaceRightPanelContent({
                 <div className="relative h-full">
                   {active &&
                   activeSearchState.isOpen &&
+                  activeTerminal?.transferState !== "transferring" &&
                   isTerminalProtocol(activeTerminal?.protocol) &&
                   activeTerminalSessionId ? (
                     <div className="ws-panel-surface-strong absolute right-4 top-4 z-20 flex items-center gap-2 rounded-none px-3 py-2">
@@ -231,7 +226,7 @@ export function WorkspaceRightPanelContent({
                             matchCount: value.trim() ? search.matchCount : 0,
                           }));
                         }}
-                        placeholder={isEnglish ? "Search printed terminal output" : "搜索终端已打印输出"}
+                        placeholder={t("workspaceRightPanel.searchTerminalOutput")}
                         className="w-64 bg-transparent text-sm text-[var(--theme-text-primary)] outline-none placeholder:text-[var(--theme-text-tertiary)]"
                       />
                       <span className="min-w-16 text-right text-xs text-[var(--theme-text-secondary)]">
@@ -244,7 +239,7 @@ export function WorkspaceRightPanelContent({
                         size="icon-sm"
                         className="h-8 w-8 text-[var(--theme-text-secondary)]"
                         onClick={() => getTerminalHandle(activeTerminal?.id)?.findPrevious()}
-                        aria-label={isEnglish ? "Previous match" : "上一个匹配"}
+                        aria-label={t("workspaceRightPanel.previousMatch")}
                       >
                         <ChevronUp className="h-4 w-4" />
                       </Button>
@@ -253,7 +248,7 @@ export function WorkspaceRightPanelContent({
                         size="icon-sm"
                         className="h-8 w-8 text-[var(--theme-text-secondary)]"
                         onClick={() => getTerminalHandle(activeTerminal?.id)?.findNext()}
-                        aria-label={isEnglish ? "Next match" : "下一个匹配"}
+                        aria-label={t("workspaceRightPanel.nextMatch")}
                       >
                         <ChevronDown className="h-4 w-4" />
                       </Button>
@@ -270,7 +265,7 @@ export function WorkspaceRightPanelContent({
                             isOpen: false,
                           }));
                         }}
-                        aria-label={isEnglish ? "Close search" : "关闭搜索"}
+                        aria-label={t("workspaceRightPanel.closeSearch")}
                       >
                         <X className="h-4 w-4" />
                       </Button>
@@ -279,6 +274,7 @@ export function WorkspaceRightPanelContent({
 
                   {active &&
                   activeTerminal &&
+                  activeTerminal.transferState !== "transferring" &&
                   isTerminalProtocol(activeTerminal.protocol) &&
                   activeTerminalSessionId ? (
                     <div className="absolute inset-0 z-10">
@@ -329,7 +325,21 @@ export function WorkspaceRightPanelContent({
                     </div>
                   ) : null}
 
+                  {activeTerminal?.transferState === "transferring" ? (
+                    <div className="flex h-full items-center justify-center px-4 py-3">
+                      <div className="ws-card-surface flex max-w-md flex-col gap-3 rounded-none px-6 py-6 text-center">
+                        <div className="text-sm font-medium text-[var(--theme-text-primary)]">
+                          {t("workspaceRightPanel.transferringTitle")}
+                        </div>
+                        <div className="text-xs text-[var(--theme-text-secondary)]">
+                          {t("workspaceRightPanel.transferringDesc")}
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
+
                   {activeTerminal &&
+                  activeTerminal.transferState !== "transferring" &&
                   !activeTabIsLauncher &&
                   !(
                     (isTerminalProtocol(activeTerminal.protocol) &&
@@ -341,18 +351,12 @@ export function WorkspaceRightPanelContent({
                       <div className="ws-card-surface flex max-w-md flex-col gap-3 rounded-none px-6 py-6 text-center">
                         <div className="text-sm font-medium text-[var(--theme-text-primary)]">
                           {activeTerminal.status === "connecting"
-                            ? isEnglish
-                              ? "Preparing shell session..."
-                              : "正在准备会话..."
-                            : isEnglish
-                              ? "Shell session unavailable"
-                              : "会话不可用"}
+                            ? t("workspaceRightPanel.shellPreparing")
+                            : t("workspaceRightPanel.shellUnavailable")}
                         </div>
                         <div className="text-xs text-[var(--theme-text-secondary)]">
                           {activeTerminal.errorMessage ??
-                            (isEnglish
-                              ? "The shell session is not ready yet."
-                              : "终端会话尚未准备好。")}
+                            t("workspaceRightPanel.shellNotReady")}
                         </div>
                         <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                           <Button
@@ -361,7 +365,7 @@ export function WorkspaceRightPanelContent({
                             className="h-8 rounded-full px-3"
                             onClick={onReconnectActive}
                           >
-                            {isEnglish ? "Retry Connection" : "重试连接"}
+                            {t("workspaceRightPanel.retryConnection")}
                           </Button>
                           <Button
                             type="button"
@@ -370,7 +374,7 @@ export function WorkspaceRightPanelContent({
                             className="h-8 rounded-full px-3"
                             onClick={() => router.push("/connections")}
                           >
-                            {isEnglish ? "Open Connections" : "打开连接管理"}
+                            {t("workspaceRightPanel.openConnections")}
                           </Button>
                           <Button
                             type="button"
@@ -383,7 +387,7 @@ export function WorkspaceRightPanelContent({
                               )
                             }
                           >
-                            {isEnglish ? "Edit Connection" : "编辑连接"}
+                            {t("workspaceRightPanel.editConnection")}
                           </Button>
                         </div>
                       </div>
@@ -424,9 +428,6 @@ export function WorkspaceRightPanelContent({
                   connection={activeConnection}
                   sessionTargets={scriptSessionTargets}
                   commandHistory={activeCommandHistory}
-                  transferPanelOpen={effectiveTransferPanelOpen}
-                  onTransferPanelOpenChange={setTransferPanelOpen}
-                  transferPanelAnchor={transferPanelAnchor}
                   onReconnect={onReconnectActive}
                   onDisconnect={onDisconnectActive}
                   onCopyTerminalSelection={copyActiveTerminalSelection}

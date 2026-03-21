@@ -10,25 +10,25 @@ import { useTransition } from "@hooks/app/use-animation-config";
  * 输入框变体配置
  */
 const inputVariants = cva(
-  "flex min-w-0 w-full rounded-lg border transition-all duration-200 file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-[var(--theme-text-tertiary)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50",
+  "flex min-w-0 w-full rounded-xl border transition-all duration-200 file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-[var(--theme-text-tertiary)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50",
   {
     variants: {
       variant: {
         // 默认输入框
         default:
-          "bg-[var(--theme-bg-secondary)] border-[var(--theme-border-primary)] text-[var(--theme-text-primary)] focus-visible:border-[var(--theme-accent-primary)] focus-visible:ring-2 focus-visible:ring-[var(--theme-accent-primary)]/20",
+          "bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_82%,transparent)] border-[color:var(--theme-border-primary)] text-[var(--theme-text-primary)] shadow-[inset_0_1px_0_color-mix(in_srgb,white_22%,transparent)] focus-visible:border-[color:var(--theme-accent-primary)] focus-visible:ring-2 focus-visible:ring-[color:var(--app-focus-ring)] hover:border-[color:var(--theme-border-secondary)]",
         // 轮廓输入框
         outline:
-          "bg-transparent border-[var(--theme-border-primary)] text-[var(--theme-text-primary)] focus-visible:border-[var(--theme-accent-primary)] focus-visible:ring-2 focus-visible:ring-[var(--theme-accent-primary)]/20",
+          "bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_58%,transparent)] border-[color:var(--theme-border-primary)] text-[var(--theme-text-primary)] shadow-[inset_0_1px_0_color-mix(in_srgb,white_18%,transparent)] focus-visible:border-[color:var(--theme-accent-primary)] focus-visible:ring-2 focus-visible:ring-[color:var(--app-focus-ring)] hover:border-[color:var(--theme-border-secondary)]",
         // 幽灵输入框（无边框）
         ghost:
-          "bg-[var(--theme-bg-secondary)] border-transparent text-[var(--theme-text-primary)] focus-visible:border-[var(--theme-accent-primary)] focus-visible:bg-[var(--theme-bg-tertiary)]",
+          "bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_76%,transparent)] border-transparent text-[var(--theme-text-primary)] shadow-[inset_0_1px_0_color-mix(in_srgb,white_18%,transparent)] focus-visible:border-[color:var(--theme-accent-primary)] focus-visible:ring-2 focus-visible:ring-[color:var(--app-focus-ring)] focus-visible:bg-[color:var(--theme-bg-tertiary)]",
         // 错误状态
         error:
-          "bg-[var(--theme-bg-secondary)] border-[var(--theme-error)] text-[var(--theme-text-primary)] focus-visible:border-[var(--theme-error)] focus-visible:ring-2 focus-visible:ring-[var(--theme-error)]/20",
+          "bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_82%,transparent)] border-[color:var(--theme-error)] text-[var(--theme-text-primary)] shadow-[inset_0_1px_0_color-mix(in_srgb,white_18%,transparent)] focus-visible:border-[color:var(--theme-error)] focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--theme-error)_24%,transparent)]",
         // 成功状态
         success:
-          "bg-[var(--theme-bg-secondary)] border-[var(--theme-success)] text-[var(--theme-text-primary)] focus-visible:border-[var(--theme-success)] focus-visible:ring-2 focus-visible:ring-[var(--theme-success)]/20",
+          "bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_82%,transparent)] border-[color:var(--theme-success)] text-[var(--theme-text-primary)] shadow-[inset_0_1px_0_color-mix(in_srgb,white_18%,transparent)] focus-visible:border-[color:var(--theme-success)] focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--theme-success)_24%,transparent)]",
       },
       size: {
         sm: "h-8 px-3 py-1 text-sm",
@@ -201,20 +201,20 @@ Input.displayName = "Input";
  * Textarea 组件
  */
 const textareaVariants = cva(
-  "flex min-h-[80px] min-w-0 w-full rounded-lg border transition-all duration-200 placeholder:text-[var(--theme-text-tertiary)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 resize-none",
+  "flex min-h-[80px] min-w-0 w-full rounded-xl border transition-all duration-200 placeholder:text-[var(--theme-text-tertiary)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 resize-none",
   {
     variants: {
       variant: {
         default:
-          "bg-[var(--theme-bg-secondary)] border-[var(--theme-border-primary)] text-[var(--theme-text-primary)] focus-visible:border-[var(--theme-accent-primary)] focus-visible:ring-2 focus-visible:ring-[var(--theme-accent-primary)]/20",
+          "bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_82%,transparent)] border-[color:var(--theme-border-primary)] text-[var(--theme-text-primary)] shadow-[inset_0_1px_0_color-mix(in_srgb,white_22%,transparent)] focus-visible:border-[color:var(--theme-accent-primary)] focus-visible:ring-2 focus-visible:ring-[color:var(--app-focus-ring)] hover:border-[color:var(--theme-border-secondary)]",
         outline:
-          "bg-transparent border-[var(--theme-border-primary)] text-[var(--theme-text-primary)] focus-visible:border-[var(--theme-accent-primary)] focus-visible:ring-2 focus-visible:ring-[var(--theme-accent-primary)]/20",
+          "bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_58%,transparent)] border-[color:var(--theme-border-primary)] text-[var(--theme-text-primary)] shadow-[inset_0_1px_0_color-mix(in_srgb,white_18%,transparent)] focus-visible:border-[color:var(--theme-accent-primary)] focus-visible:ring-2 focus-visible:ring-[color:var(--app-focus-ring)] hover:border-[color:var(--theme-border-secondary)]",
         ghost:
-          "bg-[var(--theme-bg-secondary)] border-transparent text-[var(--theme-text-primary)] focus-visible:border-[var(--theme-accent-primary)] focus-visible:bg-[var(--theme-bg-tertiary)]",
+          "bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_76%,transparent)] border-transparent text-[var(--theme-text-primary)] shadow-[inset_0_1px_0_color-mix(in_srgb,white_18%,transparent)] focus-visible:border-[color:var(--theme-accent-primary)] focus-visible:ring-2 focus-visible:ring-[color:var(--app-focus-ring)] focus-visible:bg-[color:var(--theme-bg-tertiary)]",
         error:
-          "bg-[var(--theme-bg-secondary)] border-[var(--theme-error)] text-[var(--theme-text-primary)] focus-visible:border-[var(--theme-error)] focus-visible:ring-2 focus-visible:ring-[var(--theme-error)]/20",
+          "bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_82%,transparent)] border-[color:var(--theme-error)] text-[var(--theme-text-primary)] shadow-[inset_0_1px_0_color-mix(in_srgb,white_18%,transparent)] focus-visible:border-[color:var(--theme-error)] focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--theme-error)_24%,transparent)]",
         success:
-          "bg-[var(--theme-bg-secondary)] border-[var(--theme-success)] text-[var(--theme-text-primary)] focus-visible:border-[var(--theme-success)] focus-visible:ring-2 focus-visible:ring-[var(--theme-success)]/20",
+          "bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_82%,transparent)] border-[color:var(--theme-success)] text-[var(--theme-text-primary)] shadow-[inset_0_1px_0_color-mix(in_srgb,white_18%,transparent)] focus-visible:border-[color:var(--theme-success)] focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--theme-success)_24%,transparent)]",
       },
       size: {
         sm: "px-3 py-2 text-sm",
@@ -288,3 +288,4 @@ const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
 Textarea.displayName = "Textarea";
 
 export { Input, Textarea, inputVariants, textareaVariants };
+

@@ -427,5 +427,7 @@ fn mark_transfer_status(task_id: &str, status: &str, error: &str) {
 }
 
 fn is_cancelled_error(error: &AppError) -> bool {
-    matches!(error, AppError::Ssh(message) if message.eq_ignore_ascii_case("transfer cancelled"))
+    error
+        .to_string()
+        .eq_ignore_ascii_case("SSH error: Transfer cancelled")
 }

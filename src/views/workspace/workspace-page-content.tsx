@@ -12,9 +12,11 @@ import { WorkspacePageContentLayout } from "@components/workspace/workspace-page
 import { useWorkspaceConnectionBrowser } from "@hooks/workspace/use-workspace-connection-browser";
 import { useWorkspaceLayoutResize } from "@hooks/workspace/use-workspace-layout-resize";
 import { useWorkspaceRuntimeEffects } from "@hooks/workspace/use-workspace-runtime-effects";
+import { useWorkspaceWindowIntentBootstrap } from "@hooks/workspace/use-workspace-window-intent-bootstrap";
 import { useWorkspaceTerminals } from "@hooks/workspace/use-workspace-terminals";
 import { useWorkspaceRecentHistoryActions } from "@hooks/workspace/use-workspace-recent-history-actions";
 import { useWorkspaceTerminalActions } from "@hooks/workspace/use-workspace-terminal-actions";
+import { useWorkspaceMonitorActions } from "@hooks/workspace/use-workspace-monitor-actions";
 import { getWorkspaceRuntimeSessionId } from "@models/workspace/workspace-session";
 import {
   formatBytes,
@@ -33,7 +35,7 @@ export function WorkspacePageContent({
   active = true,
 }: WorkspacePageContentProps) {
   const searchParams = useSearchParams();
-  const { t, isEnglish } = useI18n();
+  const { t, isEnglish, locale } = useI18n();
   const fontSize = useConfigStore((state) =>
     normalizeTerminalFontSize(state.config.terminalFontSize),
   );
@@ -43,6 +45,7 @@ export function WorkspacePageContent({
   const monitorShowProcessList = useConfigStore(
     (state) => state.config.monitorShowProcessList,
   );
+  const showTopProcessPreview = monitorShowProcessList;
   const {
     innerContainerRef,
     innerLeftWidth,
@@ -98,10 +101,17 @@ export function WorkspacePageContent({
   } = useSystemMonitor(activeMonitorSessionId, {
     enabled: active,
     includeSystemInfo: true,
-    includeProcesses: monitorShowProcessList,
+    includeProcesses: showTopProcessPreview,
     includeLocal: active,
     systemInfoDetailOpen: systemInfoOpen,
     processManagerOpen,
+  });
+  const { handleKillProcess } = useWorkspaceMonitorActions({
+    t,
+    killProcess,
+    onProcessKilled: () => {
+      void refreshProcessDetail();
+    },
   });
   const [copiedIp, setCopiedIp] = useState(false);
   const effectiveSummary = summary;
@@ -167,8 +177,16 @@ export function WorkspacePageContent({
   } = useWorkspaceConnectionBrowser({
     enabled: active,
     isEnglish,
+    locale,
     selectedNodeIp,
     t,
+    connectToTerminal,
+  });
+
+  useWorkspaceWindowIntentBootstrap({
+    active,
+    setTerminals,
+    setActiveTerminalId,
     connectToTerminal,
   });
 
@@ -176,7 +194,7 @@ export function WorkspacePageContent({
     active,
     connectToTerminal,
     connectionTree,
-    isEnglish,
+    t,
     reconnectWorkspaceSession,
     refreshTerminalWorkingDirectory,
     searchParams,
@@ -200,7 +218,6 @@ export function WorkspacePageContent({
       processPreviews.map((process) => ({
         pid: process.pid,
         name: process.name,
-        user: process.status,
         cpu: Math.round(process.cpuUsage * 10) / 10,
         memory: formatBytes(process.memory),
       })),
@@ -214,22 +231,9 @@ export function WorkspacePageContent({
     setProcessManagerOpen(true);
     void refreshProcessDetail();
   }, [refreshProcessDetail]);
-  const handleKillProcess = useCallback(
-    async (pid: number) => {
-      const success = await killProcess(pid);
-      if (success) {
-        toast.success(isEnglish ? `Process ${pid} terminated.` : `进程 ${pid} 已终止。`);
-        void refreshProcessDetail();
-      } else {
-        toast.error(isEnglish ? `Failed to terminate process ${pid}.` : `终止进程 ${pid} 失败。`);
-      }
-      return success;
-    },
-    [isEnglish, killProcess, refreshProcessDetail],
-  );
 
   const { removeRecentConnection, clearRecentConnections } =
-    useWorkspaceRecentHistoryActions({ isEnglish, setRecentConnections });
+    useWorkspaceRecentHistoryActions({ locale, t, setRecentConnections });
 
   const {
     openHomeCard,
@@ -260,14 +264,14 @@ export function WorkspacePageContent({
         (item) => getWorkspaceRuntimeSessionId(item) === sessionId,
       );
       if (!terminal) {
-        throw new Error(isEnglish ? "Session not found." : "会话不存在。");
+        throw new Error(t("workspace.sessionNotFound"));
       }
       const nextSession = await reconnectWorkspaceSession(terminal);
       return typeof nextSession === "string" ? nextSession : sessionId;
     },
     connectToTerminal,
     refreshTerminalWorkingDirectory,
-    isEnglish,
+    t,
   });
 
   const copyIp = () => {
@@ -352,3 +356,6 @@ export function WorkspacePageContent({
     />
   );
 }
+
+
+

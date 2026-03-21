@@ -15,6 +15,7 @@ import {
   loadLegacyTasksFromStorage,
 } from "@services/tasks/task-migration-storage";
 import { mapSchedulerTaskToRecord } from "@models/tasks/task-page-utils";
+import { ensureApiArray } from "@services/client/tauri-client";
 
 export type TaskPageBootstrapData = {
   connections: ConnectionOption[];
@@ -27,13 +28,13 @@ export type TaskPageBootstrapData = {
 type BootstrapOptions = {
   listRuns: (taskId?: string) => Promise<SchedulerTaskEvent[]>;
   listTasks: () => Promise<SchedulerTaskDefinition[]>;
-  upsertTask: (task: SchedulerTaskDefinition) => Promise<unknown>;
+  upsertTask: (task: SchedulerTaskDefinition) => Promise<void>;
 };
 
 export function mapConnectionOptions(
   items: Awaited<ReturnType<typeof listConnections>>,
 ): ConnectionOption[] {
-  return items
+  return ensureApiArray(items)
     .flatMap((item) =>
       item.kind === "config"
         ? [{
@@ -76,7 +77,7 @@ export function buildSchedulerSteps(
 export async function syncTaskRecordToScheduler(
   task: TaskRecord,
   rawScriptMap: Map<string, ScriptRecord>,
-  upsertTask: (task: SchedulerTaskDefinition) => Promise<unknown>,
+  upsertTask: (task: SchedulerTaskDefinition) => Promise<void>,
 ) {
   await upsertTask({
     id: task.id,
@@ -101,12 +102,13 @@ export async function bootstrapTaskPageData({
   listTasks,
   upsertTask,
 }: BootstrapOptions): Promise<TaskPageBootstrapData> {
-  const [connectionItems, scriptRecords, runtimeEvents] = await Promise.all([
+  const [connectionResponse, scriptRecords, runtimeEvents] = await Promise.all([
     listConnections(),
     listScripts(),
     listRuns().catch(() => []),
   ]);
-  const connections = mapConnectionOptions(connectionItems);
+  const connectionItems = ensureApiArray(connectionResponse);
+  const connections = mapConnectionOptions(connectionResponse);
   const scripts = mapScriptOptions(scriptRecords);
   const rawScriptMap = new Map(scriptRecords.map((script) => [script.id, script]));
   const schedulerTasks = await listTasks();

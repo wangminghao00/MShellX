@@ -12,6 +12,7 @@ pub mod application;
 pub mod bootstrap;
 pub mod config;
 pub mod core;
+pub mod daemon;
 pub mod db;
 mod desktop_worker;
 pub mod errors;
@@ -22,20 +23,21 @@ mod services;
 pub mod types;
 pub mod utils;
 
+pub use daemon::maybe_run_backend_daemon_from_env;
 pub use desktop_worker::maybe_run_desktop_worker_from_env;
 pub use errors::{AppError, Result};
 pub use types::*;
 pub use utils::*;
 
-use tauri::menu::{Menu, MenuItem};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::Manager;
 
-/// Application entry: bootstrap service manager, then run Tauri.
+fn should_debug_window(label: &str) -> bool {
+    cfg!(debug_assertions) && (label == "main" || label.starts_with("workspace-intent-"))
+}
+
+/// Application entry: bootstrap shell context, then run Tauri.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // ❌ 已移除 GPU 强制配置（让 WebView2 自动选择最优渲染方式）
-
     tauri::Builder::default()
         .setup(|app| {
             #[cfg(debug_assertions)]
@@ -45,75 +47,71 @@ pub fn run() {
                 }
             }
 
-            let context = bootstrap::AppContext::new().map_err(|e| {
-                eprintln!("Failed to create application context: {}", e);
-                e
+            let context = bootstrap::AppContext::new().map_err(|error| {
+                eprintln!("Failed to create shell application context: {}", error);
+                Box::<dyn std::error::Error>::from(error)
             })?;
-
-            // ✅ 可选日志（说明当前为自动 GPU 模式）
-            #[cfg(target_os = "windows")]
-            context
-                .logging()
-                .inner()
-                .info_with_source("gpu", "auto (WebView2 decides)");
-
-            let tray_show = MenuItem::with_id(app, "tray-show", "显示主窗口", true, None::<&str>)?;
-            let tray_quit = MenuItem::with_id(app, "tray-quit", "退出", true, None::<&str>)?;
-            let tray_menu = Menu::with_items(app, &[&tray_show, &tray_quit])?;
-            let mut tray_builder = TrayIconBuilder::with_id("main-tray")
-                .menu(&tray_menu)
-                .show_menu_on_left_click(false);
-            if let Some(icon) = app.default_window_icon().cloned() {
-                tray_builder = tray_builder.icon(icon);
-            }
-            let _tray = tray_builder.build(app)?;
-
-            let app_handle = app.handle().clone();
-            context.realtime().bind_app_handle(app_handle.clone());
-
-            let context_clone = context.clone();
-            tauri::async_runtime::spawn(async move {
-                if let Err(e) = context_clone.start().await {
-                    log::error!("Failed to start services: {}", e);
-                }
-
-                if let Err(e) = context_clone.scheduler().restore_tasks(app_handle).await {
-                    log::error!("Failed to restore scheduler tasks: {}", e);
-                } else {
-                    context_clone
-                        .logging()
-                        .inner()
-                        .info_with_source("scheduler", "Scheduler tasks restored");
-                }
-            });
-
             app.manage(context);
             Ok(())
         })
-        .on_menu_event(|app, event| match event.id().as_ref() {
-            "tray-show" => {
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.show();
-                    let _ = window.unminimize();
-                    let _ = window.set_focus();
+        .on_page_load(|webview, payload| {
+            if should_debug_window(webview.label()) {
+                log::info!(
+                    "[window-lifecycle] page-load label={} event={:?} url={}",
+                    webview.label(),
+                    payload.event(),
+                    payload.url()
+                );
+            }
+            if payload.event() == tauri::webview::PageLoadEvent::Finished {
+                let context = webview.app_handle().state::<bootstrap::AppContext>();
+                if let Err(error) = context
+                    .window_leases()
+                    .register_window_label(webview.label())
+                {
+                    log::warn!("Register shell window lease failed: {}", error);
+                } else if should_debug_window(webview.label()) {
+                    log::info!(
+                        "[window-lifecycle] lease-registered label={}",
+                        webview.label()
+                    );
                 }
             }
-            "tray-quit" => {
-                app.exit(0);
-            }
-            _ => {}
         })
-        .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click {
-                button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
-                ..
-            } = event
-            {
-                if let Some(window) = tray.app_handle().get_webview_window("main") {
-                    let _ = window.show();
-                    let _ = window.unminimize();
-                    let _ = window.set_focus();
+        .on_window_event(|window, event| {
+            if should_debug_window(window.label()) {
+                match event {
+                    tauri::WindowEvent::CloseRequested { .. } => {
+                        log::warn!(
+                            "[window-lifecycle] close-requested label={}",
+                            window.label()
+                        );
+                    }
+                    tauri::WindowEvent::Destroyed => {
+                        log::warn!(
+                            "[window-lifecycle] destroyed label={}",
+                            window.label()
+                        );
+                    }
+                    tauri::WindowEvent::Focused(focused) => {
+                        log::info!(
+                            "[window-lifecycle] focus-changed label={} focused={}",
+                            window.label(),
+                            focused
+                        );
+                    }
+                    _ => {}
+                }
+            }
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                let context = window.app_handle().state::<bootstrap::AppContext>();
+                if let Err(error) = context.window_leases().release_window_label(window.label()) {
+                    log::warn!("Release shell window lease failed: {}", error);
+                } else if should_debug_window(window.label()) {
+                    log::info!(
+                        "[window-lifecycle] lease-released label={}",
+                        window.label()
+                    );
                 }
             }
         })
@@ -121,3 +119,4 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
+

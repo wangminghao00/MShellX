@@ -28,36 +28,16 @@ function createScriptId() {
   return `script-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function createDraftScript(isEnglish: boolean): ScriptRecord {
-  const now = Date.now();
-  return {
-    id: createScriptId(),
-    name: isEnglish ? "New Script" : "鏂板缓鑴氭湰",
-    type: "shell",
-    commands: [],
-    createdAt: now,
-    updatedAt: now,
-  };
-}
-
 function toEditorContent(script: ScriptRecord | null): string {
   return script ? script.commands.join("\n") : "";
 }
 
-type ScriptsPageState = {
-  scripts: ScriptRecord[];
-  selectedId: string | null;
-  name: string;
-  type: ScriptType;
-  content: string;
-};
-
-function createInitialState(): ScriptsPageState {
+function createInitialState() {
   return {
-    scripts: [],
-    selectedId: null,
+    scripts: [] as ScriptRecord[],
+    selectedId: null as string | null,
     name: "",
-    type: "shell",
+    type: "shell" as ScriptType,
     content: "",
   };
 }
@@ -85,45 +65,42 @@ const LARGE_LIST_PAGE_SIZE = 50;
 export default function ScriptsPage({
   active = true,
 }: ScriptsScreenProps) {
-  const { isEnglish } = useI18n();
+  const { t } = useI18n();
   const { confirm } = useAppDialog();
-  const [state, setState] = useState<ScriptsPageState>(createInitialState);
+  const [state, setState] = useState(createInitialState);
   const [page, setPage] = useState(1);
   const { scripts, selectedId, name, type, content } = state;
 
   const labels = useMemo(
     () => ({
-      title: isEnglish ? "Scripts" : "鑴氭湰涓績",
-      subtitle: isEnglish
-        ? "Manage reusable scripts for workspace and scheduler."
-        : "缁熶竴绠＄悊宸ヤ綔鍖轰笌浠诲姟璋冨害鍙鐢ㄧ殑鑴氭湰銆?",
-      newScript: isEnglish ? "New Script" : "鏂板缓鑴氭湰",
-      save: isEnglish ? "Save" : "淇濆瓨",
-      delete: isEnglish ? "Delete" : "鍒犻櫎",
-      empty: isEnglish ? "No scripts yet." : "杩樻病鏈夎剼鏈€?",
-      emptyHint: isEnglish
-        ? "Create one to make it available in tasks and workspace."
-        : "鍒涘缓鍚庡嵆鍙湪浠诲姟椤靛拰宸ヤ綔鍖轰腑澶嶇敤銆?",
-      name: isEnglish ? "Name" : "鍚嶇О",
-      type: isEnglish ? "Type" : "绫诲瀷",
-      shell: isEnglish ? "Shell" : "Shell",
-      workflow: isEnglish ? "Workflow" : "宸ヤ綔娴?",
-      content: isEnglish ? "Commands" : "鍛戒护鍐呭",
-      placeholder: isEnglish
-        ? "One command per line. Lines starting with # are ignored."
-        : "姣忚涓€鏉″懡浠わ紝浠?# 寮€澶寸殑琛屼細琚拷鐣ャ€?",
-      commandCount: isEnglish ? "Commands" : "鍛戒护鏁?",
-      saved: isEnglish ? "Script saved." : "鑴氭湰宸蹭繚瀛樸€?",
-      deleted: isEnglish ? "Script deleted." : "鑴氭湰宸插垹闄ゃ€?",
-      deleteConfirm: isEnglish
-        ? "Delete the selected script?"
-        : "纭鍒犻櫎褰撳墠鑴氭湰鍚楋紵",
-      missingName: isEnglish ? "Script name is required." : "鑴氭湰鍚嶇О涓嶈兘涓虹┖銆?",
-      missingSelection: isEnglish
-        ? "Select a script first."
-        : "璇峰厛閫夋嫨涓€涓剼鏈€?",
+      title: t("scriptsPage.title"),
+      subtitle: t("scriptsPage.subtitle"),
+      newScript: t("scriptsPage.newScript"),
+      save: t("scriptsPage.save"),
+      delete: t("scriptsPage.delete"),
+      empty: t("scriptsPage.empty"),
+      emptyHint: t("scriptsPage.emptyHint"),
+      name: t("scriptsPage.name"),
+      type: t("scriptsPage.type"),
+      shell: t("scriptsPage.shell"),
+      workflow: t("scriptsPage.workflow"),
+      content: t("scriptsPage.content"),
+      placeholder: t("scriptsPage.placeholder"),
+      commandCount: t("scriptsPage.commandCount"),
+      saved: t("scriptsPage.saved"),
+      deleted: t("scriptsPage.deleted"),
+      deleteDialogTitle: t("scriptsPage.deleteDialogTitle"),
+      deleteConfirm: t("scriptsPage.deleteConfirm"),
+      missingName: t("scriptsPage.missingName"),
+      missingSelection: t("scriptsPage.missingSelection"),
+      paginationPrev: t("scriptsPage.paginationPrev"),
+      paginationNext: t("scriptsPage.paginationNext"),
+      paginationIndicator: (current: number, total: number) =>
+        t("scriptsPage.paginationIndicator", { current, total }),
+      scriptListMeta: (scriptType: string, count: number) =>
+        t("scriptsPage.scriptListMeta", { type: scriptType, count }),
     }),
-    [isEnglish],
+    [t],
   );
 
   const selectedScript = useMemo(
@@ -131,10 +108,7 @@ export default function ScriptsPage({
     [scripts, selectedId],
   );
   const paginationEnabled = scripts.length > 100;
-  const totalPages = Math.max(
-    1,
-    Math.ceil(scripts.length / LARGE_LIST_PAGE_SIZE),
-  );
+  const totalPages = Math.max(1, Math.ceil(scripts.length / LARGE_LIST_PAGE_SIZE));
   const currentPage = paginationEnabled ? Math.min(page, totalPages) : 1;
   const visibleScripts = paginationEnabled
     ? scripts.slice(
@@ -165,6 +139,18 @@ export default function ScriptsPage({
     },
     [],
   );
+
+  const createDraftScript = useCallback((): ScriptRecord => {
+    const now = Date.now();
+    return {
+      id: createScriptId(),
+      name: labels.newScript,
+      type: "shell",
+      commands: [],
+      createdAt: now,
+      updatedAt: now,
+    };
+  }, [labels.newScript]);
 
   useEffect(() => {
     if (!active) {
@@ -221,7 +207,7 @@ export default function ScriptsPage({
   );
 
   const createScript = async () => {
-    const next = createDraftScript(isEnglish);
+    const next = createDraftScript();
     await createScriptRecord(next);
     await reloadScripts(next.id);
   };
@@ -252,10 +238,10 @@ export default function ScriptsPage({
       return;
     }
     const confirmed = await confirm({
-      title: isEnglish ? "Delete Script" : "删除脚本",
+      title: labels.deleteDialogTitle,
       message: labels.deleteConfirm,
-      confirmText: isEnglish ? "Delete" : "删除",
-      cancelText: isEnglish ? "Cancel" : "取消",
+      confirmText: t("workspaceFiles.deleteConfirmText"),
+      cancelText: t("common.cancel"),
       destructive: true,
     });
     if (!confirmed) return;
@@ -305,6 +291,8 @@ export default function ScriptsPage({
               {scripts.length > 0 ? (
                 visibleScripts.map((script) => {
                   const selected = script.id === selectedId;
+                  const scriptTypeLabel =
+                    script.type === "workflow" ? labels.workflow : labels.shell;
                   return (
                     <button
                       key={script.id}
@@ -323,9 +311,7 @@ export default function ScriptsPage({
                           {script.name}
                         </div>
                         <div className="mt-1 text-xs text-[color:var(--theme-text-secondary)]">
-                          {script.type === "workflow" ? labels.workflow : labels.shell}
-                          {" 路 "}
-                          {labels.commandCount}: {script.commands.length}
+                          {labels.scriptListMeta(scriptTypeLabel, script.commands.length)}
                         </div>
                       </div>
                     </button>
@@ -347,11 +333,9 @@ export default function ScriptsPage({
                   disabled={currentPage <= 1}
                   onClick={() => setPage((value) => Math.max(1, value - 1))}
                 >
-                  Prev
+                  {labels.paginationPrev}
                 </Button>
-                <span>
-                  Page {currentPage} / {totalPages}
-                </span>
+                <span>{labels.paginationIndicator(currentPage, totalPages)}</span>
                 <Button
                   size="sm"
                   variant="outline"
@@ -359,7 +343,7 @@ export default function ScriptsPage({
                   disabled={currentPage >= totalPages}
                   onClick={() => setPage((value) => Math.min(totalPages, value + 1))}
                 >
-                  Next
+                  {labels.paginationNext}
                 </Button>
               </div>
             ) : null}

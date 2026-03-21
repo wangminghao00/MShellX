@@ -1,162 +1,186 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
-use crate::application::{
-    ConnectionsApplicationService, DesktopSessionsApplicationService, LoggingApplicationService,
-    MonitoringApplicationService, PortForwardsApplicationService, RemoteExecApplicationService,
-    RemoteFileSystemApplicationService, RuntimeSessionsApplicationService,
-    SchedulerApplicationService, TerminalSessionsApplicationService,
-};
-use crate::config;
-use crate::core::runtime_session::RuntimeSessionRegistry;
-use crate::db;
+use base64::Engine as _;
+use dashmap::DashMap;
+
+use crate::daemon::DaemonClient;
 use crate::errors::Result;
-use crate::infrastructure::logging::LoggerService;
-use crate::infrastructure::monitoring::SystemMonitor;
-use crate::infrastructure::realtime::WebSocketService;
-use crate::protocols::adapters::SshEphemeralExecPort;
-use crate::services::{
-    ConnectionService, MoshClient, RdpClient, RloginClient, SchedulerService, SerialClient,
-    SshClient, TelnetClient, VncClient, VncTrustStore,
+use crate::types::{WorkspaceWindowLaunchContextDto, WORKSPACE_LAUNCH_CONTEXT_ENV};
+
+use super::proxy::{
+    ConnectionsProxyService, DesktopSessionsProxyService, LoggingProxyService,
+    MonitoringProxyService, PortForwardsProxyService, RealtimeProxyService, RemoteExecProxyService,
+    RemoteFileSystemProxyService, RuntimeSessionsProxyService, SchedulerProxyService,
+    TerminalSessionsProxyService, WorkspaceWindowsProxyService,
 };
 
-#[derive(Clone)]
+const WINDOW_HEARTBEAT_PERIOD: Duration = Duration::from_secs(5);
+
+#[derive(Debug, Clone)]
+pub struct WindowLeaseManager {
+    client: Arc<DaemonClient>,
+    active_windows: Arc<DashMap<String, String>>,
+}
+
+impl WindowLeaseManager {
+    pub fn new(client: Arc<DaemonClient>) -> Self {
+        let manager = Self {
+            client,
+            active_windows: Arc::new(DashMap::new()),
+        };
+        manager.spawn_heartbeat_loop();
+        manager
+    }
+
+    pub fn register_window_label(&self, label: &str) -> Result<String> {
+        if let Some(existing) = self.active_windows.get(label) {
+            return Ok(existing.value().clone());
+        }
+        let window_id = self.client.window_id(label);
+        self.client.register_window(&window_id)?;
+        self.active_windows
+            .insert(label.to_string(), window_id.clone());
+        Ok(window_id)
+    }
+
+    pub fn release_window_label(&self, label: &str) -> Result<()> {
+        let window_id = self
+            .active_windows
+            .remove(label)
+            .map(|(_, value)| value)
+            .unwrap_or_else(|| self.client.window_id(label));
+        self.client.release_window(&window_id)
+    }
+
+    pub fn window_id_for_label(&self, label: &str) -> String {
+        self.active_windows
+            .get(label)
+            .map(|entry| entry.value().clone())
+            .unwrap_or_else(|| self.client.window_id(label))
+    }
+
+    fn spawn_heartbeat_loop(&self) {
+        let manager = self.clone();
+        std::thread::spawn(move || loop {
+            std::thread::sleep(WINDOW_HEARTBEAT_PERIOD);
+            let window_ids = manager
+                .active_windows
+                .iter()
+                .map(|entry| entry.value().clone())
+                .collect::<Vec<_>>();
+            for window_id in window_ids {
+                if let Err(error) = manager.client.heartbeat_window(&window_id) {
+                    log::warn!("Window lease heartbeat failed: {}", error);
+                }
+            }
+        });
+    }
+}
+
+#[derive(Debug, Clone)]
 pub struct AppContext {
-    connections: ConnectionsApplicationService,
-    logging: LoggingApplicationService,
-    runtime_sessions: RuntimeSessionsApplicationService,
-    terminal_sessions: TerminalSessionsApplicationService,
-    desktop_sessions: DesktopSessionsApplicationService,
-    remote_exec: RemoteExecApplicationService,
-    remote_fs: RemoteFileSystemApplicationService,
-    port_forwards: PortForwardsApplicationService,
-    monitoring: MonitoringApplicationService,
-    scheduler: SchedulerApplicationService,
-    realtime: WebSocketService,
+    window_leases: WindowLeaseManager,
+    launch_context: Arc<Mutex<Option<WorkspaceWindowLaunchContextDto>>>,
+    connections: ConnectionsProxyService,
+    logging: LoggingProxyService,
+    runtime_sessions: RuntimeSessionsProxyService,
+    terminal_sessions: TerminalSessionsProxyService,
+    desktop_sessions: DesktopSessionsProxyService,
+    remote_exec: RemoteExecProxyService,
+    remote_fs: RemoteFileSystemProxyService,
+    port_forwards: PortForwardsProxyService,
+    monitoring: MonitoringProxyService,
+    scheduler: SchedulerProxyService,
+    realtime: RealtimeProxyService,
+    workspace_windows: WorkspaceWindowsProxyService,
 }
 
 impl AppContext {
     pub fn new() -> Result<Self> {
-        let _config = config::load()?;
-        db::init()?;
-
-        let registry = RuntimeSessionRegistry::new();
-        let connection_service = ConnectionService::new();
-        let logger_service = LoggerService::new();
-        let monitor = SystemMonitor::new();
-        let realtime = WebSocketService::new(registry.clone(), monitor.clone());
-        let ssh = SshClient::new(realtime.clone());
-        let mosh = MoshClient::new(realtime.clone());
-        let rlogin = RloginClient::new(realtime.clone());
-        let serial = SerialClient::new(realtime.clone());
-        let telnet = TelnetClient::new(realtime.clone());
-        let rdp = RdpClient::new();
-        let vnc = VncClient::new(VncTrustStore::new());
-        let monitoring = MonitoringApplicationService::new(monitor, registry.clone());
-
-        let runtime_sessions = RuntimeSessionsApplicationService::new(
-            registry.clone(),
-            connection_service.clone(),
-            ssh.clone(),
-            mosh.clone(),
-            rlogin.clone(),
-            serial.clone(),
-            telnet.clone(),
-            rdp.clone(),
-            vnc.clone(),
-            realtime.clone(),
-            monitoring.clone(),
-        );
-
-        let connections = ConnectionsApplicationService::new(connection_service.clone());
-        let logging = LoggingApplicationService::new(logger_service.clone());
-        let terminal_sessions = TerminalSessionsApplicationService::new(runtime_sessions.clone());
-        let desktop_sessions =
-            DesktopSessionsApplicationService::new(runtime_sessions.clone(), registry.clone());
-        let remote_exec = RemoteExecApplicationService::new(registry.clone());
-        let remote_fs = RemoteFileSystemApplicationService::new(registry.clone());
-        let port_forwards = PortForwardsApplicationService::new(registry.clone());
-        let scheduler = SchedulerApplicationService::new(SchedulerService::new(
-            connection_service,
-            Arc::new(SshEphemeralExecPort::new(ssh, realtime.clone())),
-        ));
+        let client = Arc::new(DaemonClient::new()?);
+        let window_leases = WindowLeaseManager::new(client.clone());
+        let launch_context = Arc::new(Mutex::new(parse_launch_context_from_env()));
 
         Ok(Self {
-            connections,
-            logging,
-            runtime_sessions,
-            terminal_sessions,
-            desktop_sessions,
-            remote_exec,
-            remote_fs,
-            port_forwards,
-            monitoring,
-            scheduler,
-            realtime,
+            window_leases,
+            launch_context,
+            connections: ConnectionsProxyService::new(client.clone()),
+            logging: LoggingProxyService::new(client.clone()),
+            runtime_sessions: RuntimeSessionsProxyService::new(client.clone()),
+            terminal_sessions: TerminalSessionsProxyService::new(client.clone()),
+            desktop_sessions: DesktopSessionsProxyService::new(client.clone()),
+            remote_exec: RemoteExecProxyService::new(client.clone()),
+            remote_fs: RemoteFileSystemProxyService::new(client.clone()),
+            port_forwards: PortForwardsProxyService::new(client.clone()),
+            monitoring: MonitoringProxyService::new(client.clone()),
+            scheduler: SchedulerProxyService::new(client.clone()),
+            realtime: RealtimeProxyService::new(client.clone()),
+            workspace_windows: WorkspaceWindowsProxyService::new(client),
         })
     }
 
-    pub fn connections(&self) -> &ConnectionsApplicationService {
+    pub fn window_leases(&self) -> &WindowLeaseManager {
+        &self.window_leases
+    }
+
+    pub fn take_launch_context(&self) -> Option<WorkspaceWindowLaunchContextDto> {
+        self.launch_context.lock().ok().and_then(|mut guard| guard.take())
+    }
+
+    pub fn connections(&self) -> &ConnectionsProxyService {
         &self.connections
     }
 
-    pub fn logging(&self) -> &LoggingApplicationService {
+    pub fn logging(&self) -> &LoggingProxyService {
         &self.logging
     }
 
-    pub fn runtime_sessions(&self) -> &RuntimeSessionsApplicationService {
+    pub fn runtime_sessions(&self) -> &RuntimeSessionsProxyService {
         &self.runtime_sessions
     }
 
-    pub fn terminal_sessions(&self) -> &TerminalSessionsApplicationService {
+    pub fn terminal_sessions(&self) -> &TerminalSessionsProxyService {
         &self.terminal_sessions
     }
 
-    pub fn desktop_sessions(&self) -> &DesktopSessionsApplicationService {
+    pub fn desktop_sessions(&self) -> &DesktopSessionsProxyService {
         &self.desktop_sessions
     }
 
-    pub fn remote_exec(&self) -> &RemoteExecApplicationService {
+    pub fn remote_exec(&self) -> &RemoteExecProxyService {
         &self.remote_exec
     }
 
-    pub fn remote_fs(&self) -> &RemoteFileSystemApplicationService {
+    pub fn remote_fs(&self) -> &RemoteFileSystemProxyService {
         &self.remote_fs
     }
 
-    pub fn port_forwards(&self) -> &PortForwardsApplicationService {
+    pub fn port_forwards(&self) -> &PortForwardsProxyService {
         &self.port_forwards
     }
 
-    pub fn monitoring(&self) -> &MonitoringApplicationService {
+    pub fn monitoring(&self) -> &MonitoringProxyService {
         &self.monitoring
     }
 
-    pub fn scheduler(&self) -> &SchedulerApplicationService {
+    pub fn scheduler(&self) -> &SchedulerProxyService {
         &self.scheduler
     }
 
-    pub fn realtime(&self) -> &WebSocketService {
+    pub fn realtime(&self) -> &RealtimeProxyService {
         &self.realtime
     }
 
-    pub async fn start(&self) -> Result<()> {
-        self.logging
-            .inner()
-            .info_with_source("app-context", "Application context started");
-        if let Err(error) = self.runtime_sessions.restore_snapshots().await {
-            self.logging().inner().log_with_source(
-                log::Level::Warn,
-                "runtime-recovery",
-                &format!("Restore runtime session snapshots failed: {error}"),
-            );
-        }
-        if let Err(error) = self.remote_fs.restore_transfer_state() {
-            self.logging().inner().log_with_source(
-                log::Level::Warn,
-                "transfer-recovery",
-                &format!("Recover transfer task state failed: {error}"),
-            );
-        }
-        Ok(())
+    pub fn workspace_windows(&self) -> &WorkspaceWindowsProxyService {
+        &self.workspace_windows
     }
+}
+
+fn parse_launch_context_from_env() -> Option<WorkspaceWindowLaunchContextDto> {
+    let encoded = std::env::var(WORKSPACE_LAUNCH_CONTEXT_ENV).ok()?;
+    let decoded = base64::engine::general_purpose::STANDARD
+        .decode(encoded.as_bytes())
+        .ok()?;
+    serde_json::from_slice::<WorkspaceWindowLaunchContextDto>(&decoded).ok()
 }

@@ -136,7 +136,7 @@ pub struct DesktopRouteProbeRequest {
     pub session_id: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopRouteProbeResult {
     pub session_id: String,
@@ -167,7 +167,7 @@ pub struct DesktopTransferFileRequest {
     pub remote_path: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopTransferFileResult {
     pub session_id: String,

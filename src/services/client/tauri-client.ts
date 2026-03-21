@@ -1,23 +1,63 @@
 import { invoke } from "@tauri-apps/api/core";
+import { useConfigStore } from "@stores/config/use-config-store";
 
 export interface RequestConfig {
   signal?: AbortSignal;
 }
 
+export type ApiResponse<T> = {
+  code: number;
+  data: {
+    value: T | null;
+  };
+  msg: string;
+};
+
+function buildInvokeArgs(args?: Record<string, unknown>) {
+  const locale = useConfigStore.getState().config.language;
+  if (!args) {
+    return { locale };
+  }
+  return { ...args, locale };
+}
+
+export function isApiSuccess<T>(response: ApiResponse<T>) {
+  return response.code === 0;
+}
+
+export function ensureApiSuccess<T>(response: ApiResponse<T>) {
+  if (!isApiSuccess(response)) {
+    throw new Error(response.msg || `API error ${response.code}`);
+  }
+  return response.data.value;
+}
+
+export function ensureApiValue<T>(response: ApiResponse<T>) {
+  const value = ensureApiSuccess(response);
+  if (value === null) {
+    throw new Error("API response data is empty");
+  }
+  return value;
+}
+
+export function ensureApiArray<T>(response: ApiResponse<T[]>) {
+  return ensureApiSuccess(response) ?? [];
+}
+
 /**
- * Tauri invoke wrapper with error handling
+ * Tauri invoke wrapper with unified API envelope.
  */
 export async function tauriInvoke<T>(
   command: string,
   args?: Record<string, unknown>,
   config?: RequestConfig
-): Promise<T> {
+): Promise<ApiResponse<T>> {
   if (config?.signal?.aborted) {
     throw new Error("Request aborted");
   }
 
   try {
-    const result = await invoke<T>(command, args);
+    const result = await invoke<ApiResponse<T>>(command, buildInvokeArgs(args));
     return result;
   } catch (error) {
     console.error(`Tauri command ${command} failed:`, error);

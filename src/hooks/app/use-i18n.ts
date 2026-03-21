@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { useConfigStore } from "@stores/config/use-config-store";
-import { defaultLocale, messages, type Locale } from "@i18n/messages";
+import { defaultLocale, messages, type Locale, type TranslateFn } from "@i18n/messages";
 import { resolveLocale } from "@i18n/resolve-locale";
 
 function resolvePath(source: unknown, path: string): unknown {
@@ -23,8 +23,8 @@ export function useI18n() {
   const language = useConfigStore((state) => state.config.language);
   const locale: Locale = resolveLocale(language);
 
-  const t = useMemo(() => {
-    return (key: string, params?: Record<string, string | number>) => {
+  const t = useMemo<TranslateFn>(() => {
+    return (key, params) => {
       const active = resolvePath(messages[locale], key);
       const fallback = resolvePath(messages[defaultLocale], key);
       const raw = (typeof active === "string" ? active : typeof fallback === "string" ? fallback : key) as string;

@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { Suspense, type ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -11,12 +11,18 @@ import {
   createConnectionFolder,
   deleteConnection,
   exportConnections,
+  getConnection,
   importConnections,
   listConnections as fetchConnectionNodes,
   updateConnectionConfig,
   updateConnectionFolder,
 } from "@services/api/connections";
 import { openRuntimeConnection } from "@services/api/runtime-sessions";
+import {
+  ensureApiArray,
+  ensureApiSuccess,
+  ensureApiValue,
+} from "@services/client/tauri-client";
 import { openStandaloneDesktopSessionWithRollback } from "@services/runtime/open-standalone-desktop-session";
 import {
   resolveDesktopPerformanceProfile,
@@ -43,12 +49,29 @@ type ConnectionsScreenProps = {
   preloaded?: boolean;
 };
 
+function resolveSelectedConnectionId(
+  nodes: ConnectionNode[],
+  currentId?: string | null,
+  preferredId?: string | null,
+) {
+  const existingId = (id?: string | null) =>
+    id && nodes.some((item) => item.id === id) ? id : null;
+
+  return (
+    existingId(preferredId) ??
+    existingId(currentId) ??
+    nodes.find((item) => item.kind === "config")?.id ??
+    nodes[0]?.id ??
+    null
+  );
+}
+
 function ConnectionsPageContent({
   active = true,
 }: ConnectionsScreenProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { isEnglish } = useI18n();
+  const { t, isEnglish } = useI18n();
   const { confirm } = useAppDialog();
   const lowPerfMode = useConfigStore((state) => state.config.lowPerfMode);
   const desktopFPS = useConfigStore((state) => state.config.desktopFPS);
@@ -59,6 +82,7 @@ function ConnectionsPageContent({
 
   const [nodes, setNodes] = useState<ConnectionNode[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedNodeDetails, setSelectedNodeDetails] = useState<ConnectionNode | null>(null);
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
   const [query, setQuery] = useState("");
@@ -86,7 +110,7 @@ function ConnectionsPageContent({
   });
 
   const [clipboardDraft, setClipboardDraft] = useState<ConnectionConfigDraft | null>(null);
-  const labels = useMemo(() => getConnectionPageText(isEnglish), [isEnglish]);
+  const labels = useMemo(() => getConnectionPageText(t), [t]);
 
   useEffect(() => {
     if (!active) {
@@ -96,9 +120,10 @@ function ConnectionsPageContent({
 
     const load = async () => {
       try {
-        const nextNodes = await fetchConnectionNodes();
+        const nextNodes = ensureApiArray(await fetchConnectionNodes());
         if (cancelled) return;
         setNodes(nextNodes);
+        setSelectedId((prev) => resolveSelectedConnectionId(nextNodes, prev));
         setExpandedIds((prev) => {
           const valid = prev.filter((id) => nextNodes.some((item) => item.id === id));
           if (valid.length > 0) return valid;
@@ -116,11 +141,12 @@ function ConnectionsPageContent({
     return () => {
       cancelled = true;
     };
-  }, [active, isEnglish, labels]);
+  }, [active, labels]);
 
   useEffect(() => {
     const nodeIdSet = new Set(nodes.map((item) => item.id));
-    setSelectedId((prev) => (prev && nodeIdSet.has(prev) ? prev : null));
+    setSelectedId((prev) => resolveSelectedConnectionId(nodes, prev));
+    setSelectedNodeDetails((prev) => (prev && nodeIdSet.has(prev.id) ? prev : null));
     setCheckedIds((prev) => prev.filter((item) => nodeIdSet.has(item)));
     setExpandedIds((prev) => prev.filter((item) => nodeIdSet.has(item)));
   }, [nodes]);
@@ -130,7 +156,11 @@ function ConnectionsPageContent({
   const checkedSet = useMemo(() => new Set(checkedIds), [checkedIds]);
   const expandedSet = useMemo(() => new Set(expandedIds), [expandedIds]);
   const contextNode = contextMenu.nodeId ? nodeMap.get(contextMenu.nodeId) ?? null : null;
-  const selectedNode = selectedId ? nodeMap.get(selectedId) ?? null : null;
+  const selectedListNode = selectedId ? nodeMap.get(selectedId) ?? null : null;
+  const selectedNode =
+    selectedNodeDetails && selectedNodeDetails.id === selectedId
+      ? selectedNodeDetails
+      : selectedListNode;
   const editingConfigCandidate = editingConfigId ? nodeMap.get(editingConfigId) ?? null : null;
   const editingFolderCandidate = folderDialogEditingId ? nodeMap.get(folderDialogEditingId) ?? null : null;
   const editingConfigNode = isConfigNode(editingConfigCandidate) ? editingConfigCandidate : null;
@@ -159,17 +189,46 @@ function ConnectionsPageContent({
     return count;
   }, [childrenMap, selectedNode]);
 
+  useEffect(() => {
+    if (!selectedId) {
+      setSelectedNodeDetails(null);
+      return;
+    }
+
+    if (isFolderNode(selectedListNode)) {
+      setSelectedNodeDetails(selectedListNode);
+      return;
+    }
+
+    let cancelled = false;
+    void getConnection(selectedId)
+      .then(ensureApiValue)
+      .then((detail) => {
+        if (cancelled) return;
+        setSelectedNodeDetails(detail);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSelectedNodeDetails(selectedListNode);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedId, selectedListNode]);
+
   const reloadConnections = async (preferredSelectedId?: string | null) => {
-    const nextNodes = await fetchConnectionNodes();
+    const nextNodes = ensureApiArray(await fetchConnectionNodes());
     setNodes(nextNodes);
+    setSelectedId((prev) =>
+      resolveSelectedConnectionId(nextNodes, prev, preferredSelectedId),
+    );
     setExpandedIds((prev) => {
       const valid = prev.filter((id) => nextNodes.some((item) => item.id === id));
       if (valid.length > 0) return valid;
       return nextNodes.filter((item) => item.kind === "folder" && item.parentId === null).map((item) => item.id);
     });
-    if (preferredSelectedId !== undefined) {
-      setSelectedId(preferredSelectedId);
-    }
     return nextNodes;
   };
 
@@ -210,18 +269,45 @@ function ConnectionsPageContent({
   }, [closeContextMenu, ensureExpanded, labels.selectNodeFirst, nodeMap, selectedFolderId]);
 
   const openEditNode = (node: ConnectionNode) => {
-    setSelectedId(node.id);
-    if (isFolderNode(node)) {
-      setFolderDialogEditingId(node.id);
-      setFolderDialogParentId(node.parentId);
-      setFolderDialogOpen(true);
+    void (async () => {
+      setSelectedId(node.id);
+      if (isFolderNode(node)) {
+        setFolderDialogEditingId(node.id);
+        setFolderDialogParentId(node.parentId);
+        setFolderDialogOpen(true);
+        closeContextMenu();
+        return;
+      }
+
+      let editableNode = node;
+      if (!isConfigNode(node)) {
+        try {
+          editableNode = ensureApiValue(await getConnection(node.id));
+          setNodes((prev) =>
+            prev.map((item) => (item.id === editableNode.id ? editableNode : item)),
+          );
+        } catch (error) {
+          toast.error(
+            error instanceof Error
+              ? error.message
+              : labels.loadDetailFail,
+          );
+          closeContextMenu();
+          return;
+        }
+      }
+
+      if (!isConfigNode(editableNode)) {
+        toast.error(labels.invalidNodeEdit);
+        closeContextMenu();
+        return;
+      }
+
+      setEditingConfigId(editableNode.id);
+      setConfigParentId(editableNode.parentId);
+      setConfigDialogOpen(true);
       closeContextMenu();
-      return;
-    }
-    setEditingConfigId(node.id);
-    setConfigParentId(node.parentId);
-    setConfigDialogOpen(true);
-    closeContextMenu();
+    })();
   };
 
   const deleteByIds = async (ids: string[]) => {
@@ -229,10 +315,10 @@ function ConnectionsPageContent({
     const deleting = collectNodeIdsForDelete(nodes, ids);
     if (deleting.size === 0) return;
     const confirmed = await confirm({
-      title: isEnglish ? "Delete Connections" : "删除连接",
+      title: labels.deleteDialogTitle,
       message: labels.confirmDelete(deleting.size),
-      confirmText: isEnglish ? "Delete" : "删除",
-      cancelText: isEnglish ? "Cancel" : "取消",
+      confirmText: t("workspaceFiles.deleteConfirmText"),
+      cancelText: t("common.cancel"),
       destructive: true,
     });
     if (!confirmed) return;
@@ -247,7 +333,7 @@ function ConnectionsPageContent({
     });
 
     try {
-      await Promise.all(roots.map((id) => deleteConnection(id)));
+      await Promise.all(roots.map((id) => deleteConnection(id).then(ensureApiSuccess)));
       setCheckedIds((prev) => prev.filter((item) => !deleting.has(item)));
       setSelectedId((prev) => (prev && deleting.has(prev) ? null : prev));
       await reloadConnections(selectedId && deleting.has(selectedId) ? null : selectedId);
@@ -280,8 +366,13 @@ function ConnectionsPageContent({
     }
 
     try {
-      const suffix = isEnglish ? "Copy" : "副本";
-      const nextNode = await createConnectionConfig(folderId, { ...clipboardDraft, name: `${clipboardDraft.name} ${suffix}` });
+      const suffix = labels.copySuffix;
+      const nextNode = ensureApiValue(
+        await createConnectionConfig(folderId, {
+          ...clipboardDraft,
+          name: `${clipboardDraft.name} ${suffix}`,
+        }),
+      );
       setSelectedId(nextNode.id);
       ensureExpanded(folderId);
       await reloadConnections(nextNode.id);
@@ -336,7 +427,9 @@ function ConnectionsPageContent({
   const handleSaveFolder = async (name: string) => {
     if (folderDialogEditingId) {
       try {
-        const updated = await updateConnectionFolder(folderDialogEditingId, { name });
+        const updated = ensureApiValue(
+          await updateConnectionFolder(folderDialogEditingId, { name }),
+        );
         await reloadConnections(updated.id);
         toast.success(labels.updated);
         setFolderDialogOpen(false);
@@ -347,7 +440,9 @@ function ConnectionsPageContent({
     }
 
     try {
-      const newNode = await createConnectionFolder({ name, parentId: folderDialogParentId });
+      const newNode = ensureApiValue(
+        await createConnectionFolder({ name, parentId: folderDialogParentId }),
+      );
       setSelectedId(newNode.id);
       ensureExpanded(folderDialogParentId);
       await reloadConnections(newNode.id);
@@ -361,7 +456,9 @@ function ConnectionsPageContent({
   const handleSaveConfig = async (draft: ConnectionConfigDraft) => {
     if (editingConfigId) {
       try {
-        const updated = await updateConnectionConfig(editingConfigId, draft);
+        const updated = ensureApiValue(
+          await updateConnectionConfig(editingConfigId, draft),
+        );
         await reloadConnections(updated.id);
         toast.success(labels.updated);
         setConfigDialogOpen(false);
@@ -380,7 +477,9 @@ function ConnectionsPageContent({
     }
 
     try {
-      const newNode = await createConnectionConfig(configParentId, draft);
+      const newNode = ensureApiValue(
+        await createConnectionConfig(configParentId, draft),
+      );
       setSelectedId(newNode.id);
       ensureExpanded(configParentId);
       await reloadConnections(newNode.id);
@@ -397,10 +496,10 @@ function ConnectionsPageContent({
 
     if (nodes.length > 0) {
       const confirmed = await confirm({
-        title: isEnglish ? "Import Connections" : "导入连接",
+        title: labels.importDialogTitle,
         message: labels.confirmImportReplace,
-        confirmText: isEnglish ? "Replace" : "覆盖导入",
-        cancelText: isEnglish ? "Cancel" : "取消",
+        confirmText: labels.replaceImport,
+        cancelText: t("common.cancel"),
         destructive: true,
       });
       if (!confirmed) {
@@ -419,7 +518,7 @@ function ConnectionsPageContent({
         return;
       }
 
-      await importConnections(imported);
+      ensureApiSuccess(await importConnections(imported));
       setSelectedId(null);
       setCheckedIds([]);
       await reloadConnections(null);
@@ -434,7 +533,7 @@ function ConnectionsPageContent({
   const handleExport = () => {
     void (async () => {
       try {
-        const payload = await exportConnections();
+        const payload = ensureApiValue(await exportConnections());
         const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
         const url = URL.createObjectURL(blob);
         const anchor = document.createElement("a");
@@ -457,7 +556,7 @@ function ConnectionsPageContent({
 
       try {
         if (isConfigNode(targetNode) && targetNode.protocol === "vnc") {
-          const launch = await openRuntimeConnection(nodeId, {
+          const launch = ensureApiValue(await openRuntimeConnection(nodeId, {
             profile: resolveDesktopPerformanceProfile({
               desktopQuality,
               desktopColorDepth,
@@ -467,7 +566,7 @@ function ConnectionsPageContent({
               desktopFPS,
               lowPerfMode,
             }),
-          });
+          }));
           await openStandaloneDesktopSessionWithRollback({
             sessionId: launch.sessionId,
             protocol: "vnc",
@@ -475,11 +574,7 @@ function ConnectionsPageContent({
             title: launch.displayName,
             isEnglish,
           });
-          toast.success(
-            isEnglish
-              ? `${launch.displayName} opened in standalone window.`
-              : `${launch.displayName} 已在独立窗口中打开。`,
-          );
+          toast.success(labels.standaloneVncOpenSuccess(launch.displayName));
           return;
         }
 
@@ -489,9 +584,7 @@ function ConnectionsPageContent({
         toast.error(
           error instanceof Error
             ? error.message
-            : isEnglish
-              ? "Failed to open standalone VNC window."
-              : "打开独立 VNC 窗口失败。",
+            : labels.standaloneVncOpenFail,
         );
       }
     })();
@@ -678,3 +771,5 @@ export default function ConnectionsPage({
     </Suspense>
   );
 }
+
+

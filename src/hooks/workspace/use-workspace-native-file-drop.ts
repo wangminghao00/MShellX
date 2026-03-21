@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 type DragPosition = {
   x: number;
@@ -28,6 +28,16 @@ export function useWorkspaceNativeFileDrop({
   onLeave,
   onDrop,
 }: UseWorkspaceNativeFileDropArgs) {
+  const onHoverRef = useRef(onHover);
+  const onLeaveRef = useRef(onLeave);
+  const onDropRef = useRef(onDrop);
+
+  useEffect(() => {
+    onHoverRef.current = onHover;
+    onLeaveRef.current = onLeave;
+    onDropRef.current = onDrop;
+  }, [onHover, onLeave, onDrop]);
+
   useEffect(() => {
     if (!enabled) {
       return;
@@ -46,12 +56,12 @@ export function useWorkspaceNativeFileDrop({
 
           const payload = event.payload;
           if (payload.type === "leave") {
-            onLeave();
+            onLeaveRef.current();
             return;
           }
 
           if (payload.type === "enter" || payload.type === "over") {
-            onHover({
+            onHoverRef.current({
               paths: "paths" in payload ? payload.paths : undefined,
               position: toCssPosition(payload.position),
             });
@@ -59,7 +69,7 @@ export function useWorkspaceNativeFileDrop({
           }
 
           if (payload.type === "drop") {
-            onDrop({
+            onDropRef.current({
               paths: payload.paths,
               position: toCssPosition(payload.position),
             });
@@ -74,5 +84,5 @@ export function useWorkspaceNativeFileDrop({
       cancelled = true;
       unlisten?.();
     };
-  }, [enabled, onDrop, onHover, onLeave]);
+  }, [enabled]);
 }

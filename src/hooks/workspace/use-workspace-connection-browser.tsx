@@ -7,6 +7,8 @@ import {
   listRecentConnections,
   type RecentConnectionItem,
 } from "@services/api/connections";
+import { ensureApiArray } from "@services/client/tauri-client";
+import { spawnWorkspaceProcessForConnection } from "@services/runtime/open-workspace-window";
 import {
   formatRelativeTime,
   mapWorkspaceTreeNode,
@@ -14,10 +16,11 @@ import {
   type RecentConnection,
 } from "@models/workspace/workspace-page-model";
 import { WorkspaceConnectionTree } from "@components/workspace/workspace-connection-tree";
+import type { Locale } from "@i18n/messages";
 
 function dedupeRecentConnections(
   recent: RecentConnectionItem[],
-  isEnglish: boolean,
+  locale: Locale,
 ): RecentConnection[] {
   const seen = new Set<string>();
   const next: RecentConnection[] = [];
@@ -30,14 +33,16 @@ function dedupeRecentConnections(
       id: item.id,
       name: item.name,
       ip: item.host,
-      lastConnect: formatRelativeTime(item.updatedAt, isEnglish),
+      lastConnect: formatRelativeTime(item.updatedAt, locale),
     });
   }
   return next;
 }
+
 type UseWorkspaceConnectionBrowserArgs = {
   enabled?: boolean;
   isEnglish: boolean;
+  locale: Locale;
   selectedNodeIp: string;
   t: (key: string, params?: Record<string, string | number>) => string;
   connectToTerminal: (
@@ -51,14 +56,13 @@ type UseWorkspaceConnectionBrowserArgs = {
 export function useWorkspaceConnectionBrowser({
   enabled = true,
   isEnglish,
+  locale,
   selectedNodeIp,
   t,
   connectToTerminal,
 }: UseWorkspaceConnectionBrowserArgs) {
   const [connectionTree, setConnectionTree] = useState<ConnectionTreeNode[]>([]);
-  const [recentConnections, setRecentConnections] = useState<RecentConnection[]>(
-    [],
-  );
+  const [recentConnections, setRecentConnections] = useState<RecentConnection[]>([]);
   const [expandedFolders, setExpandedFolders] = useState<string[]>(["root"]);
   const [connectionSearch, setConnectionSearch] = useState("");
   const [recentSearch, setRecentSearch] = useState("");
@@ -71,13 +75,15 @@ export function useWorkspaceConnectionBrowser({
 
     const loadConnections = async () => {
       try {
-        const [tree, recent] = await Promise.all([
+        const [treeResponse, recentResponse] = await Promise.all([
           getConnectionTree(),
           listRecentConnections(),
         ]);
+        const tree = ensureApiArray(treeResponse);
+        const recent = ensureApiArray(recentResponse);
         if (cancelled) return;
         setConnectionTree(tree.map(mapWorkspaceTreeNode));
-        setRecentConnections(dedupeRecentConnections(recent, isEnglish));
+        setRecentConnections(dedupeRecentConnections(recent, locale));
         setExpandedFolders((prev) =>
           prev.length > 0 ? prev : ["root", ...tree.map((item) => item.id)],
         );
@@ -94,7 +100,7 @@ export function useWorkspaceConnectionBrowser({
     return () => {
       cancelled = true;
     };
-  }, [enabled, isEnglish, t]);
+  }, [enabled, locale, t]);
 
   const normalizedConnectionSearch = connectionSearch.trim().toLowerCase();
   const normalizedRecentSearch = recentSearch.trim().toLowerCase();
@@ -112,9 +118,7 @@ export function useWorkspaceConnectionBrowser({
   const filteredConnections = useMemo(() => {
     if (!normalizedConnectionSearch) return localizedConnections;
 
-    const filterNode = (
-      node: ConnectionTreeNode,
-    ): ConnectionTreeNode | null => {
+    const filterNode = (node: ConnectionTreeNode): ConnectionTreeNode | null => {
       const matchedSelf = node.name
         .toLowerCase()
         .includes(normalizedConnectionSearch);
@@ -156,48 +160,24 @@ export function useWorkspaceConnectionBrowser({
 
   const openDetachedConnectionWindow = useCallback(
     async (connection: { id: string; name: string; ip?: string }) => {
-      if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) {
-        return false;
-      }
-
       try {
-        const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow");
-        const label = `workspace-${connection.id}-${Date.now()}`;
-        const detachedWindow = new WebviewWindow(label, {
-          url: `/workspace?connection=${encodeURIComponent(connection.id)}&detached=1`,
-          title: connection.name,
-          width: 1440,
-          height: 960,
-          minWidth: 1080,
-          minHeight: 720,
-          center: true,
-          focus: true,
-          resizable: true,
-          devtools: process.env.NODE_ENV !== "production",
-        });
-
-        void detachedWindow.once("tauri://error", (event) => {
-          toast.error(
-            typeof event.payload === "string"
-              ? event.payload
-              : isEnglish
-                ? "Failed to open detached workspace window."
-                : "打开独立工作区窗口失败。",
-          );
+        await spawnWorkspaceProcessForConnection({
+          connectionId: connection.id,
+          nodeName: connection.name,
+          nodeIp: connection.ip ?? null,
+          isEnglish,
         });
         return true;
       } catch (error) {
         toast.error(
           error instanceof Error
             ? error.message
-            : isEnglish
-              ? "Failed to open detached workspace window."
-              : "打开独立工作区窗口失败。",
+            : t("connectionPage.detachedWorkspaceOpenFail"),
         );
         return false;
       }
     },
-    [isEnglish],
+    [isEnglish, t],
   );
 
   const renderTreeNode = useCallback(

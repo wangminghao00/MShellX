@@ -161,71 +161,71 @@ function CompactSection({
 
 export function ThemeSettingsPanel() {
   const { config, updateConfig } = useConfigStore();
-  const { isEnglish } = useI18n();
+  const { t } = useI18n();
 
   const themeOptions = useMemo<ThemeOption[]>(
     () => [
-      { value: "light", label: isEnglish ? "Light" : "浅色", icon: Sun, surfaceStyle: createThemeSurfaceStyle(LIGHT_THEME_COLORS) },
-      { value: "dark", label: isEnglish ? "Dark" : "深色", icon: Moon, surfaceStyle: createThemeSurfaceStyle(DARK_THEME_COLORS) },
-      { value: "tech-blue", label: isEnglish ? "Tech" : "科技", icon: Zap, surfaceStyle: createThemeSurfaceStyle(TECH_BLUE_THEME_COLORS) },
-      { value: "high-contrast", label: isEnglish ? "Contrast" : "对比", icon: Eye, surfaceStyle: createThemeSurfaceStyle(HIGH_CONTRAST_THEME_COLORS) },
-      { value: "warm-light", label: isEnglish ? "Warm" : "暖光", icon: Flame, surfaceStyle: createThemeSurfaceStyle(WARM_LIGHT_THEME_COLORS) },
-      { value: "cyber-black", label: isEnglish ? "Cyber" : "赛博", icon: Skull, surfaceStyle: createThemeSurfaceStyle(CYBER_BLACK_THEME_COLORS) },
+      { value: "light", label: t("themeSettings.light"), icon: Sun, surfaceStyle: createThemeSurfaceStyle(LIGHT_THEME_COLORS) },
+      { value: "dark", label: t("themeSettings.dark"), icon: Moon, surfaceStyle: createThemeSurfaceStyle(DARK_THEME_COLORS) },
+      { value: "tech-blue", label: t("themeSettings.tech"), icon: Zap, surfaceStyle: createThemeSurfaceStyle(TECH_BLUE_THEME_COLORS) },
+      { value: "high-contrast", label: t("themeSettings.contrast"), icon: Eye, surfaceStyle: createThemeSurfaceStyle(HIGH_CONTRAST_THEME_COLORS) },
+      { value: "warm-light", label: t("themeSettings.warm"), icon: Flame, surfaceStyle: createThemeSurfaceStyle(WARM_LIGHT_THEME_COLORS) },
+      { value: "cyber-black", label: t("themeSettings.cyber"), icon: Skull, surfaceStyle: createThemeSurfaceStyle(CYBER_BLACK_THEME_COLORS) },
     ],
-    [isEnglish],
+    [t],
   );
 
   const accentToneOptions = useMemo<OptionItem<AccentTonePreset>[]>(
     () => [
-      { value: "theme", label: isEnglish ? "Theme" : "跟随主题", color: "var(--theme-text-disabled)" },
-      { value: "blue", label: isEnglish ? "Blue" : "蓝", color: "var(--theme-accent-primary)" },
-      { value: "violet", label: isEnglish ? "Violet" : "紫", color: "var(--theme-accent-secondary)" },
-      { value: "emerald", label: isEnglish ? "Emerald" : "翠绿", color: "var(--theme-success)" },
-      { value: "amber", label: isEnglish ? "Amber" : "琥珀", color: "var(--theme-warning)" },
-      { value: "rose", label: isEnglish ? "Rose" : "玫瑰", color: "var(--theme-error)" },
+      { value: "theme", label: t("themeSettings.followTheme"), color: "var(--theme-text-disabled)" },
+      { value: "blue", label: t("themeSettings.blue"), color: "var(--theme-accent-primary)" },
+      { value: "violet", label: t("themeSettings.violet"), color: "var(--theme-accent-secondary)" },
+      { value: "emerald", label: t("themeSettings.emerald"), color: "var(--theme-success)" },
+      { value: "amber", label: t("themeSettings.amber"), color: "var(--theme-warning)" },
+      { value: "rose", label: t("themeSettings.rose"), color: "var(--theme-error)" },
     ],
-    [isEnglish],
+    [t],
   );
 
   const hoverEffectOptions = useMemo<OptionItem<HoverEffectPreset>[]>(
     () => [
-      { value: "none", label: isEnglish ? "None" : "无" },
-      { value: "lift", label: isEnglish ? "Lift" : "浮起" },
-      { value: "glow", label: isEnglish ? "Glow" : "辉光" },
-      { value: "tilt", label: isEnglish ? "Tilt" : "倾斜" },
+      { value: "none", label: t("themeSettings.none") },
+      { value: "lift", label: t("themeSettings.lift") },
+      { value: "glow", label: t("themeSettings.glow") },
+      { value: "tilt", label: t("themeSettings.tilt") },
     ],
-    [isEnglish],
+    [t],
   );
 
   const motionOptions = useMemo<OptionItem<AnimationPreset>[]>(
     () => [
-      { value: "none", label: isEnglish ? "Still" : "静态" },
-      { value: "gentle", label: isEnglish ? "Gentle" : "柔和" },
-      { value: "balanced", label: isEnglish ? "Balanced" : "平衡" },
-      { value: "vivid", label: isEnglish ? "Vivid" : "鲜明" },
-      { value: "bouncy", label: isEnglish ? "Bouncy" : "弹性" },
-      { value: "elastic", label: isEnglish ? "Elastic" : "延展" },
+      { value: "none", label: t("themeSettings.still") },
+      { value: "gentle", label: t("themeSettings.gentle") },
+      { value: "balanced", label: t("themeSettings.balanced") },
+      { value: "vivid", label: t("themeSettings.vivid") },
+      { value: "bouncy", label: t("themeSettings.bouncy") },
+      { value: "elastic", label: t("themeSettings.elastic") },
     ],
-    [isEnglish],
+    [t],
   );
 
   const fontFamilyOptions = useMemo<FontFamilyOption[]>(
     () => [
-      { value: "system", label: isEnglish ? "System" : "系统" },
-      { value: "mono", label: isEnglish ? "Mono" : "等宽" },
-      { value: "serif", label: isEnglish ? "Serif" : "衬线" },
-      { value: "rounded", label: isEnglish ? "Rounded" : "圆角" },
+      { value: "system", label: t("themeSettings.systemShort") },
+      { value: "mono", label: t("themeSettings.monoShort") },
+      { value: "serif", label: t("themeSettings.serifShort") },
+      { value: "rounded", label: t("themeSettings.roundedShort") },
     ],
-    [isEnglish],
+    [t],
   );
 
   const shadowDepthOptions = useMemo<OptionItem<ShadowDepthPreset>[]>(
     () => [
-      { value: "soft", label: isEnglish ? "Soft" : "柔和" },
-      { value: "balanced", label: isEnglish ? "Balanced" : "平衡" },
-      { value: "strong", label: isEnglish ? "Strong" : "强烈" },
+      { value: "soft", label: t("themeSettings.gentle") },
+      { value: "balanced", label: t("themeSettings.balanced") },
+      { value: "strong", label: t("themeSettings.strong") },
     ],
-    [isEnglish],
+    [t],
   );
 
   const activeTheme = themeOptions.find((item) => item.value === config.theme) ?? themeOptions[0];
@@ -234,22 +234,22 @@ export function ThemeSettingsPanel() {
   const matchedScenePreset = getThemeMatchedShellBackground(config.theme);
   const matchedSceneLabel = useMemo(() => {
     if (matchedScenePreset === "scene-light-atlas") {
-      return isEnglish ? "Atlas Light" : "光谱晴空";
+      return t("themeSettings.sequoia");
     }
     if (matchedScenePreset === "scene-dark-nocturne") {
-      return isEnglish ? "Nocturne" : "深夜序曲";
+      return t("themeSettings.sonoma");
     }
     if (matchedScenePreset === "scene-tech-blue-signal") {
-      return isEnglish ? "Signal Blue" : "信号蓝域";
+      return t("themeSettings.monterey");
     }
     if (matchedScenePreset === "scene-high-contrast-beacon") {
-      return isEnglish ? "Beacon Contrast" : "信标对比";
+      return t("themeSettings.contrast");
     }
     if (matchedScenePreset === "scene-warm-light-ember") {
-      return isEnglish ? "Ember Warmth" : "暖烬晨光";
+      return t("themeSettings.warm");
     }
-    return isEnglish ? "Cyber Grid" : "赛博矩阵";
-  }, [isEnglish, matchedScenePreset]);
+    return t("themeSettings.cyber");
+  }, [matchedScenePreset, t]);
 
   const resetThemeSettings = () => {
     updateConfig({
@@ -305,7 +305,7 @@ export function ThemeSettingsPanel() {
                 className="h-7 rounded-full border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] px-2.5 text-[color:var(--theme-text-secondary)] hover:border-[color:var(--theme-border-secondary)] hover:bg-[color:var(--theme-bg-hover)] hover:text-[color:var(--theme-text-primary)]"
               >
                 <RefreshCcw className="mr-1 h-3.5 w-3.5" />
-                {isEnglish ? "Reset" : "重置"}
+                {t("terminalPanel.reset")}
               </Button>
             </div>
 
@@ -316,9 +316,9 @@ export function ThemeSettingsPanel() {
                   {config.fontFamily} · {config.fontSize}px · {matchedSceneLabel}
                 </div>
                 <div className="mt-3 flex flex-wrap gap-1.5">
-                  {[activeTheme.label, matchedSceneLabel, activeMotion.label, `${config.surfaceOpacity}%`].map((item) => (
+                  {[activeTheme.label, matchedSceneLabel, activeMotion.label, `${config.surfaceOpacity}%`].map((item, index) => (
                     <span
-                      key={item}
+                      key={`${item}-${index}`}
                       className="rounded-full border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] px-2.5 py-1 text-[11px] text-[color:var(--theme-text-secondary)] backdrop-blur-xl"
                     >
                       {item}
@@ -342,7 +342,7 @@ export function ThemeSettingsPanel() {
         </motion.div>
 
         <div className="grid gap-3 xl:grid-cols-[0.86fr_0.86fr_1.28fr] xl:items-start">
-          <CompactSection title={isEnglish ? "Theme" : "主题"} icon={Type}>
+          <CompactSection title={t("themeSettings.themeShort")} icon={Type}>
             <div className="space-y-2">
               {themeOptions.map((theme) => {
                 const Icon = theme.icon;
@@ -375,7 +375,7 @@ export function ThemeSettingsPanel() {
             </div>
           </CompactSection>
 
-          <CompactSection title={isEnglish ? "Accent" : "强调色"} icon={Palette}>
+          <CompactSection title={t("themeSettings.accent")} icon={Palette}>
             <div className="space-y-2">
               {accentToneOptions.map((item) => (
                 <DenseChoice
@@ -389,7 +389,7 @@ export function ThemeSettingsPanel() {
             </div>
           </CompactSection>
 
-          <CompactSection title={isEnglish ? "Motion" : "动效"} icon={Sparkles}>
+          <CompactSection title={t("themeSettings.motionShort")} icon={Sparkles}>
             <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-2 2xl:grid-cols-3">
               {motionOptions.map((item) => (
                 <DenseChoice
@@ -414,22 +414,22 @@ export function ThemeSettingsPanel() {
           <div className="rounded-[14px] border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] p-2.5">
             <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.14em] text-[color:var(--theme-text-secondary)]">
               <GalleryVerticalEnd className="h-3.5 w-3.5" />
-              <span>{isEnglish ? "Scene" : "场景"}</span>
+              <span>{t("themeSettings.scene")}</span>
             </div>
             <div className="space-y-2">
               <div className="app-surface-dense rounded-xl px-3 py-3">
                 <div className="text-[13px] font-medium text-[color:var(--theme-text-primary)]">{matchedSceneLabel}</div>
                 <div className="mt-1 text-[11px] text-[color:var(--theme-text-secondary)]">
-                  {isEnglish ? "Automatically paired with the selected theme." : "根据当前主题自动匹配。"}
+                  {t("themeSettings.coordinateWallpaper")}
                 </div>
               </div>
               <div className="app-surface-dense rounded-xl px-3 py-2.5">
                 <div className="flex items-center justify-between text-[13px] text-[color:var(--theme-text-primary)]">
-                  <span>{isEnglish ? "Current Motion" : "当前动效"}</span>
+                  <span>{t("theme.animation")}</span>
                   <span>{activeMotion.label}</span>
                 </div>
                 <div className="mt-1 text-[11px] text-[color:var(--theme-text-secondary)]">
-                  {isEnglish ? "Global shell visuals stay static; only component feedback follows this setting." : "全局外壳保持静态，仅组件反馈跟随此设置。"}
+                  {t("themeSettings.shapeFeedback")}
                 </div>
               </div>
             </div>
@@ -438,7 +438,7 @@ export function ThemeSettingsPanel() {
           <div className="rounded-[14px] border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] p-2.5">
             <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.14em] text-[color:var(--theme-text-secondary)]">
               <Sparkles className="h-3.5 w-3.5" />
-              <span>{isEnglish ? "Interaction" : "交互"}</span>
+              <span>{t("themeSettings.interactionPanel")}</span>
             </div>
             <div className="space-y-2">
               <div className="grid grid-cols-2 gap-2">
@@ -452,7 +452,7 @@ export function ThemeSettingsPanel() {
                 ))}
               </div>
               <CompactToggle
-                label={isEnglish ? "AI Assistant" : "AI 助手"}
+                label={t("themeSettings.aiAssistant")}
                 value={config.aiAssistantEnabled}
                 onToggle={() => updateConfig({ aiAssistantEnabled: !config.aiAssistantEnabled })}
               />
@@ -462,11 +462,11 @@ export function ThemeSettingsPanel() {
           <div className="rounded-[14px] border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] p-2.5">
             <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.14em] text-[color:var(--theme-text-secondary)]">
               <Layers3 className="h-3.5 w-3.5" />
-              <span>{isEnglish ? "Surface" : "表面"}</span>
+              <span>{t("themeSettings.surface")}</span>
             </div>
             <div className="space-y-3">
               <div>
-                <div className="mb-1.5 text-[12px] text-[color:var(--theme-text-primary)]">{isEnglish ? "Font" : "字体"}</div>
+                <div className="mb-1.5 text-[12px] text-[color:var(--theme-text-primary)]">{t("themeSettings.fontShort")}</div>
                 <div className="grid grid-cols-2 gap-2">
                   {fontFamilyOptions.map((item) => (
                     <DenseChoice
@@ -480,7 +480,7 @@ export function ThemeSettingsPanel() {
               </div>
               <div>
                 <div className="mb-1.5 flex items-center justify-between text-[12px] text-[color:var(--theme-text-primary)]">
-                  <span>{isEnglish ? "Font Size" : "字号"}</span>
+                  <span>{t("theme.fontSize")}</span>
                   <span>{config.fontSize}px</span>
                 </div>
                 <div className="mb-2 flex items-center justify-end gap-1">
@@ -510,7 +510,7 @@ export function ThemeSettingsPanel() {
               </div>
               <div>
                 <div className="mb-1.5 flex items-center justify-between text-[12px] text-[color:var(--theme-text-primary)]">
-                  <span>{isEnglish ? "Opacity" : "通透度"}</span>
+                  <span>{t("themeSettings.opacity")}</span>
                   <span>{config.surfaceOpacity}%</span>
                 </div>
                 <input
@@ -523,7 +523,7 @@ export function ThemeSettingsPanel() {
                 />
               </div>
               <div>
-                <div className="mb-1.5 text-[12px] text-[color:var(--theme-text-primary)]">{isEnglish ? "Depth" : "层级"}</div>
+                <div className="mb-1.5 text-[12px] text-[color:var(--theme-text-primary)]">{t("themeSettings.depth")}</div>
                 <div className="grid grid-cols-3 gap-2">
                   {shadowDepthOptions.map((item) => (
                     <DenseChoice

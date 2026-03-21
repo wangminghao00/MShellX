@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useSystemTopic } from "@hooks/runtime/use-system-topic";
 import { SYSTEM_TOPICS } from "@models/runtime/system-topics";
+import { ensureApiSuccess, ensureApiValue } from "@services/client/tauri-client";
 import {
   cancelRemoteTransfer,
   createRemoteDir,
@@ -101,7 +102,7 @@ export function useSFTP(sessionId?: string) {
         setError(null);
       }
       try {
-        const result = await listRemoteDir(sessionId, nextPath);
+        const result = ensureApiValue(await listRemoteDir(sessionId, nextPath));
         setFiles(result);
         setCurrentPath(nextPath);
         return true;
@@ -129,7 +130,7 @@ export function useSFTP(sessionId?: string) {
     async (nameOrPath: string) => {
       if (!sessionId) return;
       const path = nameOrPath.startsWith("/") ? normalizeRemotePath(nameOrPath) : joinRemotePath(currentPath, nameOrPath);
-      await createRemoteDir(sessionId, path);
+      ensureApiSuccess(await createRemoteDir(sessionId, path));
       await listDir(currentPath);
     },
     [currentPath, listDir, sessionId],
@@ -138,7 +139,7 @@ export function useSFTP(sessionId?: string) {
   const deleteFile = useCallback(
     async (path: string, isDir: boolean) => {
       if (!sessionId) return;
-      await deleteRemotePath(sessionId, normalizeRemotePath(path), isDir);
+      ensureApiSuccess(await deleteRemotePath(sessionId, normalizeRemotePath(path), isDir));
       await listDir(currentPath);
     },
     [currentPath, listDir, sessionId],
@@ -150,7 +151,7 @@ export function useSFTP(sessionId?: string) {
       const newPath = newNameOrPath.startsWith("/")
         ? normalizeRemotePath(newNameOrPath)
         : joinRemotePath(currentPath, newNameOrPath);
-      await renameRemotePath(sessionId, normalizeRemotePath(oldPath), newPath);
+      ensureApiSuccess(await renameRemotePath(sessionId, normalizeRemotePath(oldPath), newPath));
       await listDir(currentPath);
     },
     [currentPath, listDir, sessionId],
@@ -159,7 +160,7 @@ export function useSFTP(sessionId?: string) {
   const stat = useCallback(
     async (path: string) => {
       if (!sessionId) return null;
-      return statRemotePath(sessionId, normalizeRemotePath(path));
+      return ensureApiValue(await statRemotePath(sessionId, normalizeRemotePath(path)));
     },
     [sessionId],
   );
@@ -186,7 +187,7 @@ export function useSFTP(sessionId?: string) {
       });
 
       try {
-        await uploadRemoteFile(sessionId, localPath, normalizedRemotePath, id);
+        ensureApiSuccess(await uploadRemoteFile(sessionId, localPath, normalizedRemotePath, id));
         patchTransfer(id, (current) => ({
           ...current,
           status: "completed",
@@ -231,7 +232,7 @@ export function useSFTP(sessionId?: string) {
       });
 
       try {
-        await downloadRemoteFile(sessionId, normalizedRemotePath, localPath, id);
+        ensureApiSuccess(await downloadRemoteFile(sessionId, normalizedRemotePath, localPath, id));
         patchTransfer(id, (current) => ({
           ...current,
           status: "completed",
@@ -257,7 +258,7 @@ export function useSFTP(sessionId?: string) {
     async (remotePaths: string[], localTargetDir: string) => {
       if (!sessionId || remotePaths.length === 0) return;
       const prefix = `download-batch:${sessionId}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
-      await downloadRemoteEntries(sessionId, remotePaths, localTargetDir, prefix);
+      ensureApiSuccess(await downloadRemoteEntries(sessionId, remotePaths, localTargetDir, prefix));
     },
     [sessionId],
   );
@@ -381,3 +382,6 @@ export function useSFTP(sessionId?: string) {
 }
 
 export { joinRemotePath, normalizeRemotePath };
+
+
+

@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Activity, Bot, Cloud, HelpCircle, Palette, RefreshCw, Settings2, TerminalSquare } from "lucide-react";
+import { Activity, Bot, HelpCircle, Palette, Settings2, TerminalSquare } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { motion } from "framer-motion";
 import { cn } from "@utils/cn";
@@ -15,9 +15,7 @@ export type SettingsSection =
   | "monitor"
   | "ai"
   | "terminal"
-  | "help"
-  | "cloud-sync"
-  | "updates";
+  | "help";
 
 type SectionItem = {
   key: SettingsSection;
@@ -32,8 +30,6 @@ const sectionItems: SectionItem[] = [
   { key: "ai", icon: Bot, path: "/settings/ai" },
   { key: "terminal", icon: TerminalSquare, path: "/settings/terminal" },
   { key: "help", icon: HelpCircle, path: "/settings/help" },
-  { key: "cloud-sync", icon: Cloud, path: "/settings/cloud-sync" },
-  { key: "updates", icon: RefreshCw, path: "/settings/updates" },
 ];
 
 export function SettingsShell({
@@ -44,7 +40,7 @@ export function SettingsShell({
   activeSection?: SettingsSection | null;
 }) {
   const router = useRouter();
-  const { t, isEnglish } = useI18n();
+  const { t } = useI18n();
   const sidebarTransition = useTransition();
   const contentTransition = useTransition({ delay: 0.04 });
 
@@ -61,20 +57,16 @@ export function SettingsShell({
         };
       case "terminal":
         return {
-          label: isEnglish ? "Terminal" : "终端",
-          desc: isEnglish ? "Mouse, hotkeys and terminal style" : "鼠标、快捷键与终端样式",
+          label: t("settings.sectionTerminal"),
+          desc: t("settings.sectionTerminalDesc"),
         };
       case "ai":
         return {
-          label: isEnglish ? "AI Assistant" : "AI 助手",
-          desc: isEnglish ? "Model, agent and skills configuration" : "模型、Agent 与技能配置",
+          label: t("settings.sectionAi"),
+          desc: t("settings.sectionAiDesc"),
         };
       case "help":
         return { label: t("settings.sectionHelp"), desc: t("settings.sectionHelpDesc") };
-      case "cloud-sync":
-        return { label: t("settings.sectionCloud"), desc: t("settings.sectionCloudDesc") };
-      case "updates":
-        return { label: t("settings.sectionUpdate"), desc: t("settings.sectionUpdateDesc") };
       default:
         return { label: "", desc: "" };
     }
@@ -105,7 +97,7 @@ export function SettingsShell({
               </div>
               <div>
                 <div className="text-sm font-medium text-[color:var(--theme-text-primary)]">{t("settings.settingsLabel")}</div>
-                <div className="text-[11px] text-[color:var(--theme-text-secondary)]">{isEnglish ? "Preferences" : "偏好设置"}</div>
+                <div className="text-[11px] text-[color:var(--theme-text-secondary)]">{t("settings.settingsPreferences")}</div>
               </div>
             </div>
 

@@ -6,15 +6,18 @@ pub(crate) fn parse_remote_process_list(raw: &str) -> Result<Vec<ProcessInfo>> {
         .lines()
         .filter_map(|line| {
             let columns = line.split_whitespace().collect::<Vec<_>>();
-            if columns.len() < 5 {
+            if columns.len() < 6 {
                 return None;
             }
+            let name = columns.get(4)?.to_string();
+            let command = columns[5..].join(" ");
             Some(ProcessInfo {
                 pid: columns.first()?.parse::<u32>().ok()?,
-                name: columns.get(1)?.to_string(),
-                cpu_usage: columns.get(2)?.parse::<f32>().ok()?,
-                memory: columns.get(3)?.parse::<u64>().ok()?.saturating_mul(1024),
-                status: columns.get(4)?.to_string(),
+                cpu_usage: columns.get(1)?.parse::<f32>().ok()?,
+                memory: columns.get(2)?.parse::<u64>().ok()?.saturating_mul(1024),
+                status: columns.get(3)?.to_string(),
+                name: name.clone(),
+                command: if command.is_empty() { name } else { command },
                 ports: Vec::new(),
             })
         })

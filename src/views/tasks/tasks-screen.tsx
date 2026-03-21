@@ -41,7 +41,7 @@ type TasksScreenProps = {
 export default function TasksPage({
   active = true,
 }: TasksScreenProps) {
-  const { isEnglish } = useI18n();
+  const { t, locale } = useI18n();
   const { confirm } = useAppDialog();
   const { events, upsertTask, removeTask, runNow, listRuns, listTasks } = useScheduler(active);
   const [connections, setConnections] = useState<ConnectionOption[]>([]);
@@ -74,7 +74,7 @@ export default function TasksPage({
     getMessageKey: (payload) => `${payload.taskId}:${payload.createdAt}:${payload.status}`,
   });
 
-  const labels = useMemo(() => getTaskPageLabels(isEnglish), [isEnglish]);
+  const labels = useMemo(() => getTaskPageLabels(t), [t]);
   const rawScriptMap = useMemo(
     () => new Map(scriptRecords.map((script) => [script.id, script])),
     [scriptRecords],
@@ -211,13 +211,13 @@ export default function TasksPage({
     : filteredTasks;
   const dateFormatter = useMemo(
     () =>
-      new Intl.DateTimeFormat(isEnglish ? "en-US" : "zh-CN", {
+      new Intl.DateTimeFormat(locale, {
         month: "2-digit",
         day: "2-digit",
         hour: "2-digit",
         minute: "2-digit",
       }),
-    [isEnglish],
+    [locale],
   );
 
   useEffect(() => {
@@ -296,10 +296,10 @@ export default function TasksPage({
 
   const deleteTask = async (task: TaskRecord) => {
     const confirmed = await confirm({
-      title: isEnglish ? "Delete Task" : "删除任务",
+      title: labels.deleteDialogTitle,
       message: labels.deleteConfirm(task.name),
-      confirmText: isEnglish ? "Delete" : "删除",
-      cancelText: isEnglish ? "Cancel" : "取消",
+      confirmText: t("workspaceFiles.deleteConfirmText"),
+      cancelText: t("common.cancel"),
       destructive: true,
     });
     if (!confirmed) return;
@@ -316,10 +316,10 @@ export default function TasksPage({
   const deleteSelectedTasks = async () => {
     if (selectedIds.length === 0) return;
     const confirmed = await confirm({
-      title: isEnglish ? "Delete Tasks" : "删除任务",
+      title: labels.deleteSelectedDialogTitle,
       message: labels.deleteSelectedConfirm(selectedIds.length),
-      confirmText: isEnglish ? "Delete" : "删除",
-      cancelText: isEnglish ? "Cancel" : "取消",
+      confirmText: t("workspaceFiles.deleteConfirmText"),
+      cancelText: t("common.cancel"),
       destructive: true,
     });
     if (!confirmed) return;
@@ -472,14 +472,14 @@ export default function TasksPage({
           connectionLabel: connection
             ? `${connection.name} (${connection.protocol.toUpperCase()} ${connection.host}:${connection.port})`
             : labels.unknownConnection,
-          flowText: describeTaskSteps(task, scripts, isEnglish),
+          flowText: describeTaskSteps(task, scripts, t),
           latestRunStatus: latestRun?.status ?? null,
           latestRunLabel: latestRun
             ? `${latestRun.status} · ${dateFormatter.format(new Date(latestRun.createdAt))}`
             : "-",
         };
       }),
-    [connectionMap, dateFormatter, isEnglish, labels.unknownConnection, latestRunMap, scripts, visibleTasks],
+    [connectionMap, dateFormatter, labels.unknownConnection, latestRunMap, scripts, t, visibleTasks],
   );
 
   const enabledCount = tasks.filter((task) => task.enabled).length;
@@ -489,7 +489,6 @@ export default function TasksPage({
     <div className="h-full">
       <TasksWorkbench
         labels={labels}
-        isEnglish={isEnglish}
         tasksCount={tasks.length}
         enabledCount={enabledCount}
         query={query}
@@ -523,7 +522,8 @@ export default function TasksPage({
         }
         detailsPanel={
           <TaskDetailsPanel
-            isEnglish={isEnglish}
+            locale={locale}
+            t={t}
             selectedTask={selectedTask}
             connection={selectedConnection}
             scriptItems={selectedScriptItems}
@@ -542,7 +542,7 @@ export default function TasksPage({
       <TaskEditorDialog
         open={dialogOpen}
         editing={editing}
-        isEnglish={isEnglish}
+        labels={labels}
         draft={draft}
         connections={connections}
         scripts={scripts}

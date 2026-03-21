@@ -35,7 +35,7 @@ type DesktopColorDepthOption = {
 
 export function SystemSettingsPanel() {
   const { config, updateConfig } = useConfigStore();
-  const { t, isEnglish } = useI18n();
+  const { t } = useI18n();
 
   const languageOptions = useMemo<LanguageOption[]>(
     () => [
@@ -43,7 +43,7 @@ export function SystemSettingsPanel() {
       { value: "zh-TW", label: t("common.languageTw"), accent: "var(--theme-accent-secondary)" },
       { value: "en-US", label: t("common.languageEn"), accent: "var(--theme-success)" },
     ],
-    [t]
+    [t],
   );
 
   const monitorIntervalOptions = useMemo(
@@ -53,50 +53,44 @@ export function SystemSettingsPanel() {
         label: `${interval}ms`,
         description:
           interval <= 2000
-            ? isEnglish
-              ? "Higher refresh cost"
-              : "刷新更快，负载更高"
+            ? t("systemSettings.higherRefreshCost")
             : interval === 5000
-              ? isEnglish
-                ? "Recommended baseline"
-                : "推荐基线"
-              : isEnglish
-                ? "Lowest monitoring cost"
-                : "监控成本最低",
+              ? t("systemSettings.recommendedBaseline")
+              : t("systemSettings.lowestMonitoringCost"),
       })),
-    [isEnglish],
+    [t],
   );
 
   const desktopFpsOptions = useMemo<DesktopFpsOption[]>(
     () => [
-      { value: "auto", label: isEnglish ? "Auto" : "自动" },
+      { value: "auto", label: t("systemSettings.auto") },
       { value: 15, label: "15 FPS" },
       { value: 24, label: "24 FPS" },
       { value: 30, label: "30 FPS" },
       { value: 45, label: "45 FPS" },
       { value: 60, label: "60 FPS" },
     ],
-    [isEnglish],
+    [t],
   );
 
   const desktopQualityOptions = useMemo<DesktopQualityOption[]>(
     () => [
-      { value: "low", label: isEnglish ? "Low" : "低" },
-      { value: "balanced", label: isEnglish ? "Balanced" : "均衡" },
-      { value: "high", label: isEnglish ? "High" : "高" },
+      { value: "low", label: t("systemSettings.low") },
+      { value: "balanced", label: t("systemSettings.balanced") },
+      { value: "high", label: t("systemSettings.high") },
     ],
-    [isEnglish],
+    [t],
   );
 
   const desktopColorDepthOptions = useMemo<DesktopColorDepthOption[]>(
     () => [
-      { value: "auto", label: isEnglish ? "Auto" : "自动" },
-      { value: "low", label: isEnglish ? "Low" : "低" },
-      { value: "medium", label: isEnglish ? "Medium" : "中" },
-      { value: "high", label: isEnglish ? "High" : "高" },
-      { value: "full", label: isEnglish ? "Full" : "全彩" },
+      { value: "auto", label: t("systemSettings.auto") },
+      { value: "low", label: t("systemSettings.low") },
+      { value: "medium", label: t("systemSettings.medium") },
+      { value: "high", label: t("systemSettings.high") },
+      { value: "full", label: t("systemSettings.full") },
     ],
-    [isEnglish],
+    [t],
   );
 
   const effectiveMonitorInterval = resolveEffectiveMonitorRefreshInterval(
@@ -111,7 +105,7 @@ export function SystemSettingsPanel() {
         <SettingsPane>
           <SettingsGroup
             title={t("settings.sectionSystem")}
-            subtitle={isEnglish ? "Manage language, assistant entry and download defaults for the app." : "管理应用语言、AI 入口与默认下载位置。"}
+            subtitle={t("systemSettings.manageDefaults")}
           >
             <div className="grid gap-3 xl:grid-cols-[0.95fr_1.05fr]">
               <div className="space-y-3">
@@ -131,39 +125,29 @@ export function SystemSettingsPanel() {
 
                 <SettingsGroup title={t("ai.title")}>
                   <SettingsToggle
-                    label={isEnglish ? "Enable floating AI entry" : "启用 AI 浮动入口"}
-                    description={isEnglish ? "Show the global assistant entry on every page." : "在所有页面显示全局 AI 助手入口。"}
+                    label={t("systemSettings.enableFloatingAiEntry")}
+                    description={t("systemSettings.enableFloatingAiEntryDesc")}
                     value={config.aiAssistantEnabled}
                     onToggle={() => updateConfig({ aiAssistantEnabled: !config.aiAssistantEnabled })}
                   />
                 </SettingsGroup>
               </div>
 
-              <SettingsGroup title={isEnglish ? "Default Download Path" : "默认下载路径"}>
+              <SettingsGroup title={t("systemSettings.defaultDownloadPath")}>
                 <div className="app-surface-dense rounded-xl px-3 py-3">
                   <div className="mb-2 text-[12px] text-[color:var(--theme-text-secondary)]">
-                    {isEnglish
-                      ? "When set, workspace downloads save directly into this folder."
-                      : "设置后，工作区下载会直接保存到这个目录。"}
+                    {t("systemSettings.defaultDownloadPathDesc")}
                   </div>
                   <Input
                     value={config.defaultDownloadPath}
                     onChange={(event) =>
                       updateConfig({ defaultDownloadPath: event.target.value })
                     }
-                    placeholder={
-                      isEnglish
-                        ? "e.g. C:\\Users\\me\\Downloads\\MShellX"
-                        : "例如：C:\\Users\\me\\Downloads\\MShellX"
-                    }
+                    placeholder={t("systemSettings.defaultDownloadPlaceholder")}
                     className="h-10 rounded-xl border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_78%,transparent)] text-xs"
                   />
                   <div className="mt-2 text-[11px] text-[color:var(--theme-text-secondary)]">
-                    {config.defaultDownloadPath
-                      ? config.defaultDownloadPath
-                      : isEnglish
-                        ? "When empty, the app asks for a path at download time."
-                        : "留空时，下载文件会在下载时询问路径。"}
+                    {config.defaultDownloadPath || t("systemSettings.defaultDownloadEmpty")}
                   </div>
                 </div>
               </SettingsGroup>
@@ -175,13 +159,13 @@ export function SystemSettingsPanel() {
       <aside className="app-surface-card self-start rounded-[18px] p-3 xl:h-[calc(100vh-9rem)] xl:overflow-auto">
         <div className="space-y-3">
           <SettingsGroup
-            title={isEnglish ? "Runtime Config" : "运行配置"}
-            subtitle={isEnglish ? "Quickly tune monitoring and remote desktop defaults." : "快速调整监控与远控的高频参数。"}
+            title={t("systemSettings.runtimeConfig")}
+            subtitle={t("systemSettings.runtimeConfigDesc")}
           >
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-1">
               <div className="app-surface-dense rounded-xl px-3 py-3">
                 <div className="text-[11px] uppercase tracking-[0.12em] text-[color:var(--theme-text-secondary)]">
-                  {isEnglish ? "Current Monitor" : "当前监控"}
+                  {t("systemSettings.currentMonitor")}
                 </div>
                 <div className="mt-1 text-sm font-medium text-[color:var(--theme-text-primary)]">
                   {effectiveMonitorInterval}ms
@@ -189,7 +173,7 @@ export function SystemSettingsPanel() {
               </div>
               <div className="app-surface-dense rounded-xl px-3 py-3">
                 <div className="text-[11px] uppercase tracking-[0.12em] text-[color:var(--theme-text-secondary)]">
-                  {isEnglish ? "Current FPS" : "当前 FPS"}
+                  {t("systemSettings.currentFps")}
                 </div>
                 <div className="mt-1 text-sm font-medium text-[color:var(--theme-text-primary)]">
                   {effectiveDesktopFps}
@@ -198,13 +182,13 @@ export function SystemSettingsPanel() {
             </div>
 
             <SettingsToggle
-              label={isEnglish ? "Low Performance Mode" : "低配模式"}
-              description={isEnglish ? "Disable heavy effects and clamp monitoring / desktop load." : "关闭高成本特效，并自动压低监控与远控负载。"}
+              label={t("systemSettings.lowPerformanceMode")}
+              description={t("systemSettings.lowPerformanceModeDesc")}
               value={config.lowPerfMode}
               onToggle={() => updateConfig({ lowPerfMode: !config.lowPerfMode })}
             />
 
-            <SettingsGroup title={isEnglish ? "Monitor Interval" : "监控刷新"}>
+            <SettingsGroup title={t("systemSettings.monitorInterval")}>
               <div className="grid gap-2">
                 {monitorIntervalOptions.map((option) => (
                   <SettingsChoice
@@ -219,7 +203,7 @@ export function SystemSettingsPanel() {
               </div>
             </SettingsGroup>
 
-            <SettingsGroup title={isEnglish ? "Desktop FPS" : "远控 FPS"}>
+            <SettingsGroup title={t("systemSettings.desktopFps")}>
               <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
                 {desktopFpsOptions.map((option) => (
                   <SettingsChoice
@@ -234,7 +218,7 @@ export function SystemSettingsPanel() {
             </SettingsGroup>
 
             <div className="grid gap-3">
-              <SettingsGroup title={isEnglish ? "Desktop Quality" : "远控画质"}>
+              <SettingsGroup title={t("systemSettings.desktopQuality")}>
                 <div className="grid gap-2 sm:grid-cols-3 xl:grid-cols-1">
                   {desktopQualityOptions.map((option) => (
                     <SettingsChoice
@@ -248,7 +232,7 @@ export function SystemSettingsPanel() {
                 </div>
               </SettingsGroup>
 
-              <SettingsGroup title={isEnglish ? "Desktop Color Depth" : "远控色深"}>
+              <SettingsGroup title={t("systemSettings.desktopColorDepth")}>
                 <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
                   {desktopColorDepthOptions.map((option) => (
                     <SettingsChoice
