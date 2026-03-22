@@ -49,7 +49,7 @@
 ### AI Assistant
 - Global floating entry and assistant panel
 - Runtime-controlled assistant settings and tool scopes
-- Still evolving, but already integrated into the main app shell
+- Related capabilities are in development
 
 ---
 
@@ -57,11 +57,11 @@
 
 | Platform | Current Status |
 | --- | --- |
-| Windows | Primary desktop target in the current repo |
-| macOS | Build commands are prepared |
-| Linux | Bundle commands are prepared |
+| Windows | Primary desktop target |
+| macOS | In development |
+| Linux | In development |
 
-This is a development-stage project. Windows is the most explicit target in the current scripts and packaging flow.
+Windows is the current primary target. macOS and Linux are in development.
 
 ---
 
@@ -69,28 +69,27 @@ This is a development-stage project. Windows is the most explicit target in the 
 
 The table below is intentionally conservative:
 
-- `MShellX` is described from the current repository state
-- `FinalShell` is described from its public site overview
-- `Xshell` is described from NetSarang public documentation
+- `MShellX` is described from the current repository state and local measurements
+- `FinalShell` and `Xshell` were not installed or measured in the current environment
 - `MShellX` size and idle-memory figures come from local Windows build artifacts and one idle launch measurement on 2026-03-22
-- `FinalShell` / `Xshell` are only given size or idle-memory figures when their official public sources expose them
-- The idle-memory row is **not** a same-machine benchmark and should not be read as a strict head-to-head lab test
+- Third-party entries are marked `Untested` when we do not have a direct local test result or a clear source-backed value
+- The idle-memory row is **not** a same-machine benchmark
 
 | Item | MShellX | FinalShell | Xshell |
 | --- | --- | --- | --- |
-| Product positioning | Cross-platform desktop remote workspace in active development | SSH-oriented server management client | Mature Windows terminal emulator / remote session client |
-| Publicly visible protocol surface | SSH, MOSH, Telnet, Rlogin, Serial, RDP, VNC in the current codebase | Public site mainly highlights SSH and SFTP; also positions itself around server management and monitoring | Official docs list SSH, SFTP, Telnet, Rlogin, Serial and related terminal workflows |
-| Terminal workflow | Yes | Yes | Yes |
-| Remote file transfer | Yes, SSH-oriented file panel and transfer flow | Yes, built-in SFTP is a core feature | Yes, SFTP / file transfer ecosystem is officially documented |
-| Desktop session surface | Yes, RDP / VNC-related pages and runtime integration exist in this repo | Public site does not primarily position it as a desktop-session workspace | Not a desktop-workspace product in the same sense |
-| Monitoring / process view | Yes, built into workspace and settings | Public site explicitly promotes server monitoring | Mostly terminal/session tooling rather than integrated monitoring dashboard |
-| Scripts / tasks pages | Yes | Not a primary public positioning point | Not a primary public positioning point |
-| AI assistant entry | Yes, present but still evolving | Not publicly positioned as a core feature | Not publicly positioned as a core feature |
-| Multi-window / detached flow | Yes, current repo includes detached workspace / desktop flows | Public site highlights tabbed session management | Strong session/window management is part of the official positioning |
-| Platform support | Windows focused, macOS/Linux commands prepared | Windows / macOS / Linux highlighted on public site | Windows-focused official product line |
-| Windows package size | Local measurement: `NSIS` installer about `6.80 MiB`, `MSI` installer about `9.43 MiB`; `release exe` about `24.73 MiB` | Official download entry is public, but no standardized installer size is shown | Official download entry is public, but no standardized installer size is shown |
-| Idle memory | Local idle launch after 10 seconds: `Working Set` about `40.58 MiB`; `Private Memory` about `143.54 MiB` | No standardized idle-memory figure is publicly exposed on the official site | No standardized idle-memory figure is publicly exposed on the official site; the datasheet only lists system requirements of `RAM 512 MB / HDD 50 MB` |
-| Measurement note | This repo does not maintain a continuously updated benchmark suite; this row adds a single locally reproducible data point | Public site content is feature-oriented and does not publish a unified size / idle-memory methodology | The official datasheet provides system requirements, not real runtime footprint |
+| Product positioning | Cross-platform remote workspace in development | Untested | Untested |
+| Protocol support | SSH, MOSH, Telnet, Rlogin, Serial, RDP, VNC | Untested | Official docs confirm SSH, SFTP, Telnet, Rlogin, Serial |
+| Terminal workflow | Yes | Untested | Untested |
+| Remote file transfer | Yes | Untested | Untested |
+| Desktop session surface | Yes | Untested | Untested |
+| Monitoring / process view | Yes | Untested | Untested |
+| Scripts / tasks pages | Yes | Untested | Untested |
+| AI assistant entry | In development | Untested | Untested |
+| Multi-window / detached flow | Yes | Untested | Untested |
+| Platform support | Windows; macOS / Linux in development | Untested | Official docs confirm Windows |
+| Windows package size | Local measurement: `NSIS` installer about `6.80 MiB`, `MSI` installer about `9.43 MiB`; `release exe` about `24.73 MiB` | Untested | Untested |
+| Idle memory | Local idle launch after 10 seconds: `Working Set` about `40.58 MiB`; `Private Memory` about `143.54 MiB` | Untested | Untested |
+| Measurement note | This row adds one locally reproducible data point | Not installed or measured in the current environment | Not installed or measured in the current environment |
 
 Reference links:
 
@@ -100,7 +99,7 @@ Reference links:
 - Xshell public features: https://www.xshell.com/zh/xshell-all-features/
 - Xshell protocol support note: https://netsarang.atlassian.net/wiki/spaces/ENSUP/pages/31588629/What%2Bprotocols%2Bdoes%2BXshell%2Bsupport
 
-If you want a stricter package-size / idle-memory / startup-time comparison, the honest next step is still to run the three tools on the same machine with the same connection scenario and publish a reproducible benchmark separately.
+This table is not a strict same-machine benchmark across the three tools.
 
 ---
 
@@ -120,15 +119,13 @@ If you want a stricter package-size / idle-memory / startup-time comparison, the
 
 ## Current Status
 
-MShellX is already usable as a development-stage desktop client, but it is not presented here as a fully polished production product.
-
-More realistic status summary:
+MShellX is currently in development.
 
 - Core page structure is in place
 - Terminal, connection, settings, script, task, and monitoring surfaces already exist
-- Desktop session support is integrated, but still under active UX and runtime refinement
-- AI assistant capabilities are present, but still evolving
-- Some modules are still being cleaned up, localized, and stabilized
+- Desktop session support is integrated
+- AI assistant is integrated into the app shell and related capabilities are in development
+- Documentation, i18n, theme, and stability work are in development
 
 ---
 
