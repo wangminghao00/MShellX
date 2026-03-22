@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter } from "@hooks/app/app-navigation";
 import { useEffect, useMemo, useRef } from "react";
 import { AlarmClock, FolderTree, Terminal } from "lucide-react";
 import { useI18n } from "@hooks/app/use-i18n";
@@ -101,3 +101,4 @@ export default function HomeScreen({
     </div>
   );
 }
+

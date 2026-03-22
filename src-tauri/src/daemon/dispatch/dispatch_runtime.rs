@@ -91,6 +91,24 @@ pub(super) async fn handle_runtime(
                 normalize_required_string(field::<String>(payload, "sessionId")?, "session_id")?;
             to_value(context.terminal_sessions().snapshot(&session_id).await?)
         }),
+        "terminal_sessions_write" => Some({
+            let session_id =
+                normalize_required_string(field::<String>(payload, "sessionId")?, "session_id")?;
+            let data = field::<String>(payload, "data")?;
+            context.terminal_sessions().write(&session_id, &data).await?;
+            Ok(Value::Null)
+        }),
+        "terminal_sessions_resize" => Some({
+            let session_id =
+                normalize_required_string(field::<String>(payload, "sessionId")?, "session_id")?;
+            let rows = field::<u16>(payload, "rows")?;
+            let cols = field::<u16>(payload, "cols")?;
+            context
+                .terminal_sessions()
+                .resize(&session_id, rows, cols)
+                .await?;
+            Ok(Value::Null)
+        }),
         _ => None,
     };
 

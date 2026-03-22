@@ -4,8 +4,7 @@ import { Providers } from "./providers";
 import { TitleBar } from "@components/layout/title-bar";
 import { WindowDebugBeacon } from "@components/layout/window-debug-beacon";
 import { WorkspaceLaunchContextBridge } from "@components/layout/workspace-launch-context-bridge";
-import { GlobalQuickPanel } from "@components/layout/global-quick-panel";
-import { GlobalAIAssistantEntry } from "@components/ai/global-ai-assistant-entry";
+import { RootLayoutClientEntries } from "@components/layout/root-layout-client-entries";
 import { AppRouteShell } from "@views/layout/app-route-shell";
 
 export const metadata: Metadata = {
@@ -18,11 +17,13 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const showWindowDebugBeacon = process.env.NODE_ENV === "development";
+
   return (
     <html lang="zh-CN">
       <body className="antialiased">
         <Providers>
-          <WindowDebugBeacon />
+          {showWindowDebugBeacon ? <WindowDebugBeacon /> : null}
           <WorkspaceLaunchContextBridge />
           <div className="app-theme-scope app-shell-frame relative flex h-screen flex-col overflow-hidden text-foreground">
             <div className="relative z-10 flex h-full flex-col">
@@ -31,8 +32,7 @@ export default function RootLayout({
                 <div className="relative z-10 h-full">
                   <AppRouteShell>{children}</AppRouteShell>
                 </div>
-                <GlobalQuickPanel />
-                <GlobalAIAssistantEntry />
+                <RootLayoutClientEntries />
               </div>
             </div>
           </div>
@@ -41,5 +41,3 @@ export default function RootLayout({
     </html>
   );
 }
-
-

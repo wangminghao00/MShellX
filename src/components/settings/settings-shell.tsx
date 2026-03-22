@@ -1,7 +1,7 @@
-﻿"use client";
+"use client";
 
 import type { ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@hooks/app/app-navigation";
 import { Activity, Bot, HelpCircle, Palette, Settings2, TerminalSquare } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { motion } from "framer-motion";
@@ -153,3 +153,4 @@ export function SettingsShell({
     </div>
   );
 }
+

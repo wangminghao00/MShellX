@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams } from "@hooks/app/app-navigation";
 import { toast } from "sonner";
 import { useI18n } from "@hooks/app/use-i18n";
 import { useSystemMonitor } from "@hooks/runtime/use-system-monitor";
@@ -36,6 +36,7 @@ export function WorkspacePageContent({
 }: WorkspacePageContentProps) {
   const searchParams = useSearchParams();
   const { t, isEnglish, locale } = useI18n();
+  const lowPerfMode = useConfigStore((state) => state.config.lowPerfMode === true);
   const fontSize = useConfigStore((state) =>
     normalizeTerminalFontSize(state.config.terminalFontSize),
   );
@@ -74,6 +75,9 @@ export function WorkspacePageContent({
     outerLeftWidth,
     t,
   });
+  const launcherVisible =
+    active &&
+    (terminals.length === 0 || activeTerminal?.kind === "launcher");
 
   const [systemInfoOpen, setSystemInfoOpen] = useState(false);
   const [processManagerOpen, setProcessManagerOpen] = useState(false);
@@ -175,7 +179,7 @@ export function WorkspacePageContent({
     setRecentConnections,
     setRecentSearch,
   } = useWorkspaceConnectionBrowser({
-    enabled: active,
+    enabled: launcherVisible,
     isEnglish,
     locale,
     selectedNodeIp,
@@ -192,6 +196,7 @@ export function WorkspacePageContent({
 
   useWorkspaceRuntimeEffects({
     active,
+    lowPerfMode,
     connectToTerminal,
     connectionTree,
     t,
@@ -356,6 +361,7 @@ export function WorkspacePageContent({
     />
   );
 }
+
 
 
 

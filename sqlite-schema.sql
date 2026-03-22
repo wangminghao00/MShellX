@@ -1,4 +1,4 @@
-﻿-- mshellx SQLite 初始化脚本
+-- mshellx SQLite 初始化脚本
 -- 说明：
 -- 1. 贴合当前连接配置模型，覆盖 shell / desktop 协议创建所需字段。
 -- 2. 目录树与连接配置拆表，保持结构清晰。
@@ -142,6 +142,28 @@ CREATE TABLE IF NOT EXISTS scheduler_task_runs (
   created_at INTEGER NOT NULL
 );
 
+-- =========================================================
+-- 表：app_config_store
+-- 用途：保存全局应用设置，替代前端 localStorage 持久化。
+-- =========================================================
+CREATE TABLE IF NOT EXISTS app_config_store (
+  singleton_key INTEGER PRIMARY KEY CHECK (singleton_key = 1),
+  config_json TEXT NOT NULL DEFAULT '{}',
+  updated_at INTEGER NOT NULL
+);
+
+-- =========================================================
+-- 表：script_records
+-- 用途：保存脚本中心和工作区共享脚本，作为单一后端真源。
+-- =========================================================
+CREATE TABLE IF NOT EXISTS script_records (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL CHECK (type IN ('shell', 'workflow')),
+  commands_json TEXT NOT NULL DEFAULT '[]',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
 -- =========================================================
 -- 表：connection_profiles（新配置域模型主表）
 -- 用途：能力分层模型的 profile 主记录。
@@ -332,3 +354,5 @@ CREATE INDEX IF NOT EXISTS idx_scheduler_run_state_updated_at
   ON scheduler_run_state(updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_transfer_task_state_session_updated
   ON transfer_task_state(session_id, updated_at DESC);
+
+

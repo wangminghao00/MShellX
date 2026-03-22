@@ -12,7 +12,7 @@ use crate::core::runtime_session::{
 };
 use crate::core::terminal::TerminalEventSnapshot;
 use crate::errors::{AppError, Result};
-use crate::infrastructure::realtime::WebSocketService;
+use crate::infrastructure::realtime::RuntimeEventService;
 use crate::infrastructure::startup::StartupVncViewerCliRequest;
 use crate::protocols::adapters::{
     MoshSessionAdapter, RdpSessionAdapter, RloginSessionAdapter, SerialSessionAdapter,
@@ -292,7 +292,7 @@ pub struct RuntimeSessionsApplicationService {
     telnet: TelnetClient,
     rdp: RdpClient,
     vnc: VncClient,
-    realtime: WebSocketService,
+    realtime: RuntimeEventService,
     monitoring: MonitoringApplicationService,
     startup_vnc_cli: Arc<Mutex<Option<StartupVncViewerCliRequest>>>,
 }
@@ -310,7 +310,7 @@ impl RuntimeSessionsApplicationService {
         telnet: TelnetClient,
         rdp: RdpClient,
         vnc: VncClient,
-        realtime: WebSocketService,
+        realtime: RuntimeEventService,
         monitoring: MonitoringApplicationService,
     ) -> Self {
         Self {
@@ -339,6 +339,14 @@ impl RuntimeSessionsApplicationService {
 
     pub async fn terminal_snapshot(&self, session_id: &str) -> Result<TerminalEventSnapshot> {
         self.registry.terminal(session_id)?.snapshot().await
+    }
+
+    pub async fn terminal_write(&self, session_id: &str, data: &str) -> Result<()> {
+        self.registry.terminal(session_id)?.write(data).await
+    }
+
+    pub async fn terminal_resize(&self, session_id: &str, rows: u16, cols: u16) -> Result<()> {
+        self.registry.terminal(session_id)?.resize(rows, cols).await
     }
 
     pub async fn close(&self, session_id: &str) -> Result<()> {

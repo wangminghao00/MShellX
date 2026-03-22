@@ -1,6 +1,6 @@
 "use client";
 
-import dynamic from "next/dynamic";
+import dynamic from "@utils/dynamic";
 import { Bot } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { useI18n } from "@hooks/app/use-i18n";
@@ -65,3 +65,4 @@ export function GlobalAIAssistantEntry() {
     </>
   );
 }
+

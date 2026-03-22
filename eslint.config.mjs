@@ -96,11 +96,18 @@ const eslintConfig = defineConfig([
       ]),
     },
   },
+  {
+    files: ["scripts/**/*.js"],
+    rules: {
+      "@typescript-eslint/no-require-imports": "off",
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
     "out/**",
+    "out-shell/**",
     "build/**",
     "next-env.d.ts",
     // Tauri / Rust build outputs:
@@ -109,3 +116,4 @@ const eslintConfig = defineConfig([
 ]);
 
 export default eslintConfig;
+

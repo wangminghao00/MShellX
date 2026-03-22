@@ -177,6 +177,22 @@ pnpm build:web
 pnpm build:desktop
 ```
 
+If the current shell cannot find `node` or `pnpm`, run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\check-frontend-toolchain.ps1
+```
+
+Performance measurement notes:
+
+- Prefer `release` builds or packaged builds when measuring home-page memory and GPU usage
+- `dev` mode numbers are only suitable for relative debugging, not product-level conclusions
+- You can sample the idle home-page memory locally with:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\measure-home-memory.ps1
+```
+
 ---
 
 ## Documentation

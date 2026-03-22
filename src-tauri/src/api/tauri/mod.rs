@@ -3,11 +3,12 @@ pub mod desktop_sessions;
 pub mod logging;
 pub mod monitoring;
 pub mod port_forwards;
-pub mod realtime;
 pub mod remote_exec;
 pub mod remote_fs;
 pub mod runtime_sessions;
 pub mod scheduler;
+pub mod settings;
+pub mod scripts;
 pub mod ssh_known_hosts;
 pub mod support;
 pub mod system;
@@ -47,6 +48,8 @@ macro_rules! command_handler {
             $crate::api::tauri::ssh_known_hosts::ssh_known_hosts_approve,
             $crate::api::tauri::terminal_sessions::terminal_sessions_open,
             $crate::api::tauri::terminal_sessions::terminal_sessions_snapshot,
+            $crate::api::tauri::terminal_sessions::terminal_sessions_write,
+            $crate::api::tauri::terminal_sessions::terminal_sessions_resize,
             $crate::api::tauri::desktop_sessions::desktop_sessions_open,
             $crate::api::tauri::desktop_sessions::desktop_sessions_attach_viewer,
             $crate::api::tauri::desktop_sessions::desktop_sessions_detach_viewer,
@@ -90,13 +93,24 @@ macro_rules! command_handler {
             $crate::api::tauri::port_forwards::port_forwards_list,
             $crate::api::tauri::monitoring::monitoring_get_local_system_info,
             $crate::api::tauri::monitoring::monitoring_kill_process,
+            $crate::api::tauri::monitoring::monitoring_get_remote_summary,
+            $crate::api::tauri::monitoring::monitoring_get_remote_system_info,
+            $crate::api::tauri::monitoring::monitoring_get_remote_process_detail,
             $crate::api::tauri::scheduler::scheduler_upsert_task,
             $crate::api::tauri::scheduler::scheduler_remove_task,
             $crate::api::tauri::scheduler::scheduler_run_now,
             $crate::api::tauri::scheduler::scheduler_list_tasks,
             $crate::api::tauri::scheduler::scheduler_list_runs,
+            $crate::api::tauri::settings::settings_get_app_config,
+            $crate::api::tauri::settings::settings_save_app_config,
+            $crate::api::tauri::scripts::scripts_list,
+            $crate::api::tauri::scripts::scripts_create,
+            $crate::api::tauri::scripts::scripts_update,
+            $crate::api::tauri::scripts::scripts_delete,
+            $crate::api::tauri::scripts::scripts_replace_all,
             $crate::api::tauri::system::system_get_install_dir,
-            $crate::api::tauri::realtime::realtime_get_config,
+            $crate::api::tauri::system::system_get_startup_performance_profile,
+            $crate::api::tauri::system::system_set_startup_performance_profile,
             $crate::api::tauri::workspace_windows::workspace_windows_create_intent,
             $crate::api::tauri::workspace_windows::workspace_windows_claim_intent,
             $crate::api::tauri::workspace_windows::workspace_windows_commit_intent,
@@ -109,7 +123,6 @@ macro_rules! command_handler {
 }
 
 pub(crate) use command_handler;
-
 
 
 

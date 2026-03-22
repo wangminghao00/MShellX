@@ -18,7 +18,6 @@ import {
   Wifi,
 } from "lucide-react";
 import { motion } from "framer-motion";
-import { cn } from "@utils/cn";
 import { useTransition } from "@hooks/app/use-animation-config";
 import { Button } from "@components/ui/button";
 import { WorkspaceTrendChart } from "./workspace-trend-chart";

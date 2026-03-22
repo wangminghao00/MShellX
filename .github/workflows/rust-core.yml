@@ -1,0 +1,37 @@
+name: rust-core
+
+on:
+  push:
+    paths:
+      - ".github/workflows/rust-core.yml"
+      - "sqlite-schema.sql"
+      - "src-tauri/**"
+  pull_request:
+    paths:
+      - ".github/workflows/rust-core.yml"
+      - "sqlite-schema.sql"
+      - "src-tauri/**"
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: src-tauri
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cargo Check
+        run: cargo check
+
+      - name: Cargo Settings Tests
+        run: cargo test settings --lib
+
+      - name: Cargo Script Tests
+        run: cargo test scripts --lib

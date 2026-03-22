@@ -1,6 +1,6 @@
 "use client";
 
-import dynamic from "next/dynamic";
+import dynamic from "@utils/dynamic";
 import { createPortal } from "react-dom";
 import { Compass, Sparkles } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
@@ -57,3 +57,4 @@ export function GlobalQuickPanel() {
     </>
   );
 }
+

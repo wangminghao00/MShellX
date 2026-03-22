@@ -46,4 +46,33 @@ impl TerminalSessionsProxyService {
             json!({ "sessionId": session_id }),
         )
     }
+
+    pub async fn write(
+        &self,
+        locale: ApiLocale,
+        session_id: &str,
+        data: &str,
+    ) -> Result<ApiResponse<()>> {
+        invoke(
+            &self.client,
+            locale,
+            "terminal_sessions_write",
+            json!({ "sessionId": session_id, "data": data }),
+        )
+    }
+
+    pub async fn resize(
+        &self,
+        locale: ApiLocale,
+        session_id: &str,
+        rows: u16,
+        cols: u16,
+    ) -> Result<ApiResponse<()>> {
+        invoke(
+            &self.client,
+            locale,
+            "terminal_sessions_resize",
+            json!({ "sessionId": session_id, "rows": rows, "cols": cols }),
+        )
+    }
 }

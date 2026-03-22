@@ -1,8 +1,6 @@
 #!/usr/bin/env node
 
-const fs = require('fs');
 const path = require('path');
-const https = require('https');
 
 // 使用 cloudconvert API 或者本地 ImageMagick
 // 这里用最简单的方式：调用系统命令
@@ -31,13 +29,13 @@ try {
         stdio: 'inherit'
       });
       console.log(`✓ Generated icon-${size}.png`);
-    } catch (e) {
+    } catch {
       console.error(`✗ Failed to generate icon-${size}.png`);
     }
   });
   
   console.log('\n✓ All icons generated successfully!');
-} catch (e) {
+} catch {
   console.error('ImageMagick not found. Please install it:');
   console.error('  Windows: choco install imagemagick');
   console.error('  macOS: brew install imagemagick');

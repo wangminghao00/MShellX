@@ -1,8 +1,13 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useConfigStore } from "@stores/config/use-config-store";
+import { setRuntimeLocale } from "@utils/runtime-locale";
 import { getInstallDir } from "@services/api/system";
+import {
+  getAppConfigSnapshot,
+  saveAppConfigSnapshot,
+} from "@services/api/settings";
 import { ensureApiValue } from "@services/client/tauri-client";
 import {
   DEFAULT_CONFIG,
@@ -12,6 +17,7 @@ import {
   normalizeFontSize,
   normalizeGridIntensityPreset,
   normalizeHoverEffectPreset,
+  normalizePersistedAppConfig,
   normalizeShadowDepthPreset,
   normalizeSurfaceOpacity,
   normalizeTerminalColorPreset,
@@ -42,7 +48,64 @@ const SHADOW_DEPTH: Record<string, string> = {
 };
 
 export function useConfigSync() {
-  const { config, updateConfig } = useConfigStore();
+  const { config, updateConfig, replaceConfig } = useConfigStore();
+  const configLoadedRef = useRef(false);
+  const lastSavedConfigRef = useRef<string | null>(null);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    void getAppConfigSnapshot()
+      .then((response) => {
+        const normalized = normalizePersistedAppConfig(ensureApiValue(response) ?? {});
+        if (cancelled) return;
+        replaceConfig(normalized);
+        lastSavedConfigRef.current = JSON.stringify(normalized);
+        configLoadedRef.current = true;
+      })
+      .catch(() => {
+        if (cancelled) return;
+        lastSavedConfigRef.current = JSON.stringify(DEFAULT_CONFIG);
+        configLoadedRef.current = true;
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [replaceConfig]);
+
+  useEffect(() => {
+    if (!configLoadedRef.current) {
+      return;
+    }
+
+    const serialized = JSON.stringify(config);
+    if (serialized === lastSavedConfigRef.current) {
+      return;
+    }
+
+    if (saveTimerRef.current !== null) {
+      clearTimeout(saveTimerRef.current);
+    }
+
+    saveTimerRef.current = setTimeout(() => {
+      void saveAppConfigSnapshot(config)
+        .then((response) => {
+          const normalized = normalizePersistedAppConfig(ensureApiValue(response) ?? {});
+          lastSavedConfigRef.current = JSON.stringify(normalized);
+        })
+        .catch(() => undefined);
+      saveTimerRef.current = null;
+    }, 150);
+
+    return () => {
+      if (saveTimerRef.current !== null) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+    };
+  }, [config]);
 
   useEffect(() => {
     const font = config.fontFamily ?? DEFAULT_CONFIG.fontFamily;
@@ -56,6 +119,7 @@ export function useConfigSync() {
 
   useEffect(() => {
     const lang = config.language ?? DEFAULT_CONFIG.language;
+    setRuntimeLocale(lang);
     document.documentElement.lang = lang;
   }, [config.language]);
 
@@ -174,5 +238,3 @@ export function useConfigSync() {
 
   return config;
 }
-
-

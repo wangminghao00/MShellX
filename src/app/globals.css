@@ -5,6 +5,7 @@
 @import "../styles/effects/app-effects.css";
 @import "../styles/effects/app-tech.css";
 
+
 html {
   min-height: 100%;
   color-scheme: light;
@@ -216,7 +217,3 @@ select:focus-visible,
   -webkit-backdrop-filter: none !important;
 }
 
-@import "../styles/tokens/responsive.css";
-@import "../styles/domains/settings.css";
-@import "../styles/themes/shell-backgrounds.css";
-@import "../styles/domains/workspace.css";

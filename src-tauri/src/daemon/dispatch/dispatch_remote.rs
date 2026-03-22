@@ -325,6 +325,40 @@ pub(super) async fn handle_remote(
         "monitoring_get_local_system_info" => {
             Some(to_value(context.monitoring().get_local_system_info()?))
         }
+        "monitoring_get_remote_summary" => Some({
+            let session_id =
+                normalize_required_string(field::<String>(payload, "sessionId")?, "session_id")?;
+            to_value(context.monitoring().get_remote_summary(&session_id).await?)
+        }),
+        "monitoring_get_remote_system_info" => Some({
+            let session_id =
+                normalize_required_string(field::<String>(payload, "sessionId")?, "session_id")?;
+            to_value(context.monitoring().get_remote_system_info(&session_id).await?)
+        }),
+        "monitoring_get_remote_process_detail" => Some({
+            let session_id =
+                normalize_required_string(field::<String>(payload, "sessionId")?, "session_id")?;
+            let query = payload.get("query").and_then(Value::as_str);
+            let sort_key = payload.get("sortKey").and_then(Value::as_str);
+            let sort_direction = payload.get("sortDirection").and_then(Value::as_str);
+            let status_filter = payload.get("statusFilter").and_then(Value::as_str);
+            let page = payload.get("page").and_then(Value::as_u64).map(|value| value as u32);
+            let page_size = payload.get("pageSize").and_then(Value::as_u64).map(|value| value as u32);
+            to_value(
+                context
+                    .monitoring()
+                    .get_remote_process_detail(
+                        &session_id,
+                        query,
+                        sort_key,
+                        sort_direction,
+                        status_filter,
+                        page,
+                        page_size,
+                    )
+                    .await?,
+            )
+        }),
         _ => None,
     };
 

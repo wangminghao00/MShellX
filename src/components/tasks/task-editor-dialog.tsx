@@ -11,7 +11,7 @@ import type {
   TaskDraft,
   TaskStep,
 } from "@models/tasks/task-model";
-import type { TaskPageLabels } from "@views/tasks/task-page-labels";
+import type { TaskPageLabels } from "@models/tasks/task-page-labels";
 
 interface TaskEditorDialogProps {
   open: boolean;
@@ -294,3 +294,4 @@ export function TaskEditorDialog({
     </Dialog>
   );
 }
+

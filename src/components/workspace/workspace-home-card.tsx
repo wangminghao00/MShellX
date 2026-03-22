@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter } from "@hooks/app/app-navigation";
 import type { DragEvent, MutableRefObject, ReactNode } from "react";
 import { motion, type Transition } from "framer-motion";
 import {
@@ -277,3 +277,4 @@ export function WorkspaceHomeCard({
     </motion.div>
   );
 }
+

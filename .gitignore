@@ -16,6 +16,7 @@
 # next.js
 /.next/
 /out/
+/out-shell/
 
 # production
 /build
@@ -44,3 +45,4 @@ next-env.d.ts
 /debug/
 /target/
 **/*.rs.bk
+

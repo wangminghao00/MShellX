@@ -1,14 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from "react";
-import type { ReadonlyURLSearchParams } from "next/navigation";
+import type { ReadonlyURLSearchParams } from "@hooks/app/app-navigation";
 import { toast } from "sonner";
 import { ensureApiSuccess, ensureApiValue } from "@services/client/tauri-client";
 import {
   getDesktopSessionSnapshot,
   type DesktopSessionSnapshot,
 } from "@services/api/desktop-sessions";
-import { appWebSocketClient } from "@services/client/app-websocket-client";
+import { runtimeEventClient } from "@services/client/runtime-event-client";
 import { launchStartupVncCliRequest } from "@services/api/runtime-sessions";
 import type { WorkspaceTerminalTab } from "@models/workspace/workspace-model";
 import {
@@ -23,6 +23,7 @@ type TerminalTab = WorkspaceTerminalTab;
 
 type UseWorkspaceRuntimeEffectsArgs = {
   active: boolean;
+  lowPerfMode: boolean;
   connectToTerminal: (
     nodeId: string,
     nodeName: string,
@@ -50,6 +51,7 @@ type UseWorkspaceRuntimeEffectsArgs = {
 };
 
 const DESKTOP_STATUS_POLL_INTERVAL_MS = 3000;
+const LOW_PERF_DESKTOP_STATUS_POLL_INTERVAL_MS = 8000;
 
 function mapDesktopSnapshotStatus(
   snapshot: DesktopSessionSnapshot,
@@ -94,6 +96,7 @@ function getDesktopStatusMessage(
 
 export function useWorkspaceRuntimeEffects({
   active,
+  lowPerfMode,
   connectToTerminal,
   connectionTree,
   t,
@@ -122,7 +125,7 @@ export function useWorkspaceRuntimeEffects({
     if (!active) {
       return;
     }
-    return appWebSocketClient.subscribeSessionStatus((payload) => {
+    return runtimeEventClient.subscribeSessionStatus((payload) => {
       setTerminals((prev) =>
         prev.map((terminal) => {
           if (getWorkspaceTerminalSessionId(terminal) !== payload.sessionId) {
@@ -218,13 +221,15 @@ export function useWorkspaceRuntimeEffects({
     syncDesktopStatuses();
     const interval = window.setInterval(
       syncDesktopStatuses,
-      DESKTOP_STATUS_POLL_INTERVAL_MS,
+      lowPerfMode
+        ? LOW_PERF_DESKTOP_STATUS_POLL_INTERVAL_MS
+        : DESKTOP_STATUS_POLL_INTERVAL_MS,
     );
     return () => {
       cancelled = true;
       window.clearInterval(interval);
     };
-  }, [active, setTerminals, t]);
+  }, [active, lowPerfMode, setTerminals, t]);
 
   useEffect(() => {
     if (!active) {
@@ -420,7 +425,7 @@ export function useWorkspaceRuntimeEffects({
       reconnectTimers.set(terminalId, timer);
     };
 
-    const unsubscribe = appWebSocketClient.subscribeSessionStatus((payload) => {
+    const unsubscribe = runtimeEventClient.subscribeSessionStatus((payload) => {
       const target = terminalsRef.current.find(
         (terminal) =>
           getWorkspaceTerminalSessionId(terminal) === payload.sessionId &&
@@ -442,5 +447,6 @@ export function useWorkspaceRuntimeEffects({
     };
   }, [active, performAutoReconnect]);
 }
+
 
 

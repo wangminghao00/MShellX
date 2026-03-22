@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname } from "@hooks/app/app-navigation";
 import { useI18n } from "@hooks/app/use-i18n";
 import { runAIAssistantTool } from "@hooks/ai/assistant-tool-runner";
 import type { AIAssistantToolName, AIAssistantToolRequest } from "@services/ai/assistant-tool-protocol";
@@ -307,3 +307,4 @@ export function GlobalAIAssistantPanel() {
     />
   );
 }
+

@@ -1,0 +1,8 @@
+{
+  "build": {
+    "frontendDist": "../out-shell",
+    "devUrl": "http://localhost:3100",
+    "beforeDevCommand": "pnpm dev:shell",
+    "beforeBuildCommand": "pnpm build:shell"
+  }
+}

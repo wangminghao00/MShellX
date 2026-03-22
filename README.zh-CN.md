@@ -177,6 +177,22 @@ pnpm build:web
 pnpm build:desktop
 ```
 
+如果当前终端识别不到 `node` / `pnpm`，可以先执行：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\check-frontend-toolchain.ps1
+```
+
+性能测量建议：
+
+- 首页内存、GPU 占用请优先用 `release` 或安装包构建测量
+- `dev` 模式的数据只适合做相对比较，不适合作为产品性能结论
+- 本地可用下面的脚本采集首页空闲态内存：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\measure-home-memory.ps1
+```
+
 ---
 
 ## 文档导航

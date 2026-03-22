@@ -1,15 +1,9 @@
 "use client";
 
-export type ShellEventPayload = {
-  seq: number;
-  sessionId: string;
-  kind: "output" | "error" | "status";
-  data: string;
-};
-
-export type TerminalEventSnapshot = {
-  events: ShellEventPayload[];
-};
+export type {
+  ShellEventPayload,
+  TerminalEventSnapshot,
+} from "@models/runtime/runtime-types";
 
 export type ConnectionStatus =
   | "connecting"

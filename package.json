@@ -5,10 +5,19 @@
   "packageManager": "pnpm@10.0.0",
   "scripts": {
     "dev": "tauri dev",
-    "dev:web": "next dev",
-    "build": "next build && tauri build",
-    "build:web": "next build",
-    "build:desktop": "pnpm build:web && tauri build",
+    "dev:web": "vite --config vite.shell.config.ts",
+    "dev:web:next": "next dev",
+    "dev:shell": "vite --config vite.shell.config.ts",
+    "build": "tauri build",
+    "build:web": "vite build --config vite.shell.config.ts",
+    "build:web:next": "next build",
+    "build:shell": "vite build --config vite.shell.config.ts",
+    "dev:desktop:shell": "node scripts/run-shell-tauri.mjs dev",
+    "dev:desktop:next": "node scripts/run-next-tauri.mjs dev",
+    "build:desktop:shell": "node scripts/run-shell-tauri.mjs build --no-bundle",
+    "build:desktop:shell:debug": "node scripts/run-shell-tauri.mjs build --debug --no-bundle",
+    "build:desktop:next:debug": "node scripts/run-next-tauri.mjs build --debug --no-bundle",
+    "build:desktop": "tauri build",
     "brand:windows": "powershell -ExecutionPolicy Bypass -File ./scripts/generate-mshellx-brand-assets.ps1",
     "prepare:windows-tools": "powershell -ExecutionPolicy Bypass -File ./scripts/prefetch-tauri-windows-tools.ps1",
     "bundle:windows": "tauri build --bundles nsis,msi",
@@ -22,10 +31,13 @@
     "bundle:ubuntu:deb": "tauri build --bundles deb",
     "bundle:ubuntu:appimage": "tauri build --bundles appimage",
     "start": "next start",
+    "preview:shell": "vite preview --config vite.shell.config.ts",
     "lint": "eslint",
     "check:i18n": "node scripts/check-locale-keys.mjs",
     "check:arch": "node scripts/check-architecture.mjs",
     "check:lines": "node scripts/check-file-lines.mjs --root src --max 600 --baseline scripts/line-limit-baseline.json",
+    "check:frontend-toolchain": "powershell -ExecutionPolicy Bypass -File ./scripts/check-frontend-toolchain.ps1",
+    "measure:home-memory": "powershell -ExecutionPolicy Bypass -File ./scripts/measure-home-memory.ps1",
     "tauri": "tauri"
   },
   "dependencies": {
@@ -43,6 +55,7 @@
     "next": "16.1.6",
     "react": "19.2.3",
     "react-dom": "19.2.3",
+    "react-router": "^7.9.4",
     "sonner": "^1.5.0",
     "xterm": "^5.3.0",
     "zod": "^3.23.8",
@@ -55,10 +68,16 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^6.0.0",
     "babel-plugin-react-compiler": "1.0.0",
     "eslint": "^9",
+    "vite": "^8.0.0",
     "eslint-config-next": "16.1.6",
     "tailwindcss": "^4",
     "typescript": "^5"
   }
 }
+
+
+
+

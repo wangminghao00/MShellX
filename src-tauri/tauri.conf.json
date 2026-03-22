@@ -4,8 +4,8 @@
   "version": "0.1.0",
   "identifier": "com.mshellx.desktop",
   "build": {
-    "frontendDist": "../out",
-    "devUrl": "http://localhost:3000",
+    "frontendDist": "../out-shell",
+    "devUrl": "http://localhost:3100",
     "beforeDevCommand": "pnpm dev:web",
     "beforeBuildCommand": "pnpm build:web"
   },
@@ -19,6 +19,7 @@
         "resizable": true,
         "fullscreen": false,
         "decorations": false,
+        "create": false,
         "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --ignore-gpu-blocklist --enable-gpu-rasterization --enable-zero-copy --disable-software-rasterizer --use-angle=d3d11"
       }
     ],

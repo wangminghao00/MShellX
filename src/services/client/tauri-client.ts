@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useConfigStore } from "@stores/config/use-config-store";
+import { getRuntimeLocale } from "@utils/runtime-locale";
 
 export interface RequestConfig {
   signal?: AbortSignal;
@@ -14,7 +14,7 @@ export type ApiResponse<T> = {
 };
 
 function buildInvokeArgs(args?: Record<string, unknown>) {
-  const locale = useConfigStore.getState().config.language;
+  const locale = getRuntimeLocale();
   if (!args) {
     return { locale };
   }
@@ -64,3 +64,4 @@ export async function tauriInvoke<T>(
     throw error;
   }
 }
+

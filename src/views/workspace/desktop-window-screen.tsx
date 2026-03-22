@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "@hooks/app/app-navigation";
 import { Button } from "@components/ui/button";
 import { WorkspaceDesktopView } from "@components/workspace/workspace-desktop-view";
 import { VncStandaloneSessionView } from "@components/vnc/vnc-standalone-session-view";
@@ -209,5 +209,6 @@ export default function WorkspaceDesktopWindowPage() {
     </Suspense>
   );
 }
+
 
 

@@ -319,7 +319,6 @@ export function useWorkspaceTabWindowTransfer({
       commitTransferredTab,
       isEnglish,
       restoreTransferredTab,
-      setActiveTerminalId,
       setTerminals,
       suppressTabClickRef,
       t,

@@ -24,4 +24,14 @@ impl TerminalSessionsApplicationService {
     pub async fn snapshot(&self, session_id: &str) -> Result<TerminalEventSnapshot> {
         self.runtime_sessions.terminal_snapshot(session_id).await
     }
+
+    pub async fn write(&self, session_id: &str, data: &str) -> Result<()> {
+        self.runtime_sessions.terminal_write(session_id, data).await
+    }
+
+    pub async fn resize(&self, session_id: &str, rows: u16, cols: u16) -> Result<()> {
+        self.runtime_sessions
+            .terminal_resize(session_id, rows, cols)
+            .await
+    }
 }

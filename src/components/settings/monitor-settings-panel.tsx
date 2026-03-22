@@ -1,7 +1,7 @@
 "use client";
 
 import { Activity, BarChart3 } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@hooks/app/app-navigation";
 import { useI18n } from "@hooks/app/use-i18n";
 import { useConfigStore } from "@stores/config/use-config-store";
 import { DEFAULT_CONFIG, MONITOR_REFRESH_INTERVALS } from "@models/config";
@@ -142,3 +142,4 @@ export function MonitorSettingsPanel() {
     </div>
   );
 }
+

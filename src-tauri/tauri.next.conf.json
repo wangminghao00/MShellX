@@ -1,0 +1,8 @@
+{
+  "build": {
+    "frontendDist": "../out",
+    "devUrl": "http://localhost:3000",
+    "beforeDevCommand": "pnpm dev:web:next",
+    "beforeBuildCommand": "pnpm build:web:next"
+  }
+}

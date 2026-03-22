@@ -15,8 +15,10 @@ import {
   SHELL_BACKGROUND_PRESETS,
   TERMINAL_COLOR_PRESETS,
   TERMINAL_HOTKEY_PRESETS,
+  THEME_PRESETS,
   type AIAssistantDefaultScope,
   type AccentTonePreset,
+  type AppConfig,
   type AnimationPreset,
   type DesktopColorDepth,
   type DesktopFps,
@@ -215,19 +217,19 @@ export function resolveEffectiveMonitorRefreshInterval(
   if (!lowPerfModeRaw) {
     return interval;
   }
-  return interval >= 10000 ? 10000 : 5000;
+  return 10000;
 }
 
 export function resolveEffectiveDesktopFps(config: {
   desktopFPS?: unknown;
   lowPerfMode?: unknown;
 }) {
+  if (config.lowPerfMode) {
+    return 15 as Extract<DesktopFps, number>;
+  }
   const desktopFPS = normalizeDesktopFps(config.desktopFPS);
   if (desktopFPS === "auto") {
-    return config.lowPerfMode ? 24 : 30;
-  }
-  if (config.lowPerfMode) {
-    return Math.min(desktopFPS, 24) as Extract<DesktopFps, number>;
+    return 30;
   }
   return desktopFPS;
 }
@@ -236,11 +238,10 @@ export function resolveEffectiveDesktopQuality(config: {
   desktopQuality?: unknown;
   lowPerfMode?: unknown;
 }): DesktopQuality {
-  const quality = normalizeDesktopQuality(config.desktopQuality);
-  if (config.lowPerfMode && quality === "high") {
-    return "balanced";
+  if (config.lowPerfMode) {
+    return "low";
   }
-  return quality;
+  return normalizeDesktopQuality(config.desktopQuality);
 }
 
 export function resolveDesktopPerformanceProfile(config: {
@@ -264,15 +265,107 @@ export function resolveEffectiveDesktopColorDepth(config: {
   desktopColorDepth?: unknown;
   lowPerfMode?: unknown;
 }): Exclude<DesktopColorDepth, "auto"> {
-  const depth = normalizeDesktopColorDepth(config.desktopColorDepth);
   if (config.lowPerfMode) {
-    if (depth === "medium" || depth === "low") {
-      return depth;
-    }
     return "medium";
   }
+  const depth = normalizeDesktopColorDepth(config.desktopColorDepth);
   if (depth === "auto") {
     return "full";
   }
   return depth;
+}
+
+function normalizeFontFamily(raw: unknown): AppConfig["fontFamily"] {
+  return raw === "system" || raw === "mono" || raw === "serif" || raw === "rounded"
+    ? raw
+    : DEFAULT_CONFIG.fontFamily;
+}
+
+function normalizeLanguage(raw: unknown): AppConfig["language"] {
+  return raw === "zh-CN" || raw === "zh-TW" || raw === "en-US"
+    ? raw
+    : DEFAULT_CONFIG.language;
+}
+
+function normalizeThemePreset(raw: unknown): ThemePreset {
+  return typeof raw === "string" && THEME_PRESETS.includes(raw as ThemePreset)
+    ? (raw as ThemePreset)
+    : DEFAULT_CONFIG.theme;
+}
+
+function normalizeBoolean(raw: unknown, fallback: boolean) {
+  return typeof raw === "boolean" ? raw : fallback;
+}
+
+function normalizeString(raw: unknown, fallback: string) {
+  return typeof raw === "string" ? raw : fallback;
+}
+
+function normalizeVncAppPreferences(
+  value: unknown,
+): Record<string, string | number | boolean> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return {};
+  }
+  const next: Record<string, string | number | boolean> = {};
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (!key.trim()) {
+      continue;
+    }
+    if (typeof raw === "string" || typeof raw === "number" || typeof raw === "boolean") {
+      next[key] = raw;
+    }
+  }
+  return next;
+}
+
+export function normalizePersistedAppConfig(raw: unknown): AppConfig {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return DEFAULT_CONFIG;
+  }
+
+  const input = raw as Partial<AppConfig>;
+
+  return {
+    ...DEFAULT_CONFIG,
+    theme: normalizeThemePreset(input.theme),
+    language: normalizeLanguage(input.language),
+    fontFamily: normalizeFontFamily(input.fontFamily),
+    fontSize: normalizeFontSize(input.fontSize),
+    terminalFontFamily: normalizeFontFamily(input.terminalFontFamily),
+    terminalFontSize: normalizeTerminalFontSize(input.terminalFontSize),
+    motionEnabled: normalizeBoolean(input.motionEnabled, DEFAULT_CONFIG.motionEnabled),
+    animationPreset: normalizeAnimationPreset(input.animationPreset),
+    hoverEffectPreset: normalizeHoverEffectPreset(input.hoverEffectPreset),
+    accentTonePreset: normalizeAccentTonePreset(input.accentTonePreset),
+    surfaceOpacity: normalizeSurfaceOpacity(input.surfaceOpacity),
+    shadowDepthPreset: normalizeShadowDepthPreset(input.shadowDepthPreset),
+    gridIntensityPreset: normalizeGridIntensityPreset(input.gridIntensityPreset),
+    shellBackgroundPreset: normalizeShellBackgroundPreset(input.shellBackgroundPreset),
+    shellBackgroundImage: normalizeShellBackgroundImage(input.shellBackgroundImage),
+    terminalMouseWheelSpeed: normalizeTerminalMouseWheelSpeed(input.terminalMouseWheelSpeed),
+    terminalCopyOnSelect: normalizeBoolean(input.terminalCopyOnSelect, DEFAULT_CONFIG.terminalCopyOnSelect),
+    terminalRightClickPaste: normalizeBoolean(input.terminalRightClickPaste, DEFAULT_CONFIG.terminalRightClickPaste),
+    terminalHotkeyPreset: normalizeTerminalHotkeyPreset(input.terminalHotkeyPreset),
+    terminalHotkeyNewTab: normalizeString(input.terminalHotkeyNewTab, DEFAULT_CONFIG.terminalHotkeyNewTab),
+    terminalHotkeySplit: normalizeString(input.terminalHotkeySplit, DEFAULT_CONFIG.terminalHotkeySplit),
+    terminalHotkeyClear: normalizeString(input.terminalHotkeyClear, DEFAULT_CONFIG.terminalHotkeyClear),
+    terminalColorPreset: normalizeTerminalColorPreset(input.terminalColorPreset),
+    defaultDownloadPath: normalizeString(input.defaultDownloadPath, DEFAULT_CONFIG.defaultDownloadPath),
+    lowPerfMode: normalizeBoolean(input.lowPerfMode, DEFAULT_CONFIG.lowPerfMode),
+    monitorRefreshInterval: normalizeMonitorRefreshInterval(input.monitorRefreshInterval),
+    monitorShowNetworkChart: normalizeBoolean(input.monitorShowNetworkChart, DEFAULT_CONFIG.monitorShowNetworkChart),
+    monitorShowProcessList: normalizeBoolean(input.monitorShowProcessList, DEFAULT_CONFIG.monitorShowProcessList),
+    desktopFPS: normalizeDesktopFps(input.desktopFPS),
+    desktopQuality: normalizeDesktopQuality(input.desktopQuality),
+    desktopColorDepth: normalizeDesktopColorDepth(input.desktopColorDepth),
+    vncAppPreferences: normalizeVncAppPreferences(input.vncAppPreferences),
+    aiAssistantEnabled: normalizeBoolean(input.aiAssistantEnabled, DEFAULT_CONFIG.aiAssistantEnabled),
+    aiAssistantModel: normalizeString(input.aiAssistantModel, DEFAULT_CONFIG.aiAssistantModel),
+    aiAssistantAgent: normalizeString(input.aiAssistantAgent, DEFAULT_CONFIG.aiAssistantAgent),
+    aiAssistantSkills: normalizeAIAssistantSkills(input.aiAssistantSkills),
+    aiAssistantDefaultScope: normalizeAIAssistantDefaultScope(input.aiAssistantDefaultScope),
+    frontendLogsEnabled: normalizeBoolean(input.frontendLogsEnabled, DEFAULT_CONFIG.frontendLogsEnabled),
+    suppressDevServerLogs: normalizeBoolean(input.suppressDevServerLogs, DEFAULT_CONFIG.suppressDevServerLogs),
+  };
 }

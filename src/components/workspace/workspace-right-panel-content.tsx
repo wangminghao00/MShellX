@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter } from "@hooks/app/app-navigation";
 import type { MouseEvent as ReactMouseEvent, MutableRefObject, ReactNode } from "react";
 import { AnimatePresence, motion, type Transition } from "framer-motion";
 import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
@@ -442,3 +442,4 @@ export function WorkspaceRightPanelContent({
     </div>
   );
 }
+

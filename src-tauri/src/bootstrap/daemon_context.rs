@@ -13,7 +13,7 @@ use crate::db;
 use crate::errors::Result;
 use crate::infrastructure::logging::LoggerService;
 use crate::infrastructure::monitoring::SystemMonitor;
-use crate::infrastructure::realtime::WebSocketService;
+use crate::infrastructure::realtime::RuntimeEventService;
 use crate::protocols::adapters::SshEphemeralExecPort;
 use crate::services::{
     ConnectionService, MoshClient, RdpClient, RloginClient, SchedulerService, SerialClient,
@@ -32,7 +32,7 @@ pub struct DaemonContext {
     port_forwards: PortForwardsApplicationService,
     monitoring: MonitoringApplicationService,
     scheduler: SchedulerApplicationService,
-    realtime: WebSocketService,
+    realtime: RuntimeEventService,
     workspace_windows: WorkspaceWindowsApplicationService,
 }
 
@@ -45,7 +45,7 @@ impl DaemonContext {
         let connection_service = ConnectionService::new();
         let logger_service = LoggerService::new();
         let monitor = SystemMonitor::new();
-        let realtime = WebSocketService::new(registry.clone(), monitor.clone());
+        let realtime = RuntimeEventService::new(registry.clone(), monitor.clone());
         let ssh = SshClient::new(realtime.clone());
         let mosh = MoshClient::new(realtime.clone());
         let rlogin = RloginClient::new(realtime.clone());
@@ -139,7 +139,7 @@ impl DaemonContext {
         &self.scheduler
     }
 
-    pub fn realtime(&self) -> &WebSocketService {
+    pub fn realtime(&self) -> &RuntimeEventService {
         &self.realtime
     }
 

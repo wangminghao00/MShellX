@@ -24,9 +24,3 @@ pub(super) fn to_value<T: Serialize>(value: T) -> Result<Value> {
 pub(super) struct IdArgs {
     pub id: String,
 }
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct WindowIdArgs {
-    pub window_id: String,
-}

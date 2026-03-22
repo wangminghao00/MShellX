@@ -38,6 +38,17 @@ export type RuntimeSessionState =
   | "disconnected"
   | "error";
 
+export type ShellEventPayload = {
+  seq: number;
+  sessionId: string;
+  kind: "output" | "error" | "status";
+  data: string;
+};
+
+export type TerminalEventSnapshot = {
+  events: ShellEventPayload[];
+};
+
 export type RuntimeDesktopPreferences = {
   profile?: "lan1080p60" | "qhd60" | "wanBalanced" | null;
   targetFps?: number | null;

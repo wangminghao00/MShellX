@@ -23,17 +23,30 @@ type RenderBackend =
       imageSmoothing: boolean;
     };
 
+export type VncRendererBackendMode = "auto" | "webgl" | "canvas2d";
+
 export class VncStandaloneRenderer {
   private backend: RenderBackend;
 
-  constructor(private readonly canvas: HTMLCanvasElement) {
-    try {
-      this.backend = {
-        kind: "webgl",
-        renderer: new DesktopGlRenderer(canvas),
-      };
-      return;
-    } catch {
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    backendMode: VncRendererBackendMode = "auto",
+  ) {
+    if (backendMode !== "canvas2d") {
+      try {
+        this.backend = {
+          kind: "webgl",
+          renderer: new DesktopGlRenderer(canvas),
+        };
+        return;
+      } catch {
+        if (backendMode === "webgl") {
+          throw new Error("WebGL2 is not available for VNC viewer.");
+        }
+      }
+    }
+
+    {
       const context = canvas.getContext("2d", {
         alpha: false,
         desynchronized: true,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter } from "@hooks/app/app-navigation";
 import { useLogs } from "@hooks/runtime/use-logs";
 import { SettingsChoice, SettingsGroup, SettingsInfoList, SettingsPane, SettingsToggle } from "./settings-primitives";
 import { useI18n } from "@hooks/app/use-i18n";
@@ -89,3 +89,4 @@ export function HelpSettingsPanel() {
     </div>
   );
 }
+

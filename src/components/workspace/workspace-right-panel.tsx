@@ -365,7 +365,10 @@ export function WorkspaceRightPanel({
     if (sessionToolsAvailable) {
       return;
     }
-    setOverlay("none");
+    const timer = window.setTimeout(() => {
+      setOverlay("none");
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [sessionToolsAvailable]);
 
   useEffect(() => {

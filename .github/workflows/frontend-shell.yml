@@ -1,0 +1,63 @@
+name: frontend-shell
+
+on:
+  push:
+    paths:
+      - ".github/workflows/frontend-shell.yml"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "vite.shell.config.ts"
+      - "src/app-shell/**"
+      - "src/app/**"
+      - "src/components/**"
+      - "src/hooks/**"
+      - "src/i18n/**"
+      - "src/models/**"
+      - "src/services/**"
+      - "src/stores/**"
+      - "src/styles/**"
+      - "src/utils/**"
+  pull_request:
+    paths:
+      - ".github/workflows/frontend-shell.yml"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "vite.shell.config.ts"
+      - "src/app-shell/**"
+      - "src/app/**"
+      - "src/components/**"
+      - "src/hooks/**"
+      - "src/i18n/**"
+      - "src/models/**"
+      - "src/services/**"
+      - "src/stores/**"
+      - "src/styles/**"
+      - "src/utils/**"
+
+jobs:
+  verify:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Shell
+        run: pnpm build:web
+
+      - name: Architecture Check
+        run: pnpm check:arch
+

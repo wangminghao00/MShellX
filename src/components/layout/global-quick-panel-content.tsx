@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter } from "@hooks/app/app-navigation";
 import {
   AlarmClock,
   FolderTree,
@@ -187,3 +187,4 @@ export function GlobalQuickPanelContent({
     </>
   );
 }
+

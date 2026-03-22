@@ -8,6 +8,7 @@ import { Input } from "@components/ui/input";
 import { useConfigStore } from "@stores/config/use-config-store";
 import { createVncWheelButtonPulses, mapDesktopPointerButtons } from "@models/runtime/vnc-pointer";
 import { resolveVncOptionValue } from "@models/connections/vnc-expert-catalog";
+import { getVncStandaloneSessionText } from "./vnc-standalone-session-text";
 import { getConnection } from "@services/api/connections";
 import {
   attachDesktopViewer,
@@ -27,6 +28,7 @@ import { closeRuntimeSession } from "@services/api/runtime-sessions";
 import { ensureApiSuccess, ensureApiValue } from "@services/client/tauri-client";
 import {
   VncStandaloneRenderCoordinator,
+  type VncRendererBackendMode,
   VncStandaloneRenderer,
 } from "@services/runtime/vnc-standalone-renderer";
 
@@ -48,47 +50,7 @@ export function VncStandaloneSessionView({
 }: VncStandaloneSessionViewProps) {
   const vncAppPreferences = useConfigStore((state) => state.config.vncAppPreferences);
   const lowPerfMode = useConfigStore((state) => state.config.lowPerfMode === true);
-  const text = useMemo(
-    () =>
-      isEnglish
-        ? {
-            reconnect: "Reconnect",
-            disconnect: "Disconnect",
-            refresh: "Refresh",
-            fullRefresh: "Full Refresh",
-            pause: "Pause",
-            resume: "Resume",
-            fullscreen: "Fullscreen",
-            screenshot: "Screenshot",
-            record: "Record",
-            stop: "Stop",
-            copy: "Push Clipboard",
-            waiting: "Viewer attached, waiting for frames...",
-            fit: "Fit",
-            fill: "Fill",
-            actual: "1:1",
-            custom: "Custom",
-          }
-        : {
-            reconnect: "重连",
-            disconnect: "断开",
-            refresh: "刷新",
-            fullRefresh: "全量刷新",
-            pause: "暂停",
-            resume: "恢复",
-            fullscreen: "全屏",
-            screenshot: "截图",
-            record: "录制",
-            stop: "停止",
-            copy: "推送剪贴板",
-            waiting: "查看器已附着，等待帧流...",
-            fit: "适应",
-            fill: "铺满",
-            actual: "1:1",
-            custom: "自定义",
-          },
-    [isEnglish],
-  );
+  const text = useMemo(() => getVncStandaloneSessionText(isEnglish), [isEnglish]);
 
   const [snapshot, setSnapshot] = useState<DesktopSessionSnapshot | null>(null);
   const [statusMessage, setStatusMessage] = useState("");
@@ -224,7 +186,10 @@ export function VncStandaloneSessionView({
     if (!canvas) {
       return;
     }
-    const renderer = new VncStandaloneRenderer(canvas);
+    const rendererBackend: VncRendererBackendMode = lowPerfMode
+      ? "canvas2d"
+      : "auto";
+    const renderer = new VncStandaloneRenderer(canvas, rendererBackend);
     const coordinator = new VncStandaloneRenderCoordinator(renderer);
     coordinator.setCursorListener((cursor) => {
       const cursorCanvas = cursorCanvasRef.current;
@@ -292,7 +257,7 @@ export function VncStandaloneSessionView({
       coordinator.destroy();
       coordinatorRef.current = null;
     };
-  }, [sessionId, snapshotPollIntervalMs]);
+  }, [lowPerfMode, sessionId, snapshotPollIntervalMs]);
 
   useEffect(() => {
     const onBlur = () => {

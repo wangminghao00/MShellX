@@ -9,6 +9,8 @@ mod remote_fs;
 mod runtime_sessions;
 mod runtime_state;
 mod scheduler;
+mod settings;
+mod scripts;
 mod terminal_sessions;
 mod workspace_windows;
 
@@ -24,6 +26,11 @@ pub use runtime_sessions::{
     RuntimeSessionsApplicationService, TerminalConnectRequest,
 };
 pub use scheduler::SchedulerApplicationService;
+pub use settings::SettingsApplicationService;
+pub use scripts::ScriptsApplicationService;
 pub use terminal_sessions::TerminalSessionsApplicationService;
 pub use workspace_windows::WorkspaceWindowsApplicationService;
+
+
+
 

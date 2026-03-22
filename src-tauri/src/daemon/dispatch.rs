@@ -1,7 +1,6 @@
 mod dispatch_common;
 mod dispatch_connections;
 mod dispatch_desktop;
-mod dispatch_realtime;
 mod dispatch_remote;
 mod dispatch_runtime;
 mod dispatch_scheduler;
@@ -34,9 +33,6 @@ pub async fn handle_invoke(
         return result;
     }
     if let Some(result) = dispatch_scheduler::handle_scheduler(context, command, &payload).await? {
-        return result;
-    }
-    if let Some(result) = dispatch_realtime::handle_realtime(context, command, &payload).await? {
         return result;
     }
     if let Some(result) = dispatch_workspace_windows::handle_workspace_windows(context, command, &payload)? {

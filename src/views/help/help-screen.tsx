@@ -12,6 +12,7 @@ type HelpScreenProps = {
 export default function HelpPage({
   active: _active = true,
 }: HelpScreenProps) {
+  void _active;
   const { isEnglish } = useI18n();
 
   const labels = useMemo(

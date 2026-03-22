@@ -7,7 +7,8 @@ import {
   type SetStateAction,
 } from "react";
 import { toast } from "sonner";
-import { appWebSocketClient } from "@services/client/app-websocket-client";
+import { runtimeEventClient } from "@services/client/runtime-event-client";
+import { ensureApiValue } from "@services/client/tauri-client";
 import type {
   ConnectionStatus,
   ShellEventPayload,
@@ -52,11 +53,9 @@ export function useTerminalShellSync({
 
     let disposed = false;
     let hydrationComplete = false;
+    let snapshotSettled = false;
     const pendingEvents: ShellEventPayload[] = [];
     let maxHydratedSeq = 0;
-    let releaseActiveTerminalView:
-      | (() => Promise<void>)
-      | null = null;
 
     const flushPendingEvents = () => {
       while (pendingEvents.length > 0) {
@@ -79,6 +78,7 @@ export function useTerminalShellSync({
     };
 
     const markHydratedWithoutSnapshot = () => {
+      snapshotSettled = true;
       hydrationComplete = true;
       flushPendingEvents();
     };
@@ -137,7 +137,7 @@ export function useTerminalShellSync({
       }
     };
 
-    const unsubscribe = appWebSocketClient.subscribeTerminal((event) => {
+    const unsubscribe = runtimeEventClient.subscribeTerminal((event) => {
       if (disposed || event.sessionId !== sessionId) {
         return;
       }
@@ -166,7 +166,6 @@ export function useTerminalShellSync({
 
       if (!hydrationComplete) {
         pendingEvents.push(payload);
-        markHydratedWithoutSnapshot();
         return;
       }
 
@@ -193,14 +192,12 @@ export function useTerminalShellSync({
       );
     };
 
-    void appWebSocketClient
-      .acquireActiveTerminalView(sessionId)
-      .then((handle) => {
-        if (disposed) {
-          void handle.release().catch(() => undefined);
-          return;
-        }
-        releaseActiveTerminalView = handle.release;
+    void runtimeEventClient.getTerminalSnapshot(sessionId)
+      .then(ensureApiValue)
+      .then((snapshot) => {
+        if (disposed || snapshotSettled) return;
+        snapshotSettled = true;
+        hydrateFromSnapshot(snapshot?.events ?? []);
       })
       .catch((error) => {
         if (disposed) return;
@@ -209,12 +206,14 @@ export function useTerminalShellSync({
           handleMissingSession(message);
           return;
         }
-        if (isRecoverableRealtimeConnectError(message)) {
-          return;
+        if (!snapshotSettled) {
+          markHydratedWithoutSnapshot();
         }
-        connectionStatusRef.current = "error";
-        setConnectionStatus("error");
-        toast.error(message);
+        if (!isRecoverableRealtimeConnectError(message)) {
+          connectionStatusRef.current = "error";
+          setConnectionStatus("error");
+          toast.error(message);
+        }
       });
 
     if (connectionStatusRef.current === "connecting") {
@@ -230,7 +229,6 @@ export function useTerminalShellSync({
     return () => {
       disposed = true;
       unsubscribe();
-      void releaseActiveTerminalView?.().catch(() => undefined);
       if (connectionTimeoutRef.current) {
         clearTimeout(connectionTimeoutRef.current);
         connectionTimeoutRef.current = null;

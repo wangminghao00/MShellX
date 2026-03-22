@@ -1,10 +1,8 @@
 "use client";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { AlertTriangle, LoaderCircle } from "lucide-react";
 import { useConfigStore } from "@stores/config/use-config-store";
 import { DEFAULT_CONFIG } from "@models/config";
-import { appWebSocketClient } from "@services/client/app-websocket-client";
-import { cn } from "@utils/cn";
+import { runtimeEventClient } from "@services/client/runtime-event-client";
 import { useShallow } from "zustand/react/shallow";
 import {
   getTerminalFrameClasses,
@@ -32,6 +30,7 @@ import {
 } from "./terminal-view-utils";
 import { finalizeTerminalBootstrap } from "./terminal-bootstrap";
 import { useTerminalShellSync } from "./use-terminal-shell-sync";
+import { TerminalViewShell } from "./terminal-view-shell";
 import "xterm/css/xterm.css";
 
 export type { TerminalHandle } from "./terminal-view-types";
@@ -55,6 +54,7 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
   const terminalRef = useRef<XtermLike | null>(null);
   const fitAddonRef = useRef<FitAddonLike | null>(null);
   const searchAddonRef = useRef<SearchAddonLike | null>(null);
+  const searchAddonLoaderRef = useRef<Promise<SearchAddonLike | null> | null>(null);
   const hasConnectedMessageRef = useRef(false);
   const hasPromptKickRef = useRef(false);
   const hasBootstrappedRef = useRef(false);
@@ -68,6 +68,7 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
   const connectionTimeoutRef = useRef<number | null>(null);
   const missingSessionHandledRef = useRef(false);
   const [terminalEpoch, setTerminalEpoch] = useState(0);
+  const [searchAddonEpoch, setSearchAddonEpoch] = useState(0);
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>(mapInitialStatus(initialStatus));
   const connectionStatusRef = useRef<ConnectionStatus>(mapInitialStatus(initialStatus));
   const terminalConfig = useConfigStore(
@@ -89,8 +90,7 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
     () => ({ ...DEFAULT_CONFIG, ...terminalConfig }),
     [terminalConfig],
   );
-  const TERMINAL_SCROLLBACK_LINES = resolvedTerminalConfig.lowPerfMode ? 800 : 5000;
-  const shouldLoadSearchAddon = true;
+  const TERMINAL_SCROLLBACK_LINES = resolvedTerminalConfig.lowPerfMode ? 300 : 5000;
   const shouldLoadWebLinksAddon = !resolvedTerminalConfig.lowPerfMode;
 
   const terminalTheme = useMemo(() => getTerminalThemeOverrides(resolvedTerminalConfig), [resolvedTerminalConfig]);
@@ -115,6 +115,39 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
     []
   );
 
+  const ensureSearchAddonLoaded = useCallback(async () => {
+    if (searchAddonRef.current) {
+      return searchAddonRef.current;
+    }
+    if (searchAddonLoaderRef.current) {
+      return searchAddonLoaderRef.current;
+    }
+
+    const terminal = terminalRef.current;
+    if (!terminal) {
+      return null;
+    }
+
+    const loader = import("@xterm/addon-search")
+      .then((searchModule) => {
+        if (!terminalRef.current || terminalRef.current !== terminal) {
+          return null;
+        }
+        const addon = new searchModule.SearchAddon({ highlightLimit: 200 });
+        terminal.loadAddon(addon);
+        searchAddonRef.current = addon;
+        setSearchAddonEpoch((value) => value + 1);
+        return addon;
+      })
+      .catch(() => null)
+      .finally(() => {
+        searchAddonLoaderRef.current = null;
+      });
+
+    searchAddonLoaderRef.current = loader;
+    return loader;
+  }, []);
+
   const handleMissingSession = useCallback(
     (message: string) => {
       if (missingSessionHandledRef.current) {
@@ -131,10 +164,15 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
 
   const runSearch = useMemo(
     () =>
-      (direction: "next" | "previous", incremental = false) => {
-        const addon = searchAddonRef.current;
+      async (direction: "next" | "previous", incremental = false) => {
         const query = searchQuery?.trim() ?? "";
-        if (!addon || !searchOpen || !query) {
+        if (!searchOpen || !query) {
+          clearSearchResults();
+          return false;
+        }
+
+        const addon = await ensureSearchAddonLoaded();
+        if (!addon) {
           clearSearchResults();
           return false;
         }
@@ -149,15 +187,11 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
           return false;
         }
       },
-    [clearSearchResults, searchOpen, searchOptions, searchQuery]
+    [clearSearchResults, ensureSearchAddonLoaded, searchOpen, searchOptions, searchQuery]
   );
 
   const scheduleSearch = useCallback(
     (direction: "next" | "previous", incremental = false) => {
-      if (!shouldLoadSearchAddon) {
-        clearSearchResults();
-        return;
-      }
       if (searchRetryTimerRef.current) {
         window.clearTimeout(searchRetryTimerRef.current);
         searchRetryTimerRef.current = null;
@@ -167,20 +201,23 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
       const tryAfterPaint = () => {
         window.requestAnimationFrame(() => {
           window.requestAnimationFrame(() => {
-            if (attempt()) {
-              return;
-            }
-            searchRetryTimerRef.current = window.setTimeout(() => {
-              attempt();
-              searchRetryTimerRef.current = null;
-            }, 80);
+            void attempt().then((matched) => {
+              if (matched) {
+                return;
+              }
+              searchRetryTimerRef.current = window.setTimeout(() => {
+                void attempt().finally(() => {
+                  searchRetryTimerRef.current = null;
+                });
+              }, 80);
+            });
           });
         });
       };
 
       tryAfterPaint();
     },
-    [clearSearchResults, runSearch, shouldLoadSearchAddon],
+    [runSearch],
   );
 
   useImperativeHandle(
@@ -210,7 +247,7 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
             if (!text) {
               return;
             }
-            return appWebSocketClient.sendTerminalWrite(sessionId, text);
+            return runtimeEventClient.sendTerminalWrite(sessionId, text);
           })
           .catch(() => undefined);
       },
@@ -222,7 +259,7 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
         if (submit) {
           onCommandSubmit?.(command);
         }
-        void appWebSocketClient.sendTerminalWrite(sessionId, payload).catch((error) => {
+        void runtimeEventClient.sendTerminalWrite(sessionId, payload).catch((error) => {
           const message = error instanceof Error ? error.message : String(error);
           if (message.includes("Session not found")) {
             handleMissingSession(message);
@@ -262,6 +299,7 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
     commandBufferRef.current = "";
     escapeSequenceRef.current = false;
     missingSessionHandledRef.current = false;
+    searchAddonLoaderRef.current = null;
     searchAddonRef.current?.clearDecorations();
   }, [sessionId, fontSize, lineHeight, letterSpacing, renderFontFamily, terminalTheme]);
 
@@ -284,11 +322,10 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
     let readyFrameAfterPaint = 0;
 
     void (async () => {
-      const [{ Terminal }, { FitAddon }, webLinksModule, searchModule] = await Promise.all([
+      const [{ Terminal }, { FitAddon }, webLinksModule] = await Promise.all([
         import("xterm"),
         import("@xterm/addon-fit"),
         shouldLoadWebLinksAddon ? import("@xterm/addon-web-links") : Promise.resolve(null),
-        shouldLoadSearchAddon ? import("@xterm/addon-search") : Promise.resolve(null),
       ]);
 
       if (disposed || !containerRef.current) return;
@@ -310,16 +347,10 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
       });
       const fitAddon = new FitAddon();
       const webLinksAddon = shouldLoadWebLinksAddon && webLinksModule ? new webLinksModule.WebLinksAddon() : null;
-      const searchAddon = shouldLoadSearchAddon && searchModule
-        ? new searchModule.SearchAddon({ highlightLimit: 200 })
-        : null;
 
       terminal.loadAddon(fitAddon);
       if (webLinksAddon) {
         terminal.loadAddon(webLinksAddon);
-      }
-      if (searchAddon) {
-        terminal.loadAddon(searchAddon);
       }
       terminal.open(containerRef.current);
       terminal.options.overviewRulerWidth = 0;
@@ -331,7 +362,7 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
       terminalInstance = terminal;
       terminalRef.current = terminal;
       fitAddonRef.current = fitAddon;
-      searchAddonRef.current = searchAddon;
+      searchAddonRef.current = null;
 
       readyFrame = window.requestAnimationFrame(() => {
         readyFrameAfterPaint = window.requestAnimationFrame(() => {
@@ -362,7 +393,6 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
     renderFontFamily,
     resolvedTerminalConfig.lowPerfMode,
     sessionId,
-    shouldLoadSearchAddon,
     shouldLoadWebLinksAddon,
     terminalTheme,
   ]);
@@ -379,14 +409,10 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
     });
 
     return () => disposable.dispose();
-  }, [terminalEpoch]);
+  }, [searchAddonEpoch, terminalEpoch]);
 
   useEffect(() => {
-    if (
-      !shouldLoadSearchAddon ||
-      !searchOpen ||
-      !(searchQuery?.trim())
-    ) {
+    if (!searchOpen || !(searchQuery?.trim())) {
       clearSearchResults();
       return;
     }
@@ -400,7 +426,6 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
     scheduleSearch,
     searchOpen,
     searchQuery,
-    shouldLoadSearchAddon,
     terminalEpoch,
   ]);
 
@@ -555,7 +580,7 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
 
       trackWorkingDirectoryInput(data);
 
-      void appWebSocketClient.sendTerminalWrite(sessionId, data).catch((error) => {
+      void runtimeEventClient.sendTerminalWrite(sessionId, data).catch((error) => {
         const message = error instanceof Error ? error.message : String(error);
         if (message.includes("Session not found")) {
           handleMissingSession(message);
@@ -614,7 +639,7 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
         if (terminalRef.current !== terminal || fitAddonRef.current !== fitAddon) return;
         if (!host.isConnected) return;
         fitAddon.fit();
-        void appWebSocketClient
+        void runtimeEventClient
           .sendTerminalResize(sessionId, terminal.rows, terminal.cols)
           .catch(() => undefined);
       });
@@ -642,7 +667,7 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
     firstFrame = window.requestAnimationFrame(() => {
       secondFrame = window.requestAnimationFrame(() => {
         fitAddon.fit();
-        void appWebSocketClient
+        void runtimeEventClient
           .sendTerminalResize(sessionId, terminal.rows, terminal.cols)
           .catch(() => undefined);
       });
@@ -689,7 +714,7 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
         event.preventDefault();
         void navigator.clipboard
           .readText()
-          .then((text) => appWebSocketClient.sendTerminalWrite(sessionId, text));
+          .then((text) => runtimeEventClient.sendTerminalWrite(sessionId, text));
       }
     };
 
@@ -698,7 +723,7 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
       event.preventDefault();
       void navigator.clipboard
         .readText()
-        .then((text) => appWebSocketClient.sendTerminalWrite(sessionId, text));
+        .then((text) => runtimeEventClient.sendTerminalWrite(sessionId, text));
     };
 
     host.addEventListener("keydown", handleKeyDown);
@@ -726,69 +751,16 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
 
   return (
     <>
-      <div className={frame.wrapper}>
-        <div className={frame.shell}>
-          {(connectionStatus === "connecting" || connectionStatus === "reconnecting" || connectionStatus === "degraded" || connectionStatus === "error") && (
-            <div className="pointer-events-none absolute inset-x-0 top-4 z-10 flex justify-center px-4">
-              <div
-                className={cn(
-                  "flex items-center gap-2 rounded-none border px-3 py-2 text-xs text-[color:var(--theme-text-primary)] shadow-[var(--ws-card-soft-shadow)]",
-                  terminalConfig.lowPerfMode ? "" : "backdrop-blur-xl",
-                  statusStyle.badge,
-                )}
-                style={{ background: "color-mix(in srgb, var(--ws-panel-bg-strong) 94%, transparent)" }}
-              >
-                {connectionStatus === "connecting" || connectionStatus === "reconnecting" || connectionStatus === "degraded" ? (
-                  <LoaderCircle className={cn("h-4 w-4 animate-spin", statusStyle.icon)} />
-                ) : (
-                  <AlertTriangle className={cn("h-4 w-4", statusStyle.icon)} />
-                )}
-                <span>
-                  {connectionStatus === "connecting"
-                    ? "Opening shell session..."
-                    : connectionStatus === "reconnecting"
-                      ? "Reconnecting shell session..."
-                      : connectionStatus === "degraded"
-                        ? "Connection health degraded..."
-                        : "Shell session encountered an error."}
-                </span>
-              </div>
-            </div>
-          )}
-
-          <div className={frame.body}>
-            {terminalConfig.lowPerfMode ? null : (
-              <div
-                className="pointer-events-none absolute inset-0"
-                style={{
-                  background:
-                    "radial-gradient(circle at top, color-mix(in srgb, var(--theme-text-primary) 6%, transparent), transparent 24%), linear-gradient(180deg, color-mix(in srgb, var(--theme-text-primary) 2%, transparent), transparent 26%)",
-                }}
-              />
-            )}
-            {terminalConfig.lowPerfMode ? null : (
-              <div
-                className="pointer-events-none absolute inset-0 opacity-[0.028] mix-blend-soft-light"
-                style={{
-                  backgroundImage:
-                    "radial-gradient(color-mix(in srgb, var(--theme-text-primary) 78%, transparent) 0.55px, transparent 0.55px)",
-                  backgroundSize: "8px 8px",
-                }}
-              />
-            )}
-            {terminalConfig.lowPerfMode ? null : (
-              <>
-                <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-[color:color-mix(in_srgb,var(--theme-text-primary)_12%,transparent)]" />
-                <div
-                  className="pointer-events-none absolute inset-x-0 bottom-0 h-16"
-                  style={{ background: "linear-gradient(180deg, transparent, color-mix(in srgb, var(--theme-shadow-color) 10%, transparent))" }}
-                />
-              </>
-            )}
-            <div ref={containerRef} className={frame.host} tabIndex={0} />
-          </div>
-        </div>
-      </div>
+      <TerminalViewShell
+        connectionStatus={connectionStatus}
+        lowPerfMode={terminalConfig.lowPerfMode}
+        wrapperClassName={frame.wrapper}
+        shellClassName={frame.shell}
+        bodyClassName={frame.body}
+        hostClassName={frame.host}
+        statusStyle={statusStyle}
+        containerRef={containerRef}
+      />
 
       <TerminalViewGlobalStyles lineHeight={lineHeight} />
     </>

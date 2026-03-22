@@ -1,16 +1,48 @@
 "use client";
 
+import dynamic from "@utils/dynamic";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { usePathname } from "next/navigation";
-import HomeScreen from "@views/home/home-screen";
-import WorkspaceScreen from "@views/workspace/workspace-screen";
-import ConnectionsScreen from "@views/connections/connections-screen";
-import TasksScreen from "@views/tasks/tasks-screen";
-import ScriptsScreen from "@views/scripts/scripts-screen";
-import HelpScreen from "@views/help/help-screen";
-import SettingsRootScreen from "@views/settings/settings-root-screen";
+import { usePathname } from "@hooks/app/app-navigation";
 import { useConfigStore } from "@stores/config/use-config-store";
 import { cn } from "@utils/cn";
+
+type BasicScreenProps = {
+  active?: boolean;
+  preloaded?: boolean;
+};
+
+type SettingsScreenProps = BasicScreenProps & {
+  pathname: string;
+};
+
+const HomeScreen = dynamic<BasicScreenProps>(
+  () => import("@views/home/home-screen"),
+  { ssr: false },
+);
+const WorkspaceScreen = dynamic<BasicScreenProps>(
+  () => import("@views/workspace/workspace-screen"),
+  { ssr: false },
+);
+const ConnectionsScreen = dynamic<BasicScreenProps>(
+  () => import("@views/connections/connections-screen"),
+  { ssr: false },
+);
+const TasksScreen = dynamic<BasicScreenProps>(
+  () => import("@views/tasks/tasks-screen"),
+  { ssr: false },
+);
+const ScriptsScreen = dynamic<BasicScreenProps>(
+  () => import("@views/scripts/scripts-screen"),
+  { ssr: false },
+);
+const HelpScreen = dynamic<BasicScreenProps>(
+  () => import("@views/help/help-screen"),
+  { ssr: false },
+);
+const SettingsRootScreen = dynamic<SettingsScreenProps>(
+  () => import("@views/settings/settings-root-screen"),
+  { ssr: false },
+);
 
 type PrimaryPageKey =
   | "home"
@@ -151,6 +183,10 @@ function createRouteShellStore() {
 
 const routeShellStore = createRouteShellStore();
 
+function PagePreloadPlaceholder() {
+  return <div className="h-full min-h-0 bg-transparent" data-page-shell="preloaded" />;
+}
+
 export function AppRouteShell({ children }: AppRouteShellProps) {
   const pathname = usePathname() ?? "/";
   const activeKey = resolvePrimaryPageKey(pathname);
@@ -272,7 +308,7 @@ export function AppRouteShell({ children }: AppRouteShellProps) {
             )}
             aria-hidden={activeKey === key ? undefined : true}
           >
-            {renderedPages[key]}
+            {activatedKeys.includes(key) ? renderedPages[key] : <PagePreloadPlaceholder />}
           </div>
         );
       })}
@@ -283,3 +319,5 @@ export function AppRouteShell({ children }: AppRouteShellProps) {
     </div>
   );
 }
+
+

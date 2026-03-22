@@ -7,6 +7,8 @@ pub const TOPIC_SYSTEM_SCHEDULER: &str = "system-scheduler";
 pub const TOPIC_SYSTEM_SSH: &str = "system-ssh";
 pub const TOPIC_SYSTEM_SFTP: &str = "system-sftp";
 pub const TOPIC_SYSTEM_LOGGER: &str = "system-logger";
+pub const TOPIC_RUNTIME_SESSION_STATUS: &str = "runtime-session-status";
+pub const TOPIC_RUNTIME_TERMINAL_EVENT: &str = "runtime-terminal-event";
 
 static EVENT_APP: OnceLock<AppHandle> = OnceLock::new();
 

@@ -4,13 +4,16 @@ use std::time::Duration;
 use base64::Engine as _;
 use dashmap::DashMap;
 
+use crate::application::{ScriptsApplicationService, SettingsApplicationService};
+use crate::db;
 use crate::daemon::DaemonClient;
 use crate::errors::Result;
+use crate::services::{ScriptService, SettingsService};
 use crate::types::{WorkspaceWindowLaunchContextDto, WORKSPACE_LAUNCH_CONTEXT_ENV};
 
 use super::proxy::{
     ConnectionsProxyService, DesktopSessionsProxyService, LoggingProxyService,
-    MonitoringProxyService, PortForwardsProxyService, RealtimeProxyService, RemoteExecProxyService,
+    MonitoringProxyService, PortForwardsProxyService, RemoteExecProxyService,
     RemoteFileSystemProxyService, RuntimeSessionsProxyService, SchedulerProxyService,
     TerminalSessionsProxyService, WorkspaceWindowsProxyService,
 };
@@ -92,12 +95,14 @@ pub struct AppContext {
     port_forwards: PortForwardsProxyService,
     monitoring: MonitoringProxyService,
     scheduler: SchedulerProxyService,
-    realtime: RealtimeProxyService,
+    settings: SettingsApplicationService,
+    scripts: ScriptsApplicationService,
     workspace_windows: WorkspaceWindowsProxyService,
 }
 
 impl AppContext {
     pub fn new() -> Result<Self> {
+        db::init()?;
         let client = Arc::new(DaemonClient::new()?);
         let window_leases = WindowLeaseManager::new(client.clone());
         let launch_context = Arc::new(Mutex::new(parse_launch_context_from_env()));
@@ -115,7 +120,8 @@ impl AppContext {
             port_forwards: PortForwardsProxyService::new(client.clone()),
             monitoring: MonitoringProxyService::new(client.clone()),
             scheduler: SchedulerProxyService::new(client.clone()),
-            realtime: RealtimeProxyService::new(client.clone()),
+            settings: SettingsApplicationService::new(SettingsService::new()),
+            scripts: ScriptsApplicationService::new(ScriptService::new()),
             workspace_windows: WorkspaceWindowsProxyService::new(client),
         })
     }
@@ -168,8 +174,12 @@ impl AppContext {
         &self.scheduler
     }
 
-    pub fn realtime(&self) -> &RealtimeProxyService {
-        &self.realtime
+    pub fn settings(&self) -> &SettingsApplicationService {
+        &self.settings
+    }
+
+    pub fn scripts(&self) -> &ScriptsApplicationService {
+        &self.scripts
     }
 
     pub fn workspace_windows(&self) -> &WorkspaceWindowsProxyService {
@@ -177,10 +187,17 @@ impl AppContext {
     }
 }
 
-fn parse_launch_context_from_env() -> Option<WorkspaceWindowLaunchContextDto> {
+pub(crate) fn parse_launch_context_from_env() -> Option<WorkspaceWindowLaunchContextDto> {
     let encoded = std::env::var(WORKSPACE_LAUNCH_CONTEXT_ENV).ok()?;
     let decoded = base64::engine::general_purpose::STANDARD
         .decode(encoded.as_bytes())
         .ok()?;
     serde_json::from_slice::<WorkspaceWindowLaunchContextDto>(&decoded).ok()
 }
+
+
+
+
+
+
+

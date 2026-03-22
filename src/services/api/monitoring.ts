@@ -124,6 +124,30 @@ export function getLocalSystemInfo() {
   return tauriInvoke<SystemInfoSnapshot>("monitoring_get_local_system_info");
 }
 
+export function getRemoteMonitorSummary(sessionId: string) {
+  return tauriInvoke<MonitorSummarySnapshot>("monitoring_get_remote_summary", {
+    sessionId,
+  });
+}
+
+export function getRemoteSystemInfo(sessionId: string) {
+  return tauriInvoke<SystemInfoSnapshot>("monitoring_get_remote_system_info", {
+    sessionId,
+  });
+}
+
+export function getRemoteProcessDetail(args: {
+  sessionId: string;
+  query?: string;
+  sortKey?: string;
+  sortDirection?: string;
+  statusFilter?: string;
+  page?: number;
+  pageSize?: number;
+}) {
+  return tauriInvoke<ProcessDetailPage>("monitoring_get_remote_process_detail", args);
+}
+
 export function killProcess(sessionId: string, pid: number) {
   return tauriInvoke<boolean>("monitoring_kill_process", { sessionId, pid });
 }

@@ -1,5 +1,5 @@
-﻿"use client";
-import { useRouter } from "next/navigation";
+"use client";
+import { useRouter } from "@hooks/app/app-navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useSFTP } from "@hooks/runtime/use-sftp";
@@ -283,7 +283,6 @@ export function WorkspaceFilePanel({
       expandedDirectories,
       files,
       filteredFiles,
-      isEnglish,
       labels,
       listDir,
       panelMode,
@@ -616,6 +615,7 @@ export function WorkspaceFilePanel({
     </section>
   );
 }
+
 
 
 

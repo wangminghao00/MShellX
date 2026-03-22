@@ -4,6 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ensureApiValue } from "@services/client/tauri-client";
 import {
   getLocalSystemInfo,
+  getRemoteMonitorSummary,
+  getRemoteProcessDetail,
+  getRemoteSystemInfo,
   killProcess as killRemoteProcess,
   type MonitorSummarySnapshot,
   type ProcessDetailPage,
@@ -12,7 +15,6 @@ import {
   type SystemInfoSnapshot,
 } from "@services/api/monitoring";
 import { resolveEffectiveMonitorRefreshInterval } from "@models/config";
-import { appWebSocketClient } from "@services/client/app-websocket-client";
 import { useConfigStore } from "@stores/config/use-config-store";
 
 export type { MonitorSummarySnapshot, ProcessDetailPage, ProcessInfo, ProcessPreview, SystemInfoSnapshot };
@@ -139,45 +141,74 @@ export function useSystemMonitor(
 
   const refreshWorkspaceSummary = useCallback(async () => {
     if (!enabled || !sessionId || !includeSystemInfo) {
-      await appWebSocketClient.setWorkspaceSummary(null);
-      return 0;
+      setState((prev) => ({
+        ...prev,
+        summary: null,
+        remoteTrend: [],
+      }));
+      remoteTotalsRef.current = null;
+      return;
     }
-    return appWebSocketClient.setWorkspaceSummary({
-      sessionId,
-      intervalMs: monitorRefreshInterval,
-    });
-  }, [enabled, includeSystemInfo, monitorRefreshInterval, sessionId]);
+    const snapshot = ensureApiValue(await getRemoteMonitorSummary(sessionId));
+    const trend = calculateTrend(
+      {
+        rx: snapshot.network.received,
+        tx: snapshot.network.transmitted,
+      },
+      remoteTotalsRef.current,
+    );
+    remoteTotalsRef.current = trend.totals;
+    setState((prev) => ({
+      ...prev,
+      connected: true,
+      error: null,
+      summary: snapshot,
+      remoteTrend: pushTrend(prev.remoteTrend, trend.point),
+    }));
+  }, [enabled, includeSystemInfo, sessionId]);
 
   const refreshSystemInfoDetail = useCallback(async () => {
     if (!enabled || !sessionId || !systemInfoDetailOpen) {
-      await appWebSocketClient.setSystemInfoDetail(null);
-      return 0;
+      setState((prev) => ({
+        ...prev,
+        systemInfoDetail: null,
+      }));
+      return;
     }
-    return appWebSocketClient.setSystemInfoDetail({
-      sessionId,
-      intervalMs: monitorRefreshInterval,
-    });
-  }, [enabled, monitorRefreshInterval, sessionId, systemInfoDetailOpen]);
+    const snapshot = ensureApiValue(await getRemoteSystemInfo(sessionId));
+    setState((prev) => ({
+      ...prev,
+      connected: true,
+      error: null,
+      systemInfoDetail: snapshot,
+    }));
+  }, [enabled, sessionId, systemInfoDetailOpen]);
 
   const refreshProcessDetail = useCallback(async () => {
     if (!enabled || !sessionId || !processManagerOpen) {
-      await appWebSocketClient.setProcessManagerDetail(null);
-      return 0;
+      setState((prev) => ({
+        ...prev,
+        processDetailPage: null,
+      }));
+      return;
     }
-    return appWebSocketClient.setProcessManagerDetail({
+    const page = ensureApiValue(await getRemoteProcessDetail({
       sessionId,
-      intervalMs: monitorRefreshInterval,
       query: processDetailQuery,
       sortKey: processDetailSortKey,
       sortDirection: processDetailSortDirection,
       statusFilter: processDetailStatusFilter,
       page: processDetailPage,
       pageSize: DEFAULT_PROCESS_DETAIL.pageSize,
-      includePortsForCurrentPage: true,
-    });
+    }));
+    setState((prev) => ({
+      ...prev,
+      connected: true,
+      error: null,
+      processDetailPage: page,
+    }));
   }, [
     enabled,
-    monitorRefreshInterval,
     processDetailPage,
     processDetailQuery,
     processDetailSortDirection,
@@ -232,108 +263,111 @@ export function useSystemMonitor(
   }, [enabled, includeLocal, monitorRefreshInterval]);
 
   useEffect(() => {
-    let disposed = false;
-    const unsubscribe = appWebSocketClient.subscribeMonitor((event) => {
-      if (disposed || event.sessionId !== sessionId) return;
-
-      switch (event.type) {
-        case "monitorSummary": {
-          const trend = calculateTrend(
-            {
-              rx: event.snapshot.network.received,
-              tx: event.snapshot.network.transmitted,
-            },
-            remoteTotalsRef.current,
-          );
-          remoteTotalsRef.current = trend.totals;
-          setState((prev) => ({
-            ...prev,
-            connected: true,
-            error: null,
-            summary: event.snapshot,
-            remoteTrend: pushTrend(prev.remoteTrend, trend.point),
-          }));
-          return;
-        }
-        case "monitorSystemInfoDetail":
-          setState((prev) => ({
-            ...prev,
-            connected: true,
-            error: null,
-            systemInfoDetail: event.snapshot,
-          }));
-          return;
-        case "monitorProcessDetail":
-          setState((prev) => ({
-            ...prev,
-            connected: true,
-            error: null,
-            processDetailPage: event.page,
-          }));
-          return;
-      }
-    });
-
-    return () => {
-      disposed = true;
-      unsubscribe();
-    };
-  }, [sessionId]);
-
-  useEffect(() => {
     if (!enabled || !sessionId || !includeSystemInfo) {
       remoteTotalsRef.current = null;
-      void appWebSocketClient.setWorkspaceSummary(null);
-      return;
+      const timer = window.setTimeout(() => {
+        setState((prev) => ({
+          ...prev,
+          summary: null,
+          remoteTrend: [],
+        }));
+      }, 0);
+      return () => window.clearTimeout(timer);
     }
 
-    void refreshWorkspaceSummary().catch((error) => {
-      setState((prev) => ({
-        ...prev,
-        error: error instanceof Error ? error.message : String(error),
-      }));
-    });
+    const immediateTimer = window.setTimeout(() => {
+      void refreshWorkspaceSummary().catch((error) => {
+        setState((prev) => ({
+          ...prev,
+          error: error instanceof Error ? error.message : String(error),
+        }));
+      });
+    }, 0);
+
+    const timer = window.setInterval(() => {
+      void refreshWorkspaceSummary().catch((error) => {
+        setState((prev) => ({
+          ...prev,
+          error: error instanceof Error ? error.message : String(error),
+        }));
+      });
+    }, monitorRefreshInterval);
 
     return () => {
-      void appWebSocketClient.setWorkspaceSummary(null);
+      window.clearTimeout(immediateTimer);
+      window.clearInterval(timer);
     };
-  }, [enabled, includeLocal, includeSystemInfo, refreshWorkspaceSummary, sessionId]);
+  }, [enabled, includeLocal, includeSystemInfo, monitorRefreshInterval, refreshWorkspaceSummary, sessionId]);
 
   useEffect(() => {
     if (!enabled || !sessionId || !systemInfoDetailOpen) {
-      void appWebSocketClient.setSystemInfoDetail(null);
-      return;
+      const timer = window.setTimeout(() => {
+        setState((prev) => ({
+          ...prev,
+          systemInfoDetail: null,
+        }));
+      }, 0);
+      return () => window.clearTimeout(timer);
     }
 
-    void refreshSystemInfoDetail().catch((error) => {
-      setState((prev) => ({
-        ...prev,
-        error: error instanceof Error ? error.message : String(error),
-      }));
-    });
+    const immediateTimer = window.setTimeout(() => {
+      void refreshSystemInfoDetail().catch((error) => {
+        setState((prev) => ({
+          ...prev,
+          error: error instanceof Error ? error.message : String(error),
+        }));
+      });
+    }, 0);
+
+    const timer = window.setInterval(() => {
+      void refreshSystemInfoDetail().catch((error) => {
+        setState((prev) => ({
+          ...prev,
+          error: error instanceof Error ? error.message : String(error),
+        }));
+      });
+    }, monitorRefreshInterval);
 
     return () => {
-      void appWebSocketClient.setSystemInfoDetail(null);
+      window.clearTimeout(immediateTimer);
+      window.clearInterval(timer);
     };
-  }, [enabled, refreshSystemInfoDetail, sessionId, systemInfoDetailOpen]);
+  }, [enabled, monitorRefreshInterval, refreshSystemInfoDetail, sessionId, systemInfoDetailOpen]);
 
   useEffect(() => {
     if (!enabled || !sessionId || !processManagerOpen) {
-      void appWebSocketClient.setProcessManagerDetail(null);
-      return;
+      const timer = window.setTimeout(() => {
+        setState((prev) => ({
+          ...prev,
+          processDetailPage: null,
+        }));
+      }, 0);
+      return () => window.clearTimeout(timer);
     }
 
-    void refreshProcessDetail().catch((error) => {
-      setState((prev) => ({
-        ...prev,
-        error: error instanceof Error ? error.message : String(error),
-      }));
-    });
+    const immediateTimer = window.setTimeout(() => {
+      void refreshProcessDetail().catch((error) => {
+        setState((prev) => ({
+          ...prev,
+          error: error instanceof Error ? error.message : String(error),
+        }));
+      });
+    }, 0);
+
+    const timer = window.setInterval(() => {
+      void refreshProcessDetail().catch((error) => {
+        setState((prev) => ({
+          ...prev,
+          error: error instanceof Error ? error.message : String(error),
+        }));
+      });
+    }, monitorRefreshInterval);
 
     return () => {
-      void appWebSocketClient.setProcessManagerDetail(null);
+      window.clearTimeout(immediateTimer);
+      window.clearInterval(timer);
     };
-  }, [enabled, processManagerOpen, refreshProcessDetail, sessionId]);
+  }, [enabled, monitorRefreshInterval, processManagerOpen, refreshProcessDetail, sessionId]);
 
   const visibleSummary = enabled && sessionId && includeSystemInfo ? state.summary : null;
   const visibleSystemInfoDetail = enabled && sessionId && systemInfoDetailOpen ? state.systemInfoDetail : null;

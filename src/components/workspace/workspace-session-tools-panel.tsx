@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter } from "@hooks/app/app-navigation";
 import { useMemo, useState } from "react";
 import {
   Activity,
@@ -493,3 +493,4 @@ export function WorkspaceSessionToolsPanel({
     </section>
   );
 }
+

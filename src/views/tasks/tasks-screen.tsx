@@ -20,7 +20,7 @@ import {
   loadTaskScriptData,
   syncTaskRecordToScheduler,
 } from "@services/tasks/task-page-api";
-import { getTaskPageLabels } from "@views/tasks/task-page-labels";
+import { getTaskPageLabels } from "@models/tasks/task-page-labels";
 import { describeTaskSteps, mapSchedulerTaskToRecord } from "@models/tasks/task-page-utils";
 import { TaskEditorDialog } from "@components/tasks/task-editor-dialog";
 import { TasksWorkbench, type TaskWorkbenchRow } from "@components/tasks/tasks-workbench";
@@ -130,7 +130,6 @@ export default function TasksPage({
         const data = await bootstrapTaskPageData({
           listRuns,
           listTasks,
-          upsertTask,
         });
         if (disposed) return;
         setConnections(data.connections);
@@ -562,3 +561,5 @@ export default function TasksPage({
     </div>
   );
 }
+
+

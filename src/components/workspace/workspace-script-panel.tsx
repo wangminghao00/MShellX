@@ -20,7 +20,7 @@ import {
   listScripts,
   replaceScripts,
 } from "@services/api/scripts";
-import { appWebSocketClient } from "@services/client/app-websocket-client";
+import { runtimeEventClient } from "@services/client/runtime-event-client";
 import { cn } from "@utils/cn";
 import {
   buildWorkspaceNodes,
@@ -34,51 +34,23 @@ import {
 } from "@services/workspace/workspace-script-tree-storage";
 import { useAppDialog } from "@hooks/app/use-app-dialog";
 import { useI18n } from "@hooks/app/use-i18n";
-
-export type WorkspaceScriptSessionTarget = {
-  sessionId: string;
-  label: string;
-};
+import { getWorkspaceScriptPanelLabels } from "./workspace-script-panel-labels";
+import {
+  buildWorkspaceScriptChildrenMap,
+  buildWorkspaceScriptTreeEntries,
+  createWorkspaceScriptNodeId,
+  getWorkspaceScriptMenuPosition,
+  normalizeWorkspaceScriptContent,
+  type WorkspaceScriptInlineDraft,
+  type WorkspaceScriptSessionTarget,
+  type WorkspaceScriptTreeMenuState,
+} from "./workspace-script-panel-helpers";
 
 type WorkspaceScriptPanelProps = {
   isEnglish: boolean;
   currentSessionId?: string;
   sessionTargets: WorkspaceScriptSessionTarget[];
 };
-
-type TreeEntry = {
-  node: WorkspaceScriptNode;
-  depth: number;
-  hasChildren: boolean;
-  expanded: boolean;
-};
-
-const ROOT_KEY = "__root__";
-const MENU_MARGIN = 12;
-const MENU_WIDTH = 172;
-const MENU_HEIGHT = 170;
-
-function createNodeId(prefix: string) {
-  const random = Math.random().toString(36).slice(2, 8);
-  return `${prefix}-${Date.now().toString(36)}-${random}`;
-}
-
-function getMenuPosition(x: number, y: number) {
-  if (typeof window === "undefined") {
-    return { left: x, top: y };
-  }
-  const maxLeft = Math.max(MENU_MARGIN, window.innerWidth - MENU_WIDTH - MENU_MARGIN);
-  const maxTop = Math.max(MENU_MARGIN, window.innerHeight - MENU_HEIGHT - MENU_MARGIN);
-  return {
-    left: Math.min(Math.max(x, MENU_MARGIN), maxLeft),
-    top: Math.min(Math.max(y, MENU_MARGIN), maxTop),
-  };
-}
-
-function normalizeScriptContent(content: string) {
-  const normalized = content.replace(/\r\n/g, "\n");
-  return normalized.endsWith("\n") ? normalized : `${normalized}\n`;
-}
 
 export function WorkspaceScriptPanel({
   isEnglish,
@@ -92,38 +64,13 @@ export function WorkspaceScriptPanel({
   const [expandedFolderIds, setExpandedFolderIds] = useState<string[]>([]);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [editorContent, setEditorContent] = useState("");
-  const [treeMenu, setTreeMenu] = useState<{ x: number; y: number; targetId: string | null } | null>(null);
-  const [inlineDraft, setInlineDraft] = useState<{
-    kind: "folder" | "script";
-    parentId: string | null;
-    value: string;
-  } | null>(null);
+  const [treeMenu, setTreeMenu] = useState<WorkspaceScriptTreeMenuState | null>(null);
+  const [inlineDraft, setInlineDraft] = useState<WorkspaceScriptInlineDraft | null>(null);
   const { confirm, prompt } = useAppDialog();
   const sharedScriptsSnapshotRef = useRef("");
   const inlineCommittingRef = useRef(false);
 
-  const labels = useMemo(
-    () => ({
-      emptyTree: t("workspaceScripts.emptyTree"),
-      createFolder: t("workspaceScripts.newFolder"),
-      createScript: t("workspaceScripts.newScript"),
-      rename: t("workspaceScripts.rename"),
-      remove: t("workspaceScripts.remove"),
-      createFolderPrompt: t("workspaceScripts.createFolderPrompt"),
-      createScriptPrompt: t("workspaceScripts.createScriptPrompt"),
-      renamePrompt: t("workspaceFiles.renamePrompt"),
-      deleteConfirm: t("workspaceScripts.deleteConfirm"),
-      reset: t("workspaceScripts.reset"),
-      save: t("workspaceScripts.save"),
-      saveDone: t("workspaceScripts.saveDone"),
-      sendScript: t("workspaceScripts.sendScript"),
-      sendNoTarget: t("workspaceScripts.sendNoCurrent"),
-      sendOnlyScript: t("workspaceScripts.sendOnlyScript"),
-      sendEmpty: t("workspaceScripts.sendEmpty"),
-      sendDone: t("workspaceScripts.sentCurrent"),
-    }),
-    [t],
-  );
+  const labels = useMemo(() => getWorkspaceScriptPanelLabels(t), [t]);
 
   useEffect(() => {
     if (typeof window === "undefined") {
@@ -209,46 +156,14 @@ export function WorkspaceScriptPanel({
     setSelectedNodeId(null);
   }, [nodes, selectedNodeId]);
 
-  const childrenMap = useMemo(() => {
-    const map = new Map<string, WorkspaceScriptNode[]>();
-    nodes.forEach((node) => {
-      const key = node.parentId ?? ROOT_KEY;
-      const siblings = map.get(key) ?? [];
-      siblings.push(node);
-      map.set(key, siblings);
-    });
-
-    map.forEach((siblings) => {
-      siblings.sort((left, right) => {
-        if (left.type !== right.type) return left.type === "folder" ? -1 : 1;
-        return left.name.localeCompare(right.name, undefined, {
-          sensitivity: "base",
-        });
-      });
-    });
-
-    return map;
-  }, [nodes]);
-
-  const treeEntries = useMemo(() => {
-    const result: TreeEntry[] = [];
-
-    const walk = (parentKey: string, depth: number) => {
-      const siblings = childrenMap.get(parentKey) ?? [];
-      siblings.forEach((node) => {
-        const children = childrenMap.get(node.id) ?? [];
-        const hasChildren = children.length > 0;
-        const expanded = expandedFolderIds.includes(node.id);
-        result.push({ node, depth, hasChildren, expanded });
-        if (node.type === "folder" && hasChildren && expanded) {
-          walk(node.id, depth + 1);
-        }
-      });
-    };
-
-    walk(ROOT_KEY, 0);
-    return result;
-  }, [childrenMap, expandedFolderIds]);
+  const childrenMap = useMemo(
+    () => buildWorkspaceScriptChildrenMap(nodes),
+    [nodes],
+  );
+  const treeEntries = useMemo(
+    () => buildWorkspaceScriptTreeEntries(childrenMap, expandedFolderIds),
+    [childrenMap, expandedFolderIds],
+  );
 
   const selectedNode = useMemo(
     () => nodes.find((item) => item.id === selectedNodeId) ?? null,
@@ -303,7 +218,7 @@ export function WorkspaceScriptPanel({
   const createNode = useCallback((kind: "folder" | "script", parentId: string | null, name: string) => {
     const now = Date.now();
     const next: WorkspaceScriptNode = {
-      id: createNodeId(kind),
+      id: createWorkspaceScriptNodeId(kind),
       name: name.trim(),
       type: kind,
       parentId,
@@ -407,8 +322,8 @@ export function WorkspaceScriptPanel({
   }, [treeMenu]);
 
   const sendToSession = useCallback(async (sessionId: string, rawContent: string) => {
-    const payload = normalizeScriptContent(rawContent);
-    await appWebSocketClient.sendTerminalWrite(sessionId, payload);
+    const payload = normalizeWorkspaceScriptContent(rawContent);
+    await runtimeEventClient.sendTerminalWrite(sessionId, payload);
   }, []);
 
   const sendSelectedScript = useCallback(async () => {
@@ -610,7 +525,7 @@ export function WorkspaceScriptPanel({
         ? createPortal(
             <div
               className="app-surface-floating fixed z-[80] min-w-40 rounded-xl p-1.5"
-              style={getMenuPosition(treeMenu.x, treeMenu.y)}
+              style={getWorkspaceScriptMenuPosition(treeMenu.x, treeMenu.y)}
               onMouseDown={(event) => event.stopPropagation()}
               onContextMenu={(event) => event.preventDefault()}
             >

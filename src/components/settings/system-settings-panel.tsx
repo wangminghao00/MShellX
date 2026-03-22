@@ -1,8 +1,15 @@
 "use client";
 
-import { useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
 import { useI18n } from "@hooks/app/use-i18n";
+import { useAppDialog } from "@hooks/app/use-app-dialog";
 import { useConfigStore } from "@stores/config/use-config-store";
+import {
+  ensureApiSuccess,
+  ensureApiValue,
+  tauriInvoke,
+} from "@services/client/tauri-client";
 import { Input } from "@components/ui/input";
 import {
   MONITOR_REFRESH_INTERVALS,
@@ -10,7 +17,15 @@ import {
   resolveEffectiveMonitorRefreshInterval,
   type AppConfig,
 } from "@models/config";
-import { SettingsChoice, SettingsGroup, SettingsPane, SettingsToggle } from "./settings-primitives";
+import {
+  SettingsChoice,
+  SettingsGroup,
+  SettingsInfoList,
+  SettingsPane,
+  SettingsToggle,
+} from "./settings-primitives";
+
+type StartupPerformanceProfile = "default" | "low";
 
 type LanguageOption = {
   value: AppConfig["language"];
@@ -36,6 +51,27 @@ type DesktopColorDepthOption = {
 export function SystemSettingsPanel() {
   const { config, updateConfig } = useConfigStore();
   const { t } = useI18n();
+  const { confirm } = useAppDialog();
+  const [startupPerformanceProfile, setStartupPerformanceProfile] =
+    useState<StartupPerformanceProfile>("default");
+
+  useEffect(() => {
+    let cancelled = false;
+
+    void tauriInvoke<StartupPerformanceProfile>(
+      "system_get_startup_performance_profile",
+    )
+      .then((response) => {
+        if (!cancelled) {
+          setStartupPerformanceProfile(ensureApiValue(response));
+        }
+      })
+      .catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const languageOptions = useMemo<LanguageOption[]>(
     () => [
@@ -98,6 +134,63 @@ export function SystemSettingsPanel() {
     config.lowPerfMode,
   );
   const effectiveDesktopFps = resolveEffectiveDesktopFps(config);
+  const runtimePerformanceProfile: StartupPerformanceProfile = config.lowPerfMode
+    ? "low"
+    : "default";
+  const runtimeProfileLabel =
+    runtimePerformanceProfile === "low"
+      ? t("systemSettings.low")
+      : t("systemSettings.balanced");
+  const startupProfileLabel =
+    startupPerformanceProfile === "low"
+      ? t("systemSettings.low")
+      : t("systemSettings.balanced");
+  const performanceSyncStatus =
+    runtimePerformanceProfile === startupPerformanceProfile
+      ? t("systemSettings.gpuProfileSynced")
+      : t("systemSettings.gpuProfileRestartNeeded");
+
+  const handleToggleLowPerfMode = useCallback(async () => {
+    const nextLowPerfMode = !config.lowPerfMode;
+    const desiredStartupProfile: StartupPerformanceProfile = nextLowPerfMode
+      ? "low"
+      : "default";
+
+    if (desiredStartupProfile === startupPerformanceProfile) {
+      updateConfig({ lowPerfMode: nextLowPerfMode });
+      return;
+    }
+
+    const confirmed = await confirm({
+      title: t("systemSettings.gpuProfileRestartTitle"),
+      message: t("systemSettings.gpuProfileRestartDesc"),
+      confirmText: t("aiAssistant.confirm"),
+      cancelText: t("aiAssistant.cancel"),
+    });
+
+    if (!confirmed) {
+      return;
+    }
+
+    try {
+      ensureApiSuccess(
+        await tauriInvoke<boolean>("system_set_startup_performance_profile", {
+          profile: desiredStartupProfile,
+        }),
+      );
+      setStartupPerformanceProfile(desiredStartupProfile);
+      updateConfig({ lowPerfMode: nextLowPerfMode });
+      toast.info(t("systemSettings.gpuProfileRestartPending"));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error));
+    }
+  }, [
+    config.lowPerfMode,
+    confirm,
+    startupPerformanceProfile,
+    t,
+    updateConfig,
+  ]);
 
   return (
     <div className="grid gap-3 xl:grid-cols-[minmax(0,1.02fr)_340px] xl:min-h-[calc(100vh-9rem)]">
@@ -185,7 +278,25 @@ export function SystemSettingsPanel() {
               label={t("systemSettings.lowPerformanceMode")}
               description={t("systemSettings.lowPerformanceModeDesc")}
               value={config.lowPerfMode}
-              onToggle={() => updateConfig({ lowPerfMode: !config.lowPerfMode })}
+              onToggle={() => {
+                void handleToggleLowPerfMode();
+              }}
+            />
+            <SettingsInfoList
+              items={[
+                {
+                  label: t("systemSettings.runtimePerformanceProfile"),
+                  value: runtimeProfileLabel,
+                },
+                {
+                  label: t("systemSettings.startupPerformanceProfile"),
+                  value: startupProfileLabel,
+                },
+                {
+                  label: t("systemSettings.performanceProfileStatus"),
+                  value: performanceSyncStatus,
+                },
+              ]}
             />
 
             <SettingsGroup title={t("systemSettings.monitorInterval")}>
