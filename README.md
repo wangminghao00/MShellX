@@ -1,16 +1,28 @@
-# MShellX
-
 <div align="center">
 
-![MShellX](./src-tauri/branding/mshellx-icon-source.svg)
+<h1>MShellX</h1>
 
-**Modern cross-platform remote workspace · terminal · file transfer · desktop session · monitoring**
+<img src="./src-tauri/branding/mshellx-icon-source-1024.png" alt="MShellX" width="144" />
+
+<p><strong>Modern cross-platform remote workspace</strong></p>
+
+<p>Terminal · file transfer · desktop session · monitoring</p>
 
 [中文](./README.zh-CN.md) · [Gitee](https://gitee.com/ming-hao-wang1/msell-x)
 
 </div>
 
 ---
+
+## Quick Navigation
+
+- [Highlights](#highlights)
+- [Platform Support](#platform-support)
+- [Practical Comparison](#practical-comparison)
+- [Screenshots](#screenshots)
+- [Current Status](#current-status)
+- [Quick Start](#quick-start)
+- [Documentation](#documentation)
 
 ## Highlights
 
@@ -60,7 +72,9 @@ The table below is intentionally conservative:
 - `MShellX` is described from the current repository state
 - `FinalShell` is described from its public site overview
 - `Xshell` is described from NetSarang public documentation
-- The memory row is **not** a same-machine benchmark and should not be read as a lab performance test
+- `MShellX` size and idle-memory figures come from local Windows build artifacts and one idle launch measurement on 2026-03-22
+- `FinalShell` / `Xshell` are only given size or idle-memory figures when their official public sources expose them
+- The idle-memory row is **not** a same-machine benchmark and should not be read as a strict head-to-head lab test
 
 | Item | MShellX | FinalShell | Xshell |
 | --- | --- | --- | --- |
@@ -74,43 +88,33 @@ The table below is intentionally conservative:
 | AI assistant entry | Yes, present but still evolving | Not publicly positioned as a core feature | Not publicly positioned as a core feature |
 | Multi-window / detached flow | Yes, current repo includes detached workspace / desktop flows | Public site highlights tabbed session management | Strong session/window management is part of the official positioning |
 | Platform support | Windows focused, macOS/Linux commands prepared | Windows / macOS / Linux highlighted on public site | Windows-focused official product line |
-| Memory note | No official benchmark is maintained in this repo yet | Public site does not provide a standardized runtime memory benchmark | Official site exposes system requirements, but that is not the same as real runtime footprint |
+| Windows package size | Local measurement: `NSIS` installer about `6.80 MiB`, `MSI` installer about `9.43 MiB`; `release exe` about `24.73 MiB` | Official download entry is public, but no standardized installer size is shown | Official download entry is public, but no standardized installer size is shown |
+| Idle memory | Local idle launch after 10 seconds: `Working Set` about `40.58 MiB`; `Private Memory` about `143.54 MiB` | No standardized idle-memory figure is publicly exposed on the official site | No standardized idle-memory figure is publicly exposed on the official site; the datasheet only lists system requirements of `RAM 512 MB / HDD 50 MB` |
+| Measurement note | This repo does not maintain a continuously updated benchmark suite; this row adds a single locally reproducible data point | Public site content is feature-oriented and does not publish a unified size / idle-memory methodology | The official datasheet provides system requirements, not real runtime footprint |
 
 Reference links:
 
 - FinalShell public overview: https://finalshell.com.cn/
+- Xshell download page: https://www.xshell.com/zh/xshell-download/
+- Xshell datasheet: https://www.xshell.com/docs/xshell8_datasheet.pdf
 - Xshell public features: https://www.xshell.com/zh/xshell-all-features/
 - Xshell protocol support note: https://netsarang.atlassian.net/wiki/spaces/ENSUP/pages/31588629/What%2Bprotocols%2Bdoes%2BXshell%2Bsupport
 
-If you want a stricter memory / startup-time comparison, the honest next step is to run the three tools on the same machine with the same connection scenario and publish a reproducible benchmark separately.
+If you want a stricter package-size / idle-memory / startup-time comparison, the honest next step is still to run the three tools on the same machine with the same connection scenario and publish a reproducible benchmark separately.
 
 ---
 
 ## Screenshots
 
-### Home
-![MShellX home page](./docs/screenshots/home.png)
-
-### Workspace
-![MShellX workspace](./docs/screenshots/workspace.png)
-
-### Connections
-![MShellX connections manager](./docs/screenshots/connections.png)
-
-### File Panel
-![MShellX workspace file panel](./docs/screenshots/workspace-file.png)
-
-### Desktop Session
-![MShellX desktop session](./docs/screenshots/desktop-session.png)
-
-### Scripts
-![MShellX scripts page](./docs/screenshots/scripts.png)
-
-### Tasks
-![MShellX tasks page](./docs/screenshots/task.png)
-
-### Settings
-![MShellX system settings](./docs/screenshots/settings-system.png)
+| Home | Workspace |
+| --- | --- |
+| ![MShellX home page](./docs/screenshots/home.png) | ![MShellX workspace](./docs/screenshots/workspace.png) |
+| Connections | File Panel |
+| ![MShellX connections manager](./docs/screenshots/connections.png) | ![MShellX workspace file panel](./docs/screenshots/workspace-file.png) |
+| Desktop Session | Scripts |
+| ![MShellX desktop session](./docs/screenshots/desktop-session.png) | ![MShellX scripts page](./docs/screenshots/scripts.png) |
+| Tasks | Settings |
+| ![MShellX tasks page](./docs/screenshots/task.png) | ![MShellX system settings](./docs/screenshots/settings-system.png) |
 
 ---
 
@@ -130,7 +134,7 @@ More realistic status summary:
 
 ## Quick Start
 
-### Prerequisites
+### 1. Prerequisites
 
 You will need:
 
@@ -139,7 +143,7 @@ You will need:
 - Rust toolchain
 - Tauri prerequisites for your platform
 
-### Install
+### 2. Install
 
 ```bash
 git clone https://gitee.com/ming-hao-wang1/msell-x.git
@@ -147,7 +151,7 @@ cd msell-x
 pnpm install
 ```
 
-### Development
+### 3. Development
 
 ```bash
 pnpm dev
@@ -159,7 +163,7 @@ Web-only development:
 pnpm dev:web
 ```
 
-### Build
+### 4. Build And Checks
 
 ```bash
 pnpm build

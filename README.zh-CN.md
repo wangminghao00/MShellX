@@ -1,16 +1,28 @@
-# MShellX
-
 <div align="center">
 
-![MShellX](./src-tauri/branding/mshellx-icon-source.svg)
+<h1>MShellX</h1>
 
-**现代化跨平台远程工作台 · 终端 · 文件传输 · 桌面会话 · 系统监控**
+<img src="./src-tauri/branding/mshellx-icon-source-1024.png" alt="MShellX" width="144" />
+
+<p><strong>现代化跨平台远程工作台</strong></p>
+
+<p>终端 · 文件传输 · 桌面会话 · 系统监控</p>
 
 [English](./README.md) · [Gitee](https://gitee.com/ming-hao-wang1/msell-x)
 
 </div>
 
 ---
+
+## 快速导航
+
+- [核心能力](#核心能力)
+- [平台支持](#平台支持)
+- [务实比较](#务实比较)
+- [界面截图](#界面截图)
+- [当前状态](#当前状态)
+- [快速开始](#快速开始)
+- [文档导航](#文档导航)
 
 ## 核心能力
 
@@ -60,7 +72,9 @@
 - `MShellX` 按当前仓库现状描述
 - `FinalShell` 按其公开站点能直接确认的信息描述
 - `Xshell` 按 NetSarang 官方公开资料描述
-- 内存这一行**不是**同机统一测试，不应理解为正式 benchmark
+- `MShellX` 的体积和空闲态内存来自 2026-03-22 的本地 Windows 构建产物与一次空载启动实测
+- `FinalShell` / `Xshell` 若官网未公开安装包大小或空闲态内存，就明确标注为未公开
+- 空闲态内存这一行**不是**三款工具同机同场景 benchmark，不应理解为严格横评
 
 | 项目 | MShellX | FinalShell | Xshell |
 | --- | --- | --- | --- |
@@ -74,43 +88,33 @@
 | AI 助手入口 | 有，但仍在持续完善 | 没有公开定位为核心能力 | 没有公开定位为核心能力 |
 | 多窗口 / 分离流程 | 有，当前仓库包含独立工作区 / 桌面窗口流程 | 公开站点强调标签式会话管理 | 官方产品长期强调多会话管理能力 |
 | 平台支持 | 当前仓库以 Windows 为主，macOS/Linux 命令已预留 | 公开站点强调 Win / macOS / Linux | 官方产品线以 Windows 为主 |
-| 内存说明 | 当前仓库没有维护正式基准数据 | 公开站点没有给出统一运行时内存实测 | 官网能找到系统需求，但那不等于真实运行占用 |
+| Windows 安装包体积 | 本地 `NSIS` 安装包约 `6.80 MiB`，`MSI` 安装包约 `9.43 MiB`；`release exe` 约 `24.73 MiB` | 官网公开下载入口可见，但未标注统一安装包体积 | 官网公开下载入口可见，但未标注统一安装包体积 |
+| 空闲态内存 | 本地空载启动 10 秒后：`Working Set` 约 `40.58 MiB`；`Private Memory` 约 `143.54 MiB` | 官网未公开统一空闲态内存数据 | 官网未公开统一空闲态内存数据；数据表仅给出系统要求 `RAM 512 MB / HDD 50 MB` |
+| 数据说明 | 当前仓库没有维护持续更新的正式 benchmark；这里补的是一次本地可复查数据点 | 公开站点更偏功能介绍，缺少统一体积 / 空闲态内存口径 | 官方数据表给的是系统要求，不等于真实运行占用 |
 
 参考链接：
 
 - FinalShell 公开站点：https://finalshell.com.cn/
+- Xshell 下载页：https://www.xshell.com/zh/xshell-download/
+- Xshell 数据表：https://www.xshell.com/docs/xshell8_datasheet.pdf
 - Xshell 功能页：https://www.xshell.com/zh/xshell-all-features/
 - Xshell 协议支持说明：https://netsarang.atlassian.net/wiki/spaces/ENSUP/pages/31588629/What%2Bprotocols%2Bdoes%2BXshell%2Bsupport
 
-如果后续真的要补“内存、启动时间、传输速度”这种表，比较真实的做法是单独做同机、同连接场景、同测试脚本的实测，而不是直接在 README 里写一个看起来漂亮但不可复验的数字表。
+如果后续真的要补“体积、空闲内存、启动时间、传输速度”这种表，比较真实的做法仍然是单独做同机、同连接场景、同测试脚本的实测，而不是直接在 README 里写一个看起来漂亮但不可复验的数字表。
 
 ---
 
 ## 界面截图
 
-### 首页
-![MShellX 首页](./docs/screenshots/home.png)
-
-### 工作区
-![MShellX 工作区](./docs/screenshots/workspace.png)
-
-### 连接管理
-![MShellX 连接管理](./docs/screenshots/connections.png)
-
-### 文件面板
-![MShellX 文件面板](./docs/screenshots/workspace-file.png)
-
-### 桌面会话
-![MShellX 桌面会话](./docs/screenshots/desktop-session.png)
-
-### 脚本页
-![MShellX 脚本页](./docs/screenshots/scripts.png)
-
-### 任务页
-![MShellX 任务页](./docs/screenshots/task.png)
-
-### 设置页
-![MShellX 设置页](./docs/screenshots/settings-system.png)
+| 首页 | 工作区 |
+| --- | --- |
+| ![MShellX 首页](./docs/screenshots/home.png) | ![MShellX 工作区](./docs/screenshots/workspace.png) |
+| 连接管理 | 文件面板 |
+| ![MShellX 连接管理](./docs/screenshots/connections.png) | ![MShellX 文件面板](./docs/screenshots/workspace-file.png) |
+| 桌面会话 | 脚本页 |
+| ![MShellX 桌面会话](./docs/screenshots/desktop-session.png) | ![MShellX 脚本页](./docs/screenshots/scripts.png) |
+| 任务页 | 设置页 |
+| ![MShellX 任务页](./docs/screenshots/task.png) | ![MShellX 设置页](./docs/screenshots/settings-system.png) |
 
 ---
 
@@ -130,7 +134,7 @@ MShellX 现在已经具备“开发版桌面远程工作台”的基本可用性
 
 ## 快速开始
 
-### 前置环境
+### 1. 前置环境
 
 建议先准备：
 
@@ -139,7 +143,7 @@ MShellX 现在已经具备“开发版桌面远程工作台”的基本可用性
 - Rust toolchain
 - 对应平台的 Tauri 前置依赖
 
-### 安装依赖
+### 2. 安装依赖
 
 ```bash
 git clone https://gitee.com/ming-hao-wang1/msell-x.git
@@ -147,7 +151,7 @@ cd msell-x
 pnpm install
 ```
 
-### 启动开发环境
+### 3. 启动开发环境
 
 ```bash
 pnpm dev
@@ -159,7 +163,7 @@ pnpm dev
 pnpm dev:web
 ```
 
-### 构建
+### 4. 构建与检查
 
 ```bash
 pnpm build
