@@ -35,23 +35,6 @@ use tauri::{utils::config::WindowConfig, Manager, WebviewUrl, WebviewWindowBuild
 use crate::api::tauri::system::{read_startup_performance_profile, StartupPerformanceProfile};
 
 const LOW_BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
-const VITE_SHELL_ENV: &str = "MSHELLX_FRONTEND_SHELL";
-const VITE_SHELL_VALUE: &str = "vite-shell";
-const NEXT_EXPORT_VALUE: &str = "next-export";
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum FrontendShell {
-    NextExport,
-    ViteShell,
-}
-
-fn active_frontend_shell() -> FrontendShell {
-    match std::env::var(VITE_SHELL_ENV).ok().as_deref() {
-        Some(NEXT_EXPORT_VALUE) => FrontendShell::NextExport,
-        Some(VITE_SHELL_VALUE) => FrontendShell::ViteShell,
-        _ => FrontendShell::ViteShell,
-    }
-}
 
 fn should_debug_window(label: &str) -> bool {
     cfg!(debug_assertions) && (label == "main" || label.starts_with("workspace-intent-"))
@@ -59,46 +42,23 @@ fn should_debug_window(label: &str) -> bool {
 
 fn build_main_window_url() -> WebviewUrl {
     let direct_workspace_route = bootstrap::parse_launch_context_from_env().is_some();
-    let frontend_shell = active_frontend_shell();
 
     #[cfg(debug_assertions)]
     {
-        let url = match frontend_shell {
-            FrontendShell::ViteShell => {
-                if direct_workspace_route {
-                    "http://localhost:3100/#/workspace"
-                } else {
-                    "http://localhost:3100/#/home"
-                }
-            }
-            FrontendShell::NextExport => {
-                if direct_workspace_route {
-                    "http://localhost:3000/workspace"
-                } else {
-                    "http://localhost:3000"
-                }
-            }
+        let url = if direct_workspace_route {
+            "http://localhost:3100/#/workspace"
+        } else {
+            "http://localhost:3100/#/home"
         };
         return WebviewUrl::External(url.parse().expect("invalid dev url"));
     }
 
     #[cfg(not(debug_assertions))]
     {
-        let path = match frontend_shell {
-            FrontendShell::ViteShell => {
-                if direct_workspace_route {
-                    "index.html#/workspace"
-                } else {
-                    "index.html#/home"
-                }
-            }
-            FrontendShell::NextExport => {
-                if direct_workspace_route {
-                    "workspace.html"
-                } else {
-                    "index.html"
-                }
-            }
+        let path = if direct_workspace_route {
+            "index.html#/workspace"
+        } else {
+            "index.html#/home"
         };
         WebviewUrl::App(path.into())
     }

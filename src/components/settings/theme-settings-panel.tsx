@@ -21,6 +21,7 @@ import {
 import { useMemo, type CSSProperties } from "react";
 import { Button } from "@components/ui/button";
 import { useI18n } from "@hooks/app/use-i18n";
+import { ShellBackgroundPicker, type ShellBackgroundOption } from "@components/settings/shell-background-picker";
 import { useConfigStore } from "@stores/config/use-config-store";
 import {
   DEFAULT_CONFIG,
@@ -228,28 +229,82 @@ export function ThemeSettingsPanel() {
     [t],
   );
 
+  const shellBackgroundOptions = useMemo<ShellBackgroundOption[]>(
+    () => [
+      {
+        value: "scene-light-atlas",
+        label: t("themeSettings.sequoia"),
+        desc: t("themeSettings.coordinateWallpaper"),
+        preview:
+          "radial-gradient(48rem circle at 18% 16%, rgba(147, 197, 253, 0.34), transparent 58%), radial-gradient(42rem circle at 86% 12%, rgba(103, 232, 249, 0.26), transparent 58%), linear-gradient(160deg, #edf3ff 0%, #dbe7ff 46%, #c7d8f2 100%)",
+      },
+      {
+        value: "scene-dark-nocturne",
+        label: t("themeSettings.sonoma"),
+        desc: t("themeSettings.coordinateWallpaper"),
+        preview:
+          "radial-gradient(46rem circle at 18% 14%, rgba(71, 85, 105, 0.18), transparent 58%), radial-gradient(40rem circle at 84% 14%, rgba(88, 28, 135, 0.12), transparent 58%), linear-gradient(160deg, #070910 0%, #11131a 42%, #1a1821 100%)",
+      },
+      {
+        value: "scene-tech-blue-signal",
+        label: t("themeSettings.monterey"),
+        desc: t("themeSettings.coordinateWallpaper"),
+        preview:
+          "radial-gradient(52rem circle at 16% 18%, rgba(14, 165, 233, 0.32), transparent 56%), radial-gradient(44rem circle at 84% 16%, rgba(99, 102, 241, 0.24), transparent 58%), linear-gradient(156deg, #03111f 0%, #0b2239 44%, #102d4e 100%)",
+      },
+      {
+        value: "scene-high-contrast-beacon",
+        label: t("themeSettings.contrast"),
+        desc: t("themeSettings.coordinateWallpaper"),
+        preview:
+          "radial-gradient(48rem circle at 18% 18%, rgba(255, 255, 255, 0.14), transparent 56%), radial-gradient(38rem circle at 84% 16%, rgba(251, 191, 36, 0.18), transparent 54%), linear-gradient(160deg, #050505 0%, #111111 46%, #1b1b1b 100%)",
+      },
+      {
+        value: "scene-warm-light-ember",
+        label: t("themeSettings.warm"),
+        desc: t("themeSettings.coordinateWallpaper"),
+        preview:
+          "radial-gradient(46rem circle at 16% 20%, rgba(251, 146, 60, 0.36), transparent 58%), radial-gradient(40rem circle at 84% 14%, rgba(244, 114, 182, 0.22), transparent 62%), linear-gradient(154deg, #fff1df 0%, #ffd7ba 44%, #f2c6a3 100%)",
+      },
+      {
+        value: "scene-cyber-black-grid",
+        label: t("themeSettings.cyber"),
+        desc: t("themeSettings.coordinateWallpaper"),
+        preview:
+          "radial-gradient(44rem circle at 18% 16%, rgba(0, 255, 159, 0.18), transparent 56%), radial-gradient(38rem circle at 84% 14%, rgba(255, 0, 255, 0.14), transparent 58%), linear-gradient(160deg, #000000 0%, #070707 42%, #101010 100%)",
+      },
+    ],
+    [t],
+  );
+
   const activeTheme = themeOptions.find((item) => item.value === config.theme) ?? themeOptions[0];
   const selectedMotionValue: AnimationPreset = config.motionEnabled ? config.animationPreset : "none";
   const activeMotion = motionOptions.find((item) => item.value === selectedMotionValue) ?? motionOptions[0];
-  const matchedScenePreset = getThemeMatchedShellBackground(config.theme);
-  const matchedSceneLabel = useMemo(() => {
-    if (matchedScenePreset === "scene-light-atlas") {
+  const activeScenePreset =
+    config.shellBackgroundPreset === "custom" && !config.shellBackgroundImage
+      ? getThemeMatchedShellBackground(config.theme)
+      : config.shellBackgroundPreset;
+  const activeSceneLabel = useMemo(() => {
+    if (activeScenePreset === "custom") {
+      return t("shellBackground.customImage");
+    }
+    if (activeScenePreset === "scene-light-atlas") {
       return t("themeSettings.sequoia");
     }
-    if (matchedScenePreset === "scene-dark-nocturne") {
+    if (activeScenePreset === "scene-dark-nocturne") {
       return t("themeSettings.sonoma");
     }
-    if (matchedScenePreset === "scene-tech-blue-signal") {
+    if (activeScenePreset === "scene-tech-blue-signal") {
       return t("themeSettings.monterey");
     }
-    if (matchedScenePreset === "scene-high-contrast-beacon") {
+    if (activeScenePreset === "scene-high-contrast-beacon") {
       return t("themeSettings.contrast");
     }
-    if (matchedScenePreset === "scene-warm-light-ember") {
+    if (activeScenePreset === "scene-warm-light-ember") {
       return t("themeSettings.warm");
     }
     return t("themeSettings.cyber");
-  }, [matchedScenePreset, t]);
+  }, [activeScenePreset, t]);
 
   const resetThemeSettings = () => {
     updateConfig({
@@ -260,6 +315,7 @@ export function ThemeSettingsPanel() {
       animationPreset: DEFAULT_CONFIG.animationPreset,
       hoverEffectPreset: DEFAULT_CONFIG.hoverEffectPreset,
       shellBackgroundPreset: getThemeMatchedShellBackground(DEFAULT_CONFIG.theme),
+      shellBackgroundImage: DEFAULT_CONFIG.shellBackgroundImage,
       accentTonePreset: DEFAULT_CONFIG.accentTonePreset,
       surfaceOpacity: DEFAULT_CONFIG.surfaceOpacity,
       shadowDepthPreset: DEFAULT_CONFIG.shadowDepthPreset,
@@ -270,7 +326,7 @@ export function ThemeSettingsPanel() {
     <div className="grid gap-3 xl:h-full xl:min-h-0 xl:grid-cols-[minmax(0,1.28fr)_288px]">
       <div className="min-w-0 space-y-3 xl:min-h-0 xl:overflow-x-hidden xl:overflow-y-auto xl:pr-1">
         <motion.div
-          key={`${config.theme}-${config.fontSize}-${config.accentTonePreset}-${matchedScenePreset}-${selectedMotionValue}-${config.surfaceOpacity}-${config.shadowDepthPreset}`}
+          key={`${config.theme}-${config.fontSize}-${config.accentTonePreset}-${activeScenePreset}-${selectedMotionValue}-${config.surfaceOpacity}-${config.shadowDepthPreset}-${config.shellBackgroundImage ? "custom-image" : "no-custom-image"}`}
           initial={{ opacity: 0.94, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.18, ease: "easeOut" }}
@@ -313,10 +369,10 @@ export function ThemeSettingsPanel() {
               <div className="self-end">
                 <div className="text-[20px] font-semibold tracking-tight">{activeTheme.label}</div>
                 <div className="mt-1 text-xs text-[color:var(--theme-text-secondary)]">
-                  {config.fontFamily} · {config.fontSize}px · {matchedSceneLabel}
+                  {config.fontFamily} · {config.fontSize}px · {activeSceneLabel}
                 </div>
                 <div className="mt-3 flex flex-wrap gap-1.5">
-                  {[activeTheme.label, matchedSceneLabel, activeMotion.label, `${config.surfaceOpacity}%`].map((item, index) => (
+                  {[activeTheme.label, activeSceneLabel, activeMotion.label, `${config.surfaceOpacity}%`].map((item, index) => (
                     <span
                       key={`${item}-${index}`}
                       className="rounded-full border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] px-2.5 py-1 text-[11px] text-[color:var(--theme-text-secondary)] backdrop-blur-xl"
@@ -350,12 +406,7 @@ export function ThemeSettingsPanel() {
                   <button
                     key={theme.value}
                     type="button"
-                    onClick={() =>
-                      updateConfig({
-                        theme: theme.value,
-                        shellBackgroundPreset: getThemeMatchedShellBackground(theme.value),
-                      })
-                    }
+                    onClick={() => updateConfig({ theme: theme.value })}
                     className={cn(
                       "app-interactive-surface flex items-center gap-2.5 rounded-xl border px-2.5 py-2",
                       config.theme === theme.value
@@ -418,11 +469,18 @@ export function ThemeSettingsPanel() {
             </div>
             <div className="space-y-2">
               <div className="app-surface-dense rounded-xl px-3 py-3">
-                <div className="text-[13px] font-medium text-[color:var(--theme-text-primary)]">{matchedSceneLabel}</div>
+                <div className="text-[13px] font-medium text-[color:var(--theme-text-primary)]">{activeSceneLabel}</div>
                 <div className="mt-1 text-[11px] text-[color:var(--theme-text-secondary)]">
                   {t("themeSettings.coordinateWallpaper")}
                 </div>
               </div>
+              <ShellBackgroundPicker
+                options={shellBackgroundOptions}
+                preset={config.shellBackgroundPreset}
+                image={config.shellBackgroundImage}
+                onPresetChange={(value) => updateConfig({ shellBackgroundPreset: value })}
+                onImageChange={(value) => updateConfig({ shellBackgroundImage: value })}
+              />
               <div className="app-surface-dense rounded-xl px-3 py-2.5">
                 <div className="flex items-center justify-between text-[13px] text-[color:var(--theme-text-primary)]">
                   <span>{t("theme.animation")}</span>

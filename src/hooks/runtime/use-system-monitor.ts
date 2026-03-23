@@ -88,6 +88,10 @@ function calculateTrend(
   };
 }
 
+function toErrorMessage(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
+}
+
 export function useSystemMonitor(
   sessionId?: string,
   options: UseSystemMonitorOptions = {},
@@ -114,6 +118,10 @@ export function useSystemMonitor(
   const [processDetailPage, setProcessDetailPageState] = useState(DEFAULT_PROCESS_DETAIL.page);
   const remoteTotalsRef = useRef<{ rx: number; tx: number; at: number } | null>(null);
   const localTotalsRef = useRef<{ rx: number; tx: number; at: number } | null>(null);
+  const localInFlightRef = useRef(false);
+  const summaryInFlightRef = useRef(false);
+  const systemInfoInFlightRef = useRef(false);
+  const processDetailInFlightRef = useRef(false);
 
   const setProcessDetailQuery = useCallback((value: string) => {
     setProcessDetailPageState(DEFAULT_PROCESS_DETAIL.page);
@@ -141,72 +149,130 @@ export function useSystemMonitor(
 
   const refreshWorkspaceSummary = useCallback(async () => {
     if (!enabled || !sessionId || !includeSystemInfo) {
+      summaryInFlightRef.current = false;
       setState((prev) => ({
         ...prev,
+        connected: false,
+        error: null,
         summary: null,
         remoteTrend: [],
       }));
       remoteTotalsRef.current = null;
-      return;
+      return false;
     }
-    const snapshot = ensureApiValue(await getRemoteMonitorSummary(sessionId));
-    const trend = calculateTrend(
-      {
-        rx: snapshot.network.received,
-        tx: snapshot.network.transmitted,
-      },
-      remoteTotalsRef.current,
-    );
-    remoteTotalsRef.current = trend.totals;
-    setState((prev) => ({
-      ...prev,
-      connected: true,
-      error: null,
-      summary: snapshot,
-      remoteTrend: pushTrend(prev.remoteTrend, trend.point),
-    }));
+    if (summaryInFlightRef.current) {
+      return false;
+    }
+    summaryInFlightRef.current = true;
+    try {
+      const snapshot = ensureApiValue(await getRemoteMonitorSummary(sessionId));
+      const trend = calculateTrend(
+        {
+          rx: snapshot.network.received,
+          tx: snapshot.network.transmitted,
+        },
+        remoteTotalsRef.current,
+      );
+      remoteTotalsRef.current = trend.totals;
+      setState((prev) => ({
+        ...prev,
+        connected: true,
+        error: null,
+        summary: snapshot,
+        remoteTrend: pushTrend(prev.remoteTrend, trend.point),
+      }));
+      return true;
+    } catch (error) {
+      remoteTotalsRef.current = null;
+      setState((prev) => ({
+        ...prev,
+        connected: false,
+        error: toErrorMessage(error),
+        summary: null,
+        remoteTrend: [],
+      }));
+      return false;
+    } finally {
+      summaryInFlightRef.current = false;
+    }
   }, [enabled, includeSystemInfo, sessionId]);
 
   const refreshSystemInfoDetail = useCallback(async () => {
     if (!enabled || !sessionId || !systemInfoDetailOpen) {
+      systemInfoInFlightRef.current = false;
       setState((prev) => ({
         ...prev,
+        error: null,
         systemInfoDetail: null,
       }));
-      return;
+      return false;
     }
-    const snapshot = ensureApiValue(await getRemoteSystemInfo(sessionId));
-    setState((prev) => ({
-      ...prev,
-      connected: true,
-      error: null,
-      systemInfoDetail: snapshot,
-    }));
+    if (systemInfoInFlightRef.current) {
+      return false;
+    }
+    systemInfoInFlightRef.current = true;
+    try {
+      const snapshot = ensureApiValue(await getRemoteSystemInfo(sessionId));
+      setState((prev) => ({
+        ...prev,
+        connected: true,
+        error: null,
+        systemInfoDetail: snapshot,
+      }));
+      return true;
+    } catch (error) {
+      setState((prev) => ({
+        ...prev,
+        error: toErrorMessage(error),
+        systemInfoDetail: null,
+      }));
+      return false;
+    } finally {
+      systemInfoInFlightRef.current = false;
+    }
   }, [enabled, sessionId, systemInfoDetailOpen]);
 
   const refreshProcessDetail = useCallback(async () => {
     if (!enabled || !sessionId || !processManagerOpen) {
+      processDetailInFlightRef.current = false;
       setState((prev) => ({
         ...prev,
+        error: null,
         processDetailPage: null,
       }));
-      return;
+      return false;
     }
-    const page = ensureApiValue(await getRemoteProcessDetail({
-      sessionId,
-      query: processDetailQuery,
-      sortKey: processDetailSortKey,
-      sortDirection: processDetailSortDirection,
-      statusFilter: processDetailStatusFilter,
-      page: processDetailPage,
-      pageSize: DEFAULT_PROCESS_DETAIL.pageSize,
-    }));
-    setState((prev) => ({
-      ...prev,
-      connected: true,
-      error: null,
-      processDetailPage: page,
-    }));
+    if (processDetailInFlightRef.current) {
+      return false;
+    }
+    processDetailInFlightRef.current = true;
+    try {
+      const page = ensureApiValue(await getRemoteProcessDetail({
+        sessionId,
+        query: processDetailQuery,
+        sortKey: processDetailSortKey,
+        sortDirection: processDetailSortDirection,
+        statusFilter: processDetailStatusFilter,
+        page: processDetailPage,
+        pageSize: DEFAULT_PROCESS_DETAIL.pageSize,
+      }));
+      setState((prev) => ({
+        ...prev,
+        connected: true,
+        error: null,
+        processDetailPage: page,
+      }));
+      return true;
+    } catch (error) {
+      setState((prev) => ({
+        ...prev,
+        error: toErrorMessage(error),
+        processDetailPage: null,
+      }));
+      return false;
+    } finally {
+      processDetailInFlightRef.current = false;
+    }
   }, [
     enabled,
     processDetailPage,
@@ -233,6 +299,10 @@ export function useSystemMonitor(
 
     let disposed = false;
     const pullLocal = async () => {
+      if (localInFlightRef.current) {
+        return;
+      }
+      localInFlightRef.current = true;
       try {
         const snapshot = ensureApiValue(await getLocalSystemInfo());
         if (disposed) return;
@@ -251,6 +321,8 @@ export function useSystemMonitor(
         }));
       } catch {
         return;
+      } finally {
+        localInFlightRef.current = false;
       }
     };
 
@@ -263,108 +335,46 @@ export function useSystemMonitor(
   }, [enabled, includeLocal, monitorRefreshInterval]);
 
   useEffect(() => {
+    void refreshWorkspaceSummary();
     if (!enabled || !sessionId || !includeSystemInfo) {
-      remoteTotalsRef.current = null;
-      const timer = window.setTimeout(() => {
-        setState((prev) => ({
-          ...prev,
-          summary: null,
-          remoteTrend: [],
-        }));
-      }, 0);
-      return () => window.clearTimeout(timer);
+      return;
     }
 
-    const immediateTimer = window.setTimeout(() => {
-      void refreshWorkspaceSummary().catch((error) => {
-        setState((prev) => ({
-          ...prev,
-          error: error instanceof Error ? error.message : String(error),
-        }));
-      });
-    }, 0);
-
     const timer = window.setInterval(() => {
-      void refreshWorkspaceSummary().catch((error) => {
-        setState((prev) => ({
-          ...prev,
-          error: error instanceof Error ? error.message : String(error),
-        }));
-      });
+      void refreshWorkspaceSummary();
     }, monitorRefreshInterval);
 
     return () => {
-      window.clearTimeout(immediateTimer);
       window.clearInterval(timer);
     };
-  }, [enabled, includeLocal, includeSystemInfo, monitorRefreshInterval, refreshWorkspaceSummary, sessionId]);
+  }, [enabled, includeSystemInfo, monitorRefreshInterval, refreshWorkspaceSummary, sessionId]);
 
   useEffect(() => {
+    void refreshSystemInfoDetail();
     if (!enabled || !sessionId || !systemInfoDetailOpen) {
-      const timer = window.setTimeout(() => {
-        setState((prev) => ({
-          ...prev,
-          systemInfoDetail: null,
-        }));
-      }, 0);
-      return () => window.clearTimeout(timer);
+      return;
     }
 
-    const immediateTimer = window.setTimeout(() => {
-      void refreshSystemInfoDetail().catch((error) => {
-        setState((prev) => ({
-          ...prev,
-          error: error instanceof Error ? error.message : String(error),
-        }));
-      });
-    }, 0);
-
     const timer = window.setInterval(() => {
-      void refreshSystemInfoDetail().catch((error) => {
-        setState((prev) => ({
-          ...prev,
-          error: error instanceof Error ? error.message : String(error),
-        }));
-      });
+      void refreshSystemInfoDetail();
     }, monitorRefreshInterval);
 
     return () => {
-      window.clearTimeout(immediateTimer);
       window.clearInterval(timer);
     };
   }, [enabled, monitorRefreshInterval, refreshSystemInfoDetail, sessionId, systemInfoDetailOpen]);
 
   useEffect(() => {
+    void refreshProcessDetail();
     if (!enabled || !sessionId || !processManagerOpen) {
-      const timer = window.setTimeout(() => {
-        setState((prev) => ({
-          ...prev,
-          processDetailPage: null,
-        }));
-      }, 0);
-      return () => window.clearTimeout(timer);
+      return;
     }
 
-    const immediateTimer = window.setTimeout(() => {
-      void refreshProcessDetail().catch((error) => {
-        setState((prev) => ({
-          ...prev,
-          error: error instanceof Error ? error.message : String(error),
-        }));
-      });
-    }, 0);
-
     const timer = window.setInterval(() => {
-      void refreshProcessDetail().catch((error) => {
-        setState((prev) => ({
-          ...prev,
-          error: error instanceof Error ? error.message : String(error),
-        }));
-      });
+      void refreshProcessDetail();
     }, monitorRefreshInterval);
 
     return () => {
-      window.clearTimeout(immediateTimer);
       window.clearInterval(timer);
     };
   }, [enabled, monitorRefreshInterval, processManagerOpen, refreshProcessDetail, sessionId]);

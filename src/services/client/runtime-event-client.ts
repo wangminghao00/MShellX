@@ -8,31 +8,24 @@ import {
   TOPIC_RUNTIME_SESSION_STATUS,
   TOPIC_RUNTIME_TERMINAL_EVENT,
   type SessionStatusMessage,
-  type SocketConnectionState,
   type TerminalEventPayload,
   type TerminalSocketMessage,
 } from "./realtime-protocol";
 
 export type {
   SessionStatusMessage,
-  SocketConnectionState,
   TerminalEventPayload,
   TerminalSocketMessage,
 } from "./realtime-protocol";
 
 export interface RuntimeEventClient {
-  getState(): SocketConnectionState;
   subscribeTerminal(listener: (event: TerminalSocketMessage) => void): () => void;
   subscribeSessionStatus(
     listener: (event: SessionStatusMessage) => void,
   ): () => void;
-  subscribeState(listener: (state: SocketConnectionState) => void): () => void;
   sendTerminalWrite(sessionId: string, data: string): Promise<void>;
   sendTerminalResize(sessionId: string, rows: number, cols: number): Promise<void>;
   getTerminalSnapshot(sessionId: string): ReturnType<typeof getTerminalSessionSnapshot>;
-  setTerminalSessionPaused(sessionId: string, paused: boolean): void;
-  ensureConnected(): Promise<void>;
-  close(): void;
 }
 
 function subscribeTauriTopic<T>(
@@ -62,13 +55,6 @@ function subscribeTauriTopic<T>(
 }
 
 export const runtimeEventClient: RuntimeEventClient = {
-  getState() {
-    return "open";
-  },
-  subscribeState(listener) {
-    listener("open");
-    return () => undefined;
-  },
   async sendTerminalWrite(sessionId, data) {
     if (!data) {
       return;
@@ -97,14 +83,5 @@ export const runtimeEventClient: RuntimeEventClient = {
       TOPIC_RUNTIME_SESSION_STATUS,
       listener,
     );
-  },
-  setTerminalSessionPaused() {
-    return;
-  },
-  async ensureConnected() {
-    return;
-  },
-  close() {
-    return;
   },
 };

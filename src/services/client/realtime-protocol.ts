@@ -1,11 +1,3 @@
-import type {
-  MonitorSummarySnapshot,
-  ProcessDetailPage,
-  SystemInfoSnapshot,
-} from "@services/api/monitoring";
-
-export type SocketConnectionState = "connecting" | "open" | "closed";
-
 export type TerminalEventPayload = {
   seq: number;
   sessionId: string;
@@ -22,29 +14,6 @@ export type TerminalSocketMessage =
   | ({
       type: "terminalEvent";
     } & TerminalEventPayload);
-
-export type MonitorSocketMessage =
-  | {
-      type: "monitorSummary";
-      slotId: "workspace-summary";
-      sessionId: string;
-      generation: number;
-      snapshot: MonitorSummarySnapshot;
-    }
-  | {
-      type: "monitorSystemInfoDetail";
-      slotId: "system-info-detail";
-      sessionId: string;
-      generation: number;
-      snapshot: SystemInfoSnapshot;
-    }
-  | {
-      type: "monitorProcessDetail";
-      slotId: "process-manager-detail";
-      sessionId: string;
-      generation: number;
-      page: ProcessDetailPage;
-    };
 
 export type SessionStatusMessage = {
   type: "sessionStatus";

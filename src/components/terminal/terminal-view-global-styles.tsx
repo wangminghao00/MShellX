@@ -8,7 +8,7 @@ export function TerminalViewGlobalStyles({
   lineHeight,
 }: TerminalViewGlobalStylesProps) {
   return (
-    <style jsx global>{`
+    <style>{`
       .terminal-shell-host .xterm {
         height: 100%;
         padding: 0;

@@ -12,7 +12,7 @@ use crate::core::runtime_session::{
 };
 use crate::core::terminal::TerminalEventSnapshot;
 use crate::errors::{AppError, Result};
-use crate::infrastructure::realtime::RuntimeEventService;
+use crate::infrastructure::runtime_events::RuntimeEventService;
 use crate::infrastructure::startup::StartupVncViewerCliRequest;
 use crate::protocols::adapters::{
     MoshSessionAdapter, RdpSessionAdapter, RloginSessionAdapter, SerialSessionAdapter,
@@ -292,7 +292,7 @@ pub struct RuntimeSessionsApplicationService {
     telnet: TelnetClient,
     rdp: RdpClient,
     vnc: VncClient,
-    realtime: RuntimeEventService,
+    runtime_events: RuntimeEventService,
     monitoring: MonitoringApplicationService,
     startup_vnc_cli: Arc<Mutex<Option<StartupVncViewerCliRequest>>>,
 }
@@ -310,7 +310,7 @@ impl RuntimeSessionsApplicationService {
         telnet: TelnetClient,
         rdp: RdpClient,
         vnc: VncClient,
-        realtime: RuntimeEventService,
+        runtime_events: RuntimeEventService,
         monitoring: MonitoringApplicationService,
     ) -> Self {
         Self {
@@ -323,7 +323,7 @@ impl RuntimeSessionsApplicationService {
             telnet,
             rdp,
             vnc,
-            realtime,
+            runtime_events,
             monitoring,
             startup_vnc_cli: Arc::new(Mutex::new(StartupVncViewerCliRequest::from_process_args())),
         }
@@ -581,7 +581,7 @@ impl RuntimeSessionsApplicationService {
                 let session_id = self
                     .rdp
                     .connect(
-                        &self.realtime.app_handle()?,
+                        &self.runtime_events.app_handle()?,
                         build_rdp_request(&desktop_request),
                     )
                     .await?
@@ -628,7 +628,7 @@ impl RuntimeSessionsApplicationService {
                 let session_id = self
                     .vnc
                     .connect(
-                        &self.realtime.app_handle()?,
+                        &self.runtime_events.app_handle()?,
                         build_vnc_request(&desktop_request),
                     )
                     .await?
@@ -668,7 +668,7 @@ impl RuntimeSessionsApplicationService {
 
         let session_id = self
             .vnc
-            .connect(&self.realtime.app_handle()?, request.options.clone())
+            .connect(&self.runtime_events.app_handle()?, request.options.clone())
             .await?
             .session_id;
         let descriptor = self.register_vnc(
@@ -772,7 +772,7 @@ impl RuntimeSessionsApplicationService {
                 let session_id = self
                     .rdp
                     .connect(
-                        &self.realtime.app_handle()?,
+                        &self.runtime_events.app_handle()?,
                         RdpConnectOptions::from_connection(config),
                     )
                     .await?
@@ -796,7 +796,7 @@ impl RuntimeSessionsApplicationService {
                 let session_id = self
                     .vnc
                     .connect(
-                        &self.realtime.app_handle()?,
+                        &self.runtime_events.app_handle()?,
                         VncConnectOptions::from_connection(config),
                     )
                     .await?
@@ -842,7 +842,7 @@ impl RuntimeSessionsApplicationService {
         }
 
         if let Some(target_fps) = preferences.target_fps {
-            let app_handle = self.realtime.app_handle()?;
+            let app_handle = self.runtime_events.app_handle()?;
             match protocol {
                 ConnectionProtocol::Rdp => {
                     self.rdp
@@ -872,7 +872,7 @@ impl RuntimeSessionsApplicationService {
         let adapter = Arc::new(SshSessionAdapter::new(
             session_id.clone(),
             self.ssh.clone(),
-            self.realtime.clone(),
+            self.runtime_events.clone(),
         ));
         let descriptor = descriptor(
             session_id,
@@ -915,7 +915,7 @@ impl RuntimeSessionsApplicationService {
             session_id.clone(),
             self.mosh.clone(),
             self.ssh.clone(),
-            self.realtime.clone(),
+            self.runtime_events.clone(),
         ));
         let descriptor = descriptor(
             session_id,
@@ -954,7 +954,7 @@ impl RuntimeSessionsApplicationService {
         let adapter = Arc::new(TelnetSessionAdapter::new(
             session_id.clone(),
             self.telnet.clone(),
-            self.realtime.clone(),
+            self.runtime_events.clone(),
         ));
         let descriptor = descriptor(
             session_id,
@@ -990,7 +990,7 @@ impl RuntimeSessionsApplicationService {
         let adapter = Arc::new(RloginSessionAdapter::new(
             session_id.clone(),
             self.rlogin.clone(),
-            self.realtime.clone(),
+            self.runtime_events.clone(),
         ));
         let descriptor = descriptor(
             session_id,
@@ -1026,7 +1026,7 @@ impl RuntimeSessionsApplicationService {
         let adapter = Arc::new(SerialSessionAdapter::new(
             session_id.clone(),
             self.serial.clone(),
-            self.realtime.clone(),
+            self.runtime_events.clone(),
         ));
         let descriptor = descriptor(
             session_id,
@@ -1062,7 +1062,7 @@ impl RuntimeSessionsApplicationService {
         let adapter = Arc::new(RdpSessionAdapter::new(
             session_id.clone(),
             self.rdp.clone(),
-            self.realtime.clone(),
+            self.runtime_events.clone(),
         ));
         let descriptor = descriptor(
             session_id,
@@ -1098,7 +1098,7 @@ impl RuntimeSessionsApplicationService {
         let adapter = Arc::new(VncSessionAdapter::new(
             session_id.clone(),
             self.vnc.clone(),
-            self.realtime.clone(),
+            self.runtime_events.clone(),
         ));
         let descriptor = descriptor_owned(
             session_id,
@@ -1460,3 +1460,5 @@ fn parse_endpoint_list(value: Option<&str>) -> Vec<String> {
         .map(str::to_string)
         .collect()
 }
+
+

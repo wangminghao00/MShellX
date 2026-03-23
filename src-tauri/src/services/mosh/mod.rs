@@ -8,7 +8,7 @@ use dashmap::DashMap;
 use portable_pty::{native_pty_system, CommandBuilder, PtySize};
 
 use crate::errors::{AppError, Result};
-use crate::infrastructure::realtime::WebSocketService;
+use crate::infrastructure::runtime_events::RuntimeEventService;
 use crate::protocols::shared::terminal::{
     publish_terminal_closed, publish_terminal_connected, publish_terminal_error,
     publish_terminal_output,
@@ -64,14 +64,14 @@ struct MoshSessionState {
 
 #[derive(Debug, Clone)]
 pub struct MoshClient {
-    websocket: WebSocketService,
+    event_publisher: RuntimeEventService,
     sessions: Arc<DashMap<String, MoshSessionState>>,
 }
 
 impl MoshClient {
-    pub fn new(websocket: WebSocketService) -> Self {
+    pub fn new(event_publisher: RuntimeEventService) -> Self {
         Self {
-            websocket,
+            event_publisher,
             sessions: Arc::new(DashMap::new()),
         }
     }
@@ -118,7 +118,7 @@ impl MoshClient {
             },
         );
 
-        let websocket = self.websocket.clone();
+        let event_publisher = self.event_publisher.clone();
         let sessions = self.sessions.clone();
         let session_id_for_thread = session_id.clone();
         std::thread::spawn(move || {
@@ -129,7 +129,7 @@ impl MoshClient {
                 port,
                 &key,
                 input_rx,
-                websocket,
+                event_publisher,
                 sessions,
                 alive,
             );
@@ -221,7 +221,7 @@ fn run_mosh_session(
     port: u16,
     key: &str,
     input_rx: mpsc::Receiver<MoshInputEvent>,
-    websocket: WebSocketService,
+    event_publisher: RuntimeEventService,
     sessions: Arc<DashMap<String, MoshSessionState>>,
     alive: Arc<AtomicBool>,
 ) {
@@ -232,17 +232,17 @@ fn run_mosh_session(
         port,
         key,
         input_rx,
-        &websocket,
+        &event_publisher,
     ) {
         Ok(user_closed) => {
-            finalize_mosh_session(session_id, user_closed, None, &websocket, &sessions, &alive);
+            finalize_mosh_session(session_id, user_closed, None, &event_publisher, &sessions, &alive);
         }
         Err(error) => {
             finalize_mosh_session(
                 session_id,
                 false,
                 Some(error.to_string()),
-                &websocket,
+                &event_publisher,
                 &sessions,
                 &alive,
             );
@@ -257,7 +257,7 @@ fn run_mosh_loop(
     port: u16,
     key: &str,
     input_rx: mpsc::Receiver<MoshInputEvent>,
-    websocket: &WebSocketService,
+    event_publisher: &RuntimeEventService,
 ) -> Result<bool> {
     let pty_system = native_pty_system();
     let pty_pair = pty_system
@@ -285,7 +285,7 @@ fn run_mosh_loop(
         .spawn_command(command)
         .map_err(|error| AppError::Other(format!("Start mosh-client failed: {error}")))?;
 
-    publish_terminal_connected(websocket, session_id);
+    publish_terminal_connected(event_publisher, session_id);
 
     let mut reader = pty_pair
         .master
@@ -297,7 +297,7 @@ fn run_mosh_loop(
         .map_err(|error| AppError::Other(format!("Acquire MOSH PTY writer failed: {error}")))?;
 
     let session_id_for_output = session_id.to_string();
-    let websocket_for_output = websocket.clone();
+    let event_publisher_for_output = event_publisher.clone();
     let output_handle = std::thread::spawn(move || -> Result<()> {
         let mut buffer = [0_u8; 8192];
         loop {
@@ -308,7 +308,7 @@ fn run_mosh_loop(
                 break;
             }
             let output = String::from_utf8_lossy(&buffer[..read]).to_string();
-            publish_terminal_output(&websocket_for_output, &session_id_for_output, &output);
+            publish_terminal_output(&event_publisher_for_output, &session_id_for_output, &output);
         }
         Ok(())
     });
@@ -363,7 +363,7 @@ fn finalize_mosh_session(
     session_id: &str,
     user_closed: bool,
     error: Option<String>,
-    websocket: &WebSocketService,
+    event_publisher: &RuntimeEventService,
     sessions: &Arc<DashMap<String, MoshSessionState>>,
     alive: &Arc<AtomicBool>,
 ) {
@@ -372,9 +372,9 @@ fn finalize_mosh_session(
     }
     sessions.remove(session_id);
     if let Some(detail) = error {
-        publish_terminal_error(websocket, session_id, &format!("runtime:mosh:{detail}"));
+        publish_terminal_error(event_publisher, session_id, &format!("runtime:mosh:{detail}"));
     }
-    publish_terminal_closed(websocket, session_id, user_closed);
+    publish_terminal_closed(event_publisher, session_id, user_closed);
 }
 
 fn build_ssh_bootstrap_options(options: &MoshConnectionOptions) -> SshConnectionOptions {
@@ -458,3 +458,6 @@ fn resolve_mosh_client_path() -> Result<PathBuf> {
         "MOSH client executable was not found in PATH. Install mosh-client first.".to_string(),
     ))
 }
+
+
+

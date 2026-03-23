@@ -10,8 +10,6 @@ import { HelpSettingsPanel } from "@components/settings/help-settings-panel";
 
 type SettingsRootScreenProps = {
   pathname: string;
-  active?: boolean;
-  preloaded?: boolean;
 };
 
 function resolveSettingsSection(pathname: string): SettingsSection {

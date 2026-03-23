@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { useSearchParams } from "@hooks/app/app-navigation";
+import { useAppSearchParams } from "@hooks/app/router-navigation";
 import { toast } from "sonner";
 import { useI18n } from "@hooks/app/use-i18n";
 import { useSystemMonitor } from "@hooks/runtime/use-system-monitor";
@@ -28,13 +28,12 @@ type TerminalTab = WorkspaceTerminalTab;
 
 type WorkspacePageContentProps = {
   active?: boolean;
-  preloaded?: boolean;
 };
 
 export function WorkspacePageContent({
   active = true,
 }: WorkspacePageContentProps) {
-  const searchParams = useSearchParams();
+  const searchParams = useAppSearchParams();
   const { t, isEnglish, locale } = useI18n();
   const lowPerfMode = useConfigStore((state) => state.config.lowPerfMode === true);
   const fontSize = useConfigStore((state) =>
@@ -119,9 +118,10 @@ export function WorkspacePageContent({
   });
   const [copiedIp, setCopiedIp] = useState(false);
   const effectiveSummary = summary;
+  const hasRemoteSummary = Boolean(activeMonitorSessionId && effectiveSummary);
   const latestLocalTrend = localTrend.at(-1);
   const selectedNode = useMemo(() => {
-    const latestTrend = remoteTrend.at(-1);
+    const latestTrend = hasRemoteSummary ? remoteTrend.at(-1) : null;
     const cpuUsage = Number.isFinite(effectiveSummary?.cpu.usage)
       ? Math.max(
           0,
@@ -134,8 +134,8 @@ export function WorkspacePageContent({
 
     return {
       id: activeTerminal?.nodeId ?? "active-node",
-      name: activeTerminal?.nodeName ?? "Remote Node",
-      ip: activeTerminal?.nodeIp ?? "127.0.0.1",
+      name: activeTerminal?.nodeName ?? t("ui.noData"),
+      ip: activeTerminal?.nodeIp ?? t("ui.noData"),
       os: "Linux",
       cpu: cpuUsage,
       memory: effectiveSummary?.memory.total
@@ -152,19 +152,21 @@ export function WorkspacePageContent({
               100,
           )
         : 0,
-      uptime: formatUptime(effectiveSummary?.uptime ?? 0),
-      load: effectiveSummary?.loadAverage ?? "0.00, 0.00, 0.00",
-      networkRx: formatRate(latestTrend?.rx ?? 0),
-      networkTx: formatRate(latestTrend?.tx ?? 0),
+      uptime: hasRemoteSummary ? formatUptime(effectiveSummary?.uptime ?? 0) : t("ui.noData"),
+      load: hasRemoteSummary ? (effectiveSummary?.loadAverage ?? t("ui.noData")) : t("ui.noData"),
+      networkRx: latestTrend ? formatRate(latestTrend.rx) : t("ui.noData"),
+      networkTx: latestTrend ? formatRate(latestTrend.tx) : t("ui.noData"),
     };
   }, [
     activeTerminal?.nodeId,
     activeTerminal?.nodeIp,
     activeTerminal?.nodeName,
     effectiveSummary,
+    hasRemoteSummary,
     remoteTrend,
+    t,
   ]);
-  const selectedNodeIp = selectedNode.ip;
+  const selectedNodeIp = activeTerminal?.nodeIp ?? "";
 
   const {
     connectionSearch,
@@ -280,6 +282,10 @@ export function WorkspacePageContent({
   });
 
   const copyIp = () => {
+    if (!activeTerminal?.nodeIp) {
+      toast.info(t("ui.noData"));
+      return;
+    }
     navigator.clipboard.writeText(selectedNode.ip);
     setCopiedIp(true);
     toast.success(t("workspace.ipCopied"));
@@ -295,9 +301,10 @@ export function WorkspacePageContent({
       resizeState={resizeState}
       outerLeftWidth={outerLeftWidth}
       selectedNode={selectedNode}
+      hasRemoteSummary={hasRemoteSummary}
       hostNetwork={{
-        rx: formatRate(latestLocalTrend?.rx ?? 0),
-        tx: formatRate(latestLocalTrend?.tx ?? 0),
+        rx: latestLocalTrend ? formatRate(latestLocalTrend.rx) : t("ui.noData"),
+        tx: latestLocalTrend ? formatRate(latestLocalTrend.tx) : t("ui.noData"),
       }}
       remoteTrend={remoteTrend}
       disks={disks}
@@ -361,6 +368,7 @@ export function WorkspacePageContent({
     />
   );
 }
+
 
 
 

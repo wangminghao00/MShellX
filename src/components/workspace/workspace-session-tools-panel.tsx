@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "@hooks/app/app-navigation";
+import { useAppNavigate } from "@hooks/app/router-navigation";
 import { useMemo, useState } from "react";
 import {
   Activity,
@@ -45,12 +45,12 @@ type WorkspaceSessionToolsPanelProps = {
 };
 
 function escapeShellSingleQuotes(value: string) {
-  return value.replace(/'/g, `'\"'\"'`);
+  return value.replace(/'/g, `'"'"'`);
 }
 
 function buildTracerouteCommand(target: string) {
   const safeTarget = escapeShellSingleQuotes(target.trim() || "223.5.5.5");
-  return `sh -lc 'target='\"'\"'${safeTarget}'\"'\"'; if command -v traceroute >/dev/null 2>&1; then traceroute -m 8 \"$target\"; elif command -v tracepath >/dev/null 2>&1; then tracepath \"$target\"; elif command -v ping >/dev/null 2>&1; then ping -c 4 \"$target\"; else echo traceroute/tracepath/ping unavailable; fi'`;
+  return `sh -lc 'target='"'"'${safeTarget}'"'"'; if command -v traceroute >/dev/null 2>&1; then traceroute -m 8 "$target"; elif command -v tracepath >/dev/null 2>&1; then tracepath "$target"; elif command -v ping >/dev/null 2>&1; then ping -c 4 "$target"; else echo traceroute/tracepath/ping unavailable; fi'`;
 }
 
 export function WorkspaceSessionToolsPanel({
@@ -65,7 +65,7 @@ export function WorkspaceSessionToolsPanel({
   onRunTerminalCommand,
 }: WorkspaceSessionToolsPanelProps) {
   const { t, locale } = useI18n();
-  const router = useRouter();
+  const router = useAppNavigate();
   const [runningAction, setRunningAction] = useState<"traceroute" | null>(null);
   const allTransfers = useSftpTransferStore((state) => state.transfers);
   const setTransfers = useSftpTransferStore((state) => state.setTransfers);
@@ -493,4 +493,5 @@ export function WorkspaceSessionToolsPanel({
     </section>
   );
 }
+
 

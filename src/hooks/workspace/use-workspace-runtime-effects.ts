@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from "react";
-import type { ReadonlyURLSearchParams } from "@hooks/app/app-navigation";
+import type { ReadonlyURLSearchParams } from "@hooks/app/router-navigation";
 import { toast } from "sonner";
 import { ensureApiSuccess, ensureApiValue } from "@services/client/tauri-client";
 import {
@@ -447,6 +447,7 @@ export function useWorkspaceRuntimeEffects({
     };
   }, [active, performAutoReconnect]);
 }
+
 
 
 

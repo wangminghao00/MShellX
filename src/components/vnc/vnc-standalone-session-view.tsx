@@ -2,7 +2,7 @@
 
 import { Channel } from "@tauri-apps/api/core";
 import { Camera, Expand, Pause, Play, RefreshCcw, RotateCcw, Video } from "lucide-react";
-import { type CSSProperties, type KeyboardEvent, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@components/ui/button";
 import { Input } from "@components/ui/input";
 import { useConfigStore } from "@stores/config/use-config-store";
@@ -85,7 +85,7 @@ export function VncStandaloneSessionView({
     setStatusMessage(error instanceof Error ? error.message : String(error));
   };
 
-  const syncCursorOverlay = useEffectEvent(() => {
+  const syncCursorOverlay = useCallback(() => {
     const surface = surfaceRef.current;
     const canvas = canvasRef.current;
     const overlay = cursorOverlayRef.current;
@@ -113,7 +113,7 @@ export function VncStandaloneSessionView({
     overlay.style.width = `${Math.max(1, Math.round(cursor.width * scaleX))}px`;
     overlay.style.height = `${Math.max(1, Math.round(cursor.height * scaleY))}px`;
     surface.style.cursor = "none";
-  });
+  }, []);
 
   useEffect(() => {
     if (!connectionId) {
@@ -257,7 +257,7 @@ export function VncStandaloneSessionView({
       coordinator.destroy();
       coordinatorRef.current = null;
     };
-  }, [lowPerfMode, sessionId, snapshotPollIntervalMs]);
+  }, [lowPerfMode, sessionId, snapshotPollIntervalMs, syncCursorOverlay]);
 
   useEffect(() => {
     const onBlur = () => {
@@ -290,7 +290,7 @@ export function VncStandaloneSessionView({
 
   useEffect(() => {
     syncCursorOverlay();
-  });
+  }, [syncCursorOverlay]);
 
   const remoteWidth = snapshot?.metadata.width ?? viewerStats.surface.width;
   const remoteHeight = snapshot?.metadata.height ?? viewerStats.surface.height;

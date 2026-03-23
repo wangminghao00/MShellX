@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "@hooks/app/app-navigation";
+import { useAppNavigate } from "@hooks/app/router-navigation";
 import type { MouseEvent as ReactMouseEvent, MutableRefObject, ReactNode } from "react";
 import { AnimatePresence, motion, type Transition } from "framer-motion";
 import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
@@ -156,7 +156,7 @@ export function WorkspaceRightPanelContent({
   pasteToActiveTerminal,
   applyHistoryCommand,
 }: WorkspaceRightPanelContentProps) {
-  const router = useRouter();
+  const router = useAppNavigate();
   const activeTerminalSearchState = activeTerminal?.search ?? {
     query: "",
     activeMatchIndex: 0,
@@ -442,4 +442,5 @@ export function WorkspaceRightPanelContent({
     </div>
   );
 }
+
 

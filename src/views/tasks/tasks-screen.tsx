@@ -35,7 +35,6 @@ import type {
 
 type TasksScreenProps = {
   active?: boolean;
-  preloaded?: boolean;
 };
 
 export default function TasksPage({

@@ -8,7 +8,7 @@ use tokio::sync::{mpsc, Mutex};
 use tokio::time::timeout;
 
 use crate::errors::{AppError, Result};
-use crate::infrastructure::realtime::WebSocketService;
+use crate::infrastructure::runtime_events::RuntimeEventService;
 
 const TCP_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -54,22 +54,22 @@ pub fn normalize_terminal_outbound(data: &[u8]) -> Vec<u8> {
     output
 }
 
-pub fn publish_terminal_connected(websocket: &WebSocketService, session_id: &str) {
-    websocket.broadcast_terminal_event(session_id, "status", "connected");
+pub fn publish_terminal_connected(event_publisher: &RuntimeEventService, session_id: &str) {
+    event_publisher.broadcast_terminal_event(session_id, "status", "connected");
 }
 
-pub fn publish_terminal_output(websocket: &WebSocketService, session_id: &str, output: &str) {
+pub fn publish_terminal_output(event_publisher: &RuntimeEventService, session_id: &str, output: &str) {
     if !output.is_empty() {
-        websocket.broadcast_terminal_event(session_id, "output", output);
+        event_publisher.broadcast_terminal_event(session_id, "output", output);
     }
 }
 
-pub fn publish_terminal_error(websocket: &WebSocketService, session_id: &str, detail: &str) {
-    websocket.broadcast_terminal_event(session_id, "error", detail);
+pub fn publish_terminal_error(event_publisher: &RuntimeEventService, session_id: &str, detail: &str) {
+    event_publisher.broadcast_terminal_event(session_id, "error", detail);
 }
 
-pub fn publish_terminal_closed(websocket: &WebSocketService, session_id: &str, user_closed: bool) {
-    websocket.broadcast_terminal_event(
+pub fn publish_terminal_closed(event_publisher: &RuntimeEventService, session_id: &str, user_closed: bool) {
+    event_publisher.broadcast_terminal_event(
         session_id,
         "status",
         if user_closed { "closed:user" } else { "closed" },
@@ -114,7 +114,7 @@ pub async fn run_tcp_terminal_loop<ReadFn, CleanupFn>(
     mut reader: OwnedReadHalf,
     writer: Arc<Mutex<OwnedWriteHalf>>,
     mut input_rx: mpsc::UnboundedReceiver<TcpTerminalInputEvent>,
-    websocket: WebSocketService,
+    event_publisher: RuntimeEventService,
     protocol: &'static str,
     mut on_read: ReadFn,
     cleanup: CleanupFn,
@@ -135,7 +135,7 @@ pub async fn run_tcp_terminal_loop<ReadFn, CleanupFn>(
                         let normalized = normalize_terminal_outbound(&data);
                         if let Err(error) = locked.write_all(&normalized).await {
                             publish_terminal_error(
-                                &websocket,
+                                &event_publisher,
                                 &session_id,
                                 &classify_network_terminal_error(protocol, &error.to_string()),
                             );
@@ -157,18 +157,18 @@ pub async fn run_tcp_terminal_loop<ReadFn, CleanupFn>(
                             let mut locked = writer.lock().await;
                             if let Err(error) = locked.write_all(&outcome.reply).await {
                                 publish_terminal_error(
-                                    &websocket,
+                                    &event_publisher,
                                     &session_id,
                                     &classify_network_terminal_error(protocol, &error.to_string()),
                                 );
                                 break;
                             }
                         }
-                        publish_terminal_output(&websocket, &session_id, &outcome.output);
+                        publish_terminal_output(&event_publisher, &session_id, &outcome.output);
                     }
                     Err(error) => {
                         publish_terminal_error(
-                            &websocket,
+                            &event_publisher,
                             &session_id,
                             &classify_network_terminal_error(protocol, &error.to_string()),
                         );
@@ -180,5 +180,8 @@ pub async fn run_tcp_terminal_loop<ReadFn, CleanupFn>(
     }
 
     cleanup(&session_id);
-    publish_terminal_closed(&websocket, &session_id, user_closed);
+    publish_terminal_closed(&event_publisher, &session_id, user_closed);
 }
+
+
+

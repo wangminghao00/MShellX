@@ -14,6 +14,8 @@ import {
   normalizeAccentTonePreset,
   normalizeAnimationPreset,
   getThemeMatchedShellBackground,
+  normalizeShellBackgroundImage,
+  normalizeShellBackgroundPreset,
   normalizeFontSize,
   normalizeGridIntensityPreset,
   normalizeHoverEffectPreset,
@@ -164,13 +166,27 @@ export function useConfigSync() {
 
   useEffect(() => {
     const theme = config.theme ?? DEFAULT_CONFIG.theme;
-    const preset = getThemeMatchedShellBackground(theme);
-    document.documentElement.setAttribute("data-app-shell-bg", preset);
-  }, [config.theme]);
+    const preset = normalizeShellBackgroundPreset(
+      config.shellBackgroundPreset ?? getThemeMatchedShellBackground(theme),
+    );
+    const customImage = normalizeShellBackgroundImage(config.shellBackgroundImage);
+    const effectivePreset =
+      preset === "custom" && !customImage
+        ? getThemeMatchedShellBackground(theme)
+        : preset;
 
-  useEffect(() => {
+    document.documentElement.setAttribute("data-app-shell-bg", effectivePreset);
+
+    if (effectivePreset === "custom" && customImage) {
+      document.documentElement.style.setProperty(
+        "--app-shell-custom-bg",
+        `url("${customImage}")`,
+      );
+      return;
+    }
+
     document.documentElement.style.removeProperty("--app-shell-custom-bg");
-  }, [config.theme, config.shellBackgroundImage]);
+  }, [config.theme, config.shellBackgroundImage, config.shellBackgroundPreset]);
 
   useEffect(() => {
     const colorPreset = normalizeTerminalColorPreset(

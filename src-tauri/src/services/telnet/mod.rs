@@ -4,7 +4,7 @@ use dashmap::DashMap;
 use tokio::sync::{mpsc, Mutex};
 
 use crate::errors::{AppError, Result};
-use crate::infrastructure::realtime::WebSocketService;
+use crate::infrastructure::runtime_events::RuntimeEventService;
 use crate::protocols::shared::desktop::DesktopProxyOptions;
 use crate::protocols::shared::terminal::{
     publish_terminal_connected, run_tcp_terminal_loop, TcpTerminalInputEvent,
@@ -29,14 +29,14 @@ struct TelnetSessionState {
 
 #[derive(Debug, Clone)]
 pub struct TelnetClient {
-    websocket: WebSocketService,
+    event_publisher: RuntimeEventService,
     sessions: Arc<DashMap<String, TelnetSessionState>>,
 }
 
 impl TelnetClient {
-    pub fn new(websocket: WebSocketService) -> Self {
+    pub fn new(event_publisher: RuntimeEventService) -> Self {
         Self {
-            websocket,
+            event_publisher,
             sessions: Arc::new(DashMap::new()),
         }
     }
@@ -58,7 +58,7 @@ impl TelnetClient {
         port: u16,
         proxy: Option<DesktopProxyOptions>,
     ) -> Result<TelnetSessionInfo> {
-        publish_terminal_connected(&self.websocket, &session_id);
+        publish_terminal_connected(&self.event_publisher, &session_id);
 
         let stream = connect_tcp_async(
             host,
@@ -85,7 +85,7 @@ impl TelnetClient {
             },
         );
 
-        let websocket = self.websocket.clone();
+        let event_publisher = self.event_publisher.clone();
         let sessions = self.sessions.clone();
         let session_id_for_task = session_id.clone();
         tokio::spawn(run_tcp_terminal_loop(
@@ -93,7 +93,7 @@ impl TelnetClient {
             reader,
             writer,
             input_rx,
-            websocket,
+            event_publisher,
             "telnet",
             parse_telnet_frame,
             move |id| {
@@ -234,3 +234,6 @@ fn parse_telnet_frame(data: &[u8]) -> TcpTerminalReadOutcome {
         reply,
     }
 }
+
+
+

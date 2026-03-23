@@ -1,17 +1,18 @@
 "use client";
 
-import dynamic from "@utils/dynamic";
+import { Suspense, lazy, useSyncExternalStore } from "react";
 import { Bot } from "lucide-react";
-import { useSyncExternalStore } from "react";
 import { useI18n } from "@hooks/app/use-i18n";
 import { useAIAssistantStore } from "@stores/assistant/use-ai-assistant-store";
 import { useConfigStore } from "@stores/config/use-config-store";
 import { cn } from "@utils/cn";
 import { useAIAssistantDrag } from "./ai-assistant-drag";
 
-const GlobalAIAssistantPanel = dynamic(
-  () => import("./global-ai-assistant-panel").then((mod) => mod.GlobalAIAssistantPanel),
-  { ssr: false },
+const GlobalAIAssistantPanel = lazy(
+  () =>
+    import("./global-ai-assistant-panel").then((mod) => ({
+      default: mod.GlobalAIAssistantPanel,
+    })),
 );
 
 const SSR_FALLBACK_POSITION = { x: 24, y: 96 };
@@ -61,7 +62,11 @@ export function GlobalAIAssistantEntry() {
         <Bot className="h-5 w-5" />
       </button>
 
-      {hydrated && windowState.open && !windowState.minimized ? <GlobalAIAssistantPanel /> : null}
+      {hydrated && windowState.open && !windowState.minimized ? (
+        <Suspense fallback={null}>
+          <GlobalAIAssistantPanel />
+        </Suspense>
+      ) : null}
     </>
   );
 }

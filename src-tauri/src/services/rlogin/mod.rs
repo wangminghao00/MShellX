@@ -5,7 +5,7 @@ use tokio::io::AsyncWriteExt;
 use tokio::sync::{mpsc, Mutex};
 
 use crate::errors::{AppError, Result};
-use crate::infrastructure::realtime::WebSocketService;
+use crate::infrastructure::runtime_events::RuntimeEventService;
 use crate::protocols::shared::desktop::DesktopProxyOptions;
 use crate::protocols::shared::terminal::{
     publish_terminal_connected, run_tcp_terminal_loop, TcpTerminalInputEvent,
@@ -31,14 +31,14 @@ struct RloginSessionState {
 
 #[derive(Debug, Clone)]
 pub struct RloginClient {
-    websocket: WebSocketService,
+    event_publisher: RuntimeEventService,
     sessions: Arc<DashMap<String, RloginSessionState>>,
 }
 
 impl RloginClient {
-    pub fn new(websocket: WebSocketService) -> Self {
+    pub fn new(event_publisher: RuntimeEventService) -> Self {
         Self {
-            websocket,
+            event_publisher,
             sessions: Arc::new(DashMap::new()),
         }
     }
@@ -98,9 +98,9 @@ impl RloginClient {
             })?;
         }
 
-        publish_terminal_connected(&self.websocket, &session_id);
+        publish_terminal_connected(&self.event_publisher, &session_id);
 
-        let websocket = self.websocket.clone();
+        let event_publisher = self.event_publisher.clone();
         let sessions = self.sessions.clone();
         let session_id_for_task = session_id.clone();
         tokio::spawn(run_tcp_terminal_loop(
@@ -108,7 +108,7 @@ impl RloginClient {
             reader,
             writer,
             input_rx,
-            websocket,
+            event_publisher,
             "rlogin",
             parse_rlogin_frame,
             move |id| {
@@ -197,3 +197,6 @@ fn parse_rlogin_frame(data: &[u8]) -> TcpTerminalReadOutcome {
         reply: Vec::new(),
     }
 }
+
+
+

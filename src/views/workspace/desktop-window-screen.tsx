@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef } from "react";
-import { useRouter, useSearchParams } from "@hooks/app/app-navigation";
+import { useAppNavigate, useAppSearchParams } from "@hooks/app/router-navigation";
 import { Button } from "@components/ui/button";
 import { WorkspaceDesktopView } from "@components/workspace/workspace-desktop-view";
 import { VncStandaloneSessionView } from "@components/vnc/vnc-standalone-session-view";
@@ -12,8 +12,8 @@ import { ensureApiSuccess } from "@services/client/tauri-client";
 type DesktopProtocol = "vnc" | "rdp";
 
 function WorkspaceDesktopWindowContent() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
+  const router = useAppNavigate();
+  const searchParams = useAppSearchParams();
   const { t, locale } = useI18n();
   const sessionId = searchParams.get("sessionId")?.trim() ?? "";
   const connectionId = searchParams.get("connectionId")?.trim() ?? null;
@@ -209,6 +209,7 @@ export default function WorkspaceDesktopWindowPage() {
     </Suspense>
   );
 }
+
 
 
 

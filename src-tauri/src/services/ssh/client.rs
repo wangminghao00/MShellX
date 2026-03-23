@@ -8,7 +8,7 @@ use tauri::AppHandle;
 
 use crate::core::runtime_session::RemoteExecResult;
 use crate::errors::{AppError, Result};
-use crate::infrastructure::realtime::WebSocketService;
+use crate::infrastructure::runtime_events::RuntimeEventService;
 use crate::protocols::shared::sftp::{SftpFileInfo, TransferQueue, TransferTaskStatus};
 use crate::utils;
 
@@ -22,7 +22,7 @@ use super::types::{
 
 #[derive(Clone)]
 pub struct SshClient {
-    pub(crate) realtime: WebSocketService,
+    pub(crate) runtime_events: RuntimeEventService,
     pub(crate) sessions: Arc<DashMap<String, Arc<ManagedSession>>>,
     pub(crate) forwards: Arc<DashMap<String, PortForwardHandle>>,
     pub(crate) transfer_queue: TransferQueue,
@@ -30,9 +30,9 @@ pub struct SshClient {
 
 impl SshClient {
     #[must_use]
-    pub fn new(realtime: WebSocketService) -> Self {
+    pub fn new(runtime_events: RuntimeEventService) -> Self {
         Self {
-            realtime,
+            runtime_events,
             sessions: Arc::new(DashMap::new()),
             forwards: Arc::new(DashMap::new()),
             transfer_queue: TransferQueue::new(3),
@@ -42,7 +42,7 @@ impl SshClient {
     pub async fn connect(&self, opts: SshConnectionOptions) -> Result<String> {
         let session_id = utils::generate_id();
         let state = SshSessionState::from(opts);
-        let runtime = ConnectionRuntime::create(&session_id, &state, self.realtime.clone()).await?;
+        let runtime = ConnectionRuntime::create(&session_id, &state, self.runtime_events.clone()).await?;
 
         self.sessions.insert(
             session_id.clone(),
@@ -91,7 +91,7 @@ impl SshClient {
             .collect::<Vec<_>>();
 
         let new_runtime =
-            ConnectionRuntime::create(session_id, &session.state, self.realtime.clone()).await?;
+            ConnectionRuntime::create(session_id, &session.state, self.runtime_events.clone()).await?;
         let old_runtime = {
             let mut runtime = session.runtime.write().await;
             let old = runtime.clone();
@@ -237,7 +237,7 @@ impl SshClient {
 
     pub async fn get_shell_event_snapshot(&self, session_id: &str) -> Result<ShellEventSnapshot> {
         let _ = self.get_runtime(session_id).await?;
-        Ok(self.realtime.snapshot_buffer(session_id))
+        Ok(self.runtime_events.snapshot_buffer(session_id))
     }
 
     pub async fn start_local_forward(
@@ -432,3 +432,6 @@ fn build_exec_result(
         signal,
     }
 }
+
+
+

@@ -4,15 +4,7 @@ import { useMemo } from "react";
 import { ArrowUpRight, BookOpenText, HelpCircle, LifeBuoy, Rocket, ShieldCheck, Trash2 } from "lucide-react";
 import { useI18n } from "@hooks/app/use-i18n";
 
-type HelpScreenProps = {
-  active?: boolean;
-  preloaded?: boolean;
-};
-
-export default function HelpPage({
-  active: _active = true,
-}: HelpScreenProps) {
-  void _active;
+export default function HelpPage() {
   const { isEnglish } = useI18n();
 
   const labels = useMemo(

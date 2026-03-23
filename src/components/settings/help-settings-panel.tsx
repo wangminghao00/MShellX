@@ -1,13 +1,13 @@
 "use client";
 
-import { useRouter } from "@hooks/app/app-navigation";
+import { useAppNavigate } from "@hooks/app/router-navigation";
 import { useLogs } from "@hooks/runtime/use-logs";
 import { SettingsChoice, SettingsGroup, SettingsInfoList, SettingsPane, SettingsToggle } from "./settings-primitives";
 import { useI18n } from "@hooks/app/use-i18n";
 import { useConfigStore } from "@stores/config/use-config-store";
 
 export function HelpSettingsPanel() {
-  const router = useRouter();
+  const router = useAppNavigate();
   const { t } = useI18n();
   const { logs } = useLogs();
   const { config, updateConfig } = useConfigStore();
@@ -89,4 +89,5 @@ export function HelpSettingsPanel() {
     </div>
   );
 }
+
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname, useRouter } from "@hooks/app/app-navigation";
+import { useAppPathname, useAppNavigate } from "@hooks/app/router-navigation";
 import {
   AlarmClock,
   FolderTree,
@@ -31,8 +31,8 @@ export function GlobalQuickPanelContent({
   open,
   onClose,
 }: GlobalQuickPanelContentProps) {
-  const router = useRouter();
-  const pathname = usePathname();
+  const router = useAppNavigate();
+  const pathname = useAppPathname();
   const { t, isEnglish } = useI18n();
   const { duration, ease } = useAnimationConfig();
   const lowPerfMode = useConfigStore((state) => state.config.lowPerfMode === true);
@@ -187,4 +187,5 @@ export function GlobalQuickPanelContent({
     </>
   );
 }
+
 

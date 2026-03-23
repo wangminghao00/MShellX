@@ -13,7 +13,7 @@ use crate::db;
 use crate::errors::Result;
 use crate::infrastructure::logging::LoggerService;
 use crate::infrastructure::monitoring::SystemMonitor;
-use crate::infrastructure::realtime::RuntimeEventService;
+use crate::infrastructure::runtime_events::RuntimeEventService;
 use crate::protocols::adapters::SshEphemeralExecPort;
 use crate::services::{
     ConnectionService, MoshClient, RdpClient, RloginClient, SchedulerService, SerialClient,
@@ -32,7 +32,7 @@ pub struct DaemonContext {
     port_forwards: PortForwardsApplicationService,
     monitoring: MonitoringApplicationService,
     scheduler: SchedulerApplicationService,
-    realtime: RuntimeEventService,
+    runtime_events: RuntimeEventService,
     workspace_windows: WorkspaceWindowsApplicationService,
 }
 
@@ -45,12 +45,12 @@ impl DaemonContext {
         let connection_service = ConnectionService::new();
         let logger_service = LoggerService::new();
         let monitor = SystemMonitor::new();
-        let realtime = RuntimeEventService::new(registry.clone(), monitor.clone());
-        let ssh = SshClient::new(realtime.clone());
-        let mosh = MoshClient::new(realtime.clone());
-        let rlogin = RloginClient::new(realtime.clone());
-        let serial = SerialClient::new(realtime.clone());
-        let telnet = TelnetClient::new(realtime.clone());
+        let runtime_events = RuntimeEventService::new(registry.clone(), monitor.clone());
+        let ssh = SshClient::new(runtime_events.clone());
+        let mosh = MoshClient::new(runtime_events.clone());
+        let rlogin = RloginClient::new(runtime_events.clone());
+        let serial = SerialClient::new(runtime_events.clone());
+        let telnet = TelnetClient::new(runtime_events.clone());
         let rdp = RdpClient::new();
         let vnc = VncClient::new(VncTrustStore::new());
         let monitoring = MonitoringApplicationService::new(monitor, registry.clone());
@@ -65,7 +65,7 @@ impl DaemonContext {
             telnet.clone(),
             rdp.clone(),
             vnc.clone(),
-            realtime.clone(),
+            runtime_events.clone(),
             monitoring.clone(),
         );
 
@@ -79,7 +79,7 @@ impl DaemonContext {
         let port_forwards = PortForwardsApplicationService::new(registry.clone());
         let scheduler = SchedulerApplicationService::new(SchedulerService::new(
             connection_service,
-            Arc::new(SshEphemeralExecPort::new(ssh, realtime.clone())),
+            Arc::new(SshEphemeralExecPort::new(ssh, runtime_events.clone())),
         ));
         let workspace_windows = WorkspaceWindowsApplicationService::new();
 
@@ -94,7 +94,7 @@ impl DaemonContext {
             port_forwards,
             monitoring,
             scheduler,
-            realtime,
+            runtime_events,
             workspace_windows,
         })
     }
@@ -139,8 +139,8 @@ impl DaemonContext {
         &self.scheduler
     }
 
-    pub fn realtime(&self) -> &RuntimeEventService {
-        &self.realtime
+    pub fn runtime_events(&self) -> &RuntimeEventService {
+        &self.runtime_events
     }
 
     pub fn workspace_windows(&self) -> &WorkspaceWindowsApplicationService {
@@ -168,4 +168,6 @@ impl DaemonContext {
         Ok(())
     }
 }
+
+
 

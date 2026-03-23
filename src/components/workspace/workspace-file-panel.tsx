@@ -1,5 +1,5 @@
 "use client";
-import { useRouter } from "@hooks/app/app-navigation";
+import { useAppNavigate } from "@hooks/app/router-navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useSFTP } from "@hooks/runtime/use-sftp";
@@ -61,7 +61,7 @@ export function WorkspaceFilePanel({
   onApplyHistoryCommand,
 }: WorkspaceFilePanelProps) {
   const { t } = useI18n();
-  const router = useRouter();
+  const router = useAppNavigate();
   const [pathInput, setPathInput] = useState("/");
   const [nameQuery, setNameQuery] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("name");
@@ -615,6 +615,7 @@ export function WorkspaceFilePanel({
     </section>
   );
 }
+
 
 
 

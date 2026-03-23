@@ -57,7 +57,6 @@ function resolvePageForScript(scripts: ScriptRecord[], selectedId: string | null
 
 type ScriptsScreenProps = {
   active?: boolean;
-  preloaded?: boolean;
 };
 
 const LARGE_LIST_PAGE_SIZE = 50;

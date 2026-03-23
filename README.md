@@ -160,6 +160,8 @@ Web-only development:
 pnpm dev:web
 ```
 
+The frontend runs on Vite and React Router in the current repository state.
+
 ### 4. Build And Checks
 
 ```bash
@@ -206,7 +208,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\measure-home-memory.ps1
 
 ## Repository Layout
 
-- `src/app`: route entrypoints
+- `src/app`: Vite app entry, router, and shell frame
 - `src/views`: page-level screen composition
 - `src/components`: reusable UI and domain components
 - `src/hooks`: runtime and page behavior

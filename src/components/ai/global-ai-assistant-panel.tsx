@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { usePathname } from "@hooks/app/app-navigation";
+import { useAppPathname } from "@hooks/app/router-navigation";
 import { useI18n } from "@hooks/app/use-i18n";
 import { runAIAssistantTool } from "@hooks/ai/assistant-tool-runner";
 import type { AIAssistantToolName, AIAssistantToolRequest } from "@services/ai/assistant-tool-protocol";
@@ -118,7 +118,7 @@ function shouldTriggerApplyChanges(text: string): boolean {
 }
 
 export function GlobalAIAssistantPanel() {
-  const pathname = usePathname();
+  const pathname = useAppPathname();
   const { t } = useI18n();
   const windowState = useAIAssistantStore((state) => state.window);
   const messages = useAIAssistantStore((state) => state.messages);
@@ -307,4 +307,5 @@ export function GlobalAIAssistantPanel() {
     />
   );
 }
+
 

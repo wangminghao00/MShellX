@@ -1,14 +1,14 @@
 "use client";
 
 import { Activity, BarChart3 } from "lucide-react";
-import { useRouter } from "@hooks/app/app-navigation";
+import { useAppNavigate } from "@hooks/app/router-navigation";
 import { useI18n } from "@hooks/app/use-i18n";
 import { useConfigStore } from "@stores/config/use-config-store";
 import { DEFAULT_CONFIG, MONITOR_REFRESH_INTERVALS } from "@models/config";
 import { SettingsChoice, SettingsGroup, SettingsInfoList, SettingsPane, SettingsToggle } from "./settings-primitives";
 
 export function MonitorSettingsPanel() {
-  const router = useRouter();
+  const router = useAppNavigate();
   const { t } = useI18n();
   const { config, updateConfig } = useConfigStore();
 
@@ -142,4 +142,5 @@ export function MonitorSettingsPanel() {
     </div>
   );
 }
+
 

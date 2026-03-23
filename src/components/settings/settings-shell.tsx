@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useRouter } from "@hooks/app/app-navigation";
+import { useAppNavigate } from "@hooks/app/router-navigation";
 import { Activity, Bot, HelpCircle, Palette, Settings2, TerminalSquare } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { motion } from "framer-motion";
@@ -39,7 +39,7 @@ export function SettingsShell({
   children: ReactNode;
   activeSection?: SettingsSection | null;
 }) {
-  const router = useRouter();
+  const router = useAppNavigate();
   const { t } = useI18n();
   const sidebarTransition = useTransition();
   const contentTransition = useTransition({ delay: 0.04 });
@@ -153,4 +153,5 @@ export function SettingsShell({
     </div>
   );
 }
+
 

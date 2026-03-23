@@ -679,6 +679,12 @@
   stroke-dasharray: 2 2;
 }
 
+.ws-chart-axis-label {
+  fill: var(--ws-chart-axis-label);
+  font-size: 8px;
+  letter-spacing: 0.01em;
+}
+
 .ws-chart-rx-line {
   stroke: var(--ws-chart-rx);
   fill: none;
@@ -709,12 +715,6 @@
 .ws-chart-axis-tick {
   stroke: var(--ws-chart-grid);
   stroke-width: 0.8;
-}
-
-.ws-chart-axis-label {
-  fill: var(--ws-chart-axis-label);
-  font-size: 8px;
-  letter-spacing: 0.01em;
 }
 
 .ws-chart-tooltip {

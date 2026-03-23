@@ -6,7 +6,7 @@ use std::time::Duration;
 use dashmap::DashMap;
 
 use crate::errors::{AppError, Result};
-use crate::infrastructure::realtime::WebSocketService;
+use crate::infrastructure::runtime_events::RuntimeEventService;
 use crate::protocols::shared::terminal::{
     classify_serial_terminal_error, publish_terminal_closed, publish_terminal_connected,
     publish_terminal_error, publish_terminal_output,
@@ -34,14 +34,14 @@ struct SerialSessionState {
 
 #[derive(Debug, Clone)]
 pub struct SerialClient {
-    websocket: WebSocketService,
+    event_publisher: RuntimeEventService,
     sessions: Arc<DashMap<String, SerialSessionState>>,
 }
 
 impl SerialClient {
-    pub fn new(websocket: WebSocketService) -> Self {
+    pub fn new(event_publisher: RuntimeEventService) -> Self {
         Self {
-            websocket,
+            event_publisher,
             sessions: Arc::new(DashMap::new()),
         }
     }
@@ -72,14 +72,14 @@ impl SerialClient {
             },
         );
 
-        let websocket = self.websocket.clone();
+        let event_publisher = self.event_publisher.clone();
         let sessions = self.sessions.clone();
         let session_id_clone = session_id.clone();
         let port_name = port_name.to_string();
         let baud_rate = baud_rate;
 
         tokio::task::spawn_blocking(move || {
-            publish_terminal_connected(&websocket, &session_id_clone);
+            publish_terminal_connected(&event_publisher, &session_id_clone);
 
             let mut failed = false;
             let mut user_closed = false;
@@ -88,7 +88,7 @@ impl SerialClient {
                 &port_name,
                 baud_rate,
                 input_rx,
-                websocket.clone(),
+                event_publisher.clone(),
             ) {
                 Ok(closed_by_user) => {
                     user_closed = closed_by_user;
@@ -96,7 +96,7 @@ impl SerialClient {
                 Err(error) => {
                     failed = true;
                     publish_terminal_error(
-                        &websocket,
+                        &event_publisher,
                         &session_id_clone,
                         &classify_serial_terminal_error("serial", &error.to_string()),
                     );
@@ -105,9 +105,9 @@ impl SerialClient {
 
             sessions.remove(&session_id_clone);
             if failed {
-                publish_terminal_closed(&websocket, &session_id_clone, false);
+                publish_terminal_closed(&event_publisher, &session_id_clone, false);
             } else {
-                publish_terminal_closed(&websocket, &session_id_clone, user_closed);
+                publish_terminal_closed(&event_publisher, &session_id_clone, user_closed);
             }
         });
 
@@ -177,7 +177,7 @@ fn run_serial_loop(
     port_name: &str,
     baud_rate: u32,
     input_rx: mpsc::Receiver<SerialInputEvent>,
-    websocket: WebSocketService,
+    event_publisher: RuntimeEventService,
 ) -> Result<bool> {
     let mut port = serialport::new(port_name, baud_rate)
         .timeout(Duration::from_millis(100))
@@ -202,10 +202,13 @@ fn run_serial_loop(
             Ok(0) => {}
             Ok(read) => {
                 let text = String::from_utf8_lossy(&read_buffer[..read]).to_string();
-                publish_terminal_output(&websocket, session_id, &text);
+                publish_terminal_output(&event_publisher, session_id, &text);
             }
             Err(error) if error.kind() == std::io::ErrorKind::TimedOut => {}
             Err(error) => return Err(AppError::Other(format!("Read serial port failed: {error}"))),
         }
     }
 }
+
+
+

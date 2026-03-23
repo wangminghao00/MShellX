@@ -1,19 +1,21 @@
 "use client";
 
-import dynamic from "@utils/dynamic";
+import { Suspense, lazy, useEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Compass, Sparkles } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
 import { useI18n } from "@hooks/app/use-i18n";
 import { useConfigStore } from "@stores/config/use-config-store";
 
-const GlobalQuickPanelContent = dynamic(
-  () => import("./global-quick-panel-content").then((mod) => mod.GlobalQuickPanelContent),
-  { ssr: false },
+const GlobalQuickPanelContent = lazy(
+  () =>
+    import("./global-quick-panel-content").then((mod) => ({
+      default: mod.GlobalQuickPanelContent,
+    })),
 );
 
 export function GlobalQuickPanel() {
   const [open, setOpen] = useState(false);
+  const [titleBarSlot, setTitleBarSlot] = useState<HTMLElement | null>(null);
   const { t } = useI18n();
   const lowPerfMode = useConfigStore((state) => state.config.lowPerfMode === true);
   const hydrated = useSyncExternalStore(
@@ -22,10 +24,22 @@ export function GlobalQuickPanel() {
     () => false,
   );
 
-  const titleBarSlot =
-    hydrated && typeof document !== "undefined"
-      ? document.getElementById("title-bar-global-shortcut-slot")
-      : null;
+  useEffect(() => {
+    if (!hydrated || typeof document === "undefined") {
+      setTitleBarSlot(null);
+      return;
+    }
+
+    const frameId = window.requestAnimationFrame(() => {
+      setTitleBarSlot(
+        document.getElementById("title-bar-global-shortcut-slot"),
+      );
+    });
+
+    return () => {
+      window.cancelAnimationFrame(frameId);
+    };
+  }, [hydrated]);
 
   const triggerButton = (
     <button
@@ -52,7 +66,9 @@ export function GlobalQuickPanel() {
     <>
       {titleBarSlot ? createPortal(triggerButton, titleBarSlot) : null}
       {hydrated && open ? (
-        <GlobalQuickPanelContent open={open} onClose={() => setOpen(false)} />
+        <Suspense fallback={null}>
+          <GlobalQuickPanelContent open={open} onClose={() => setOpen(false)} />
+        </Suspense>
       ) : null}
     </>
   );

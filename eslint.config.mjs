@@ -1,28 +1,31 @@
-import { defineConfig, globalIgnores } from "eslint/config";
-import nextVitals from "eslint-config-next/core-web-vitals";
-import nextTs from "eslint-config-next/typescript";
+import js from "@eslint/js";
+import globals from "globals";
+import tseslint from "typescript-eslint";
+import reactHooks from "eslint-plugin-react-hooks";
+import reactRefresh from "eslint-plugin-react-refresh";
 
 const legacyPatterns = [
   {
     group: ["@/*"],
-    message: "Use layered aliases like @components, @hooks, @services, @stores, @models, @views, @utils, or @i18n instead of the generic @/ alias.",
+    message:
+      "Use layered aliases like @app, @views, @components, @hooks, @services, @stores, @models, @styles, @i18n or @utils instead of the generic @/ alias.",
   },
   {
-    group: ["@/state/*", "@/types/*", "@/lib/*", "@/animations/*", "@/charts/*", "@/gestures/*"],
-    message: "Import from the new models/hooks/services/components layers instead of legacy top-level folders.",
-  },
-  {
-    group: ["@/app/**/_components/*", "@/app/**/_hooks/*", "@/app/**/_lib/*"],
-    message: "Route-private underscore directories are deprecated. Move code into views/components/hooks/models.",
+    group: [
+      "@/state/*",
+      "@/types/*",
+      "@/lib/*",
+      "@/animations/*",
+      "@/charts/*",
+      "@/gestures/*",
+    ],
+    message:
+      "Import from the new models/hooks/services/components layers instead of legacy top-level folders.",
   },
   {
     group: ["@app/**/_components/*", "@app/**/_hooks/*", "@app/**/_lib/*"],
-    message: "Route-private underscore directories are deprecated. Move code into views/components/hooks/models.",
-  },
-  {
-    group: ["@app/*"],
-    importNames: ["*"],
-    message: "Only route entrypoints should depend on app/* internals.",
+    message:
+      "Route-private underscore directories are deprecated. Move code into views/components/hooks/models.",
   },
 ];
 
@@ -33,11 +36,38 @@ const createRestrictedImportsRule = (patterns = []) => [
   },
 ];
 
-const eslintConfig = defineConfig([
-  ...nextVitals,
-  ...nextTs,
+export default [
   {
+    ignores: [
+      "node_modules/**",
+      ".next/**",
+      "out/**",
+      "out-shell/**",
+      "build/**",
+      "src-tauri/target/**",
+      "coverage/**",
+      "*.tsbuildinfo",
+    ],
+  },
+  js.configs.recommended,
+  ...tseslint.configs.recommended,
+  {
+    files: ["**/*.{ts,tsx,js,jsx,mjs,mts}"],
+    languageOptions: {
+      ecmaVersion: "latest",
+      sourceType: "module",
+      globals: {
+        ...globals.browser,
+        ...globals.node,
+      },
+    },
+    plugins: {
+      "react-hooks": reactHooks,
+      "react-refresh": reactRefresh,
+    },
     rules: {
+      ...reactHooks.configs.recommended.rules,
+      "react-refresh/only-export-components": "off",
       "no-restricted-imports": createRestrictedImportsRule(),
     },
   },
@@ -68,8 +98,15 @@ const eslintConfig = defineConfig([
     rules: {
       "no-restricted-imports": createRestrictedImportsRule([
         {
-          group: ["@app/*", "@views/*", "@components/*", "@hooks/*", "@stores/*"],
-          message: "Services may depend only on models, services, utils, and i18n.",
+          group: [
+            "@app/*",
+            "@views/*",
+            "@components/*",
+            "@hooks/*",
+            "@stores/*",
+          ],
+          message:
+            "Services may depend only on models, services, utils and i18n.",
         },
       ]),
     },
@@ -79,8 +116,16 @@ const eslintConfig = defineConfig([
     rules: {
       "no-restricted-imports": createRestrictedImportsRule([
         {
-          group: ["@app/*", "@views/*", "@components/*", "@hooks/*", "@stores/*", "@services/*"],
-          message: "Models must stay pure and not depend on app, view, component, hook, store, or service layers.",
+          group: [
+            "@app/*",
+            "@views/*",
+            "@components/*",
+            "@hooks/*",
+            "@stores/*",
+            "@services/*",
+          ],
+          message:
+            "Models must stay pure and not depend on app, view, component, hook, store or service layers.",
         },
       ]),
     },
@@ -91,7 +136,8 @@ const eslintConfig = defineConfig([
       "no-restricted-imports": createRestrictedImportsRule([
         {
           group: ["@app/*"],
-          message: "Views are composed by app routes and must not depend on app internals.",
+          message:
+            "Views are composed by the app and must not depend on app internals.",
         },
       ]),
     },
@@ -102,18 +148,4 @@ const eslintConfig = defineConfig([
       "@typescript-eslint/no-require-imports": "off",
     },
   },
-  // Override default ignores of eslint-config-next.
-  globalIgnores([
-    // Default ignores of eslint-config-next:
-    ".next/**",
-    "out/**",
-    "out-shell/**",
-    "build/**",
-    "next-env.d.ts",
-    // Tauri / Rust build outputs:
-    "src-tauri/target/**",
-  ]),
-]);
-
-export default eslintConfig;
-
+];

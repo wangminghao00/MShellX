@@ -59,6 +59,7 @@ type WorkspaceLeftPanelProps = {
   width: number;
   t: TranslateFn;
   selectedNode: SelectedNode;
+  hasRemoteSummary: boolean;
   hostNetwork: {
     rx: string;
     tx: string;
@@ -100,8 +101,21 @@ function MetricProgress({
 }: {
   icon: React.ReactNode;
   label: string;
-  value: number;
+  value: number | null;
 }) {
+  if (value === null) {
+    return (
+      <div className="flex items-center gap-2 px-3 py-1">
+        <div className="ws-icon-chip">{icon}</div>
+        <span className="text-xs font-normal text-[var(--theme-text-secondary)]">{label}</span>
+        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_80%,transparent)]" />
+        <span className="min-w-[36px] text-right text-xs font-normal text-[var(--theme-text-tertiary)]">
+          --
+        </span>
+      </div>
+    );
+  }
+
   return (
     <div className="flex items-center gap-2 px-3 py-1">
       <div className="ws-icon-chip">{icon}</div>
@@ -124,14 +138,17 @@ function NetworkTrendRow({
   rx,
   tx,
   data,
+  emptyLabel,
 }: {
   icon: React.ReactNode;
   rx: string;
   tx: string;
   data: TrendPoint[];
+  emptyLabel?: string;
 }) {
   const rxBandwidth = splitBandwidth(rx);
   const txBandwidth = splitBandwidth(tx);
+  const hasChartData = data.length > 0;
   return (
     <div className="space-y-1.5 px-3 py-2">
       <div className="flex items-center gap-2">
@@ -149,10 +166,16 @@ function NetworkTrendRow({
           </span>
         </div>
       </div>
-      <WorkspaceTrendChart
-        data={data}
-        yMax={Math.max(...data.map((point) => point.rx), ...data.map((point) => point.tx), 0.1)}
-      />
+      {hasChartData ? (
+        <WorkspaceTrendChart
+          data={data}
+          yMax={Math.max(...data.map((point) => point.rx), ...data.map((point) => point.tx), 0.1)}
+        />
+      ) : (
+        <div className="rounded-lg border border-dashed border-[color:color-mix(in_srgb,var(--theme-border-primary)_55%,transparent)] px-2.5 py-2 text-[10px] text-[var(--theme-text-tertiary)]">
+          {emptyLabel ?? "--"}
+        </div>
+      )}
     </div>
   );
 }
@@ -161,6 +184,7 @@ export function WorkspaceLeftPanel({
   width,
   t,
   selectedNode,
+  hasRemoteSummary,
   hostNetwork,
   networkTrend,
   hostNetworkTrend,
@@ -213,7 +237,7 @@ export function WorkspaceLeftPanel({
         className="ws-left-content relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto"
       >
         {/* 统一卡片：所有监控区块在一个容器内，分隔线区隔 */}
-        <div className="app-interactive-surface app-surface-card ws-left-edge-card rounded-xl overflow-hidden flex-1">
+        <div className="app-surface-card ws-left-edge-card rounded-xl overflow-hidden flex-1">
 
           {/* IP */}
           <div className="flex items-center gap-2 px-3 pt-2.5 pb-1">
@@ -253,13 +277,19 @@ export function WorkspaceLeftPanel({
             <span className="ml-auto text-xs tabular-nums text-[var(--theme-text-tertiary)]">{selectedNode.load}</span>
           </div>
 
+          {!hasRemoteSummary ? (
+            <div className="mx-3 mb-2 rounded-lg border border-dashed border-[color:color-mix(in_srgb,var(--theme-border-primary)_55%,transparent)] px-2.5 py-2 text-[11px] text-[var(--theme-text-tertiary)]">
+              {t("ui.noData")}
+            </div>
+          ) : null}
+
           <SectionDivider />
 
           {/* CPU / Memory / Swap */}
           <div className="py-1.5">
-            <MetricProgress icon={<Cpu className="h-4 w-4" />} label={t("workspace.cpu")} value={selectedNode.cpu} />
-            <MetricProgress icon={<Activity className="h-4 w-4" />} label={t("workspace.memory")} value={selectedNode.memory} />
-            <MetricProgress icon={<HardDrive className="h-4 w-4" />} label={t("workspace.swap")} value={selectedNode.swap} />
+            <MetricProgress icon={<Cpu className="h-4 w-4" />} label={t("workspace.cpu")} value={hasRemoteSummary ? selectedNode.cpu : null} />
+            <MetricProgress icon={<Activity className="h-4 w-4" />} label={t("workspace.memory")} value={hasRemoteSummary ? selectedNode.memory : null} />
+            <MetricProgress icon={<HardDrive className="h-4 w-4" />} label={t("workspace.swap")} value={hasRemoteSummary ? selectedNode.swap : null} />
           </div>
 
           {/* 进程列表 */}
@@ -275,7 +305,7 @@ export function WorkspaceLeftPanel({
                 </Button>
               </div>
               <div className="px-3 pb-2 space-y-0.5">
-                {processes.length > 0 ? (
+                {hasRemoteSummary && processes.length > 0 ? (
                   processes.slice(0, PROCESS_PREVIEW_LIMIT).map((proc) => (
                     <div
                       key={proc.pid}
@@ -295,7 +325,7 @@ export function WorkspaceLeftPanel({
                   ))
                 ) : (
                   <div className="py-2 text-xs text-[var(--theme-text-tertiary)]">
-                    {t("workspace.noProcessFound")}
+                    {hasRemoteSummary ? t("workspace.noProcessFound") : t("ui.noData")}
                   </div>
                 )}
               </div>
@@ -310,7 +340,8 @@ export function WorkspaceLeftPanel({
                 icon={<Wifi className="h-4 w-4" />}
                 rx={selectedNode.networkRx}
                 tx={selectedNode.networkTx}
-                data={networkTrend}
+                data={hasRemoteSummary ? networkTrend : []}
+                emptyLabel={t("ui.noData")}
               />
               <SectionDivider />
               <NetworkTrendRow
@@ -318,6 +349,7 @@ export function WorkspaceLeftPanel({
                 rx={hostNetwork.rx}
                 tx={hostNetwork.tx}
                 data={hostNetworkTrend}
+                emptyLabel={t("ui.noData")}
               />
             </>
           ) : null}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "@hooks/app/app-navigation";
+import { useAppNavigate } from "@hooks/app/router-navigation";
 import { useEffect, useMemo, useRef } from "react";
 import { AlarmClock, FolderTree, Terminal } from "lucide-react";
 import { useI18n } from "@hooks/app/use-i18n";
@@ -10,7 +10,6 @@ import { ensureApiSuccess } from "@services/client/tauri-client";
 
 type HomeScreenProps = {
   active?: boolean;
-  preloaded?: boolean;
 };
 
 const CARD_DEFINITIONS = [
@@ -22,7 +21,7 @@ const CARD_DEFINITIONS = [
 export default function HomeScreen({
   active = true,
 }: HomeScreenProps) {
-  const router = useRouter();
+  const router = useAppNavigate();
   const { t } = useI18n();
   const lowPerfMode = useConfigStore((state) => state.config.lowPerfMode === true);
   const startupRedirectCheckedRef = useRef(false);
@@ -101,4 +100,5 @@ export default function HomeScreen({
     </div>
   );
 }
+
 

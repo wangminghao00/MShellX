@@ -12,7 +12,7 @@ use russh_sftp::client::SftpSession;
 use tokio::sync::{mpsc, watch, Mutex, RwLock};
 
 use crate::errors::{AppError, Result};
-use crate::infrastructure::realtime::WebSocketService;
+use crate::infrastructure::runtime_events::RuntimeEventService;
 
 use super::connect::connect_handle;
 use super::forwarding;
@@ -208,7 +208,7 @@ impl ConnectionRuntime {
     pub(crate) async fn create(
         session_id: &str,
         state: &SshSessionState,
-        realtime: WebSocketService,
+        runtime_events: RuntimeEventService,
     ) -> Result<Arc<Self>> {
         let remote_forwards = RemoteForwardRegistry::default();
         let handle = connect_handle(state, remote_forwards.clone()).await?;
@@ -221,7 +221,7 @@ impl ConnectionRuntime {
             state.terminal_type.clone(),
             state.startup_command.clone(),
             state.terminal_encoding.clone(),
-            realtime,
+            runtime_events,
         )
         .await?;
 
@@ -328,3 +328,6 @@ impl ConnectionRuntime {
         }
     }
 }
+
+
+

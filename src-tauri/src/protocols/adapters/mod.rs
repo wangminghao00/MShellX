@@ -9,7 +9,7 @@ use crate::core::runtime_session::{
 };
 use crate::core::terminal::TerminalEventSnapshot;
 use crate::errors::Result;
-use crate::infrastructure::realtime::WebSocketService;
+use crate::infrastructure::runtime_events::RuntimeEventService;
 use crate::protocols::shared::desktop::{
     DesktopBandwidthMode, DesktopControlChannel, DesktopFrameChannel, DesktopPerformanceProfile,
     DesktopSessionSnapshot,
@@ -27,16 +27,16 @@ use crate::services::{
 pub struct SshSessionAdapter {
     session_id: String,
     client: SshClient,
-    realtime: WebSocketService,
+    runtime_events: RuntimeEventService,
 }
 
 impl SshSessionAdapter {
     #[must_use]
-    pub fn new(session_id: String, client: SshClient, realtime: WebSocketService) -> Self {
+    pub fn new(session_id: String, client: SshClient, runtime_events: RuntimeEventService) -> Self {
         Self {
             session_id,
             client,
-            realtime,
+            runtime_events,
         }
     }
 }
@@ -45,7 +45,7 @@ impl SshSessionAdapter {
 impl RuntimeSessionControlPort for SshSessionAdapter {
     async fn close(&self) -> Result<()> {
         let result = self.client.disconnect(&self.session_id).await;
-        self.realtime.clear_terminal_session(&self.session_id);
+        self.runtime_events.clear_terminal_session(&self.session_id);
         result
     }
 
@@ -120,7 +120,7 @@ impl RemoteFileSystemPort for SshSessionAdapter {
                 local_path,
                 remote_path,
                 task_id,
-                self.realtime.app_handle()?,
+                self.runtime_events.app_handle()?,
             )
             .await
     }
@@ -137,7 +137,7 @@ impl RemoteFileSystemPort for SshSessionAdapter {
                 remote_path,
                 local_path,
                 task_id,
-                self.realtime.app_handle()?,
+                self.runtime_events.app_handle()?,
             )
             .await
     }
@@ -191,7 +191,7 @@ pub struct MoshSessionAdapter {
     session_id: String,
     client: MoshClient,
     ssh: SshClient,
-    realtime: WebSocketService,
+    runtime_events: RuntimeEventService,
 }
 
 impl MoshSessionAdapter {
@@ -200,13 +200,13 @@ impl MoshSessionAdapter {
         session_id: String,
         client: MoshClient,
         ssh: SshClient,
-        realtime: WebSocketService,
+        runtime_events: RuntimeEventService,
     ) -> Self {
         Self {
             session_id,
             client,
             ssh,
-            realtime,
+            runtime_events,
         }
     }
 }
@@ -215,7 +215,7 @@ impl MoshSessionAdapter {
 impl RuntimeSessionControlPort for MoshSessionAdapter {
     async fn close(&self) -> Result<()> {
         let result = self.client.disconnect(&self.session_id);
-        self.realtime.clear_terminal_session(&self.session_id);
+        self.runtime_events.clear_terminal_session(&self.session_id);
         result
     }
 
@@ -242,7 +242,7 @@ impl TerminalSessionPort for MoshSessionAdapter {
     }
 
     async fn snapshot(&self) -> Result<TerminalEventSnapshot> {
-        Ok(self.realtime.snapshot_buffer(&self.session_id))
+        Ok(self.runtime_events.snapshot_buffer(&self.session_id))
     }
 }
 
@@ -250,16 +250,16 @@ impl TerminalSessionPort for MoshSessionAdapter {
 pub struct TelnetSessionAdapter {
     session_id: String,
     client: TelnetClient,
-    realtime: WebSocketService,
+    runtime_events: RuntimeEventService,
 }
 
 impl TelnetSessionAdapter {
     #[must_use]
-    pub fn new(session_id: String, client: TelnetClient, realtime: WebSocketService) -> Self {
+    pub fn new(session_id: String, client: TelnetClient, runtime_events: RuntimeEventService) -> Self {
         Self {
             session_id,
             client,
-            realtime,
+            runtime_events,
         }
     }
 }
@@ -268,7 +268,7 @@ impl TelnetSessionAdapter {
 impl RuntimeSessionControlPort for TelnetSessionAdapter {
     async fn close(&self) -> Result<()> {
         let result = self.client.disconnect(&self.session_id);
-        self.realtime.clear_terminal_session(&self.session_id);
+        self.runtime_events.clear_terminal_session(&self.session_id);
         result
     }
 
@@ -292,7 +292,7 @@ impl TerminalSessionPort for TelnetSessionAdapter {
     }
 
     async fn snapshot(&self) -> Result<TerminalEventSnapshot> {
-        Ok(self.realtime.snapshot_buffer(&self.session_id))
+        Ok(self.runtime_events.snapshot_buffer(&self.session_id))
     }
 }
 
@@ -300,16 +300,16 @@ impl TerminalSessionPort for TelnetSessionAdapter {
 pub struct RloginSessionAdapter {
     session_id: String,
     client: RloginClient,
-    realtime: WebSocketService,
+    runtime_events: RuntimeEventService,
 }
 
 impl RloginSessionAdapter {
     #[must_use]
-    pub fn new(session_id: String, client: RloginClient, realtime: WebSocketService) -> Self {
+    pub fn new(session_id: String, client: RloginClient, runtime_events: RuntimeEventService) -> Self {
         Self {
             session_id,
             client,
-            realtime,
+            runtime_events,
         }
     }
 }
@@ -318,7 +318,7 @@ impl RloginSessionAdapter {
 impl RuntimeSessionControlPort for RloginSessionAdapter {
     async fn close(&self) -> Result<()> {
         let result = self.client.disconnect(&self.session_id);
-        self.realtime.clear_terminal_session(&self.session_id);
+        self.runtime_events.clear_terminal_session(&self.session_id);
         result
     }
 
@@ -342,7 +342,7 @@ impl TerminalSessionPort for RloginSessionAdapter {
     }
 
     async fn snapshot(&self) -> Result<TerminalEventSnapshot> {
-        Ok(self.realtime.snapshot_buffer(&self.session_id))
+        Ok(self.runtime_events.snapshot_buffer(&self.session_id))
     }
 }
 
@@ -350,16 +350,16 @@ impl TerminalSessionPort for RloginSessionAdapter {
 pub struct SerialSessionAdapter {
     session_id: String,
     client: SerialClient,
-    realtime: WebSocketService,
+    runtime_events: RuntimeEventService,
 }
 
 impl SerialSessionAdapter {
     #[must_use]
-    pub fn new(session_id: String, client: SerialClient, realtime: WebSocketService) -> Self {
+    pub fn new(session_id: String, client: SerialClient, runtime_events: RuntimeEventService) -> Self {
         Self {
             session_id,
             client,
-            realtime,
+            runtime_events,
         }
     }
 }
@@ -368,7 +368,7 @@ impl SerialSessionAdapter {
 impl RuntimeSessionControlPort for SerialSessionAdapter {
     async fn close(&self) -> Result<()> {
         let result = self.client.disconnect(&self.session_id);
-        self.realtime.clear_terminal_session(&self.session_id);
+        self.runtime_events.clear_terminal_session(&self.session_id);
         result
     }
 
@@ -392,7 +392,7 @@ impl TerminalSessionPort for SerialSessionAdapter {
     }
 
     async fn snapshot(&self) -> Result<TerminalEventSnapshot> {
-        Ok(self.realtime.snapshot_buffer(&self.session_id))
+        Ok(self.runtime_events.snapshot_buffer(&self.session_id))
     }
 }
 
@@ -400,16 +400,16 @@ impl TerminalSessionPort for SerialSessionAdapter {
 pub struct RdpSessionAdapter {
     session_id: String,
     client: RdpClient,
-    realtime: WebSocketService,
+    runtime_events: RuntimeEventService,
 }
 
 impl RdpSessionAdapter {
     #[must_use]
-    pub fn new(session_id: String, client: RdpClient, realtime: WebSocketService) -> Self {
+    pub fn new(session_id: String, client: RdpClient, runtime_events: RuntimeEventService) -> Self {
         Self {
             session_id,
             client,
-            realtime,
+            runtime_events,
         }
     }
 }
@@ -418,13 +418,13 @@ impl RdpSessionAdapter {
 impl RuntimeSessionControlPort for RdpSessionAdapter {
     async fn close(&self) -> Result<()> {
         self.client
-            .close_session(&self.realtime.app_handle()?, &self.session_id)
+            .close_session(&self.runtime_events.app_handle()?, &self.session_id)
             .await
     }
 
     async fn reconnect(&self) -> Result<()> {
         self.client
-            .reconnect(&self.realtime.app_handle()?, &self.session_id)
+            .reconnect(&self.runtime_events.app_handle()?, &self.session_id)
             .await
     }
 }
@@ -448,7 +448,7 @@ impl DesktopSessionPort for RdpSessionAdapter {
     async fn send_pointer(&self, x: u16, y: u16, buttons: u8) -> Result<()> {
         self.client
             .send_pointer(
-                &self.realtime.app_handle()?,
+                &self.runtime_events.app_handle()?,
                 &self.session_id,
                 x,
                 y,
@@ -459,20 +459,20 @@ impl DesktopSessionPort for RdpSessionAdapter {
 
     async fn send_key(&self, key: &str, down: bool) -> Result<()> {
         self.client
-            .send_key(&self.realtime.app_handle()?, &self.session_id, key, down)
+            .send_key(&self.runtime_events.app_handle()?, &self.session_id, key, down)
             .await
     }
 
     async fn set_clipboard(&self, text: Option<String>) -> Result<()> {
         self.client
-            .set_clipboard(&self.realtime.app_handle()?, &self.session_id, text)
+            .set_clipboard(&self.runtime_events.app_handle()?, &self.session_id, text)
             .await
     }
 
     async fn resize(&self, width: u16, height: u16) -> Result<()> {
         self.client
             .resize(
-                &self.realtime.app_handle()?,
+                &self.runtime_events.app_handle()?,
                 &self.session_id,
                 width,
                 height,
@@ -482,19 +482,19 @@ impl DesktopSessionPort for RdpSessionAdapter {
 
     async fn refresh(&self, _full: bool) -> Result<()> {
         self.client
-            .refresh(&self.realtime.app_handle()?, &self.session_id)
+            .refresh(&self.runtime_events.app_handle()?, &self.session_id)
             .await
     }
 
     async fn set_fullscreen(&self, fullscreen: bool) -> Result<()> {
         self.client
-            .set_fullscreen(&self.realtime.app_handle()?, &self.session_id, fullscreen)
+            .set_fullscreen(&self.runtime_events.app_handle()?, &self.session_id, fullscreen)
             .await
     }
 
     async fn set_display_paused(&self, paused: bool) -> Result<()> {
         self.client
-            .set_display_paused(&self.realtime.app_handle()?, &self.session_id, paused)
+            .set_display_paused(&self.runtime_events.app_handle()?, &self.session_id, paused)
             .await
     }
 
@@ -504,7 +504,7 @@ impl DesktopSessionPort for RdpSessionAdapter {
 
     async fn set_target_fps(&self, target_fps: u16) -> Result<()> {
         self.client
-            .set_target_fps(&self.realtime.app_handle()?, &self.session_id, target_fps)
+            .set_target_fps(&self.runtime_events.app_handle()?, &self.session_id, target_fps)
             .await
     }
 
@@ -515,7 +515,7 @@ impl DesktopSessionPort for RdpSessionAdapter {
     ) -> Result<()> {
         self.client
             .configure_bandwidth(
-                &self.realtime.app_handle()?,
+                &self.runtime_events.app_handle()?,
                 &self.session_id,
                 bandwidth_mode,
                 bandwidth_limit_kib,
@@ -538,16 +538,16 @@ impl DesktopSessionPort for RdpSessionAdapter {
 pub struct VncSessionAdapter {
     session_id: String,
     client: VncClient,
-    realtime: WebSocketService,
+    runtime_events: RuntimeEventService,
 }
 
 impl VncSessionAdapter {
     #[must_use]
-    pub fn new(session_id: String, client: VncClient, realtime: WebSocketService) -> Self {
+    pub fn new(session_id: String, client: VncClient, runtime_events: RuntimeEventService) -> Self {
         Self {
             session_id,
             client,
-            realtime,
+            runtime_events,
         }
     }
 }
@@ -556,13 +556,13 @@ impl VncSessionAdapter {
 impl RuntimeSessionControlPort for VncSessionAdapter {
     async fn close(&self) -> Result<()> {
         self.client
-            .close_session(&self.realtime.app_handle()?, &self.session_id)
+            .close_session(&self.runtime_events.app_handle()?, &self.session_id)
             .await
     }
 
     async fn reconnect(&self) -> Result<()> {
         self.client
-            .reconnect(&self.realtime.app_handle()?, &self.session_id)
+            .reconnect(&self.runtime_events.app_handle()?, &self.session_id)
             .await
     }
 }
@@ -586,7 +586,7 @@ impl DesktopSessionPort for VncSessionAdapter {
     async fn send_pointer(&self, x: u16, y: u16, buttons: u8) -> Result<()> {
         self.client
             .send_pointer(
-                &self.realtime.app_handle()?,
+                &self.runtime_events.app_handle()?,
                 &self.session_id,
                 x,
                 y,
@@ -597,20 +597,20 @@ impl DesktopSessionPort for VncSessionAdapter {
 
     async fn send_key(&self, key: &str, down: bool) -> Result<()> {
         self.client
-            .send_key(&self.realtime.app_handle()?, &self.session_id, key, down)
+            .send_key(&self.runtime_events.app_handle()?, &self.session_id, key, down)
             .await
     }
 
     async fn set_clipboard(&self, text: Option<String>) -> Result<()> {
         self.client
-            .set_clipboard(&self.realtime.app_handle()?, &self.session_id, text)
+            .set_clipboard(&self.runtime_events.app_handle()?, &self.session_id, text)
             .await
     }
 
     async fn resize(&self, width: u16, height: u16) -> Result<()> {
         self.client
             .resize(
-                &self.realtime.app_handle()?,
+                &self.runtime_events.app_handle()?,
                 &self.session_id,
                 width,
                 height,
@@ -620,19 +620,19 @@ impl DesktopSessionPort for VncSessionAdapter {
 
     async fn refresh(&self, full: bool) -> Result<()> {
         self.client
-            .refresh(&self.realtime.app_handle()?, &self.session_id, full)
+            .refresh(&self.runtime_events.app_handle()?, &self.session_id, full)
             .await
     }
 
     async fn set_fullscreen(&self, fullscreen: bool) -> Result<()> {
         self.client
-            .set_fullscreen(&self.realtime.app_handle()?, &self.session_id, fullscreen)
+            .set_fullscreen(&self.runtime_events.app_handle()?, &self.session_id, fullscreen)
             .await
     }
 
     async fn set_display_paused(&self, paused: bool) -> Result<()> {
         self.client
-            .set_display_paused(&self.realtime.app_handle()?, &self.session_id, paused)
+            .set_display_paused(&self.runtime_events.app_handle()?, &self.session_id, paused)
             .await
     }
 
@@ -642,7 +642,7 @@ impl DesktopSessionPort for VncSessionAdapter {
 
     async fn set_target_fps(&self, target_fps: u16) -> Result<()> {
         self.client
-            .set_target_fps(&self.realtime.app_handle()?, &self.session_id, target_fps)
+            .set_target_fps(&self.runtime_events.app_handle()?, &self.session_id, target_fps)
             .await
     }
 
@@ -653,7 +653,7 @@ impl DesktopSessionPort for VncSessionAdapter {
     ) -> Result<()> {
         self.client
             .configure_bandwidth(
-                &self.realtime.app_handle()?,
+                &self.runtime_events.app_handle()?,
                 &self.session_id,
                 bandwidth_mode,
                 bandwidth_limit_kib,
@@ -676,7 +676,7 @@ impl DesktopSessionPort for VncSessionAdapter {
 impl DesktopSecurityPort for VncSessionAdapter {
     async fn approve_certificate(&self) -> Result<()> {
         self.client
-            .approve_certificate(&self.realtime.app_handle()?, &self.session_id)
+            .approve_certificate(&self.runtime_events.app_handle()?, &self.session_id)
             .await
     }
 
@@ -689,7 +689,7 @@ impl DesktopSecurityPort for VncSessionAdapter {
     async fn revoke_certificate(&self, fingerprint_sha256: &str) -> Result<()> {
         self.client
             .revoke_certificate(
-                &self.realtime.app_handle()?,
+                &self.runtime_events.app_handle()?,
                 &self.session_id,
                 fingerprint_sha256,
             )
@@ -703,7 +703,7 @@ impl DesktopSecurityPort for VncSessionAdapter {
     ) -> Result<Vec<VncCustomCaCertificateRecord>> {
         self.client
             .import_custom_ca_certificate(
-                &self.realtime.app_handle()?,
+                &self.runtime_events.app_handle()?,
                 &self.session_id,
                 display_name,
                 certificate_bytes,
@@ -720,7 +720,7 @@ impl DesktopSecurityPort for VncSessionAdapter {
     async fn revoke_custom_ca(&self, fingerprint_sha256: &str) -> Result<()> {
         self.client
             .revoke_custom_ca_certificate(
-                &self.realtime.app_handle()?,
+                &self.runtime_events.app_handle()?,
                 &self.session_id,
                 fingerprint_sha256,
             )
@@ -731,13 +731,13 @@ impl DesktopSecurityPort for VncSessionAdapter {
 #[derive(Clone)]
 pub struct SshEphemeralExecPort {
     client: SshClient,
-    realtime: WebSocketService,
+    runtime_events: RuntimeEventService,
 }
 
 impl SshEphemeralExecPort {
     #[must_use]
-    pub fn new(client: SshClient, realtime: WebSocketService) -> Self {
-        Self { client, realtime }
+    pub fn new(client: SshClient, runtime_events: RuntimeEventService) -> Self {
+        Self { client, runtime_events }
     }
 }
 
@@ -772,7 +772,7 @@ impl EphemeralRemoteExecPort for SshEphemeralExecPort {
         Ok(Arc::new(SshEphemeralExecSession {
             session_id,
             client: self.client.clone(),
-            realtime: self.realtime.clone(),
+            runtime_events: self.runtime_events.clone(),
         }))
     }
 }
@@ -781,7 +781,7 @@ impl EphemeralRemoteExecPort for SshEphemeralExecPort {
 struct SshEphemeralExecSession {
     session_id: String,
     client: SshClient,
-    realtime: WebSocketService,
+    runtime_events: RuntimeEventService,
 }
 
 #[async_trait]
@@ -794,7 +794,10 @@ impl EphemeralRemoteExecSession for SshEphemeralExecSession {
 
     async fn close(&self) -> Result<()> {
         let result = self.client.disconnect(&self.session_id).await;
-        self.realtime.clear_terminal_session(&self.session_id);
+        self.runtime_events.clear_terminal_session(&self.session_id);
         result
     }
 }
+
+
+

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "@hooks/app/app-navigation";
+import { useAppNavigate } from "@hooks/app/router-navigation";
 import type { DragEvent, MutableRefObject, ReactNode } from "react";
 import { motion, type Transition } from "framer-motion";
 import {
@@ -75,7 +75,7 @@ export function WorkspaceHomeCard({
   onDeleteRecent,
   onClearRecent,
 }: WorkspaceHomeCardProps) {
-  const router = useRouter();
+  const router = useAppNavigate();
   const handleDetachConnection = (
     event: DragEvent<HTMLDivElement>,
     connection: { id: string; name: string; ip?: string },
@@ -277,4 +277,5 @@ export function WorkspaceHomeCard({
     </motion.div>
   );
 }
+
 

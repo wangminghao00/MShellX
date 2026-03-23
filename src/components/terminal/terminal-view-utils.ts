@@ -114,10 +114,10 @@ export function resolveWorkingDirectoryFromCommand(
     return null;
   }
   if (rawTarget.startsWith("~/")) {
-    return normalizeRemotePath(`${homeDir || "/"}\/${rawTarget.slice(2)}`);
+    return normalizeRemotePath(`${homeDir || "/"}${rawTarget.slice(1)}`);
   }
   if (rawTarget.startsWith("/")) {
     return normalizeRemotePath(rawTarget);
   }
-  return normalizeRemotePath(`${currentDir || "/"}\/${rawTarget}`);
+  return normalizeRemotePath(`${currentDir || "/"}${(currentDir || "/").endsWith("/") ? "" : "/"}${rawTarget}`);
 }

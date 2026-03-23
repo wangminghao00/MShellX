@@ -136,7 +136,7 @@ export function useTheme(): UseThemeReturn {
       .join(" ");
 
     // 应用 CSS 变量
-    const { colors, spacing, radius, shadow, font, motion } = themeConfig.variables;
+    const { colors, spacing, radius, shadow, font } = themeConfig.variables;
 
     // 颜色变量
     root.style.setProperty("--theme-bg-primary", colors.bgPrimary);
@@ -194,7 +194,6 @@ export function useTheme(): UseThemeReturn {
     root.style.setProperty("--shadow-xl", shadow.xl);
 
     // 字体变量
-    root.style.setProperty("--font-family", font.family);
     root.style.setProperty("--font-size-xs", font.size.xs);
     root.style.setProperty("--font-size-sm", font.size.sm);
     root.style.setProperty("--font-size-base", font.size.base);
@@ -205,10 +204,6 @@ export function useTheme(): UseThemeReturn {
     root.style.setProperty("--font-weight-medium", font.weight.medium);
     root.style.setProperty("--font-weight-semibold", font.weight.semibold);
     root.style.setProperty("--font-weight-bold", font.weight.bold);
-
-    // 动画变量
-    root.style.setProperty("--motion-duration", motion.duration);
-    root.style.setProperty("--motion-ease", motion.ease);
 
     // 特殊效果开关
     if (themeConfig.enableEffects) {

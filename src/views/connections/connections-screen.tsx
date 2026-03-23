@@ -9,7 +9,6 @@ import { useConnectionsScreen } from "@hooks/connections/use-connections-screen"
 
 type ConnectionsScreenProps = {
   active?: boolean;
-  preloaded?: boolean;
 };
 
 function ConnectionsPageContent({
@@ -144,20 +143,10 @@ function ConnectionsPageContent({
 
 export default function ConnectionsPage({
   active = true,
-  preloaded = false,
 }: ConnectionsScreenProps) {
-  if (preloaded && !active) {
-    return (
-      <div
-        className="h-full min-h-0 bg-transparent"
-        data-connections-screen="preloaded"
-      />
-    );
-  }
-
   return (
     <Suspense fallback={null}>
-      <ConnectionsPageContent active={active} preloaded={preloaded} />
+      <ConnectionsPageContent active={active} />
     </Suspense>
   );
 }

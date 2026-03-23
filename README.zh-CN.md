@@ -160,6 +160,8 @@ pnpm dev
 pnpm dev:web
 ```
 
+当前仓库中的前端运行时基于 Vite 和 React Router。
+
 ### 4. 构建与检查
 
 ```bash
@@ -206,7 +208,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\measure-home-memory.ps1
 
 ## 仓库结构
 
-- `src/app`：路由入口
+- `src/app`：Vite 应用入口、路由与壳层
 - `src/views`：页面级视图组合
 - `src/components`：可复用 UI 与领域组件
 - `src/hooks`：运行时与页面行为

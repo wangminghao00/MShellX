@@ -37,6 +37,7 @@ type WorkspacePageContentLayoutProps = {
     networkRx: string;
     networkTx: string;
   };
+  hasRemoteSummary: boolean;
   hostNetwork: { rx: string; tx: string };
   remoteTrend: unknown[];
   localTrend: unknown[];
@@ -126,6 +127,7 @@ export function WorkspacePageContentLayout({
   resizeState,
   outerLeftWidth,
   selectedNode,
+  hasRemoteSummary,
   hostNetwork,
   remoteTrend,
   localTrend,
@@ -212,6 +214,7 @@ export function WorkspacePageContentLayout({
         width={outerLeftWidth}
         t={t}
         selectedNode={selectedNode}
+        hasRemoteSummary={hasRemoteSummary}
         hostNetwork={hostNetwork}
         networkTrend={remoteTrend as never}
         hostNetworkTrend={localTrend as never}

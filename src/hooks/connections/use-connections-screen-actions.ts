@@ -6,7 +6,7 @@ import type {
   SetStateAction,
 } from "react";
 import { useCallback, useEffect } from "react";
-import { useRouter, useSearchParams } from "@hooks/app/app-navigation";
+import { useAppNavigate, useAppSearchParams } from "@hooks/app/router-navigation";
 import { toast } from "sonner";
 import {
   ensureApiValue,
@@ -95,8 +95,8 @@ export function useConnectionsScreenActions({
   setContextMenu,
   setClipboardDraft,
 }: UseConnectionsScreenActionsArgs) {
-  const router = useRouter();
-  const searchParams = useSearchParams();
+  const router = useAppNavigate();
+  const searchParams = useAppSearchParams();
 
   const closeContextMenu = useCallback(() => {
     setContextMenu((prev) =>
@@ -383,3 +383,4 @@ export function useConnectionsScreenActions({
     ...commands,
   };
 }
+

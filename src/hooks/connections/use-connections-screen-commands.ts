@@ -2,7 +2,7 @@
 
 import type { ChangeEvent } from "react";
 import { useCallback } from "react";
-import { useRouter } from "@hooks/app/app-navigation";
+import { useAppNavigate } from "@hooks/app/router-navigation";
 import { toast } from "sonner";
 import { useAppDialog } from "@hooks/app/use-app-dialog";
 import { useI18n } from "@hooks/app/use-i18n";
@@ -100,7 +100,7 @@ export function useConnectionsScreenCommands({
   ensureExpanded,
   closeContextMenu,
 }: UseConnectionsScreenCommandsArgs) {
-  const router = useRouter();
+  const router = useAppNavigate();
   const { confirm } = useAppDialog();
   const { t } = useI18n();
   const lowPerfMode = useConfigStore((state) => state.config.lowPerfMode);
@@ -451,3 +451,4 @@ export function useConnectionsScreenCommands({
     connectNode,
   };
 }
+

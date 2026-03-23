@@ -7,7 +7,7 @@ use russh::Pty;
 use tokio::sync::mpsc;
 
 use crate::errors::{AppError, Result};
-use crate::infrastructure::realtime::WebSocketService;
+use crate::infrastructure::runtime_events::RuntimeEventService;
 
 use super::encoding::decode_bytes;
 use super::runtime::{SharedClientHandle, ShellRuntime};
@@ -21,7 +21,7 @@ pub(crate) async fn start_shell(
     terminal_type: String,
     startup_command: String,
     terminal_encoding: String,
-    realtime: WebSocketService,
+    runtime_events: RuntimeEventService,
 ) -> Result<ShellRuntime> {
     let channel = {
         let guard = handle.lock().await;
@@ -68,7 +68,7 @@ pub(crate) async fn start_shell(
     let task_alive = alive.clone();
 
     tokio::spawn(async move {
-        emit_shell_event(&realtime, &session_id, "status", "connected");
+        emit_shell_event(&runtime_events, &session_id, "status", "connected");
 
         let mut channel = channel;
         let encoding = terminal_encoding.clone();
@@ -77,13 +77,13 @@ pub(crate) async fn start_shell(
                 command = input_rx.recv() => match command {
                     Some(ShellCommand::Input(data)) => {
                         if let Err(error) = channel.data(data.as_bytes()).await {
-                            emit_shell_event(&realtime, &session_id, "error", &format!("Write shell input failed - {error}"));
+                            emit_shell_event(&runtime_events, &session_id, "error", &format!("Write shell input failed - {error}"));
                             break;
                         }
                     }
                     Some(ShellCommand::Resize(rows, cols)) => {
                         if let Err(error) = channel.window_change(u32::from(cols), u32::from(rows), 0, 0).await {
-                            emit_shell_event(&realtime, &session_id, "error", &format!("Resize PTY failed - {error}"));
+                            emit_shell_event(&runtime_events, &session_id, "error", &format!("Resize PTY failed - {error}"));
                             break;
                         }
                     }
@@ -95,11 +95,11 @@ pub(crate) async fn start_shell(
                 message = channel.wait() => match message {
                     Some(russh::ChannelMsg::Data { data }) => {
                         let text = decode_bytes(&data, Some(encoding.as_str()));
-                        emit_shell_event(&realtime, &session_id, "output", &text);
+                        emit_shell_event(&runtime_events, &session_id, "output", &text);
                     }
                     Some(russh::ChannelMsg::ExtendedData { data, .. }) => {
                         let text = decode_bytes(&data, Some(encoding.as_str()));
-                        emit_shell_event(&realtime, &session_id, "error", &text);
+                        emit_shell_event(&runtime_events, &session_id, "error", &text);
                     }
                     Some(russh::ChannelMsg::Eof) | Some(russh::ChannelMsg::Close) | None => {
                         break;
@@ -110,17 +110,20 @@ pub(crate) async fn start_shell(
         }
 
         task_alive.store(false, Ordering::SeqCst);
-        emit_shell_event(&realtime, &session_id, "status", "closed");
+        emit_shell_event(&runtime_events, &session_id, "status", "closed");
     });
 
     Ok(ShellRuntime { input_tx, alive })
 }
 
 pub(crate) fn emit_shell_event(
-    realtime: &WebSocketService,
+    runtime_events: &RuntimeEventService,
     session_id: &str,
     kind: &'static str,
     data: &str,
 ) {
-    realtime.broadcast_terminal_event(session_id, kind, data);
+    runtime_events.broadcast_terminal_event(session_id, kind, data);
 }
+
+
+

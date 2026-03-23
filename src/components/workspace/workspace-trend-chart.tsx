@@ -150,7 +150,10 @@ export function WorkspaceTrendChart({
   const safeMax = maxValue <= 0 ? 0.1 : maxValue;
   const tickCount = 3;
   const niceMax = niceNumber(safeMax, false) || safeMax;
-  const tickStep = tickCount > 1 ? niceNumber(niceMax / (tickCount - 1), true) || (niceMax / (tickCount - 1)) : niceMax;
+  const tickStep =
+    tickCount > 1
+      ? niceNumber(niceMax / (tickCount - 1), true) || niceMax / (tickCount - 1)
+      : niceMax;
   const axisMaxValue = tickStep * (tickCount - 1);
   const chartLeft = AXIS_LEFT;
   const chartRight = VIEWBOX_WIDTH - AXIS_RIGHT;
@@ -161,7 +164,8 @@ export function WorkspaceTrendChart({
   const yTicks = [axisMaxValue, axisMaxValue - tickStep, 0];
   const lastDataIndex = Math.max(data.length - 1, 1);
   const midDataIndex = Math.floor((data.length - 1) / 2);
-  const xTickIndices = data.length > 0 ? Array.from(new Set([0, midDataIndex, data.length - 1])) : [];
+  const xTickIndices =
+    data.length > 0 ? Array.from(new Set([0, midDataIndex, data.length - 1])) : [];
 
   const axisUnit = resolveRateUnit(safeMax);
   const formatTickValue = (value: number) => {
@@ -285,7 +289,13 @@ export function WorkspaceTrendChart({
             const anchor = index === 0 ? "start" : index === data.length - 1 ? "end" : "middle";
             return (
               <g key={`x-${index}`}>
-                <line className="ws-chart-axis-tick" x1={point.x} y1={chartBottom} x2={point.x} y2={chartBottom + 2.5} />
+                <line
+                  className="ws-chart-axis-tick"
+                  x1={point.x}
+                  y1={chartBottom}
+                  x2={point.x}
+                  y2={chartBottom + 2.5}
+                />
                 <text
                   className="ws-chart-axis-label"
                   x={point.x}

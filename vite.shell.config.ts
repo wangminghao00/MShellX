@@ -7,7 +7,7 @@ function resolveSrc(...segments: string[]) {
 }
 
 export default defineConfig({
-  root: resolveSrc("app-shell"),
+  root: resolveSrc("app"),
   plugins: [react()],
   resolve: {
     alias: {
@@ -22,8 +22,6 @@ export default defineConfig({
       "@styles": resolveSrc("styles"),
       "@i18n": resolveSrc("i18n"),
       "@utils": resolveSrc("utils"),
-      "next/navigation": resolveSrc("app-shell", "compat", "next-navigation.ts"),
-      "next/dynamic": resolveSrc("app-shell", "compat", "next-dynamic.tsx"),
     },
   },
   define: {
