@@ -39,13 +39,6 @@ export function WorkspacePageContent({
   const fontSize = useConfigStore((state) =>
     normalizeTerminalFontSize(state.config.terminalFontSize),
   );
-  const monitorShowNetworkChart = useConfigStore(
-    (state) => state.config.monitorShowNetworkChart,
-  );
-  const monitorShowProcessList = useConfigStore(
-    (state) => state.config.monitorShowProcessList,
-  );
-  const showTopProcessPreview = monitorShowProcessList;
   const {
     innerContainerRef,
     innerLeftWidth,
@@ -101,7 +94,7 @@ export function WorkspacePageContent({
   } = useSystemMonitor(activeMonitorSessionId, {
     enabled: active,
     includeSystemInfo: true,
-    includeProcesses: showTopProcessPreview,
+    includeProcesses: true,
     includeLocal: active,
     systemInfoDetailOpen: systemInfoOpen,
     processManagerOpen,
@@ -298,8 +291,6 @@ export function WorkspacePageContent({
       disks={disks}
       uiProcesses={uiProcesses}
       localTrend={localTrend}
-      monitorShowNetworkChart={monitorShowNetworkChart}
-      monitorShowProcessList={monitorShowProcessList}
       copiedIp={copiedIp}
       copyIp={copyIp}
       openSystemInfo={openSystemInfo}

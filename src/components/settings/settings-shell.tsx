@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Activity, Bot, HelpCircle, Palette, Settings2, TerminalSquare } from "lucide-react";
+import { Bot, HelpCircle, Palette, Settings2, TerminalSquare } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { motion } from "framer-motion";
 import { cn } from "@utils/cn";
@@ -12,7 +12,6 @@ import { useI18n } from "@hooks/app/use-i18n";
 export type SettingsSection =
   | "system"
   | "theme"
-  | "monitor"
   | "ai"
   | "terminal"
   | "help";
@@ -26,10 +25,9 @@ type SectionItem = {
 const sectionItems: SectionItem[] = [
   { key: "system", icon: Settings2, path: "/settings/system" },
   { key: "theme", icon: Palette, path: "/settings/theme" },
-  { key: "monitor", icon: Activity, path: "/settings/monitor" },
   { key: "ai", icon: Bot, path: "/settings/ai" },
   { key: "terminal", icon: TerminalSquare, path: "/settings/terminal" },
-  { key: "help", icon: HelpCircle, path: "/settings/help" },
+  { key: "help", icon: HelpCircle },
 ];
 
 export function SettingsShell({
@@ -50,11 +48,6 @@ export function SettingsShell({
         return { label: t("settings.sectionSystem"), desc: t("settings.sectionSystemDesc") };
       case "theme":
         return { label: t("settings.sectionTheme"), desc: t("settings.sectionThemeDesc") };
-      case "monitor":
-        return {
-          label: t("settings.sectionMonitor"),
-          desc: t("settings.sectionMonitorDesc"),
-        };
       case "terminal":
         return {
           label: t("settings.sectionTerminal"),

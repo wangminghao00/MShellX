@@ -282,13 +282,6 @@ export function WorkspaceRightPanel({
     t,
     getTerminalHandle,
   });
-  const handleCreateTerminal = useCallback(() => {
-    if (activeTerminal && activeTerminal.kind !== "launcher") {
-      void duplicateTerminal(activeTerminal.id);
-      return;
-    }
-    openHomeCard();
-  }, [activeTerminal, duplicateTerminal, openHomeCard]);
   const updateSessionToolsAnchor = useCallback(() => {
     const rect = sessionToolsButtonRef.current?.getBoundingClientRect();
     if (!rect) {
@@ -357,16 +350,10 @@ export function WorkspaceRightPanel({
       ? (getWorkspaceTerminalSessionId(activeTerminal) ?? undefined)
       : undefined;
   const sessionToolsAvailable = Boolean(sessionToolsSessionId);
-  const effectiveSessionToolsOpen =
-    overlay === "session-tools" && sessionToolsAvailable;
+  const effectiveOverlay =
+    overlay === "session-tools" && !sessionToolsAvailable ? "none" : overlay;
+  const effectiveSessionToolsOpen = effectiveOverlay === "session-tools";
   const showHomeCard = terminals.length === 0 || activeTabIsLauncher;
-
-  useEffect(() => {
-    if (sessionToolsAvailable) {
-      return;
-    }
-    setOverlay("none");
-  }, [sessionToolsAvailable]);
 
   useEffect(() => {
     if (!activeTerminal || activeTerminal.kind === "launcher") {
@@ -407,7 +394,7 @@ export function WorkspaceRightPanel({
         hasActiveTransfers={hasActiveTransfers}
         sessionToolsButtonRef={sessionToolsButtonRef}
         setSessionToolsOpen={(updater) => {
-          const current = overlay === "session-tools";
+          const current = effectiveOverlay === "session-tools";
           const next =
             typeof updater === "function" ? updater(current) : updater;
           setOverlay(next ? "session-tools" : "none");
@@ -452,7 +439,7 @@ export function WorkspaceRightPanel({
       ) : null}
 
       <WorkspaceSpeedTestDialog
-        open={overlay === "speed-test"}
+        open={effectiveOverlay === "speed-test"}
         onOpenChange={(open) => setOverlay(open ? "speed-test" : "none")}
         isEnglish={isEnglish}
         sessionId={sessionToolsSessionId}
@@ -460,7 +447,7 @@ export function WorkspaceRightPanel({
         connectionIp={activeTerminal?.nodeIp}
       />
       <WorkspacePortForwardDialog
-        open={overlay === "port-forward"}
+        open={effectiveOverlay === "port-forward"}
         onOpenChange={(open) => setOverlay(open ? "port-forward" : "none")}
         isEnglish={isEnglish}
         sessionId={sessionToolsSessionId}
@@ -504,8 +491,6 @@ export function WorkspaceRightPanel({
         setTerminalHandle={setTerminalHandle}
         handleTerminalSearchResultsChange={handleTerminalSearchResultsChange}
         recordActiveTerminalCommand={recordActiveTerminalCommand}
-        openHomeCard={openHomeCard}
-        handleCreateTerminal={handleCreateTerminal}
         handleTerminalSessionMissing={handleTerminalSessionMissing}
         onReconnectActive={onReconnectActive}
         onDisconnectActive={onDisconnectActive}

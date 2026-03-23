@@ -1,5 +1,4 @@
 "use client";
-
 import { Channel } from "@tauri-apps/api/core";
 import { Camera, Expand, Pause, Play, RefreshCcw, RotateCcw, Video } from "lucide-react";
 import { type CSSProperties, type KeyboardEvent, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
@@ -9,26 +8,10 @@ import { useConfigStore } from "@stores/config/use-config-store";
 import { createVncWheelButtonPulses, mapDesktopPointerButtons } from "@models/runtime/vnc-pointer";
 import { resolveVncOptionValue } from "@models/connections/vnc-expert-catalog";
 import { getConnection } from "@services/api/connections";
-import {
-  attachDesktopViewer,
-  detachDesktopViewer,
-  getDesktopSessionSnapshot,
-  reconnectDesktopSession,
-  refreshDesktopSession,
-  sendDesktopKey,
-  sendDesktopPointer,
-  setDesktopClipboard,
-  setDesktopDisplayPaused,
-  setDesktopFullscreen,
-  type DesktopSessionSnapshot,
-  type DesktopViewerControlEventV2,
-} from "@services/api/desktop-sessions";
+import { attachDesktopViewer, detachDesktopViewer, getDesktopSessionSnapshot, reconnectDesktopSession, refreshDesktopSession, sendDesktopKey, sendDesktopPointer, setDesktopClipboard, setDesktopDisplayPaused, setDesktopFullscreen, type DesktopSessionSnapshot, type DesktopViewerControlEventV2 } from "@services/api/desktop-sessions";
 import { closeRuntimeSession } from "@services/api/runtime-sessions";
 import { ensureApiSuccess, ensureApiValue } from "@services/client/tauri-client";
-import {
-  VncStandaloneRenderCoordinator,
-  VncStandaloneRenderer,
-} from "@services/runtime/vnc-standalone-renderer";
+import { VncStandaloneRenderCoordinator, VncStandaloneRenderer } from "@services/runtime/vnc-standalone-renderer";
 
 type ScaleMode = "fit" | "fill" | "actual" | "custom";
 type ViewerCursorState = NonNullable<DesktopViewerControlEventV2["cursor"]>;

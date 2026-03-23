@@ -47,8 +47,6 @@ type WorkspacePageContentLayoutProps = {
     cpu: number;
     memory: string;
   }>;
-  monitorShowNetworkChart: boolean;
-  monitorShowProcessList: boolean;
   copiedIp: boolean;
   copyIp: () => void;
   openSystemInfo: () => void;
@@ -131,8 +129,6 @@ export function WorkspacePageContentLayout({
   localTrend,
   disks,
   uiProcesses,
-  monitorShowNetworkChart,
-  monitorShowProcessList,
   copiedIp,
   copyIp,
   openSystemInfo,
@@ -217,8 +213,6 @@ export function WorkspacePageContentLayout({
         hostNetworkTrend={localTrend as never}
         disks={disks}
         processes={uiProcesses}
-        showNetworkCharts={monitorShowNetworkChart}
-        showProcessList={monitorShowProcessList}
         copiedIp={copiedIp}
         onCopyIp={copyIp}
         onShowSystemInfo={openSystemInfo}

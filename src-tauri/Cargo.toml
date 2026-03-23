@@ -5,6 +5,9 @@ description = "MShellX - Modern cross-platform desktop client"
 edition = "2021"
 rust-version = "1.77"
 
+# Keep Cargo from walking up to unrelated parent manifests.
+[workspace]
+
 [lib]
 name = "mshellx_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]

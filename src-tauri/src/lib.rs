@@ -88,10 +88,7 @@ pub fn run() {
                         );
                     }
                     tauri::WindowEvent::Destroyed => {
-                        log::warn!(
-                            "[window-lifecycle] destroyed label={}",
-                            window.label()
-                        );
+                        log::warn!("[window-lifecycle] destroyed label={}", window.label());
                     }
                     tauri::WindowEvent::Focused(focused) => {
                         log::info!(
@@ -108,10 +105,7 @@ pub fn run() {
                 if let Err(error) = context.window_leases().release_window_label(window.label()) {
                     log::warn!("Release shell window lease failed: {}", error);
                 } else if should_debug_window(window.label()) {
-                    log::info!(
-                        "[window-lifecycle] lease-released label={}",
-                        window.label()
-                    );
+                    log::info!("[window-lifecycle] lease-released label={}", window.label());
                 }
             }
         })
@@ -119,4 +113,3 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
-

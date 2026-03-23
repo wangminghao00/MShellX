@@ -1,15 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
 import { Input } from "@components/ui/input";
 import { cn } from "@utils/cn";
 import { defaultPortByProtocol } from "@models/connections/connection-tree";
 import { useConfigStore } from "@stores/config/use-config-store";
 import type { VncAdvancedOptionValue } from "@models/connections/connection-types";
 import {
-  VNC_EXPERT_CATALOG_V1,
-  coerceVncCatalogValue,
-  getVncExpertCatalogItem,
   resolveVncOptionValue,
 } from "@models/connections/vnc-expert-catalog";
 import {
@@ -18,6 +14,7 @@ import {
   type ProtocolSectionProps,
   type SectionId,
 } from "./shared";
+import { useVncEditorState } from "./use-vnc-editor-state";
 
 interface VncEditorSectionProps extends ProtocolSectionProps {
   activeSection: SectionId;
@@ -63,118 +60,26 @@ export function VncEditorSection({
   isEnglish,
 }: VncEditorSectionProps) {
   const vncAppPreferences = useConfigStore((state) => state.config.vncAppPreferences);
-  const [filterKeyword, setFilterKeyword] = useState("");
-  const [selectedParameter, setSelectedParameter] = useState<string | null>(
-    VNC_EXPERT_CATALOG_V1[0]?.key ?? null,
-  );
-
-  const filteredCatalog = useMemo(() => {
-    const query = filterKeyword.trim().toLowerCase();
-    if (!query) {
-      return VNC_EXPERT_CATALOG_V1;
-    }
-    return VNC_EXPERT_CATALOG_V1.filter(
-      (item) =>
-        item.key.toLowerCase().includes(query) ||
-        item.label.toLowerCase().includes(query) ||
-        item.description.toLowerCase().includes(query),
-    );
-  }, [filterKeyword]);
-
-  const resolvedSelectedParameter = useMemo(() => {
-    if (!selectedParameter) {
-      return filteredCatalog[0]?.key ?? null;
-    }
-    if (filteredCatalog.some((item) => item.key === selectedParameter)) {
-      return selectedParameter;
-    }
-    return filteredCatalog[0]?.key ?? null;
-  }, [filteredCatalog, selectedParameter]);
-
-  const selectedCatalogItem = resolvedSelectedParameter
-    ? getVncExpertCatalogItem(resolvedSelectedParameter)
-    : undefined;
-
-  const selectedOption = resolvedSelectedParameter
-    ? draft.vncAdvancedOptions[resolvedSelectedParameter]
-    : undefined;
-
-  const selectedMappedFieldValue =
-    selectedCatalogItem?.mappedField !== undefined
-      ? (draft as unknown as Record<string, unknown>)[selectedCatalogItem.mappedField]
-      : undefined;
-
-  const selectedEffectiveValue = selectedCatalogItem
-    ? selectedOption
-      ? resolveVncOptionValue(
-          selectedCatalogItem.key,
-          selectedOption,
-          vncAppPreferences,
-        )
-      : selectedMappedFieldValue !== undefined &&
-          (typeof selectedMappedFieldValue === "string" ||
-            typeof selectedMappedFieldValue === "number" ||
-            typeof selectedMappedFieldValue === "boolean")
-        ? selectedMappedFieldValue
-        : resolveVncOptionValue(selectedCatalogItem.key, undefined, vncAppPreferences)
-    : "";
-
-  const updateExpertValue = (
-    parameterKey: string,
-    rawValue: unknown,
-    options: { useAppPreference?: boolean } = {},
-  ) => {
-    const catalog = getVncExpertCatalogItem(parameterKey);
-    if (!catalog) {
-      return;
-    }
-
-    const useAppPreference =
-      options.useAppPreference ??
-      draft.vncAdvancedOptions[parameterKey]?.useAppPreference ??
-      false;
-    const coercedValue = coerceVncCatalogValue(catalog, rawValue);
-
-    setDraft((prev) => {
-      const next = {
-        ...prev,
-        vncSchemaVersion: 2 as const,
-        vncAdvancedOptions: {
-          ...prev.vncAdvancedOptions,
-          [parameterKey]: {
-            value: coercedValue,
-            useAppPreference,
-          },
-        },
-      } as typeof prev & Record<string, unknown>;
-
-      if (catalog.mappedField) {
-        const mappedValue = useAppPreference
-          ? resolveVncOptionValue(
-              parameterKey,
-              { value: coercedValue, useAppPreference: true },
-              vncAppPreferences,
-            )
-          : coercedValue;
-        next[catalog.mappedField] = mappedValue;
-      }
-      return next;
-    });
-  };
-
-  const activeTab = activeSection === "vncOptions"
-    ? "options"
-    : activeSection === "vncExpert"
-      ? "expert"
-      : "general";
-
-  const showUsername = draft.vncAuthMode === "auto" || draft.vncAuthMode === "userPass";
-  const showPassword =
-    draft.vncAuthMode === "auto" ||
-    draft.vncAuthMode === "vncPassword" ||
-    draft.vncAuthMode === "userPass";
-  const showAuthPlaceholder =
-    draft.vncAuthMode === "sso" || draft.vncAuthMode === "smartcard";
+  const {
+    filterKeyword,
+    setFilterKeyword,
+    filteredCatalog,
+    resolvedSelectedParameter,
+    selectedCatalogItem,
+    selectedOption,
+    selectedEffectiveValue,
+    updateExpertValue,
+    setSelectedParameter,
+    activeTab,
+    showUsername,
+    showPassword,
+    showAuthPlaceholder,
+  } = useVncEditorState({
+    activeSection,
+    draft,
+    setDraft,
+    vncAppPreferences,
+  });
 
   return (
     <div className="space-y-4">

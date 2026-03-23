@@ -3,10 +3,11 @@
 import { CheckSquare, Edit3, Play, Search, Square, Trash2, AlarmClock } from "lucide-react";
 import { Button } from "@components/ui/button";
 import { Input } from "@components/ui/input";
+import { useI18n } from "@hooks/app/use-i18n";
 import { cn } from "@utils/cn";
+import type { TaskPageLabels } from "@models/tasks/task-page-labels";
 import { describeTaskSteps } from "@models/tasks/task-page-utils";
 import type { ConnectionOption, ScriptOption, TaskRecord } from "@models/tasks/task-model";
-import type { TaskPageLabels } from "./task-page-labels";
 
 export function TasksControlsCard({
   labels,
@@ -56,7 +57,6 @@ export function TasksControlsCard({
 
 export function TasksTableCard({
   labels,
-  isEnglish,
   tasksLoading,
   visibleTasks,
   filteredTasksLength,
@@ -79,7 +79,6 @@ export function TasksTableCard({
   onNextPage,
 }: {
   labels: TaskPageLabels;
-  isEnglish: boolean;
   tasksLoading: boolean;
   visibleTasks: TaskRecord[];
   filteredTasksLength: number;
@@ -101,6 +100,8 @@ export function TasksTableCard({
   onPrevPage: () => void;
   onNextPage: () => void;
 }) {
+  const { t } = useI18n();
+
   return (
     <div className="app-surface-dense app-tech-panel rounded-xl overflow-hidden">
       <div className="overflow-x-auto">
@@ -126,7 +127,7 @@ export function TasksTableCard({
           {visibleTasks.map((task) => {
             const selected = selectedIds.has(task.id);
             const connection = connections.get(task.connectionId);
-            const flowText = describeTaskSteps(task, scripts, isEnglish);
+            const flowText = describeTaskSteps(task, scripts, t);
             const latestRun = latestRunMap.get(task.id);
             return (
               <div

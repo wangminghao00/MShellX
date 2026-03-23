@@ -1,18 +1,7 @@
-import {
-  sortScripts,
-  type ScriptRecord,
-} from "@models/scripts/script-model";
-import {
-  ensureScriptsStorage,
-  loadScriptRecordsFromStorage,
-  saveScriptRecordsToStorage,
-} from "./scripts-storage";
+import type { ScriptRecord } from "@models/scripts/script-model";
+import { ensureApiArray, ensureApiSuccess, ensureApiValue, tauriInvoke } from "@services/client/tauri-client";
 
 export const SCRIPTS_CHANGED_EVENT = "mshellx:scripts-changed";
-
-function ensureBrowserStorage() {
-  return ensureScriptsStorage();
-}
 
 function cloneRecord(record: ScriptRecord): ScriptRecord {
   return {
@@ -21,32 +10,31 @@ function cloneRecord(record: ScriptRecord): ScriptRecord {
   };
 }
 
-async function persist(records: ScriptRecord[]) {
-  ensureBrowserStorage();
-  saveScriptRecordsToStorage(records);
+function emitScriptsChanged() {
+  if (typeof window === "undefined") {
+    return;
+  }
   window.dispatchEvent(new CustomEvent(SCRIPTS_CHANGED_EVENT));
 }
 
 export async function listScripts() {
-  ensureBrowserStorage();
-  return loadScriptRecordsFromStorage().map(cloneRecord);
+  return ensureApiArray(await tauriInvoke<ScriptRecord[]>("scripts_list")).map(cloneRecord);
 }
 
 export async function getScript(id: string) {
-  const records = await listScripts();
-  return records.find((record) => record.id === id) ?? null;
+  const response = await tauriInvoke<ScriptRecord | null>("scripts_get", { id });
+  const record = ensureApiSuccess(response);
+  return record ? cloneRecord(record) : null;
 }
 
 export async function createScript(record: ScriptRecord) {
-  const records = await listScripts();
-  const next = sortScripts([cloneRecord(record), ...records.filter((item) => item.id !== record.id)]);
-  await persist(next);
-  return cloneRecord(record);
+  const created = ensureApiValue(await tauriInvoke<ScriptRecord>("scripts_upsert", { record }));
+  emitScriptsChanged();
+  return cloneRecord(created);
 }
 
 export async function updateScript(id: string, patch: Partial<ScriptRecord>) {
-  const records = await listScripts();
-  const current = records.find((record) => record.id === id);
+  const current = await getScript(id);
   if (!current) {
     throw new Error(`Script not found: ${id}`);
   }
@@ -56,18 +44,24 @@ export async function updateScript(id: string, patch: Partial<ScriptRecord>) {
     id,
     commands: patch.commands ? [...patch.commands] : [...current.commands],
   };
-  const next = records.map((record) => (record.id === id ? updated : record));
-  await persist(next);
-  return cloneRecord(updated);
+  const next = ensureApiValue(await tauriInvoke<ScriptRecord>("scripts_upsert", { record: updated }));
+  emitScriptsChanged();
+  return cloneRecord(next);
 }
 
 export async function deleteScript(id: string) {
-  const records = await listScripts();
-  const next = records.filter((record) => record.id !== id);
-  await persist(next);
+  await tauriInvoke("scripts_delete", { id });
+  emitScriptsChanged();
 }
 
 export async function replaceScripts(records: ScriptRecord[]) {
-  await persist(records.map(cloneRecord));
-  return listScripts();
+  const next = ensureApiArray(
+    await tauriInvoke<ScriptRecord[]>("scripts_replace", {
+      request: {
+        records: records.map(cloneRecord),
+      },
+    }),
+  );
+  emitScriptsChanged();
+  return next.map(cloneRecord);
 }

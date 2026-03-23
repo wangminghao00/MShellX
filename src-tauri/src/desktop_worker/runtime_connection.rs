@@ -1,0 +1,343 @@
+use std::io::Write;
+use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
+use std::sync::{mpsc, Arc};
+use std::time::Duration;
+
+use ironrdp::cliprdr::backend::CliprdrBackend;
+use ironrdp::cliprdr::pdu::{
+    ClipboardFormat, ClipboardGeneralCapabilityFlags, FileContentsRequest,
+    FileContentsResponse, FormatDataRequest, FormatDataResponse, LockDataId,
+};
+use ironrdp::connector::{self, Credentials};
+use ironrdp::graphics::image_processing::PixelFormat;
+use ironrdp::pdu::gcc::KeyboardType;
+use ironrdp::pdu::rdp::capability_sets::MajorPlatformType;
+use ironrdp::session::ActiveStage;
+use ironrdp_blocking::{connect_begin, connect_finalize, mark_as_upgraded, Framed};
+use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
+use rustls::pki_types;
+use rustls::{ClientConfig, ClientConnection, DigitallySignedStruct, SignatureScheme, StreamOwned};
+use sspi::network_client::reqwest_network_client::ReqwestNetworkClient;
+use x509_cert::der::Decode as _;
+
+use crate::protocols::shared::desktop::{
+    DesktopFrameRecordV2, DesktopWorkerEnvelope, DesktopWorkerEnvelopeKind,
+    DesktopWorkerFramePayload,
+};
+
+use super::{CliprdrBackendEvent, RdpRuntimeConfig};
+
+pub(super) struct RdpConnectedSession {
+    pub(super) framed: Framed<StreamOwned<ClientConnection, TcpStream>>,
+    pub(super) active_stage: ActiveStage,
+    pub(super) image: ironrdp::session::image::DecodedImage,
+    pub(super) cliprdr_events: mpsc::Receiver<CliprdrBackendEvent>,
+    pub(super) last_buttons: u8,
+    pub(super) last_surface: Option<(u16, u16)>,
+    pub(super) sequence: u64,
+}
+
+pub(super) fn connect_rdp_session(
+    config: &RdpRuntimeConfig,
+    local_clipboard: Option<String>,
+) -> std::result::Result<RdpConnectedSession, String> {
+    let addr = resolve_socket_addr(&config.host, config.port)?;
+    let stream = TcpStream::connect_timeout(&addr, Duration::from_secs(8))
+        .map_err(|error| error.to_string())?;
+    stream
+        .set_nodelay(true)
+        .map_err(|error| format!("Failed to set TCP_NODELAY: {error}"))?;
+    stream
+        .set_read_timeout(Some(Duration::from_millis(50)))
+        .map_err(|error| format!("Failed to set read timeout: {error}"))?;
+    let client_addr = stream
+        .local_addr()
+        .map_err(|error| format!("Failed to inspect local socket address: {error}"))?;
+
+    let (backend_tx, backend_rx) = mpsc::channel::<CliprdrBackendEvent>();
+    let cliprdr = ironrdp::cliprdr::Cliprdr::new(Box::new(WorkerCliprdrBackend::new(
+        backend_tx,
+        local_clipboard.is_some(),
+    )));
+    let connector_config = build_connector_config(config);
+    let mut connector = connector::ClientConnector::new(connector_config, client_addr);
+    connector.attach_static_channel(cliprdr);
+    let mut framed = Framed::new(stream);
+    let should_upgrade =
+        connect_begin(&mut framed, &mut connector).map_err(|error| error.to_string())?;
+    let tcp_stream = framed.into_inner_no_leftover();
+    let (tls_stream, server_public_key) = tls_upgrade(tcp_stream, &config.host)?;
+
+    let upgraded = mark_as_upgraded(should_upgrade, &mut connector);
+    let mut framed = Framed::new(tls_stream);
+    let mut network_client = ReqwestNetworkClient;
+    let connection_result = connect_finalize(
+        upgraded,
+        &mut framed,
+        connector,
+        config.host.clone().into(),
+        server_public_key,
+        &mut network_client,
+        None,
+    )
+    .map_err(|error| error.to_string())?;
+    let image = ironrdp::session::image::DecodedImage::new(
+        PixelFormat::RgbA32,
+        connection_result.desktop_size.width,
+        connection_result.desktop_size.height,
+    );
+    let active_stage = ActiveStage::new(connection_result);
+    Ok(RdpConnectedSession {
+        framed,
+        active_stage,
+        image,
+        cliprdr_events: backend_rx,
+        last_buttons: 0,
+        last_surface: None,
+        sequence: 1,
+    })
+}
+
+fn build_connector_config(config: &RdpRuntimeConfig) -> connector::Config {
+    connector::Config {
+        credentials: Credentials::UsernamePassword {
+            username: config.username.clone(),
+            password: config.password.clone(),
+        },
+        domain: None,
+        enable_tls: false,
+        enable_credssp: true,
+        keyboard_type: KeyboardType::IbmEnhanced,
+        keyboard_subtype: 0,
+        keyboard_layout: 0,
+        keyboard_functional_keys_count: 12,
+        ime_file_name: String::new(),
+        dig_product_id: String::new(),
+        desktop_size: connector::DesktopSize {
+            width: config.width.max(1),
+            height: config.height.max(1),
+        },
+        bitmap: None,
+        client_build: 0,
+        client_name: "mshellx-worker".to_string(),
+        client_dir: "C:\\Windows\\System32\\mstscax.dll".to_string(),
+        #[cfg(windows)]
+        platform: MajorPlatformType::WINDOWS,
+        #[cfg(target_os = "macos")]
+        platform: MajorPlatformType::MACINTOSH,
+        #[cfg(target_os = "ios")]
+        platform: MajorPlatformType::IOS,
+        #[cfg(target_os = "linux")]
+        platform: MajorPlatformType::UNIX,
+        #[cfg(target_os = "android")]
+        platform: MajorPlatformType::ANDROID,
+        #[cfg(target_os = "freebsd")]
+        platform: MajorPlatformType::UNIX,
+        #[cfg(target_os = "dragonfly")]
+        platform: MajorPlatformType::UNIX,
+        #[cfg(target_os = "openbsd")]
+        platform: MajorPlatformType::UNIX,
+        #[cfg(target_os = "netbsd")]
+        platform: MajorPlatformType::UNIX,
+        enable_server_pointer: true,
+        request_data: None,
+        autologon: false,
+        enable_audio_playback: false,
+        pointer_software_rendering: true,
+        performance_flags: Default::default(),
+        desktop_scale_factor: 0,
+        hardware_id: None,
+        license_cache: None,
+        timezone_info: Default::default(),
+    }
+}
+
+fn resolve_socket_addr(host: &str, port: u16) -> std::result::Result<SocketAddr, String> {
+    (host, port)
+        .to_socket_addrs()
+        .map_err(|error| format!("Resolve {host}:{port} failed: {error}"))?
+        .next()
+        .ok_or_else(|| format!("Resolve {host}:{port} returned no addresses"))
+}
+
+fn tls_upgrade(
+    stream: TcpStream,
+    server_name: &str,
+) -> std::result::Result<(StreamOwned<ClientConnection, TcpStream>, Vec<u8>), String> {
+    let mut config = ClientConfig::builder()
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(NoCertificateVerification))
+        .with_no_client_auth();
+    config.resumption = rustls::client::Resumption::disabled();
+    let client_config = Arc::new(config);
+    let server_name = server_name
+        .to_string()
+        .try_into()
+        .map_err(|error| format!("Invalid server name for TLS: {error}"))?;
+    let client = ClientConnection::new(client_config, server_name)
+        .map_err(|error| format!("Create TLS client failed: {error}"))?;
+    let mut tls_stream = StreamOwned::new(client, stream);
+    tls_stream
+        .flush()
+        .map_err(|error| format!("TLS flush failed: {error}"))?;
+    let cert = tls_stream
+        .conn
+        .peer_certificates()
+        .and_then(|certs| certs.first())
+        .ok_or_else(|| "Peer certificate is missing".to_string())?;
+    let parsed = x509_cert::Certificate::from_der(cert.as_ref())
+        .map_err(|error| format!("Decode peer certificate failed: {error}"))?;
+    let server_public_key = parsed
+        .tbs_certificate
+        .subject_public_key_info
+        .subject_public_key
+        .as_bytes()
+        .ok_or_else(|| "Peer certificate public key is not byte-aligned".to_string())?
+        .to_vec();
+    Ok((tls_stream, server_public_key))
+}
+
+#[derive(Debug)]
+pub(super) struct WorkerCliprdrBackend {
+    temporary_directory: String,
+    event_tx: mpsc::Sender<CliprdrBackendEvent>,
+    has_local_formats: bool,
+}
+
+ironrdp::core::impl_as_any!(WorkerCliprdrBackend);
+
+impl WorkerCliprdrBackend {
+    pub(super) fn new(event_tx: mpsc::Sender<CliprdrBackendEvent>, has_local_formats: bool) -> Self {
+        Self {
+            temporary_directory: std::env::temp_dir().to_string_lossy().to_string(),
+            event_tx,
+            has_local_formats,
+        }
+    }
+}
+
+impl CliprdrBackend for WorkerCliprdrBackend {
+    fn temporary_directory(&self) -> &str {
+        &self.temporary_directory
+    }
+
+    fn client_capabilities(&self) -> ClipboardGeneralCapabilityFlags {
+        ClipboardGeneralCapabilityFlags::empty()
+    }
+
+    fn on_ready(&mut self) {}
+
+    fn on_request_format_list(&mut self) {
+        if self.has_local_formats {
+            self.has_local_formats = false;
+            let _ = self.event_tx.send(CliprdrBackendEvent::RequestFormatList);
+        }
+    }
+
+    fn on_process_negotiated_capabilities(&mut self, _: ClipboardGeneralCapabilityFlags) {}
+
+    fn on_remote_copy(&mut self, available_formats: &[ClipboardFormat]) {
+        let formats = available_formats.iter().map(|format| format.id).collect();
+        let _ = self
+            .event_tx
+            .send(CliprdrBackendEvent::RemoteFormats(formats));
+    }
+
+    fn on_format_data_request(&mut self, request: FormatDataRequest) {
+        let _ = self
+            .event_tx
+            .send(CliprdrBackendEvent::RequestFormatData(request.format));
+    }
+
+    fn on_format_data_response(&mut self, response: FormatDataResponse<'_>) {
+        if response.is_error() {
+            return;
+        }
+        if let Ok(text) = response.to_unicode_string() {
+            let _ = self.event_tx.send(CliprdrBackendEvent::RemoteText(text));
+            return;
+        }
+        if let Ok(text) = response.to_string() {
+            let _ = self.event_tx.send(CliprdrBackendEvent::RemoteText(text));
+        }
+    }
+
+    fn on_file_contents_request(&mut self, _: FileContentsRequest) {}
+
+    fn on_file_contents_response(&mut self, _: FileContentsResponse<'_>) {}
+
+    fn on_lock(&mut self, _: LockDataId) {}
+
+    fn on_unlock(&mut self, _: LockDataId) {}
+}
+
+#[derive(Debug)]
+struct NoCertificateVerification;
+
+impl ServerCertVerifier for NoCertificateVerification {
+    fn verify_server_cert(
+        &self,
+        _: &pki_types::CertificateDer<'_>,
+        _: &[pki_types::CertificateDer<'_>],
+        _: &pki_types::ServerName<'_>,
+        _: &[u8],
+        _: pki_types::UnixTime,
+    ) -> std::result::Result<ServerCertVerified, rustls::Error> {
+        Ok(ServerCertVerified::assertion())
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        _: &[u8],
+        _: &pki_types::CertificateDer<'_>,
+        _: &DigitallySignedStruct,
+    ) -> std::result::Result<HandshakeSignatureValid, rustls::Error> {
+        Ok(HandshakeSignatureValid::assertion())
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        _: &[u8],
+        _: &pki_types::CertificateDer<'_>,
+        _: &DigitallySignedStruct,
+    ) -> std::result::Result<HandshakeSignatureValid, rustls::Error> {
+        Ok(HandshakeSignatureValid::assertion())
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        vec![
+            SignatureScheme::RSA_PKCS1_SHA1,
+            SignatureScheme::ECDSA_SHA1_Legacy,
+            SignatureScheme::RSA_PKCS1_SHA256,
+            SignatureScheme::ECDSA_NISTP256_SHA256,
+            SignatureScheme::RSA_PKCS1_SHA384,
+            SignatureScheme::ECDSA_NISTP384_SHA384,
+            SignatureScheme::RSA_PKCS1_SHA512,
+            SignatureScheme::ECDSA_NISTP521_SHA512,
+            SignatureScheme::RSA_PSS_SHA256,
+            SignatureScheme::RSA_PSS_SHA384,
+            SignatureScheme::RSA_PSS_SHA512,
+            SignatureScheme::ED25519,
+            SignatureScheme::ED448,
+        ]
+    }
+}
+
+pub(super) fn send_frame_payload(
+    outgoing_tx: &mpsc::Sender<DesktopWorkerEnvelope>,
+    session_id: &str,
+    record: DesktopFrameRecordV2,
+    sequence: u64,
+) -> std::result::Result<(), String> {
+    let payload = DesktopWorkerFramePayload {
+        sequence,
+        record_kind: record.kind(),
+        payload: record.encode(),
+    };
+    let envelope = DesktopWorkerEnvelope::new(DesktopWorkerEnvelopeKind::FramePayload, session_id)
+        .with_payload(&payload)
+        .map_err(|error| format!("Desktop worker frame payload encode failed: {error:?}"))?;
+    outgoing_tx
+        .send(envelope)
+        .map_err(|_| "Desktop worker writer channel closed while sending frame".to_string())
+}

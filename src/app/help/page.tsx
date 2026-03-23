@@ -1,5 +1,5 @@
-import HelpScreen from "@views/help/help-screen";
+import { redirect } from "next/navigation";
 
 export default function HelpPage() {
-  return <HelpScreen />;
+  redirect("/");
 }

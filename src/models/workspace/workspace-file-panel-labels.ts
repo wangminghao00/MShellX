@@ -58,6 +58,8 @@ export function buildWorkspaceFilePanelLabels(
     refreshFolder: t("workspaceFiles.refreshFolder"),
     createInside: t("workspaceFiles.createInside"),
     dragHint: t("workspaceFiles.dragHint"),
+    dropIntoFolderHint: t("workspaceFiles.dropIntoFolderHint"),
+    dropIntoCurrentFolderHint: t("workspaceFiles.dropIntoCurrentFolderHint"),
     dragUnsupported: t("workspaceFiles.dragUnsupported"),
     loadFail: t("workspaceFiles.loadFail"),
     createPrompt: t("workspaceFiles.createPrompt"),

@@ -89,7 +89,10 @@ pub async fn workspace_windows_get_intent(
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<WorkspaceWindowIntentRecordDto>> {
     let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(locale, context.workspace_windows().get_intent(api_locale, request))
+    ok_proxy(
+        locale,
+        context.workspace_windows().get_intent(api_locale, request),
+    )
 }
 
 #[tauri::command]
@@ -117,9 +120,8 @@ fn spawn_workspace_shell_process(
     let encoded_context =
         base64::engine::general_purpose::STANDARD.encode(launch_context.as_slice());
 
-    let exe = std::env::current_exe().map_err(|error| {
-        AppError::Other(format!("Resolve current executable failed: {error}"))
-    })?;
+    let exe = std::env::current_exe()
+        .map_err(|error| AppError::Other(format!("Resolve current executable failed: {error}")))?;
 
     let mut command = std::process::Command::new(&exe);
     command.stdin(Stdio::null());
@@ -153,4 +155,3 @@ fn spawn_workspace_shell_process(
         pid: Some(child.id()),
     })
 }
-

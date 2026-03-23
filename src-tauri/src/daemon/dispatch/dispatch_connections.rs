@@ -83,16 +83,6 @@ pub(super) fn handle_connections(
             let request: ImportConnectionsRequest = request(payload)?;
             to_value(context.connections().import(request)?)
         }),
-        "logs_get" => Some(to_value(context.logging().list())),
-        "logs_clear" => Some({
-            context.logging().clear();
-            Ok(Value::Null)
-        }),
-        "logs_set_enabled" => Some({
-            let enabled = field::<bool>(payload, "enabled")?;
-            context.logging().set_enabled(enabled);
-            Ok(Value::Null)
-        }),
         _ => None,
     };
 

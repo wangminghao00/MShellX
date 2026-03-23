@@ -14,7 +14,6 @@ import {
   SHADOW_DEPTH_PRESETS,
   SHELL_BACKGROUND_PRESETS,
   TERMINAL_COLOR_PRESETS,
-  TERMINAL_HOTKEY_PRESETS,
   type AIAssistantDefaultScope,
   type AccentTonePreset,
   type AnimationPreset,
@@ -27,7 +26,6 @@ import {
   type ShadowDepthPreset,
   type ShellBackgroundPreset,
   type TerminalColorPreset,
-  type TerminalHotkeyPreset,
   type ThemePreset,
 } from "./schema";
 
@@ -84,13 +82,6 @@ export function normalizeShellBackgroundImage(raw: unknown): string | null {
 export function normalizeTerminalMouseWheelSpeed(raw: unknown): number {
   const value = typeof raw === "number" && Number.isFinite(raw) ? Math.round(raw) : DEFAULT_CONFIG.terminalMouseWheelSpeed;
   return Math.max(1, Math.min(10, value));
-}
-
-export function normalizeTerminalHotkeyPreset(raw: unknown): TerminalHotkeyPreset {
-  if (typeof raw === "string" && TERMINAL_HOTKEY_PRESETS.includes(raw as TerminalHotkeyPreset)) {
-    return raw as TerminalHotkeyPreset;
-  }
-  return DEFAULT_CONFIG.terminalHotkeyPreset;
 }
 
 export function normalizeTerminalColorPreset(raw: unknown): TerminalColorPreset {

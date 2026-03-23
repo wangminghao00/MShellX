@@ -90,8 +90,6 @@ type WorkspaceRightPanelContentProps = {
     payload: { activeMatchIndex: number; matchCount: number },
   ) => void;
   recordActiveTerminalCommand: (command: string) => void;
-  openHomeCard: () => void;
-  handleCreateTerminal: () => void;
   handleTerminalSessionMissing: (sessionId: string, message: string) => void;
   onReconnectActive: () => void;
   onDisconnectActive: () => void;
@@ -144,8 +142,6 @@ export function WorkspaceRightPanelContent({
   setTerminalHandle,
   handleTerminalSearchResultsChange,
   recordActiveTerminalCommand,
-  openHomeCard,
-  handleCreateTerminal,
   handleTerminalSessionMissing,
   onReconnectActive,
   onDisconnectActive,
@@ -303,8 +299,6 @@ export function WorkspaceRightPanelContent({
                           handleTerminalSearchResultsChange(activeTerminal.id, payload)
                         }
                         onCommandSubmit={recordActiveTerminalCommand}
-                        onNewTerminal={openHomeCard}
-                        onSplitTerminal={handleCreateTerminal}
                         onSessionMissing={handleTerminalSessionMissing}
                       />
                     </div>

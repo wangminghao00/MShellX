@@ -30,8 +30,6 @@ export type TerminalViewProps = {
     matchCount: number;
   }) => void;
   onCommandSubmit?: (command: string) => void;
-  onNewTerminal?: () => void;
-  onSplitTerminal?: () => void;
   initialWorkingDirectory?: string;
   homeDirectory?: string;
   onCdCommand?: (targetPath: string | null) => void;

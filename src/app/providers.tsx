@@ -4,12 +4,16 @@ import { Toaster, toast } from "sonner";
 import { useEffect } from "react";
 import { ConfigSync } from "@components/layout/config-sync-effect";
 import { useConfigStore } from "@stores/config/use-config-store";
-import { ConsoleGuard } from "@components/layout/console-guard";
 import { DesktopWebGuard } from "@components/layout/desktop-web-guard";
 import { AppDialogProvider } from "@components/ui/app-dialog-provider";
 
 export function Providers({ children }: { children: React.ReactNode }) {
+  const hydrateConfig = useConfigStore((state) => state.hydrateConfig);
   const theme = useConfigStore((state) => state.config.theme);
+
+  useEffect(() => {
+    void hydrateConfig();
+  }, [hydrateConfig]);
 
   useEffect(() => {
     const toastApi = toast as unknown as { success: (...args: unknown[]) => unknown };
@@ -26,7 +30,6 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <AppDialogProvider>
       <ConfigSync />
-      <ConsoleGuard />
       <DesktopWebGuard />
       {children}
       <Toaster

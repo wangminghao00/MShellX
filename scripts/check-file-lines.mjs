@@ -2,10 +2,10 @@
 import fs from "node:fs";
 import path from "node:path";
 
-const DEFAULT_MAX = 600;
+const DEFAULT_MAX = 800;
 const DEFAULT_ROOT = "src";
 const DEFAULT_BASELINE = "scripts/line-limit-baseline.json";
-const TARGET_EXTS = new Set([".ts", ".tsx", ".js", ".jsx"]);
+const TARGET_EXTS = new Set([".ts", ".tsx", ".js", ".jsx", ".rs"]);
 
 function parseArgs(argv) {
   const parsed = {

@@ -11,6 +11,7 @@ use tokio_cron_scheduler::{Job, JobScheduler};
 use crate::core::runtime_session::EphemeralRemoteExecPort;
 use crate::errors::{AppError, Result};
 use crate::services::ConnectionService;
+use crate::types::ConnectionProtocol;
 
 use self::execution::execute_task;
 use self::storage::{
@@ -61,6 +62,7 @@ impl SchedulerService {
     }
 
     pub async fn upsert_task(&self, task: SchedulerTaskDefinition) -> Result<()> {
+        self.validate_task_connection(&task)?;
         self.ensure_started().await?;
         self.remove_task(&task.id).await?;
         persist_task(&task)?;
@@ -121,6 +123,7 @@ impl SchedulerService {
             .get(task_id)
             .map(|entry| entry.value().clone())
             .ok_or_else(|| AppError::Other(format!("Task not found: {task_id}")))?;
+        self.validate_task_connection(&task)?;
         execute_task(&self.connections, self.remote_exec.clone(), &task).await
     }
 
@@ -128,7 +131,17 @@ impl SchedulerService {
         self.ensure_started().await?;
         let tasks = load_tasks()?;
         for task in tasks {
-            self.upsert_task(task).await?;
+            match self.validate_task_connection(&task) {
+                Ok(()) => self.upsert_task(task).await?,
+                Err(error) => {
+                    log::warn!(
+                        "Skip scheduler registration for task {}: {}",
+                        task.id,
+                        error
+                    );
+                    self.tasks.insert(task.id.clone(), task);
+                }
+            }
         }
         let incomplete = list_incomplete_run_states()?;
         for state in incomplete {
@@ -149,5 +162,51 @@ impl SchedulerService {
 
     pub fn list_runs(&self, task_id: Option<&str>) -> Result<Vec<SchedulerTaskEvent>> {
         list_runs(task_id)
+    }
+
+    fn validate_task_connection(&self, task: &SchedulerTaskDefinition) -> Result<()> {
+        let config = self.connections.get_runtime_config(&task.connection_id)?;
+        if supports_scheduler_protocol(config.protocol) {
+            return Ok(());
+        }
+
+        Err(AppError::Other(format!(
+            "Scheduler only supports SSH or MOSH connections. Task `{}` uses unsupported protocol {}.",
+            task.name,
+            scheduler_protocol_label(config.protocol)
+        )))
+    }
+}
+
+fn supports_scheduler_protocol(protocol: ConnectionProtocol) -> bool {
+    matches!(protocol, ConnectionProtocol::Ssh | ConnectionProtocol::Mosh)
+}
+
+fn scheduler_protocol_label(protocol: ConnectionProtocol) -> &'static str {
+    match protocol {
+        ConnectionProtocol::Ssh => "SSH",
+        ConnectionProtocol::Mosh => "MOSH",
+        ConnectionProtocol::Telnet => "Telnet",
+        ConnectionProtocol::Rlogin => "Rlogin",
+        ConnectionProtocol::Serial => "Serial",
+        ConnectionProtocol::Rdp => "RDP",
+        ConnectionProtocol::Vnc => "VNC",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::supports_scheduler_protocol;
+    use crate::types::ConnectionProtocol;
+
+    #[test]
+    fn scheduler_only_allows_ssh_backed_protocols() {
+        assert!(supports_scheduler_protocol(ConnectionProtocol::Ssh));
+        assert!(supports_scheduler_protocol(ConnectionProtocol::Mosh));
+        assert!(!supports_scheduler_protocol(ConnectionProtocol::Telnet));
+        assert!(!supports_scheduler_protocol(ConnectionProtocol::Rlogin));
+        assert!(!supports_scheduler_protocol(ConnectionProtocol::Serial));
+        assert!(!supports_scheduler_protocol(ConnectionProtocol::Rdp));
+        assert!(!supports_scheduler_protocol(ConnectionProtocol::Vnc));
     }
 }

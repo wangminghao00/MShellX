@@ -4,13 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useSFTP } from "@hooks/runtime/use-sftp";
 import type { SftpFileInfo } from "@models/runtime/sftp";
-import type { WorkspaceCommandHistoryEntry } from "@models/workspace/workspace-model";
 import { useConfigStore } from "@stores/config/use-config-store";
 import { cn } from "@utils/cn";
 import { RemoteFileList } from "./remote-file-list";
 import { RemoteFileTree } from "./remote-file-tree";
-import { WorkspaceScriptPanel, type WorkspaceScriptSessionTarget } from "./workspace-script-panel";
-import { buildAncestorPaths, getRemotePathName, normalizeRemotePath, sortDirectoryPaths, type DirectoryNode, type SortKey, type WorkspaceConnection } from "@models/workspace/remote-files-shared";
+import { WorkspaceScriptPanel } from "./workspace-script-panel";
+import { buildAncestorPaths, getRemotePathName, normalizeRemotePath, sortDirectoryPaths, type DirectoryNode, type SortKey } from "@models/workspace/remote-files-shared";
 import { createWorkspaceFilePanelHandlers } from "@hooks/workspace/use-workspace-file-panel-ops";
 import { FileContextMenu, RemoteEditorOverlay, TreeContextMenu } from "./workspace-file-overlays";
 import { buildWorkspaceFilePanelLabels } from "@models/workspace/workspace-file-panel-labels";
@@ -20,33 +19,8 @@ import { WorkspaceFilePanelStateCard } from "./workspace-file-panel-state-card";
 import { useWorkspaceTransferRecord } from "@hooks/workspace/use-workspace-transfer-record";
 import { useAppDialog } from "@hooks/app/use-app-dialog";
 import { useI18n } from "@hooks/app/use-i18n";
-type WorkspaceFilePanelProps = {
-  isEnglish: boolean;
-  collapsed: boolean;
-  onToggleCollapsed: () => void;
-  connection: WorkspaceConnection;
-  sessionTargets: WorkspaceScriptSessionTarget[];
-  commandHistory: WorkspaceCommandHistoryEntry[];
-  onReconnect?: () => void;
-  onDisconnect?: () => void;
-  onCopyTerminalSelection?: () => void;
-  onPasteToTerminal?: () => void;
-  onApplyHistoryCommand?: (command: string, submit?: boolean) => void;
-};
-const DEFAULT_TREE_PANEL_WIDTH = 200;
-const MIN_TREE_PANEL_WIDTH = 160;
-const MAX_TREE_PANEL_WIDTH = 420;
-const TREE_RESIZE_HANDLE_WIDTH = 8;
-const MIN_FILE_LIST_WIDTH = 340, MAX_EDITABLE_FILE_SIZE = 512 * 1024;
-type PanelMode = "files" | "scripts";
-type RemoteFileEditorState = {
-  path: string;
-  name: string;
-  content: string;
-  dirty: boolean;
-  loading: boolean;
-  saving: boolean;
-};
+import type { WorkspaceFilePanelProps } from "./workspace-file-panel-types";
+import { clampWorkspaceTreePanelWidth, DEFAULT_TREE_PANEL_WIDTH, MAX_EDITABLE_FILE_SIZE, type PanelMode, type RemoteFileEditorState, TREE_RESIZE_HANDLE_WIDTH } from "@models/workspace/workspace-file-panel-shared";
 export function WorkspaceFilePanel({
   isEnglish,
   collapsed,
@@ -98,13 +72,10 @@ export function WorkspaceFilePanel({
     [t],
   );
   const clampTreePanelWidth = useCallback((nextWidth: number) => {
-    const containerWidth = splitPanelRef.current?.clientWidth ?? 0;
-    const maxByContainer =
-      containerWidth > 0
-        ? Math.max(MIN_TREE_PANEL_WIDTH, containerWidth - MIN_FILE_LIST_WIDTH - TREE_RESIZE_HANDLE_WIDTH)
-        : MAX_TREE_PANEL_WIDTH;
-    const maxWidth = Math.min(MAX_TREE_PANEL_WIDTH, maxByContainer);
-    return Math.min(Math.max(nextWidth, MIN_TREE_PANEL_WIDTH), maxWidth);
+    return clampWorkspaceTreePanelWidth(
+      nextWidth,
+      splitPanelRef.current?.clientWidth ?? 0,
+    );
   }, []);
   useEffect(() => {
     if (!isResizingTreePanel) return;
@@ -283,7 +254,6 @@ export function WorkspaceFilePanel({
       expandedDirectories,
       files,
       filteredFiles,
-      isEnglish,
       labels,
       listDir,
       panelMode,

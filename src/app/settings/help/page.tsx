@@ -1,5 +1,5 @@
-import HelpSettingsScreen from "@views/settings/help-settings-screen";
+import { redirect } from "next/navigation";
 
 export default function HelpSettingsPage() {
-  return <HelpSettingsScreen />;
+  redirect("/settings/system");
 }

@@ -1,160 +1,29 @@
 "use client";
 
-import {
-  type MonitorSummarySnapshot,
-  type ProcessDetailPage,
-  type SystemInfoSnapshot,
-} from "@services/api/monitoring";
-import { getRealtimeConfig, type RealtimeConfig } from "@services/api/realtime";
+import { getRealtimeConfig } from "@services/api/realtime";
 import { ensureApiValue } from "@services/client/tauri-client";
+import {
+  emitToListeners,
+  parseIncomingMessage,
+  SLOT_ACTIVE_TERMINAL,
+  SLOT_PROCESS_MANAGER_DETAIL,
+  SLOT_SYSTEM_INFO_DETAIL,
+  SLOT_WORKSPACE_SUMMARY,
+  type MonitorSocketMessage,
+  type SessionStatusMessage,
+  type SocketConnectionState,
+  type SubscribeFrame,
+  type TerminalSocketMessage,
+  type WebSocketConfig,
+} from "./app-websocket-types";
 
-type WebSocketConfig = RealtimeConfig;
-
-export type SocketConnectionState = "connecting" | "open" | "closed";
-
-export type TerminalEventPayload = {
-  seq: number;
-  sessionId: string;
-  kind: "output" | "error" | "status";
-  data: string;
-};
-
-export type TerminalSocketMessage =
-  | {
-      type: "terminalSnapshot";
-      sessionId: string;
-      events: TerminalEventPayload[];
-    }
-  | ({
-      type: "terminalEvent";
-    } & TerminalEventPayload);
-
-export type MonitorSocketMessage =
-  | {
-      type: "monitorSummary";
-      slotId: "workspace-summary";
-      sessionId: string;
-      generation: number;
-      snapshot: MonitorSummarySnapshot;
-    }
-  | {
-      type: "monitorSystemInfoDetail";
-      slotId: "system-info-detail";
-      sessionId: string;
-      generation: number;
-      snapshot: SystemInfoSnapshot;
-    }
-  | {
-      type: "monitorProcessDetail";
-      slotId: "process-manager-detail";
-      sessionId: string;
-      generation: number;
-      page: ProcessDetailPage;
-    };
-
-export type SessionStatusMessage = {
-  type: "sessionStatus";
-  sessionId: string;
-  status: "connected" | "disconnected" | "error";
-  detail?: string | null;
-};
-
-type AuthMessage = {
-  type: "auth";
-  ok: boolean;
-};
-
-type SubscribedMessage = {
-  type: "subscribed";
-  slotId: string;
-  sessionId: string;
-  generation: number;
-};
-
-type UnsubscribedMessage = {
-  type: "unsubscribed";
-  slotId: string;
-};
-
-type PongMessage = {
-  type: "pong";
-  ts: number;
-};
-
-type ErrorMessage = {
-  type: "error";
-  message: string;
-};
-
-type IncomingMessage =
-  | AuthMessage
-  | SubscribedMessage
-  | UnsubscribedMessage
-  | TerminalSocketMessage
-  | MonitorSocketMessage
-  | SessionStatusMessage
-  | PongMessage
-  | ErrorMessage;
-
-type SubscribeFrame =
-  | {
-      type: "subscribe";
-      slotId: "active-terminal-view";
-      sessionId: string;
-      generation: number;
-    }
-  | {
-      type: "subscribe";
-      slotId: "workspace-summary";
-      sessionId: string;
-      generation: number;
-      intervalMs?: number;
-    }
-  | {
-      type: "subscribe";
-      slotId: "system-info-detail";
-      sessionId: string;
-      generation: number;
-      intervalMs?: number;
-    }
-  | {
-      type: "subscribe";
-      slotId: "process-manager-detail";
-      sessionId: string;
-      generation: number;
-      intervalMs?: number;
-      query?: string;
-      sortKey?: string;
-      sortDirection?: string;
-      statusFilter?: string;
-      page?: number;
-      pageSize?: number;
-      includePortsForCurrentPage?: boolean;
-    };
-
-const SLOT_ACTIVE_TERMINAL = "active-terminal-view" as const;
-const SLOT_WORKSPACE_SUMMARY = "workspace-summary" as const;
-const SLOT_SYSTEM_INFO_DETAIL = "system-info-detail" as const;
-const SLOT_PROCESS_MANAGER_DETAIL = "process-manager-detail" as const;
-
-function parseIncomingMessage(raw: unknown): IncomingMessage | null {
-  if (typeof raw !== "string") return null;
-  try {
-    const parsed = JSON.parse(raw) as IncomingMessage;
-    if (!parsed || typeof parsed !== "object" || !("type" in parsed)) {
-      return null;
-    }
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-function emitToListeners<T>(listeners: Set<(event: T) => void>, event: T) {
-  for (const listener of listeners) {
-    listener(event);
-  }
-}
+export type {
+  MonitorSocketMessage,
+  SessionStatusMessage,
+  SocketConnectionState,
+  TerminalEventPayload,
+  TerminalSocketMessage,
+} from "./app-websocket-types";
 
 class AppWebSocketClient {
   private socket: WebSocket | null = null;

@@ -25,7 +25,9 @@
     "lint": "eslint",
     "check:i18n": "node scripts/check-locale-keys.mjs",
     "check:arch": "node scripts/check-architecture.mjs",
-    "check:lines": "node scripts/check-file-lines.mjs --root src --max 600 --baseline scripts/line-limit-baseline.json",
+    "check:lines:frontend": "node scripts/check-file-lines.mjs --root src --max 600 --baseline scripts/line-limit-baseline.json",
+    "check:lines:tauri": "node scripts/check-file-lines.mjs --root src-tauri/src --max 600 --baseline scripts/line-limit-baseline-tauri.json",
+    "check:lines": "pnpm check:lines:frontend && pnpm check:lines:tauri",
     "tauri": "tauri"
   },
   "dependencies": {

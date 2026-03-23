@@ -39,7 +39,9 @@ pub async fn handle_invoke(
     if let Some(result) = dispatch_realtime::handle_realtime(context, command, &payload).await? {
         return result;
     }
-    if let Some(result) = dispatch_workspace_windows::handle_workspace_windows(context, command, &payload)? {
+    if let Some(result) =
+        dispatch_workspace_windows::handle_workspace_windows(context, command, &payload)?
+    {
         return result;
     }
 
@@ -47,4 +49,3 @@ pub async fn handle_invoke(
         "Unsupported daemon command: {command}"
     )))
 }
-

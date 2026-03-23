@@ -7,7 +7,6 @@ import WorkspaceScreen from "@views/workspace/workspace-screen";
 import ConnectionsScreen from "@views/connections/connections-screen";
 import TasksScreen from "@views/tasks/tasks-screen";
 import ScriptsScreen from "@views/scripts/scripts-screen";
-import HelpScreen from "@views/help/help-screen";
 import SettingsRootScreen from "@views/settings/settings-root-screen";
 import { useConfigStore } from "@stores/config/use-config-store";
 import { cn } from "@utils/cn";
@@ -18,7 +17,6 @@ type PrimaryPageKey =
   | "connections"
   | "tasks"
   | "scripts"
-  | "help"
   | "settings";
 
 type AppRouteShellProps = {
@@ -50,7 +48,6 @@ const PAGE_RENDER_ORDER: PrimaryPageKey[] = [
   "settings",
   "tasks",
   "scripts",
-  "help",
   "home",
 ];
 
@@ -60,7 +57,6 @@ function resolvePrimaryPageKey(pathname: string): PrimaryPageKey | null {
   if (pathname === "/connections") return "connections";
   if (pathname === "/tasks") return "tasks";
   if (pathname === "/scripts") return "scripts";
-  if (pathname === "/help") return "help";
   if (pathname === "/settings" || pathname.startsWith("/settings/")) return "settings";
   return null;
 }
@@ -235,12 +231,6 @@ export function AppRouteShell({ children }: AppRouteShellProps) {
           preloaded={
             mountedKeys.includes("scripts") && !activatedKeys.includes("scripts")
           }
-        />
-      ),
-      help: (
-        <HelpScreen
-          active={activeKey === "help"}
-          preloaded={mountedKeys.includes("help") && !activatedKeys.includes("help")}
         />
       ),
       settings: (

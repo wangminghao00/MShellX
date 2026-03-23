@@ -1,0 +1,80 @@
+export const taskDetailsLocaleOverrides = {
+  "en-US": {
+    "taskDetails": {
+      "title": "Task Details",
+      "subtitle": "Review task metadata and the script flow.",
+      "emptyTitle": "No task selected",
+      "emptyDesc": "Select a task from the left list to inspect and manage it.",
+      "connection": "Connection",
+      "schedule": "Schedule",
+      "status": "Status",
+      "createdAt": "Created",
+      "updatedAt": "Updated",
+      "lastRun": "Last Run",
+      "runNow": "Run Now",
+      "edit": "Edit",
+      "delete": "Delete",
+      "scriptList": "Script List",
+      "noScripts": "No scripts in this task.",
+      "latestMessage": "Latest Message",
+      "step": "Step",
+      "scriptType": "Type",
+      "commands": "Commands",
+      "moreCommands": "+{count} more commands",
+      "unknownScript": "Unknown Script",
+      "unknownConnection": "Unknown Connection"
+    }
+  },
+  "zh-CN": {
+    "taskDetails": {
+      "title": "任务详情",
+      "subtitle": "查看任务元信息与脚本流程。",
+      "emptyTitle": "未选择任务",
+      "emptyDesc": "从左侧列表中选择一个任务查看和管理。",
+      "connection": "连接",
+      "schedule": "调度",
+      "status": "状态",
+      "createdAt": "创建时间",
+      "updatedAt": "更新时间",
+      "lastRun": "最近执行",
+      "runNow": "立即执行",
+      "edit": "编辑",
+      "delete": "删除",
+      "scriptList": "脚本列表",
+      "noScripts": "当前任务没有脚本。",
+      "latestMessage": "最近消息",
+      "step": "步骤",
+      "scriptType": "类型",
+      "commands": "命令数",
+      "moreCommands": "另有 {count} 条命令",
+      "unknownScript": "未知脚本",
+      "unknownConnection": "未知连接"
+    }
+  },
+  "zh-TW": {
+    "taskDetails": {
+      "title": "任務詳情",
+      "subtitle": "查看任務中繼資料與腳本流程。",
+      "emptyTitle": "未選擇任務",
+      "emptyDesc": "從左側列表選擇一個任務查看和管理。",
+      "connection": "連線",
+      "schedule": "排程",
+      "status": "狀態",
+      "createdAt": "建立時間",
+      "updatedAt": "更新時間",
+      "lastRun": "最近執行",
+      "runNow": "立即執行",
+      "edit": "編輯",
+      "delete": "刪除",
+      "scriptList": "腳本列表",
+      "noScripts": "目前任務沒有腳本。",
+      "latestMessage": "最近訊息",
+      "step": "步驟",
+      "scriptType": "類型",
+      "commands": "命令數",
+      "moreCommands": "另有 {count} 條命令",
+      "unknownScript": "未知腳本",
+      "unknownConnection": "未知連線"
+    }
+  }
+} as const;

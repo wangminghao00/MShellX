@@ -94,6 +94,8 @@ export function TaskDetailsPanel({
   onEditTask,
   onDeleteTask,
 }: TaskDetailsPanelProps) {
+  const schedulable = connection?.schedulable ?? false;
+
   if (!selectedTask) {
     return (
       <aside className="app-surface-card flex h-full min-h-[24rem] flex-col rounded-[18px] p-2">
@@ -160,7 +162,12 @@ export function TaskDetailsPanel({
         </div>
 
         <div className="mt-4 flex flex-wrap gap-2">
-          <Button size="sm" onClick={() => onRunTask(selectedTask)}>
+          <Button
+            size="sm"
+            onClick={() => onRunTask(selectedTask)}
+            disabled={!schedulable}
+            title={!schedulable ? t("taskPage.validateSchedulableConnection") : undefined}
+          >
             <Play className="h-4 w-4" />
             {t("taskDetails.runNow")}
           </Button>
@@ -199,6 +206,12 @@ export function TaskDetailsPanel({
           <DetailField label={t("taskDetails.createdAt")} value={formatDateTime(selectedTask.createdAt, locale)} />
           <DetailField label={t("taskDetails.updatedAt")} value={formatDateTime(selectedTask.updatedAt, locale)} />
         </div>
+
+        {!schedulable ? (
+          <div className="mt-4 rounded-[14px] border border-[color:color-mix(in_srgb,var(--theme-warning)_36%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-warning)_12%,var(--theme-bg-secondary)_88%)] px-4 py-3 text-sm text-[color:var(--theme-warning)]">
+            {t("taskPage.validateSchedulableConnection")}
+          </div>
+        ) : null}
 
         <div className="mt-4 rounded-[14px] border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_64%,transparent)] p-4">
           <div className="mb-3 flex items-center gap-2 text-xs text-[color:var(--theme-text-secondary)]">

@@ -15,9 +15,6 @@ export const SHELL_BACKGROUND_PRESETS = [
 ] as const;
 export type ShellBackgroundPreset = (typeof SHELL_BACKGROUND_PRESETS)[number];
 
-export const TERMINAL_HOTKEY_PRESETS = ["default", "vscode", "iterm"] as const;
-export type TerminalHotkeyPreset = (typeof TERMINAL_HOTKEY_PRESETS)[number];
-
 export const TERMINAL_COLOR_PRESETS = ["cyan", "emerald", "amber"] as const;
 export type TerminalColorPreset = (typeof TERMINAL_COLOR_PRESETS)[number];
 
@@ -70,16 +67,10 @@ export interface AppConfig {
   terminalMouseWheelSpeed: number;
   terminalCopyOnSelect: boolean;
   terminalRightClickPaste: boolean;
-  terminalHotkeyPreset: TerminalHotkeyPreset;
-  terminalHotkeyNewTab: string;
-  terminalHotkeySplit: string;
-  terminalHotkeyClear: string;
   terminalColorPreset: TerminalColorPreset;
   defaultDownloadPath: string;
   lowPerfMode: boolean;
   monitorRefreshInterval: MonitorRefreshInterval;
-  monitorShowNetworkChart: boolean;
-  monitorShowProcessList: boolean;
   desktopFPS: DesktopFps;
   desktopQuality: DesktopQuality;
   desktopColorDepth: DesktopColorDepth;
@@ -89,6 +80,4 @@ export interface AppConfig {
   aiAssistantAgent: string;
   aiAssistantSkills: string[];
   aiAssistantDefaultScope: AIAssistantDefaultScope;
-  frontendLogsEnabled: boolean;
-  suppressDevServerLogs: boolean;
 }

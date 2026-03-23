@@ -28,6 +28,7 @@ type TaskWorkbenchLabels = {
   statusOff: string;
   noTask: string;
   noTaskHint: string;
+  validateSchedulableConnection: string;
   pagePrev: string;
   pageNext: string;
   pageIndicator: (current: number, total: number) => string;
@@ -39,6 +40,7 @@ export type TaskWorkbenchRow = {
   flowText: string;
   latestRunStatus: string | null;
   latestRunLabel: string;
+  schedulable: boolean;
 };
 
 type TasksWorkbenchProps = {
@@ -217,10 +219,16 @@ export function TasksWorkbench({
                                 role="button"
                                 tabIndex={0}
                                 onClick={(event) => {
+                                  if (!row.schedulable && !row.task.enabled) {
+                                    return;
+                                  }
                                   event.stopPropagation();
                                   void onToggleTaskEnabled(row.task);
                                 }}
                                 onKeyDown={(event) => {
+                                  if (!row.schedulable && !row.task.enabled) {
+                                    return;
+                                  }
                                   if (event.key === "Enter" || event.key === " ") {
                                     event.preventDefault();
                                     event.stopPropagation();
@@ -232,7 +240,15 @@ export function TasksWorkbench({
                                   row.task.enabled
                                     ? "border-[color:color-mix(in_srgb,var(--theme-success)_36%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-success)_14%,var(--theme-bg-secondary)_86%)] text-[color:var(--theme-success)]"
                                     : "border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] text-[color:var(--theme-text-secondary)]",
+                                  !row.schedulable && !row.task.enabled
+                                    ? "cursor-not-allowed opacity-60 hover:translate-y-0"
+                                    : "",
                                 )}
+                                title={
+                                  !row.schedulable && !row.task.enabled
+                                    ? labels.validateSchedulableConnection
+                                    : undefined
+                                }
                               >
                                 {row.task.enabled ? labels.statusOn : labels.statusOff}
                               </span>
@@ -262,6 +278,12 @@ export function TasksWorkbench({
                               variant="outline"
                               onClick={() => onRunTask(row.task)}
                               className="h-8 px-2"
+                              disabled={!row.schedulable}
+                              title={
+                                !row.schedulable
+                                  ? labels.validateSchedulableConnection
+                                  : undefined
+                              }
                             >
                               <Play className="h-3.5 w-3.5" />
                             </Button>

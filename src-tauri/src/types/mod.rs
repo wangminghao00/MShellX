@@ -24,4 +24,3 @@ pub struct AppConfig {
 pub struct ConfigFile {
     // Configuration file structure can be extended here if needed
 }
-

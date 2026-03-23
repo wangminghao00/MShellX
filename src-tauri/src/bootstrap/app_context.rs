@@ -9,8 +9,8 @@ use crate::errors::Result;
 use crate::types::{WorkspaceWindowLaunchContextDto, WORKSPACE_LAUNCH_CONTEXT_ENV};
 
 use super::proxy::{
-    ConnectionsProxyService, DesktopSessionsProxyService, LoggingProxyService,
-    MonitoringProxyService, PortForwardsProxyService, RealtimeProxyService, RemoteExecProxyService,
+    ConnectionsProxyService, DesktopSessionsProxyService, MonitoringProxyService,
+    PortForwardsProxyService, RealtimeProxyService, RemoteExecProxyService,
     RemoteFileSystemProxyService, RuntimeSessionsProxyService, SchedulerProxyService,
     TerminalSessionsProxyService, WorkspaceWindowsProxyService,
 };
@@ -83,7 +83,6 @@ pub struct AppContext {
     window_leases: WindowLeaseManager,
     launch_context: Arc<Mutex<Option<WorkspaceWindowLaunchContextDto>>>,
     connections: ConnectionsProxyService,
-    logging: LoggingProxyService,
     runtime_sessions: RuntimeSessionsProxyService,
     terminal_sessions: TerminalSessionsProxyService,
     desktop_sessions: DesktopSessionsProxyService,
@@ -106,7 +105,6 @@ impl AppContext {
             window_leases,
             launch_context,
             connections: ConnectionsProxyService::new(client.clone()),
-            logging: LoggingProxyService::new(client.clone()),
             runtime_sessions: RuntimeSessionsProxyService::new(client.clone()),
             terminal_sessions: TerminalSessionsProxyService::new(client.clone()),
             desktop_sessions: DesktopSessionsProxyService::new(client.clone()),
@@ -125,15 +123,14 @@ impl AppContext {
     }
 
     pub fn take_launch_context(&self) -> Option<WorkspaceWindowLaunchContextDto> {
-        self.launch_context.lock().ok().and_then(|mut guard| guard.take())
+        self.launch_context
+            .lock()
+            .ok()
+            .and_then(|mut guard| guard.take())
     }
 
     pub fn connections(&self) -> &ConnectionsProxyService {
         &self.connections
-    }
-
-    pub fn logging(&self) -> &LoggingProxyService {
-        &self.logging
     }
 
     pub fn runtime_sessions(&self) -> &RuntimeSessionsProxyService {

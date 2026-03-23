@@ -1,6 +1,7 @@
+pub mod app_config;
+pub mod assistant_drafts;
 pub mod connections;
 pub mod desktop_sessions;
-pub mod logging;
 pub mod monitoring;
 pub mod port_forwards;
 pub mod realtime;
@@ -8,6 +9,7 @@ pub mod remote_exec;
 pub mod remote_fs;
 pub mod runtime_sessions;
 pub mod scheduler;
+pub mod scripts;
 pub mod ssh_known_hosts;
 pub mod support;
 pub mod system;
@@ -17,6 +19,10 @@ pub mod workspace_windows;
 macro_rules! command_handler {
     () => {
         tauri::generate_handler![
+            $crate::api::tauri::app_config::config_get,
+            $crate::api::tauri::app_config::config_set,
+            $crate::api::tauri::assistant_drafts::assistant_draft_get,
+            $crate::api::tauri::assistant_drafts::assistant_draft_set,
             $crate::api::tauri::connections::connections_list,
             $crate::api::tauri::connections::connections_get,
             $crate::api::tauri::connections::connections_list_profiles,
@@ -33,9 +39,6 @@ macro_rules! command_handler {
             $crate::api::tauri::connections::connections_update_profile,
             $crate::api::tauri::connections::connections_delete,
             $crate::api::tauri::connections::connections_import,
-            $crate::api::tauri::logging::logs_get,
-            $crate::api::tauri::logging::logs_clear,
-            $crate::api::tauri::logging::logs_set_enabled,
             $crate::api::tauri::runtime_sessions::runtime_sessions_open_connection,
             $crate::api::tauri::runtime_sessions::runtime_sessions_open,
             $crate::api::tauri::runtime_sessions::runtime_sessions_close,
@@ -95,6 +98,11 @@ macro_rules! command_handler {
             $crate::api::tauri::scheduler::scheduler_run_now,
             $crate::api::tauri::scheduler::scheduler_list_tasks,
             $crate::api::tauri::scheduler::scheduler_list_runs,
+            $crate::api::tauri::scripts::scripts_list,
+            $crate::api::tauri::scripts::scripts_get,
+            $crate::api::tauri::scripts::scripts_upsert,
+            $crate::api::tauri::scripts::scripts_delete,
+            $crate::api::tauri::scripts::scripts_replace,
             $crate::api::tauri::system::system_get_install_dir,
             $crate::api::tauri::realtime::realtime_get_config,
             $crate::api::tauri::workspace_windows::workspace_windows_create_intent,
@@ -109,7 +117,3 @@ macro_rules! command_handler {
 }
 
 pub(crate) use command_handler;
-
-
-
-

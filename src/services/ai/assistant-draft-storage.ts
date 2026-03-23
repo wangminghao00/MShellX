@@ -1,23 +1,32 @@
-import { writeBrowserJson } from "@services/client/browser-storage";
+import { ensureApiSuccess, ensureApiValue, tauriInvoke } from "@services/client/tauri-client";
 
-const AI_ASSISTANT_DRAFT_STORAGE_KEY = "mshellx-ai-draft";
+const AI_ASSISTANT_DRAFT_KEY = "ai-assistant";
 
 export type AIAssistantDraftRecord = {
+  draftKey: string;
   value: string;
   updatedAt: number;
   source: "ai-assistant";
 };
 
-export function writeAIAssistantDraft(value: string): AIAssistantDraftRecord {
-  const record: AIAssistantDraftRecord = {
-    value,
-    updatedAt: Date.now(),
-    source: "ai-assistant",
-  };
-  writeBrowserJson(AI_ASSISTANT_DRAFT_STORAGE_KEY, record);
-  return record;
+export async function writeAIAssistantDraft(value: string): Promise<AIAssistantDraftRecord> {
+  const response = await tauriInvoke<AIAssistantDraftRecord>("assistant_draft_set", {
+    request: {
+      draftKey: AI_ASSISTANT_DRAFT_KEY,
+      value,
+      source: "ai-assistant",
+    },
+  });
+  return ensureApiValue(response);
+}
+
+export async function readAIAssistantDraft() {
+  const response = await tauriInvoke<AIAssistantDraftRecord | null>("assistant_draft_get", {
+    draftKey: AI_ASSISTANT_DRAFT_KEY,
+  });
+  return ensureApiSuccess(response);
 }
 
 export function getAIAssistantDraftStorageKey() {
-  return AI_ASSISTANT_DRAFT_STORAGE_KEY;
+  return AI_ASSISTANT_DRAFT_KEY;
 }

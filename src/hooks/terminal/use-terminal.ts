@@ -28,7 +28,7 @@ export function useTerminal() {
       setConnecting(true);
       try {
         const nextSession = await withError(() => reconnectRuntimeSession(sessionId));
-        return nextSession.sessionId;
+        return ensureApiValue(nextSession).sessionId;
       } finally {
         setConnecting(false);
       }

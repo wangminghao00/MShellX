@@ -28,9 +28,13 @@ import { useWorkspaceStore } from "@stores/workspace/use-workspace-store";
 import { useWorkspaceLaunchStore } from "@stores/workspace/use-workspace-launch-store";
 import { useConfigStore } from "@stores/config/use-config-store";
 import { getWorkspaceTerminalSessionId } from "@models/workspace/workspace-session";
-import { createTerminalSearchState } from "@models/workspace/workspace-terminal-search";
 import { useAppDialog } from "@hooks/app/use-app-dialog";
 import { openStandaloneDesktopSessionWithRollback } from "@services/runtime/open-standalone-desktop-session";
+import {
+  buildLauncherTab,
+  createLauncherTabState,
+  ensureTerminalState,
+} from "./workspace-terminal-tab-helpers";
 
 type TerminalTab = WorkspaceTerminalTab;
 
@@ -89,37 +93,22 @@ export function useWorkspaceTerminals({
     [activeTerminal],
   );
 
-  const buildLauncherTab = useCallback(
-    (id: number): TerminalTab => ({
-      id,
-      nodeId: `launcher-${id}`,
-      nodeName: t("workspaceTerminals.newConnection"),
-      nodeIp: "",
-      kind: "launcher",
-      status: "idle",
-      errorMessage: null,
-      search: createTerminalSearchState(),
-      commandHistory: [],
-      uiPaused: false,
-      viewerAttached: false,
-    }),
-    [t],
-  );
+  const launcherTitle = t("workspaceTerminals.newConnection");
 
   const createLauncherTab = useCallback(
     (activate = true) => {
       let nextTabId = 1;
       setTerminals((prev) => {
-        nextTabId =
-          prev.length > 0 ? Math.max(...prev.map((item) => item.id)) + 1 : 1;
-        return [...prev, buildLauncherTab(nextTabId)];
+        const next = createLauncherTabState(prev, launcherTitle);
+        nextTabId = next.nextTabId;
+        return next.nextTabs;
       });
       if (activate) {
         setActiveTerminalId(nextTabId);
       }
       return nextTabId;
     },
-    [buildLauncherTab, setActiveTerminalId, setTerminals],
+    [launcherTitle, setActiveTerminalId, setTerminals],
   );
 
   useEffect(() => {
@@ -184,87 +173,9 @@ export function useWorkspaceTerminals({
     ) => {
       let nextTabId = 1;
       setTerminals((prev) => {
-        const replaceTarget =
-          options.replaceTabId !== null && options.replaceTabId !== undefined
-            ? prev.find(
-                (item) =>
-                  item.id === options.replaceTabId && item.kind === "launcher",
-              ) ?? null
-            : null;
-
-        if (replaceTarget) {
-          nextTabId = replaceTarget.id;
-          return prev.map((item) =>
-            item.id === replaceTarget.id
-              ? {
-                  ...item,
-                  nodeId,
-                  nodeName,
-                  nodeIp,
-                  protocol: undefined,
-                  kind: "terminal",
-                  terminalSessionId: undefined,
-                  runtimeSessionId: undefined,
-                  status: "idle",
-                  errorMessage: null,
-                  cwdPath: undefined,
-                  homePath: undefined,
-                  lastHealthCheckAt: undefined,
-                  lastConnectedAt: undefined,
-                  recoveryAttempts: 0,
-                  search: item.search ?? createTerminalSearchState(),
-                  commandHistory: item.commandHistory ?? [],
-                  uiPaused: false,
-                  viewerAttached: false,
-                }
-              : item,
-          );
-        }
-
-        const existing = options.reuseExisting
-          ? prev.find(
-              (item) => item.kind !== "launcher" && item.nodeId === nodeId,
-            )
-          : null;
-        if (existing) {
-          nextTabId = existing.id;
-          return prev.map((item) =>
-            item.id === existing.id
-              ? {
-                  ...item,
-                  nodeName,
-                  nodeIp,
-                  protocol: item.protocol,
-                  kind: item.kind ?? "terminal",
-                  status: item.status ?? "idle",
-                  errorMessage: item.errorMessage ?? null,
-                  search: item.search ?? createTerminalSearchState(),
-                  commandHistory: item.commandHistory ?? [],
-                  uiPaused: item.uiPaused ?? false,
-                  viewerAttached: item.viewerAttached ?? false,
-                }
-              : item,
-          );
-        }
-
-        nextTabId =
-          prev.length > 0 ? Math.max(...prev.map((item) => item.id)) + 1 : 1;
-        return [
-          ...prev,
-          {
-            id: nextTabId,
-            nodeId,
-            nodeName,
-            nodeIp,
-            kind: "terminal",
-            status: "idle",
-            errorMessage: null,
-            search: createTerminalSearchState(),
-            commandHistory: [],
-            uiPaused: false,
-            viewerAttached: false,
-          },
-        ];
+        const next = ensureTerminalState(prev, nodeId, nodeName, nodeIp, options);
+        nextTabId = next.nextTabId;
+        return next.nextTabs;
       });
       setActiveTerminalId(nextTabId);
       return nextTabId;
@@ -410,7 +321,7 @@ export function useWorkspaceTerminals({
 
               setTerminals((prev) => {
                 const next = prev.filter((item) => item.id !== terminalId);
-                return next.length > 0 ? next : [buildLauncherTab(1)];
+                return next.length > 0 ? next : [buildLauncherTab(1, launcherTitle)];
               });
               setActiveTerminalId(null);
               toast.success(
@@ -581,7 +492,7 @@ export function useWorkspaceTerminals({
       desktopColorDepth,
       confirm,
       openStandaloneVncWindow,
-      buildLauncherTab,
+      launcherTitle,
     ],
   );
 
@@ -618,7 +529,7 @@ export function useWorkspaceTerminals({
       }
       return reconnect(terminalSessionId);
     },
-    [isEnglish, reconnect],
+    [reconnect, t],
   );
 
   return {

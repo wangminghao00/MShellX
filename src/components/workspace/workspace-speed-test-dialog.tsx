@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -134,12 +134,12 @@ export function WorkspaceSpeedTestDialog({
     [trend],
   );
 
-  const stopTest = () => {
+  const stopTest = useCallback(() => {
     runTokenRef.current += 1;
     setRunning(false);
-  };
+  }, []);
 
-  const runTest = async () => {
+  const runTest = useCallback(async () => {
     if (!sessionId || running) {
       return;
     }
@@ -197,14 +197,14 @@ export function WorkspaceSpeedTestDialog({
         setRunning(false);
       }
     }
-  };
+  }, [labels.complete, labels.testing, running, sessionId]);
 
   useEffect(() => {
     if (!open || !sessionId || trend.length > 0 || running) {
       return;
     }
     void runTest();
-  }, [open, running, sessionId, trend.length]);
+  }, [open, runTest, running, sessionId, trend.length]);
 
   useEffect(() => {
     if (!open) {

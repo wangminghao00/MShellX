@@ -64,7 +64,11 @@ pub struct WorkspaceWindowIntentAbortRequest {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum WorkspaceWindowLaunchContextDto {
     TransferExistingTerminal {
         transfer_id: String,
@@ -158,5 +162,3 @@ pub struct WorkspaceWindowTerminalTabDto {
     pub transfer_state: Option<WorkspaceWindowTabTransferStateDto>,
     pub transfer_intent_id: Option<String>,
 }
-
-

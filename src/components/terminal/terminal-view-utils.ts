@@ -33,33 +33,6 @@ export function mapInitialStatus(
   return "disconnected";
 }
 
-function normalizeShortcut(shortcut: string): string[] {
-  return shortcut
-    .split("+")
-    .map((part) => part.trim().toLowerCase())
-    .filter(Boolean)
-    .sort();
-}
-
-export function matchesShortcut(event: KeyboardEvent, shortcut: string) {
-  const parts = normalizeShortcut(shortcut);
-  if (parts.length === 0) return false;
-
-  const key = event.key.toLowerCase();
-  const eventParts = [
-    ...(event.ctrlKey ? ["ctrl"] : []),
-    ...(event.metaKey ? ["meta"] : []),
-    ...(event.altKey ? ["alt"] : []),
-    ...(event.shiftKey ? ["shift"] : []),
-    key,
-  ].sort();
-
-  return (
-    parts.length === eventParts.length &&
-    parts.every((part, index) => part === eventParts[index])
-  );
-}
-
 export function normalizeRemotePath(path: string) {
   const trimmed = path.trim().replace(/\\/g, "/");
   if (!trimmed) return "/";
