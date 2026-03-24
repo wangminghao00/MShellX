@@ -31,11 +31,15 @@ use host::supports_tray;
 pub use types::*;
 pub use utils::*;
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 use tauri::Manager;
 
 struct AppTray {
     _tray: tauri::tray::TrayIcon<tauri::Wry>,
 }
+
+static SMOKE_EXIT_SCHEDULED: AtomicBool = AtomicBool::new(false);
 
 fn show_main_window(window: &tauri::WebviewWindow<tauri::Wry>) {
     let _ = window.show();
@@ -96,9 +100,41 @@ fn should_debug_window(label: &str) -> bool {
     cfg!(debug_assertions) && (label == "main" || label.starts_with("workspace-intent-"))
 }
 
+fn smoke_ready_file() -> Option<std::path::PathBuf> {
+    std::env::var_os("MSHELLX_SMOKE_READY_FILE").map(std::path::PathBuf::from)
+}
+
+fn smoke_auto_exit_delay() -> Option<Duration> {
+    std::env::var("MSHELLX_SMOKE_AUTO_EXIT_MS")
+        .ok()
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .filter(|value| *value > 0)
+        .map(Duration::from_millis)
+}
+
+fn mark_smoke_ready(app_handle: &tauri::AppHandle<tauri::Wry>) {
+    if let Some(path) = smoke_ready_file() {
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = std::fs::write(&path, b"ready");
+    }
+
+    if let Some(delay) = smoke_auto_exit_delay() {
+        if !SMOKE_EXIT_SCHEDULED.swap(true, Ordering::SeqCst) {
+            let handle = app_handle.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(delay);
+                handle.exit(0);
+            });
+        }
+    }
+}
+
 /// Application entry: bootstrap shell context, then run Tauri.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    SMOKE_EXIT_SCHEDULED.store(false, Ordering::SeqCst);
     tauri::Builder::default()
         .setup(|app| {
             #[cfg(debug_assertions)]
@@ -137,6 +173,9 @@ pub fn run() {
                         "[window-lifecycle] lease-registered label={}",
                         webview.label()
                     );
+                }
+                if webview.label() == "main" {
+                    mark_smoke_ready(&webview.app_handle());
                 }
             }
         })

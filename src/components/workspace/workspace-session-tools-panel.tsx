@@ -36,6 +36,7 @@ type WorkspaceSessionToolsPanelProps = {
   sessionId?: string;
   connectionName?: string;
   connectionIp?: string;
+  connectionOs?: string;
   defaultDownloadPath?: string;
   onOpenSystemInfo?: () => void;
   onOpenProcessManager?: () => void;
@@ -48,7 +49,19 @@ function escapeShellSingleQuotes(value: string) {
   return value.replace(/'/g, `'\"'\"'`);
 }
 
-function buildTracerouteCommand(target: string) {
+function escapePowerShellSingleQuotes(value: string) {
+  return value.replace(/'/g, "''");
+}
+
+function isWindowsRemoteOs(value?: string) {
+  return typeof value === "string" && value.toLowerCase().includes("windows");
+}
+
+function buildTracerouteCommand(target: string, remoteOs?: string) {
+  if (isWindowsRemoteOs(remoteOs)) {
+    const safeTarget = escapePowerShellSingleQuotes(target.trim() || "223.5.5.5");
+    return `powershell -NoProfile -Command "$target='${safeTarget}'; if (Get-Command tracert -ErrorAction SilentlyContinue) { tracert -d -h 8 $target } elseif (Get-Command Test-NetConnection -ErrorAction SilentlyContinue) { Test-NetConnection -ComputerName $target -TraceRoute } elseif (Get-Command ping -ErrorAction SilentlyContinue) { ping -n 4 $target } else { Write-Output 'tracert/ping unavailable' }"`;
+  }
   const safeTarget = escapeShellSingleQuotes(target.trim() || "223.5.5.5");
   return `sh -lc 'target='\"'\"'${safeTarget}'\"'\"'; if command -v traceroute >/dev/null 2>&1; then traceroute -m 8 \"$target\"; elif command -v tracepath >/dev/null 2>&1; then tracepath \"$target\"; elif command -v ping >/dev/null 2>&1; then ping -c 4 \"$target\"; else echo traceroute/tracepath/ping unavailable; fi'`;
 }
@@ -57,6 +70,7 @@ export function WorkspaceSessionToolsPanel({
   sessionId,
   connectionName,
   connectionIp,
+  connectionOs,
   defaultDownloadPath,
   onOpenSystemInfo,
   onOpenProcessManager,
@@ -278,7 +292,7 @@ export function WorkspaceSessionToolsPanel({
             onClick={() =>
               void runInTerminal(
                 "traceroute",
-                buildTracerouteCommand(routeTraceTarget),
+                buildTracerouteCommand(routeTraceTarget, connectionOs),
               )
             }
             disabled={!sessionId || runningAction === "traceroute"}

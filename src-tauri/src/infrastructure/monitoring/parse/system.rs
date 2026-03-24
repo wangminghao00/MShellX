@@ -1,4 +1,5 @@
 use dashmap::DashMap;
+use serde::Deserialize;
 
 use crate::errors::{AppError, Result};
 use crate::types::{CpuInfo, DiskInfo, DiskIoInfo, MemoryInfo, NetworkInfo, SystemInfoSnapshot};
@@ -320,4 +321,116 @@ fn include_disk_device(name: &str) -> bool {
     let is_nvme = name.starts_with("nvme") && !name.contains('p');
     let is_mmc = name.starts_with("mmcblk") && !name.contains('p');
     is_sd || is_vd || is_xvd || is_nvme || is_mmc
+}
+
+pub(crate) fn parse_remote_system_info_windows(raw: &str) -> Result<SystemInfoSnapshot> {
+    let payload: WindowsSystemInfoPayload = serde_json::from_str(raw.trim()).map_err(|error| {
+        AppError::Other(format!("Parse remote Windows system info failed: {error}"))
+    })?;
+
+    let memory_used = payload
+        .memory
+        .total
+        .saturating_sub(payload.memory.available);
+
+    Ok(SystemInfoSnapshot {
+        hostname: payload.host,
+        os_name: payload.os,
+        kernel_version: payload.kernel,
+        architecture: payload.arch,
+        cpu: CpuInfo {
+            usage: payload.cpu.usage,
+            cores: payload.cpu.cores,
+            frequency: payload.cpu.frequency,
+        },
+        memory: MemoryInfo {
+            total: payload.memory.total,
+            used: memory_used,
+            available: payload.memory.available,
+            swap_total: payload.memory.swap_total,
+            swap_used: payload.memory.swap_used,
+        },
+        disks: payload
+            .disks
+            .into_iter()
+            .map(|disk| DiskInfo {
+                name: disk.name,
+                mount_point: disk.mount_point,
+                total: disk.total,
+                available: disk.available,
+                file_system: disk.file_system,
+            })
+            .collect(),
+        disk_io: payload.disk_io,
+        network: payload.network,
+        uptime: payload.uptime,
+        load_average: payload.load_average,
+    })
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WindowsSystemInfoPayload {
+    host: String,
+    os: String,
+    kernel: String,
+    arch: String,
+    cpu: WindowsCpuInfo,
+    memory: WindowsMemoryInfo,
+    #[serde(default)]
+    disks: Vec<WindowsDiskInfo>,
+    #[serde(default)]
+    disk_io: Vec<DiskIoInfo>,
+    #[serde(default)]
+    network: Vec<NetworkInfo>,
+    uptime: u64,
+    load_average: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WindowsCpuInfo {
+    usage: f32,
+    #[serde(default)]
+    cores: Vec<f32>,
+    #[serde(default)]
+    frequency: u64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WindowsMemoryInfo {
+    total: u64,
+    available: u64,
+    #[serde(default)]
+    swap_total: u64,
+    #[serde(default)]
+    swap_used: u64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WindowsDiskInfo {
+    name: String,
+    mount_point: String,
+    total: u64,
+    available: u64,
+    file_system: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_remote_system_info_windows;
+
+    #[test]
+    fn parses_windows_system_info_json() {
+        let raw = r#"{"host":"WIN-01","os":"Windows 11 Pro","kernel":"10.0.22631","arch":"64-bit","cpu":{"usage":21.5,"cores":[20.0,23.0],"frequency":3200},"memory":{"total":16000,"available":6000,"swapTotal":0,"swapUsed":0},"disks":[{"name":"C:","mountPoint":"C:","total":100000,"available":45000,"fileSystem":"NTFS"}],"diskIo":[],"network":[],"uptime":3600,"loadAverage":"n/a"}"#;
+
+        let snapshot = parse_remote_system_info_windows(raw).expect("windows system info");
+
+        assert_eq!(snapshot.hostname, "WIN-01");
+        assert_eq!(snapshot.os_name, "Windows 11 Pro");
+        assert_eq!(snapshot.memory.used, 10000);
+        assert_eq!(snapshot.disks.len(), 1);
+    }
 }

@@ -75,6 +75,7 @@ export function WorkspaceRightPanel({
   onDisconnectActive,
   onOpenSystemInfo,
   onOpenProcessManager,
+  connectionOs,
   refreshTerminalWorkingDirectory,
 }: WorkspaceRightPanelProps) {
   const transition = useTransition();
@@ -431,6 +432,7 @@ export function WorkspaceRightPanel({
               sessionId={sessionToolsSessionId}
               connectionName={activeTerminal?.nodeName}
               connectionIp={activeTerminal?.nodeIp}
+              connectionOs={connectionOs}
               defaultDownloadPath={defaultDownloadPath}
               onOpenSystemInfo={onOpenSystemInfo}
               onOpenProcessManager={onOpenProcessManager}
@@ -449,6 +451,7 @@ export function WorkspaceRightPanel({
         sessionId={sessionToolsSessionId}
         connectionName={activeTerminal?.nodeName}
         connectionIp={activeTerminal?.nodeIp}
+        connectionOs={connectionOs}
       />
       <WorkspacePortForwardDialog
         open={effectiveOverlay === "port-forward"}

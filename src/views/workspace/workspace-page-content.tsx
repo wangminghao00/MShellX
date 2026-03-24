@@ -128,7 +128,7 @@ export function WorkspacePageContent({
         ? (activeTerminal?.nodeName ?? "Remote Node")
         : t("workspace.noActiveSession"),
       ip: hasActiveRemoteSession ? (activeTerminal?.nodeIp ?? "--") : "--",
-      os: hasActiveRemoteSession ? "Linux" : "--",
+      os: hasActiveRemoteSession ? (effectiveSummary?.osName ?? "--") : "--",
       cpu: hasActiveRemoteSession ? cpuUsage : 0,
       memory: hasActiveRemoteSession && effectiveSummary?.memory.total
         ? Math.round(
@@ -365,6 +365,7 @@ export function WorkspacePageContent({
       reconnectActiveTerminal={reconnectActiveTerminal}
       disconnectActiveTerminal={disconnectActiveTerminal}
       refreshTerminalWorkingDirectory={refreshTerminalWorkingDirectory}
+      connectionOs={selectedNode.os}
     />
   );
 }

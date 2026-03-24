@@ -59,6 +59,7 @@ export type WorkspaceRightPanelProps = {
   onDisconnectActive: () => void;
   onOpenSystemInfo: () => void;
   onOpenProcessManager: () => void;
+  connectionOs?: string;
   refreshTerminalWorkingDirectory: (
     terminalId: number,
     sessionIdOverride?: string,

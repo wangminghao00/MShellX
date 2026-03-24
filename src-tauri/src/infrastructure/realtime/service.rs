@@ -323,7 +323,7 @@ impl WebSocketService {
         if !demand.summaries.is_empty() || !demand.process_details.is_empty() {
             processes = Some(
                 self.monitor
-                    .get_remote_process_list_basic(remote_exec.as_ref())
+                    .get_remote_process_list_basic(remote_exec.as_ref(), session_id)
                     .await?,
             );
         }
@@ -383,7 +383,7 @@ impl WebSocketService {
                     .collect::<Vec<_>>();
                 let ports = self
                     .monitor
-                    .get_remote_process_ports_for_pids(remote_exec.as_ref(), &pids)
+                    .get_remote_process_ports_for_pids(remote_exec.as_ref(), session_id, &pids)
                     .await?;
                 Some(
                     processes
@@ -410,7 +410,11 @@ impl WebSocketService {
                         let pids = page.rows.iter().map(|item| item.pid).collect::<Vec<_>>();
                         let ports = self
                             .monitor
-                            .get_remote_process_ports_for_pids(remote_exec.as_ref(), &pids)
+                            .get_remote_process_ports_for_pids(
+                                remote_exec.as_ref(),
+                                session_id,
+                                &pids,
+                            )
                             .await?;
                         for row in &mut page.rows {
                             row.ports = ports.get(&row.pid).cloned().unwrap_or_default();

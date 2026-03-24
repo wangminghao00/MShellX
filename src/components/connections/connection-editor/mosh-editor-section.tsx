@@ -3,6 +3,7 @@
 import { cn } from "@utils/cn";
 import { Input } from "@components/ui/input";
 import { defaultPortByProtocol } from "@models/connections/connection-tree";
+import { useHostEnvironmentStore } from "@stores/system/use-host-environment-store";
 import {
   Select,
   SelectContent,
@@ -27,8 +28,40 @@ export function MoshEditorSection({
   labels,
   isEnglish,
 }: MoshEditorSectionProps) {
+  const hostEnvironment = useHostEnvironmentStore((state) => state.environment);
+  const moshClientAvailable = hostEnvironment.hostTools.moshClientAvailable;
+  const moshClientPath = hostEnvironment.hostTools.moshClientPath?.trim() || "";
+
   return (
     <div className="space-y-4">
+      <div
+        className={cn(
+          "rounded-xl border px-3 py-2.5 text-xs leading-5",
+          moshClientAvailable
+            ? "border-[color:color-mix(in_srgb,var(--theme-success)_28%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-success)_10%,transparent)] text-[color:var(--theme-text-primary)]"
+            : "border-[color:color-mix(in_srgb,var(--theme-warning)_32%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-warning)_10%,transparent)] text-[color:var(--theme-text-primary)]",
+        )}
+      >
+        <div className="font-medium">
+          {moshClientAvailable
+            ? (isEnglish ? "Local MOSH client detected." : "已检测到本机 MOSH 客户端。")
+            : (isEnglish ? "Local MOSH client not detected yet." : "尚未检测到本机 MOSH 客户端。")}
+        </div>
+        <div className="mt-1 text-[color:var(--theme-text-secondary)]">
+          {moshClientAvailable
+            ? (moshClientPath
+                ? (isEnglish
+                    ? `Detected path: ${moshClientPath}`
+                    : `检测路径：${moshClientPath}`)
+                : (isEnglish
+                    ? "The app can resolve a MOSH executable on this host."
+                    : "应用可在当前主机上解析到 MOSH 可执行文件。"))
+            : (isEnglish
+                ? "Install mosh-client or set MSHELLX_MOSH_CLIENT_PATH before using MOSH sessions."
+                : "使用 MOSH 会话前，请先安装 mosh-client，或设置 MSHELLX_MOSH_CLIENT_PATH。")}
+        </div>
+      </div>
+
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="space-y-1.5 sm:col-span-2">
           <span

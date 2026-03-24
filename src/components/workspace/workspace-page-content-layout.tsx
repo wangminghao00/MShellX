@@ -118,6 +118,7 @@ type WorkspacePageContentLayoutProps = {
     terminalId: number,
     sessionIdOverride?: string,
   ) => Promise<void>;
+  connectionOs?: string;
 };
 
 export function WorkspacePageContentLayout({
@@ -185,6 +186,7 @@ export function WorkspacePageContentLayout({
   reconnectActiveTerminal,
   disconnectActiveTerminal,
   refreshTerminalWorkingDirectory,
+  connectionOs,
 }: WorkspacePageContentLayoutProps) {
   const activeTerminal =
     activeTerminalId === null
@@ -299,6 +301,7 @@ export function WorkspacePageContentLayout({
         onDisconnectActive={disconnectActiveTerminal}
         onOpenSystemInfo={openSystemInfo}
         onOpenProcessManager={openProcessManager}
+        connectionOs={connectionOs}
         refreshTerminalWorkingDirectory={refreshTerminalWorkingDirectory}
       />
     </div>

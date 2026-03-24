@@ -41,6 +41,14 @@ pub struct HostEnvironmentDto {
     pub host_platform: String,
     pub host_paths: HostPathsDto,
     pub host_capabilities: HostCapabilitiesDto,
+    pub host_tools: HostToolsDto,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HostToolsDto {
+    pub mosh_client_available: bool,
+    pub mosh_client_path: Option<String>,
 }
 
 impl From<&HostPaths> for HostPathsDto {
@@ -115,10 +123,17 @@ pub fn resolve_host_paths() -> HostPaths {
 
 pub fn resolve_host_environment() -> HostEnvironmentDto {
     let host_paths = resolve_host_paths();
+    let mosh_client_path = resolve_mosh_client_path();
     HostEnvironmentDto {
         host_platform: host_platform().to_string(),
         host_paths: HostPathsDto::from(&host_paths),
         host_capabilities: host_capabilities(),
+        host_tools: HostToolsDto {
+            mosh_client_available: mosh_client_path.is_some(),
+            mosh_client_path: mosh_client_path
+                .as_ref()
+                .map(|path| path.to_string_lossy().to_string()),
+        },
     }
 }
 
@@ -155,6 +170,80 @@ fn resolve_downloads_dir() -> PathBuf {
         })
 }
 
+fn resolve_mosh_client_path() -> Option<PathBuf> {
+    if let Some(explicit) = std::env::var_os("MSHELLX_MOSH_CLIENT_PATH").map(PathBuf::from) {
+        if explicit.is_file() {
+            return Some(explicit);
+        }
+    }
+
+    let candidates = if cfg!(target_os = "windows") {
+        vec!["mosh-client.exe", "mosh-client", "mosh.exe", "mosh"]
+    } else {
+        vec!["mosh-client", "mosh"]
+    };
+
+    if let Some(path) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path) {
+            for candidate in &candidates {
+                let full = dir.join(candidate);
+                if full.is_file() {
+                    return Some(full);
+                }
+            }
+        }
+    }
+
+    for candidate in platform_mosh_candidates() {
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+
+    None
+}
+
+fn platform_mosh_candidates() -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+
+    if cfg!(target_os = "windows") {
+        if let Some(program_files) = std::env::var_os("ProgramFiles") {
+            paths.push(
+                PathBuf::from(&program_files)
+                    .join("Mosh")
+                    .join("mosh-client.exe"),
+            );
+        }
+        if let Some(program_files_x86) = std::env::var_os("ProgramFiles(x86)") {
+            paths.push(
+                PathBuf::from(&program_files_x86)
+                    .join("Mosh")
+                    .join("mosh-client.exe"),
+            );
+        }
+        if let Some(local_app_data) = std::env::var_os("LOCALAPPDATA") {
+            paths.push(
+                PathBuf::from(local_app_data)
+                    .join("Programs")
+                    .join("Mosh")
+                    .join("mosh-client.exe"),
+            );
+        }
+    } else if cfg!(target_os = "macos") {
+        paths.push(PathBuf::from("/opt/homebrew/bin/mosh-client"));
+        paths.push(PathBuf::from("/usr/local/bin/mosh-client"));
+        paths.push(PathBuf::from("/opt/homebrew/bin/mosh"));
+        paths.push(PathBuf::from("/usr/local/bin/mosh"));
+    } else if cfg!(target_os = "linux") {
+        paths.push(PathBuf::from("/usr/bin/mosh-client"));
+        paths.push(PathBuf::from("/usr/local/bin/mosh-client"));
+        paths.push(PathBuf::from("/usr/bin/mosh"));
+        paths.push(PathBuf::from("/usr/local/bin/mosh"));
+    }
+
+    paths
+}
+
 #[cfg(test)]
 mod tests {
     use super::{host_capabilities, resolve_host_environment};
@@ -166,6 +255,10 @@ mod tests {
         assert!(!environment.host_platform.trim().is_empty());
         assert!(!environment.host_paths.data_dir.trim().is_empty());
         assert!(!environment.host_paths.downloads_dir.trim().is_empty());
+        assert!(
+            environment.host_tools.mosh_client_path.is_none()
+                || environment.host_tools.mosh_client_available
+        );
     }
 
     #[test]

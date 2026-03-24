@@ -73,6 +73,16 @@ assertIncludes(
   "system_get_host_environment",
   "System API should expose the host environment command",
 );
+assertIncludes(
+  "src/components/connections/connection-editor/mosh-editor-section.tsx",
+  "hostEnvironment.hostTools.moshClientAvailable",
+  "MOSH editor should surface local MOSH client diagnostics",
+);
+assertIncludes(
+  "src/components/workspace/workspace-speed-test-dialog.tsx",
+  "isWindowsRemoteOs",
+  "Speed test dialog should branch on the remote operating system",
+);
 assertExcludes(
   "src/components/layout/desktop-web-guard.tsx",
   "contextmenu",

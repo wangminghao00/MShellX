@@ -50,6 +50,10 @@ export function buildFallbackEnvironment(): HostEnvironment {
       moshLookup: true,
       rdpCredSsp: platform === "windows",
     },
+    hostTools: {
+      moshClientAvailable: false,
+      moshClientPath: null,
+    },
   };
 }
 

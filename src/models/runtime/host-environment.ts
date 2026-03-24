@@ -16,8 +16,14 @@ export type HostCapabilities = {
   rdpCredSsp: boolean;
 };
 
+export type HostTools = {
+  moshClientAvailable: boolean;
+  moshClientPath?: string | null;
+};
+
 export type HostEnvironment = {
   hostPlatform: HostPlatform;
   hostPaths: HostPaths;
   hostCapabilities: HostCapabilities;
+  hostTools: HostTools;
 };
