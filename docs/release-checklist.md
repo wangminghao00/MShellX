@@ -1,26 +1,30 @@
-# Windows 发布验收 Checklist
+# MShellX Desktop Release Checklist
 
 更新时间：2026-03-24
 
 ## 1. 目标
 
-这份清单用于 Windows 首发前的最小发布验收。
+这份清单用于当前仓库的桌面发布前验收。
 
-当前仓库里已经有这些入口：
+当前仓库里已经具备这些入口：
 
 - `pnpm check:quality`
+- `pnpm smoke:desktop:build`
+- `pnpm smoke:desktop:release`
+- `pnpm smoke:desktop:bundle`
 - `pnpm smoke:windows:preflight`
 - `pnpm smoke:windows:release`
-- 手动 GitHub Actions workflow：
-  [windows-release-smoke.yml](d:/Code/r_code/msell-x/.github/workflows/windows-release-smoke.yml)
+- GitHub Actions:
+  - `Desktop Build Smoke`
+  - `Desktop Release Smoke`
+  - `Desktop Bundles`
+  - `Windows Release Smoke`
 
 ## 2. 发布前必跑
 
 ### 2.1 质量门禁
 
-执行：
-
-```powershell
+```bash
 pnpm check:quality
 ```
 
@@ -31,132 +35,135 @@ pnpm check:quality
 - `check:i18n` 通过
 - `check:lines` 通过
 - `cargo check` 通过
-- `scheduler_` / `contract_` Rust 测试通过
+- Rust scheduler / contract tests 通过
 
-### 2.2 Windows 预检
+### 2.2 桌面启动 smoke
 
-执行：
-
-```powershell
-pnpm smoke:windows:preflight
+```bash
+pnpm smoke:desktop:build
+pnpm smoke:desktop:release
 ```
 
 要求：
 
-- 质量门禁通过
-- 脚本执行成功
-- 不要求产出安装包
+- 能构建出桌面二进制
+- 主窗口能拉起
+- ready 信号能写出
+- 程序能自动退出
 
-## 3. 打包验收
+### 2.3 bundle smoke
 
-### 3.1 NSIS
-
-执行：
-
-```powershell
-powershell -ExecutionPolicy Bypass -File ./scripts/smoke-windows-release.ps1 -Bundle nsis -SkipQuality
+```bash
+pnpm smoke:desktop:bundle
 ```
 
-验收：
+要求：
 
-- 产物目录存在：
-  `src-tauri/target/release/bundle/nsis`
-- 至少存在一个 `.exe`
-- 当前已验证通过的命名样例：
-  `MShellX_0.1.0_x64-setup.exe`
+- 当前平台的 bundle 产物存在
+- bundle smoke 能通过
 
-### 3.2 MSI
+## 3. 平台专项
 
-执行：
+### 3.1 Windows
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File ./scripts/smoke-windows-release.ps1 -Bundle msi -SkipQuality -SkipPrepareTools
-```
-
-验收：
-
-- 产物目录存在：
-  `src-tauri/target/release/bundle/msi`
-- 至少存在一个 `.msi`
-- 当前已验证通过的命名样例：
-  `MShellX_0.1.0_x64_en-US.msi`
-  `MShellX_0.1.0_x64_zh-CN.msi`
-
-### 3.3 一次性跑全量
-
-执行：
-
-```powershell
+pnpm smoke:windows:preflight
 pnpm smoke:windows:release
 ```
 
-说明：
+额外要求：
 
-- 会先跑质量门禁
-- 再同时构建 `nsis + msi`
+- `NSIS` 产物存在
+- `MSI` 产物存在
+- Windows release smoke 不回退
 
-## 4. 安装后最小 smoke
+### 3.2 macOS
 
-安装包跑完后，至少手工确认以下场景：
+当前仓库已接通：
 
-### 4.1 安装与启动
+- `app`
+- `dmg`
+- build / release / bundle smoke workflow
 
-- 安装过程成功完成
-- 主程序可正常启动
-- 首次启动不会报缺失依赖
-- 再次启动可正常复用或拉起 backend daemon
+当前仍需人工确认：
+
+- 代码签名
+- notarization
+- Gatekeeper 下实际安装和启动体验
+
+### 3.3 Linux
+
+当前仓库已接通：
+
+- `AppImage`
+- `deb`
+- build / release / bundle smoke workflow
+
+当前仍需人工确认：
+
+- 发行版差异
+- Wayland / X11 环境差异
+- 包依赖与系统库版本
+
+## 4. 手工验收建议
+
+### 4.1 桌面壳层
+
+- 主窗口正常启动
+- 主窗口关闭语义符合宿主平台预期
+- 自绘标题栏 / 原生边框符合当前平台设计
+- 托盘入口只在支持的平台出现
 
 ### 4.2 基础页面
 
-- `/connections` 可打开
-- `/tasks` 可打开
-- `/workspace` 可打开
-- `/settings` 可打开
+- `/connections`
+- `/workspace`
+- `/tasks`
+- `/settings`
 
-### 4.3 核心链路
+### 4.3 主链路
 
-- 新建一条 SSH 连接并保存
-- 打开终端会话成功
-- terminal output 正常显示
-- 任务页能创建 SSH/MOSH 任务
-- `scheduler-events` 能出现在任务详情里
+- 新建 SSH 连接并保存
+- 打开终端成功
+- 文件面板可用
+- 监控面板可打开
+- 任务页面可创建 SSH / MOSH 任务
 
-### 4.4 持久化
+### 4.4 桌面会话
 
-- 连接重启后仍存在
-- scripts 重启后仍存在
-- config 重启后仍生效
-- AI draft 重启后仍可恢复
+- RDP / VNC 连接入口可打开
+- 独立窗口可创建
+- 独立窗口可关闭并回收
 
-### 4.5 安装包行为
+## 5. 工作流说明
 
-- 安装目录正常
-- 卸载成功
-- 卸载后主程序文件被移除
+### `Desktop Build Smoke`
 
-## 5. 手动 workflow 用法
+- 三端 debug 构建
+- 三端真实启动 smoke
 
-GitHub Actions 中运行：
+### `Desktop Release Smoke`
 
-- Workflow: `Windows Release Smoke`
-- Input `bundle`: `none / nsis / msi / both`
-- Input `skip_quality`: 正常情况下保持 `false`
-- Input `clean_bundle_output`: 正常情况下保持 `true`
+- 三端 release 构建
+- 三端真实启动 smoke
 
-产物：
+### `Desktop Bundles`
 
-- `windows-nsis-bundle`
-- `windows-msi-bundle`
+- 三端 bundle 构建
+- 三端 bundle 产物检查
+- 三端 bundle 级启动 smoke
 
-## 6. 发布签收
+### `Windows Release Smoke`
 
-发布前至少确认：
+- Windows NSIS / MSI 专项路径
+- 更贴近当前 Windows 发布链路
 
-- [ ] `pnpm check:quality` 通过
-- [ ] `pnpm smoke:windows:preflight` 通过
-- [ ] `NSIS` 打包通过
-- [ ] `MSI` 打包通过
-- [ ] 安装后最小 smoke 通过
-- [ ] 关键页面可打开
-- [ ] SSH 连接与任务链路可工作
-- [ ] 产物已归档
+## 6. 当前结论
+
+截至当前仓库状态，可以认为：
+
+- Windows：已验证到 debug / release / bundle 启动 smoke
+- macOS：已具备 CI 验收入口，但正式签名 / 公证未完成
+- Linux：已具备 CI 验收入口，但发行版级兼容性仍需人工确认
+
+因此当前仓库已经支持“多平台桌面构建与运行 smoke”，但距离“多平台正式发布闭环”还差签名、公证和安装器级人工验收。

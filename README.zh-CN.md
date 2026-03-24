@@ -17,123 +17,81 @@
 ## 快速导航
 
 - [核心能力](#核心能力)
-- [平台支持](#平台支持)
-- [务实比较](#务实比较)
-- [界面截图](#界面截图)
-- [当前状态](#当前状态)
+- [平台现状](#平台现状)
+- [桌面验收入口](#桌面验收入口)
 - [快速开始](#快速开始)
 - [文档导航](#文档导航)
 
 ## 核心能力
 
 ### 统一远程工作区
-- 支持 SSH、MOSH、Telnet、Rlogin、Serial、RDP、VNC 等连接配置管理
+- 支持 SSH、MOSH、Telnet、Rlogin、Serial、RDP、VNC 等连接配置
 - 提供终端会话与桌面会话的标签式工作区
-- 支持连接树、最近连接、快速入口、独立窗口等基础工作流
+- 支持连接树、最近连接、分离窗口等桌面工作流
 
-### 终端与文件操作
+### 终端、文件、桌面、监控
 - 基于 xterm.js 的终端渲染
-- 面向 SSH 会话的远程文件面板
-- 支持远程编辑、上传/下载、传输记录、命令历史等能力
+- 面向 SSH 会话的远程文件面板、上传下载和内联编辑
+- RDP / VNC 桌面会话页面
+- 系统信息、进程视图、网络趋势和端口转发工具
 
-### 桌面与监控
-- 集成 RDP / VNC 相关桌面会话页面
-- 提供系统信息、进程列表、网络趋势、端口转发等工具
-- 已有 FPS、画质、低性能模式等相关设置
+### 桌面运行时
+- Next.js 前端 + Tauri 2 桌面壳 + Rust 后端
+- 本地 daemon、运行时会话注册表、原生 WebSocket 实时通道
+- 已接入宿主能力抽象，可按平台控制托盘、自绘标题栏、文件拖拽和运行时降级
 
-### 脚本、任务与设置
-- 脚本管理页
-- 任务调度页
-- 系统、主题、终端、监控、AI、帮助等设置页
+## 平台现状
 
-### AI 助手
-- 已有全局悬浮入口和助手面板
-- 已接入模型、Agent、Scope 等基础配置
-- 相关能力开发中
+基于当前仓库状态：
 
----
-
-## 平台支持
-
-| 平台 | 当前状态 |
-| --- | --- |
-| Windows | 当前主要桌面目标 |
-| macOS | 开发中 |
-| Linux | 开发中 |
-
-当前以 Windows 为主，macOS 和 Linux 为开发中状态。
-
----
-
-## 务实比较
-
-下面这张表刻意采用保守口径：
-
-- `MShellX` 按当前仓库与本地实测结果描述
-- `FinalShell` 与 `Xshell` 未在当前环境中安装和实测
-- `MShellX` 的体积和空闲态内存来自 2026-03-22 的本地 Windows 构建产物与一次空载启动实测
-- 第三方软件查不到明确信息或没有实测的数据，统一写 `未测试`
-- 空闲态内存这一行**不是**三款工具同机同场景 benchmark
-
-| 项目 | MShellX | FinalShell | Xshell |
+| 平台 | 打包状态 | 运行状态 | 说明 |
 | --- | --- | --- | --- |
-| 产品定位 | 开发中的跨平台远程工作台 | 未测试 | 未测试 |
-| 协议支持 | SSH、MOSH、Telnet、Rlogin、Serial、RDP、VNC | 未测试 | 官方资料可确认 SSH、SFTP、Telnet、Rlogin、Serial |
-| 终端工作流 | 有 | 未测试 | 未测试 |
-| 远程文件传输 | 有 | 未测试 | 未测试 |
-| 桌面会话能力 | 有 | 未测试 | 未测试 |
-| 监控 / 进程视图 | 有 | 未测试 | 未测试 |
-| 脚本 / 任务页面 | 有 | 未测试 | 未测试 |
-| AI 助手入口 | 开发中 | 未测试 | 未测试 |
-| 多窗口 / 分离流程 | 有 | 未测试 | 未测试 |
-| 平台支持 | Windows；macOS / Linux 开发中 | 未测试 | 官方资料可确认 Windows |
-| Windows 安装包体积 | 本地 `NSIS` 安装包约 `6.80 MiB`，`MSI` 安装包约 `9.43 MiB`；`release exe` 约 `24.73 MiB` | 未测试 | 未测试 |
-| 空闲态内存 | 本地空载启动 10 秒后：`Working Set` 约 `40.58 MiB`；`Private Memory` 约 `143.54 MiB` | 未测试 | 未测试 |
-| 数据说明 | 本表补充的是一次本地可复查数据点 | 未在当前环境中安装和实测 | 未在当前环境中安装和实测 |
+| Windows | 已就绪 | 已本地验证 | 已本地跑过 debug smoke、release smoke、bundle smoke |
+| macOS | 已具备 CI 基线 | 仅 CI smoke | 代码签名、公证仍需正式发布凭据 |
+| Linux | 已具备 CI 基线 | 仅 CI smoke | AppImage / deb 流程已接通，仍需发行版实机验证 |
 
-参考链接：
+边界说明：
 
-- FinalShell 公开站点：https://finalshell.com.cn/
-- Xshell 下载页：https://www.xshell.com/zh/xshell-download/
-- Xshell 数据表：https://www.xshell.com/docs/xshell8_datasheet.pdf
-- Xshell 功能页：https://www.xshell.com/zh/xshell-all-features/
-- Xshell 协议支持说明：https://netsarang.atlassian.net/wiki/spaces/ENSUP/pages/31588629/What%2Bprotocols%2Bdoes%2BXshell%2Bsupport
+- 当前仓库已经具备跨平台桌面构建和启动 smoke 能力。
+- 这不等于“所有远程协议在所有宿主平台上完全等价”。
+- 例如 RDP 的 CredSSP / NLA 仍与宿主能力有关，macOS / Linux 的正式分发签名流程也尚未收口。
 
-本表不是三款工具同机、同连接场景、同脚本的严格横评。
+## 桌面验收入口
 
----
+常用本地命令：
 
-## 界面截图
+```bash
+pnpm smoke:desktop:build
+pnpm smoke:desktop:release
+pnpm smoke:desktop:bundle
+```
 
-| 首页 | 工作区 |
-| --- | --- |
-| ![MShellX 首页](./docs/screenshots/home.png) | ![MShellX 工作区](./docs/screenshots/workspace.png) |
-| 连接管理 | 文件面板 |
-| ![MShellX 连接管理](./docs/screenshots/connections.png) | ![MShellX 文件面板](./docs/screenshots/workspace-file.png) |
-| 桌面会话 | 脚本页 |
-| ![MShellX 桌面会话](./docs/screenshots/desktop-session.png) | ![MShellX 脚本页](./docs/screenshots/scripts.png) |
-| 任务页 | 设置页 |
-| ![MShellX 任务页](./docs/screenshots/task.png) | ![MShellX 设置页](./docs/screenshots/settings-system.png) |
+Windows 专项命令：
 
----
+```powershell
+pnpm smoke:windows:preflight
+pnpm smoke:windows:release
+```
 
-## 当前状态
+这些命令的含义：
 
-MShellX 当前处于开发中。
+- `smoke:desktop:build`：构建 debug 桌面程序并真实启动一次
+- `smoke:desktop:release`：构建 release 桌面程序并真实启动一次
+- `smoke:desktop:bundle`：检查 bundle 产物是否生成，并做一次 bundle 级启动 smoke
+- `smoke:windows:*`：持续验证 Windows 的 NSIS / MSI 路径
 
-- 主要页面和主流程已经成型
-- 连接、终端、设置、脚本、任务、监控这些基础面已经存在
-- 桌面会话能力已接入
-- AI 助手已接入主壳，相关能力开发中
-- 文档、i18n、主题和稳定性相关工作仍在开发中
+当前仓库内相关工作流：
 
----
+- `Desktop Build Smoke`
+- `Desktop Release Smoke`
+- `Desktop Bundles`
+- `Windows Release Smoke`
 
 ## 快速开始
 
 ### 1. 前置环境
 
-建议先准备：
+建议准备：
 
 - Node.js
 - pnpm
@@ -163,10 +121,11 @@ pnpm dev:web
 ### 4. 构建与检查
 
 ```bash
-pnpm build
+pnpm check:quality
+pnpm smoke:desktop:build
 ```
 
-常用检查命令：
+常用命令：
 
 ```bash
 pnpm lint
@@ -175,18 +134,18 @@ pnpm check:arch
 pnpm check:lines
 pnpm build:web
 pnpm build:desktop
+pnpm smoke:desktop:release
+pnpm smoke:desktop:bundle
 ```
-
----
 
 ## 文档导航
 
-- [用户指南](./docs/guide.md)
+- [使用指南](./docs/guide.md)
+- [多平台支持说明](./docs/platform-support.md)
+- [故障排查](./docs/troubleshooting.md)
+- [发布清单](./docs/release-checklist.md)
 - [快捷键说明](./docs/shortcuts.md)
 - [常见问题](./docs/faq.md)
-- [故障排查](./docs/troubleshooting.md)
-
----
 
 ## 仓库结构
 
@@ -195,10 +154,8 @@ pnpm build:desktop
 - `src/components`：可复用 UI 与领域组件
 - `src/hooks`：运行时与页面行为
 - `src/services`：前端服务适配层
-- `src-tauri`：Tauri 外壳和 Rust 后端
+- `src-tauri`：Tauri 桌面壳与 Rust 后端
 - `docs`：项目文档与截图
-
----
 
 ## 贡献
 
@@ -209,8 +166,6 @@ pnpm build:desktop
 - 仓库地址：https://gitee.com/ming-hao-wang1/msell-x
 - 问题反馈：https://gitee.com/ming-hao-wang1/msell-x/issues
 
----
-
-## 许可证
+## 许可协议
 
 本项目采用 MIT License，详见 [LICENSE](./LICENSE)。
