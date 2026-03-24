@@ -7,6 +7,7 @@
 ## 快速导航
 
 - [核心页面](#核心页面)
+- [界面预览](#界面预览)
 - [推荐体验路径](#推荐体验路径)
 - [桌面能力差异](#桌面能力差异)
 - [常用命令](#常用命令)
@@ -27,6 +28,17 @@
 1. `Connections`
 2. `Workspace`
 3. `Settings / System`
+
+## 界面预览
+
+| 页面 | 截图 |
+| --- | --- |
+| 主页 | ![MShellX 首页](./screenshots/home.png) |
+| 工作区 | ![MShellX 工作区](./screenshots/workspace.png) |
+| 连接管理 | ![MShellX 连接管理](./screenshots/connections.png) |
+| 文件面板 | ![MShellX 文件面板](./screenshots/workspace-file.png) |
+| 桌面会话 | ![MShellX 桌面会话](./screenshots/desktop-session.png) |
+| 任务与设置 | ![MShellX 任务页](./screenshots/task.png) |
 
 ## 推荐体验路径
 

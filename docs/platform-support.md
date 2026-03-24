@@ -147,3 +147,12 @@ pnpm check:quality
 ## 8. 一句话结论
 
 当前仓库已经支持“多平台桌面打包与运行 smoke”，但还没有完成“多平台正式发布闭环”。
+
+## 9. 相关截图
+
+这些截图对应当前仓库里的主要桌面页面：
+
+- ![工作区](./screenshots/workspace.png)
+- ![连接管理](./screenshots/connections.png)
+- ![桌面会话](./screenshots/desktop-session.png)
+- ![系统设置](./screenshots/settings-system.png)
