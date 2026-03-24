@@ -83,6 +83,16 @@ assertIncludes(
   "isWindowsRemoteOs",
   "Speed test dialog should branch on the remote operating system",
 );
+assertIncludes(
+  "src/views/home/home-screen.tsx",
+  "STARRED_STORAGE_KEY",
+  "Home screen should persist a local star acknowledgement flag",
+);
+assertIncludes(
+  "src/views/home/home-screen.tsx",
+  "HomeStarDialog",
+  "Home screen should render a dedicated star prompt dialog",
+);
 assertExcludes(
   "src/components/layout/desktop-web-guard.tsx",
   "contextmenu",
