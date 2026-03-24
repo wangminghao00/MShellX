@@ -18,6 +18,7 @@
 
 - [Highlights](#highlights)
 - [Platform Status](#platform-status)
+- [Screenshots](#screenshots)
 - [Desktop Verification](#desktop-verification)
 - [Quick Start](#quick-start)
 - [Documentation](#documentation)
@@ -55,6 +56,18 @@ Important scope note:
 - The repository now supports cross-platform desktop build and startup smoke.
 - This does **not** mean every remote protocol behaves identically on every host OS.
 - In particular, RDP CredSSP / NLA is still host-capability sensitive, and macOS / Linux distribution signing is not finished.
+
+## Screenshots
+
+| Home | Workspace |
+| --- | --- |
+| ![MShellX home](./docs/screenshots/home.png) | ![MShellX workspace](./docs/screenshots/workspace.png) |
+| Connections | File Panel |
+| ![MShellX connections](./docs/screenshots/connections.png) | ![MShellX file panel](./docs/screenshots/workspace-file.png) |
+| Desktop Session | Scripts |
+| ![MShellX desktop session](./docs/screenshots/desktop-session.png) | ![MShellX scripts](./docs/screenshots/scripts.png) |
+| Tasks | Settings |
+| ![MShellX tasks](./docs/screenshots/task.png) | ![MShellX settings](./docs/screenshots/settings-system.png) |
 
 ## Desktop Verification
 

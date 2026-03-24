@@ -18,6 +18,7 @@
 
 - [核心能力](#核心能力)
 - [平台现状](#平台现状)
+- [界面截图](#界面截图)
 - [桌面验收入口](#桌面验收入口)
 - [快速开始](#快速开始)
 - [文档导航](#文档导航)
@@ -55,6 +56,18 @@
 - 当前仓库已经具备跨平台桌面构建和启动 smoke 能力。
 - 这不等于“所有远程协议在所有宿主平台上完全等价”。
 - 例如 RDP 的 CredSSP / NLA 仍与宿主能力有关，macOS / Linux 的正式分发签名流程也尚未收口。
+
+## 界面截图
+
+| 首页 | 工作区 |
+| --- | --- |
+| ![MShellX 首页](./docs/screenshots/home.png) | ![MShellX 工作区](./docs/screenshots/workspace.png) |
+| 连接管理 | 文件面板 |
+| ![MShellX 连接管理](./docs/screenshots/connections.png) | ![MShellX 文件面板](./docs/screenshots/workspace-file.png) |
+| 桌面会话 | 脚本页 |
+| ![MShellX 桌面会话](./docs/screenshots/desktop-session.png) | ![MShellX 脚本页](./docs/screenshots/scripts.png) |
+| 任务页 | 设置页 |
+| ![MShellX 任务页](./docs/screenshots/task.png) | ![MShellX 设置页](./docs/screenshots/settings-system.png) |
 
 ## 桌面验收入口
 
