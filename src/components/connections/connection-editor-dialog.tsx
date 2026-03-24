@@ -103,19 +103,9 @@ function ConnectionEditorDialogBody({
     [draft.protocol, labels],
   );
 
-  const resolvedActiveSection = sections.some(
-    (item) => item.id === activeSection,
-  )
+  const resolvedActiveSection = sections.some((item) => item.id === activeSection)
     ? activeSection
     : (sections[0]?.id ?? defaultSectionByProtocol(draft.protocol));
-
-  const inputClassName = cn(
-    `h-10 w-full rounded-lg border px-3 outline-none transition-all ${connectionEditorTypography.body}`,
-    "border-[var(--theme-border)] bg-[var(--theme-bg-secondary)]",
-    "text-[var(--theme-text-primary)] placeholder:text-[var(--theme-text-tertiary)]",
-    "focus:border-[var(--theme-accent-primary)] focus:ring-1 focus:ring-[var(--theme-accent-primary)]",
-    "hover:border-[var(--theme-border-hover)]",
-  );
 
   const checkboxClassName = cn(
     "h-4 w-4 rounded border border-[var(--theme-border)]",
@@ -156,13 +146,21 @@ function ConnectionEditorDialogBody({
 
   const sectionTitle = resolveSectionHint(resolvedActiveSection, labels);
   const ActiveProtocolSection = PROTOCOL_SECTION_COMPONENT[draft.protocol];
+  const activeProtocol = protocols.find((item) => item.id === draft.protocol);
+  const endpointSummary = draft.host.trim()
+    ? draft.protocol === "serial"
+      ? draft.host.trim()
+      : `${draft.host.trim()}:${draft.port}`
+    : "";
+  const headerPills = [activeProtocol?.label, draft.name.trim(), endpointSummary].filter(
+    (value): value is string => Boolean(value),
+  );
 
   const protocolSectionProps = {
     activeSection: resolvedActiveSection,
     draft,
     setDraft,
     labels: labels as ConnectionEditorLabels,
-    inputClassName,
     checkboxClassName,
     isEnglish,
   };
@@ -170,140 +168,168 @@ function ConnectionEditorDialogBody({
   return (
     <DialogContent
       showClose={false}
-      className="app-surface-overlay flex h-[82vh] max-h-[82vh] w-[94vw] max-w-[min(1200px,94vw)] flex-col overflow-hidden border border-[var(--theme-border)] p-0 text-[var(--theme-text-primary)] sm:w-[88vw] xl:w-[80vw]"
+      className="app-surface-overlay flex h-[min(860px,calc(100vh-3rem))] max-h-[calc(100vh-3rem)] w-[min(1180px,calc(100vw-2.5rem))] max-w-none flex-col overflow-hidden rounded-[28px] border border-[color:var(--theme-border-primary)] p-0 text-[var(--theme-text-primary)] sm:h-[min(860px,calc(100vh-4.5rem))] sm:max-h-[calc(100vh-4.5rem)] sm:w-[min(1180px,calc(100vw-5rem))] xl:h-[min(840px,calc(100vh-5.5rem))] xl:max-h-[calc(100vh-5.5rem)]"
     >
       <DialogTitle className="sr-only">
         {editingConfig ? labels.titleEdit : labels.titleCreate}
       </DialogTitle>
-      <DialogDescription className="sr-only">
-        {isEnglish
-          ? "Configure protocol settings and save the connection profile."
-          : "配置协议参数并保存连接配置。"}
-      </DialogDescription>
+      <DialogDescription className="sr-only">{labels.protocolHint}</DialogDescription>
 
-      <div className="min-h-0 flex-1 overflow-hidden p-5">
-        <AnimatedFadeIn className="grid h-full min-h-0 grid-cols-1 gap-4 xl:grid-cols-[18rem_minmax(0,1fr)]">
-          <aside className="app-surface-dense overflow-y-auto rounded-[18px] px-3 py-3 xl:rounded-[20px]">
+      <div className="border-b border-[color:var(--theme-border-primary)] bg-[linear-gradient(180deg,color-mix(in_srgb,var(--theme-bg-secondary)_88%,transparent),color-mix(in_srgb,var(--theme-bg-primary)_94%,transparent))] px-5 py-4 sm:px-6">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="min-w-0">
             <p
               className={cn(
                 "text-[var(--theme-text-primary)]",
-                connectionEditorTypography.sectionTitle,
+                connectionEditorTypography.dialogTitle,
               )}
             >
-              {labels.protocolFirst}
+              {editingConfig ? labels.titleEdit : labels.titleCreate}
             </p>
             <p
               className={cn(
-                "mt-1",
+                "mt-1 text-[var(--theme-text-secondary)]",
                 connectionEditorTypography.hint,
-                "text-[var(--theme-text-secondary)]",
               )}
             >
-              {labels.protocolListHint}
+              {activeProtocol?.description ?? labels.protocolHint}
             </p>
+          </div>
 
-            <div className="mt-3 space-y-2">
-              {protocols.map((protocol) => {
-                const Icon = protocol.icon;
-                const active = draft.protocol === protocol.id;
-                return (
-                  <button
-                    key={protocol.id}
-                    type="button"
-                    onClick={() => switchProtocol(protocol.id)}
-                    className={cn(
-                      "group flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left transition-all duration-200",
-                      active
-                        ? "border border-[color:color-mix(in_srgb,var(--theme-accent-primary)_28%,var(--theme-border-primary)_72%)] bg-[color:color-mix(in_srgb,var(--theme-accent-primary)_10%,var(--theme-bg-secondary)_90%)]"
-                        : "border border-transparent hover:bg-[color:var(--theme-bg-hover)]",
-                    )}
-                  >
-                    <div
+          {headerPills.length > 0 ? (
+            <div className="flex flex-wrap gap-2">
+              {headerPills.map((item, index) => (
+                <span
+                  key={`${item}-${index}`}
+                  className="inline-flex max-w-full items-center rounded-full border border-[color:color-mix(in_srgb,var(--theme-accent-primary)_26%,var(--theme-border-primary)_74%)] bg-[color:color-mix(in_srgb,var(--theme-accent-primary)_10%,var(--theme-bg-secondary)_90%)] px-3 py-1 text-xs font-medium text-[color:var(--theme-text-primary)]"
+                >
+                  <span className="truncate">{item}</span>
+                </span>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-hidden p-4 sm:p-5 xl:p-6">
+        <AnimatedFadeIn className="grid h-full min-h-0 gap-5 lg:grid-cols-[minmax(260px,320px)_minmax(0,1fr)]">
+          <aside className="app-surface-dense min-h-[15rem] max-h-[34vh] overflow-hidden rounded-[24px] border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_78%,transparent)] lg:min-h-0 lg:max-h-none">
+            <div className="border-b border-[color:var(--theme-border-primary)] px-4 py-4">
+              <p
+                className={cn(
+                  "text-[var(--theme-text-primary)]",
+                  connectionEditorTypography.sectionTitle,
+                )}
+              >
+                {labels.protocolFirst}
+              </p>
+              <p
+                className={cn(
+                  "mt-1 text-[var(--theme-text-secondary)]",
+                  connectionEditorTypography.hint,
+                )}
+              >
+                {labels.protocolListHint}
+              </p>
+            </div>
+
+            <div className="min-h-0 overflow-y-auto p-3 overscroll-contain">
+              <div className="space-y-2">
+                {protocols.map((protocol) => {
+                  const Icon = protocol.icon;
+                  const active = draft.protocol === protocol.id;
+
+                  return (
+                    <button
+                      key={protocol.id}
+                      type="button"
+                      onClick={() => switchProtocol(protocol.id)}
                       className={cn(
-                        "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-all",
+                        "group flex w-full items-start gap-3 rounded-2xl border px-3 py-3 text-left transition-all duration-200",
                         active
-                          ? "border-[color:color-mix(in_srgb,var(--theme-accent-primary)_28%,var(--theme-border-primary)_72%)] bg-[color:color-mix(in_srgb,var(--theme-accent-primary)_12%,var(--theme-bg-secondary)_88%)] text-[color:var(--theme-accent-primary)]"
-                          : "border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] text-[color:var(--theme-text-secondary)]",
+                          ? "border-[color:color-mix(in_srgb,var(--theme-accent-primary)_30%,var(--theme-border-primary)_70%)] bg-[color:color-mix(in_srgb,var(--theme-accent-primary)_12%,var(--theme-bg-secondary)_88%)] shadow-[0_10px_24px_color-mix(in_srgb,var(--theme-accent-primary)_10%,transparent)]"
+                          : "border-transparent hover:border-[color:var(--theme-border-primary)] hover:bg-[color:var(--theme-bg-hover)]",
                       )}
                     >
-                      <Icon className="h-4 w-4" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p
+                      <div
                         className={cn(
-                          "truncate text-[var(--theme-text-primary)]",
-                          connectionEditorTypography.sectionTitle,
+                          "mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-all",
+                          active
+                            ? "border-[color:color-mix(in_srgb,var(--theme-accent-primary)_30%,var(--theme-border-primary)_70%)] bg-[color:color-mix(in_srgb,var(--theme-accent-primary)_15%,var(--theme-bg-secondary)_85%)] text-[color:var(--theme-accent-primary)]"
+                            : "border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] text-[color:var(--theme-text-secondary)]",
                         )}
                       >
-                        {protocol.label}
-                      </p>
-                      <p
-                        className={cn(
-                          "mt-0.5 truncate text-[var(--theme-text-secondary)]",
-                          connectionEditorTypography.hint,
-                        )}
-                      >
-                        {protocol.description}
-                      </p>
-                    </div>
-                    {active ? (
-                      <span className="mt-3 h-1.5 w-1.5 shrink-0 rounded-full bg-[color:var(--theme-accent-primary)]" />
-                    ) : null}
-                  </button>
-                );
-              })}
-            </div>
-          </aside>
-
-          <section className="min-h-0 min-w-0 overflow-y-auto pt-1 xl:pt-0">
-            <div className="flex flex-col gap-3 border-b border-[var(--theme-border)] px-1 pb-3 sm:flex-row sm:items-start sm:justify-between">
-              <div className="min-w-0">
-                <p
-                  className={cn(
-                    "text-[var(--theme-text-primary)]",
-                    connectionEditorTypography.sectionTitle,
-                  )}
-                >
-                  {protocols.find((item) => item.id === draft.protocol)
-                    ?.label ?? draft.protocol.toUpperCase()}
-                </p>
-                <p
-                  className={cn(
-                    "mt-1 text-[var(--theme-text-secondary)]",
-                    connectionEditorTypography.hint,
-                  )}
-                >
-                  {labels.protocolHint}
-                </p>
-              </div>
-              <div className="grid gap-2 sm:grid-flow-col sm:auto-cols-fr">
-                {sections.map((section) => {
-                  const Icon = section.icon;
-                  return (
-                    <EditorChoiceButton
-                      key={section.id}
-                      active={resolvedActiveSection === section.id}
-                      label={section.label}
-                      icon={Icon}
-                      onClick={() => setActiveSection(section.id)}
-                      className="min-w-[8rem]"
-                    />
+                        <Icon className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p
+                          className={cn(
+                            "truncate text-[var(--theme-text-primary)]",
+                            connectionEditorTypography.sectionTitle,
+                          )}
+                        >
+                          {protocol.label}
+                        </p>
+                        <p
+                          className={cn(
+                            "mt-0.5 line-clamp-2 text-[var(--theme-text-secondary)]",
+                            connectionEditorTypography.hint,
+                          )}
+                        >
+                          {protocol.description}
+                        </p>
+                      </div>
+                      {active ? (
+                        <span className="mt-3 h-1.5 w-1.5 shrink-0 rounded-full bg-[color:var(--theme-accent-primary)]" />
+                      ) : null}
+                    </button>
                   );
                 })}
               </div>
             </div>
+          </aside>
 
-            <div className="pt-4">
-              <p
-                className={cn(
-                  "mb-5",
-                  connectionEditorTypography.hint,
-                  "text-[var(--theme-text-secondary)]",
-                )}
-              >
-                {sectionTitle}
-              </p>
+          <section className="app-surface-dense flex min-h-[18rem] min-w-0 flex-col overflow-hidden rounded-[24px] border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_74%,transparent)]">
+            <div className="border-b border-[color:var(--theme-border-primary)] px-4 py-4 sm:px-5">
+              <div className="space-y-4">
+                <div className="min-w-0">
+                  <p
+                    className={cn(
+                      "text-[var(--theme-text-primary)]",
+                      connectionEditorTypography.sectionTitle,
+                    )}
+                  >
+                    {activeProtocol?.label ?? draft.protocol.toUpperCase()}
+                  </p>
+                  <p
+                    className={cn(
+                      "mt-1 text-[var(--theme-text-secondary)]",
+                      connectionEditorTypography.hint,
+                    )}
+                  >
+                    {sectionTitle}
+                  </p>
+                </div>
 
+                <div className="flex flex-wrap gap-2">
+                  {sections.map((section) => {
+                    const Icon = section.icon;
+                    return (
+                      <EditorChoiceButton
+                        key={section.id}
+                        active={resolvedActiveSection === section.id}
+                        label={section.label}
+                        icon={Icon}
+                        onClick={() => setActiveSection(section.id)}
+                        className="min-w-[7.75rem] flex-1 sm:flex-none"
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-y-scroll px-4 py-4 pr-2 overscroll-contain [scrollbar-gutter:stable] sm:px-5 sm:py-5 sm:pr-3">
               {resolvedActiveSection === "proxy" ? (
                 <ProxyEditorSection {...protocolSectionProps} />
               ) : (
@@ -314,7 +340,7 @@ function ConnectionEditorDialogBody({
         </AnimatedFadeIn>
       </div>
 
-      <div className="flex items-center justify-end gap-2 border-t border-[var(--theme-border)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_75%,transparent)] px-5 py-3">
+      <div className="flex items-center justify-end gap-2 border-t border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] px-5 py-3 sm:px-6">
         <Button size="sm" variant="outline" onClick={() => onOpenChange(false)}>
           {labels.cancel}
         </Button>

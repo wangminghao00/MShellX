@@ -8,7 +8,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@components/ui/select";
-import { connectionEditorTypography, type ProtocolSectionProps } from "./shared";
+import {
+  connectionEditorUi,
+  EditorCard,
+  EditorField,
+  type ProtocolSectionProps,
+} from "./shared";
 
 export function ProxyEditorSection({
   draft,
@@ -17,12 +22,9 @@ export function ProxyEditorSection({
   isEnglish,
 }: ProtocolSectionProps) {
   return (
-    <div className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <label className="space-y-1.5">
-          <span className={connectionEditorTypography.label}>
-            {labels.proxyType}
-          </span>
+    <EditorCard title={labels.proxy}>
+      <div className={connectionEditorUi.fieldGrid}>
+        <EditorField label={labels.proxyType}>
           <Select
             value={draft.proxyType}
             onValueChange={(value) =>
@@ -45,59 +47,55 @@ export function ProxyEditorSection({
               <SelectItem value="socks5">SOCKS5</SelectItem>
             </SelectContent>
           </Select>
-        </label>
+        </EditorField>
 
-        <label className="space-y-1.5">
-          <span className={connectionEditorTypography.label}>
-            {labels.proxyHost}
-          </span>
+        <EditorField label={labels.proxyHost}>
           <Input
             value={draft.proxyHost}
-            onChange={(e) => setDraft((prev) => ({ ...prev, proxyHost: e.target.value }))}
+            onChange={(event) =>
+              setDraft((prev) => ({ ...prev, proxyHost: event.target.value }))
+            }
             placeholder={isEnglish ? "proxy.internal.example" : "代理主机"}
             disabled={draft.proxyType === "none"}
           />
-        </label>
+        </EditorField>
 
-        <label className="space-y-1.5">
-          <span className={connectionEditorTypography.label}>
-            {labels.proxyPort}
-          </span>
+        <EditorField label={labels.proxyPort}>
           <Input
             type="number"
             min={1}
             max={65535}
             value={draft.proxyPort}
-            onChange={(e) => setDraft((prev) => ({ ...prev, proxyPort: Number(e.target.value) }))}
+            onChange={(event) =>
+              setDraft((prev) => ({ ...prev, proxyPort: Number(event.target.value) }))
+            }
             disabled={draft.proxyType === "none"}
           />
-        </label>
+        </EditorField>
 
-        <label className="space-y-1.5">
-          <span className={connectionEditorTypography.label}>
-            {labels.proxyUser}
-          </span>
+        <EditorField label={labels.proxyUser}>
           <Input
             value={draft.proxyUsername}
-            onChange={(e) => setDraft((prev) => ({ ...prev, proxyUsername: e.target.value }))}
+            onChange={(event) =>
+              setDraft((prev) => ({ ...prev, proxyUsername: event.target.value }))
+            }
             placeholder={isEnglish ? "Optional username" : "可选用户名"}
             disabled={draft.proxyType === "none"}
           />
-        </label>
+        </EditorField>
 
-        <label className="space-y-1.5 sm:col-span-2">
-          <span className={connectionEditorTypography.label}>
-            {labels.proxyPassword}
-          </span>
+        <EditorField label={labels.proxyPassword} className="md:col-span-2">
           <Input
             type="password"
             value={draft.proxyPassword}
-            onChange={(e) => setDraft((prev) => ({ ...prev, proxyPassword: e.target.value }))}
+            onChange={(event) =>
+              setDraft((prev) => ({ ...prev, proxyPassword: event.target.value }))
+            }
             placeholder={isEnglish ? "Optional password" : "可选密码"}
             disabled={draft.proxyType === "none"}
           />
-        </label>
+        </EditorField>
       </div>
-    </div>
+    </EditorCard>
   );
 }

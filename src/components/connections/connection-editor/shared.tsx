@@ -31,10 +31,11 @@ export const connectionEditorTypography = {
 };
 
 export const connectionEditorUi = {
-  card: "app-interactive-surface app-surface-dense rounded-[16px] border border-[color:color-mix(in_srgb,var(--theme-border-primary)_78%,transparent)] p-4 shadow-[0_12px_28px_color-mix(in_srgb,var(--theme-shadow-color)_14%,transparent)]",
+  card: "app-interactive-surface app-surface-dense rounded-[20px] border border-[color:color-mix(in_srgb,var(--theme-border-primary)_78%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_84%,transparent)] p-4 shadow-[0_14px_30px_color-mix(in_srgb,var(--theme-shadow-color)_12%,transparent)] sm:p-5",
   cardTitle:
     "flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.14em] text-[color:var(--theme-text-secondary)]",
-  fieldGrid: "grid gap-3 sm:grid-cols-2",
+  fieldGrid: "grid gap-4 md:grid-cols-2",
+  denseFieldGrid: "grid gap-3 sm:grid-cols-2",
   input:
     "h-9 border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_78%,transparent)] text-[var(--theme-text-primary)] placeholder:text-[color:var(--theme-text-secondary)] focus-visible:border-[var(--theme-accent-primary)]",
   textarea:
@@ -48,7 +49,7 @@ export const connectionEditorUi = {
   tabButtonIdle:
     "border-[color:var(--theme-border-primary)] text-[color:var(--theme-text-secondary)] hover:border-[color:var(--theme-border-secondary)] hover:bg-[color:var(--theme-bg-hover)] hover:text-[color:var(--theme-text-primary)]",
   toggleRow:
-    "app-interactive-surface app-surface-dense flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left hover:border-[color:var(--theme-border-secondary)] hover:bg-[color:var(--theme-bg-hover)]",
+    "app-interactive-surface app-surface-dense flex w-full items-center gap-2 rounded-xl border border-[color:var(--theme-border-primary)] px-3 py-2.5 text-left text-[color:var(--theme-text-primary)] transition-all duration-200 hover:border-[color:var(--theme-border-secondary)] hover:bg-[color:var(--theme-bg-hover)]",
 };
 
 export interface ConnectionEditorLabels {
