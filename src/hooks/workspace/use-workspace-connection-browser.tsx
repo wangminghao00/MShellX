@@ -192,7 +192,6 @@ export function useWorkspaceConnectionBrowser({
           node={node}
           expandedFolders={expandedFolders}
           forceExpand={forceExpand}
-          isEnglish={isEnglish}
           t={t}
           selectedNodeIp={selectedNodeIp}
           onToggleFolder={toggleFolder}
@@ -216,7 +215,6 @@ export function useWorkspaceConnectionBrowser({
     [
       connectToTerminal,
       expandedFolders,
-      isEnglish,
       openDetachedConnectionWindow,
       selectedNodeIp,
       t,

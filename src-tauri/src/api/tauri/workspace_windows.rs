@@ -134,11 +134,8 @@ fn spawn_workspace_shell_process(
     }
     command.env(WORKSPACE_LAUNCH_CONTEXT_ENV, encoded_context);
     // Inherit data directory so the child window finds the same daemon manifest.
-    if let Ok(data_dir) = std::env::var("MSHELLX_DATA_DIR") {
-        command.env("MSHELLX_DATA_DIR", data_dir);
-    } else if let Some(local_app_data) = std::env::var_os("LOCALAPPDATA") {
-        command.env("LOCALAPPDATA", local_app_data);
-    }
+    let data_dir = crate::host::resolve_app_data_dir();
+    command.env("MSHELLX_DATA_DIR", data_dir);
 
     let child = command.spawn().map_err(|error| {
         AppError::Other(format!("Spawn workspace shell process failed: {error}"))

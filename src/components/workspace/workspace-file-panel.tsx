@@ -5,11 +5,12 @@ import { toast } from "sonner";
 import { useSFTP } from "@hooks/runtime/use-sftp";
 import type { SftpFileInfo } from "@models/runtime/sftp";
 import { useConfigStore } from "@stores/config/use-config-store";
+import { useHostEnvironmentStore } from "@stores/system/use-host-environment-store";
 import { cn } from "@utils/cn";
 import { RemoteFileList } from "./remote-file-list";
 import { RemoteFileTree } from "./remote-file-tree";
 import { WorkspaceScriptPanel } from "./workspace-script-panel";
-import { buildAncestorPaths, getRemotePathName, normalizeRemotePath, sortDirectoryPaths, type DirectoryNode, type SortKey } from "@models/workspace/remote-files-shared";
+import { buildAncestorPaths, getParentRemotePath, getRemotePathName, normalizeRemotePath, sortDirectoryPaths, type DirectoryNode, type SortKey } from "@models/workspace/remote-files-shared";
 import { createWorkspaceFilePanelHandlers } from "@hooks/workspace/use-workspace-file-panel-ops";
 import { FileContextMenu, RemoteEditorOverlay, TreeContextMenu } from "./workspace-file-overlays";
 import { buildWorkspaceFilePanelLabels } from "@models/workspace/workspace-file-panel-labels";
@@ -57,6 +58,9 @@ export function WorkspaceFilePanel({
     value: string;
   } | null>(null);
   const defaultDownloadPath = useConfigStore((state) => state.config.defaultDownloadPath);
+  const nativeDropSupported = useHostEnvironmentStore(
+    (state) => state.environment.hostCapabilities.nativeDrop,
+  );
   const { confirm, prompt } = useAppDialog();
   const isTauriRuntime = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
   const [directoryTree, setDirectoryTree] = useState<Record<string, DirectoryNode>>({ "/": { path: "/", name: "/", children: [], loaded: false, loading: false } });
@@ -66,6 +70,8 @@ export function WorkspaceFilePanel({
   const splitPanelRef = useRef<HTMLDivElement | null>(null);
   const fileNameQueryInputRef = useRef<HTMLInputElement | null>(null);
   const inlineCreateCommittingRef = useRef(false);
+  const currentPathRef = useRef("/");
+  const lastSyncedTerminalCwdRef = useRef<string | null>(null);
   const appendTransferRecord = useWorkspaceTransferRecord(connection?.sessionId);
   const labels = useMemo(
     () => buildWorkspaceFilePanelLabels(t, MAX_EDITABLE_FILE_SIZE),
@@ -140,7 +146,31 @@ export function WorkspaceFilePanel({
   }, [clampTreePanelWidth, connection?.sessionId, error]);
   useEffect(() => {
     setPathInput(currentPath);
+    currentPathRef.current = currentPath;
   }, [currentPath]);
+  useEffect(() => {
+    lastSyncedTerminalCwdRef.current = null;
+  }, [connection?.sessionId]);
+  useEffect(() => {
+    const targetCwd = connection?.cwdPath ? normalizeRemotePath(connection.cwdPath) : null;
+    if (!connection?.sessionId || !targetCwd || panelMode !== "files") {
+      return;
+    }
+    if (targetCwd === lastSyncedTerminalCwdRef.current) {
+      return;
+    }
+    if (targetCwd === currentPathRef.current) {
+      lastSyncedTerminalCwdRef.current = targetCwd;
+      setPathInput(targetCwd);
+      return;
+    }
+    void listDir(targetCwd, { silent: true }).then((success) => {
+      if (success) {
+        lastSyncedTerminalCwdRef.current = targetCwd;
+        setPathInput(targetCwd);
+      }
+    });
+  }, [connection?.cwdPath, connection?.sessionId, listDir, panelMode]);
   useEffect(() => {
     setSelectedPaths((prev) => prev.filter((path) => files.some((file) => file.path === path)));
     setContextMenu(null);
@@ -326,7 +356,11 @@ export function WorkspaceFilePanel({
   }, [handleSaveRemoteEditor, remoteFileEditor]);
 
   useWorkspaceNativeFileDrop({
-    enabled: !collapsed && panelMode === "files" && Boolean(connection?.sessionId),
+    enabled:
+      !collapsed &&
+      panelMode === "files" &&
+      Boolean(connection?.sessionId) &&
+      nativeDropSupported,
     onHover: ({ position }) => {
       const target = document.elementFromPoint(position.x, position.y) as HTMLElement | null;
       const dropTarget = target?.closest<HTMLElement>("[data-sftp-drop-target='dir']");
@@ -504,6 +538,7 @@ export function WorkspaceFilePanel({
                 </div>
                 <RemoteFileList
                   labels={labels}
+                  currentPath={currentPath}
                   pathInput={pathInput}
                   nameQuery={nameQuery}
                   nameQueryInputRef={fileNameQueryInputRef}
@@ -515,6 +550,7 @@ export function WorkspaceFilePanel({
                   onPathInputChange={setPathInput}
                   onNameQueryChange={setNameQuery}
                   onNavigatePath={() => handleNavigate(pathInput)}
+                  onNavigateParent={() => handleNavigate(getParentRemotePath(currentPath))}
                   actionsDisabled={!connection?.sessionId || loading}
                   onRefresh={refresh}
                   onCreateDir={() => startInlineCreate("folder", currentPath)}

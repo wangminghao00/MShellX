@@ -75,6 +75,7 @@ export function WorkspaceRightPanel({
   onDisconnectActive,
   onOpenSystemInfo,
   onOpenProcessManager,
+  refreshTerminalWorkingDirectory,
 }: WorkspaceRightPanelProps) {
   const transition = useTransition();
   const defaultDownloadPath = useConfigStore(
@@ -271,6 +272,8 @@ export function WorkspaceRightPanel({
     hasActiveTransfers,
     activeCommandHistory,
     recordActiveTerminalCommand,
+    handleActiveTerminalCdCommand,
+    handleActiveTerminalPwdCommand,
     copyActiveTerminalSelection,
     pasteToActiveTerminal,
     applyHistoryCommand,
@@ -281,6 +284,7 @@ export function WorkspaceRightPanel({
     setTerminals,
     t,
     getTerminalHandle,
+    refreshTerminalWorkingDirectory,
   });
   const updateSessionToolsAnchor = useCallback(() => {
     const rect = sessionToolsButtonRef.current?.getBoundingClientRect();
@@ -491,6 +495,8 @@ export function WorkspaceRightPanel({
         setTerminalHandle={setTerminalHandle}
         handleTerminalSearchResultsChange={handleTerminalSearchResultsChange}
         recordActiveTerminalCommand={recordActiveTerminalCommand}
+        handleActiveTerminalCdCommand={handleActiveTerminalCdCommand}
+        handleActiveTerminalPwdCommand={handleActiveTerminalPwdCommand}
         handleTerminalSessionMissing={handleTerminalSessionMissing}
         onReconnectActive={onReconnectActive}
         onDisconnectActive={onDisconnectActive}

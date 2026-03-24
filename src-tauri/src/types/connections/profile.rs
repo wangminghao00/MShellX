@@ -307,10 +307,16 @@ mod tests {
         assert_eq!(encoded["protocol"], json!("vnc"));
         assert_eq!(encoded["common"]["endpoint"]["host"], json!("10.0.0.5"));
         assert_eq!(encoded["transport"]["retry"]["maxAttempts"], json!(3));
-        assert_eq!(encoded["auth"]["passwordSecretRef"], json!("secret-password"));
+        assert_eq!(
+            encoded["auth"]["passwordSecretRef"],
+            json!("secret-password")
+        );
         assert_eq!(encoded["extension"]["protocol"], json!("vnc"));
         assert_eq!(encoded["extension"]["schemaVersion"], json!(2));
-        assert_eq!(encoded["extension"]["advancedOptions"]["compressLevel"]["useAppPreference"], json!(true));
+        assert_eq!(
+            encoded["extension"]["advancedOptions"]["compressLevel"]["useAppPreference"],
+            json!(true)
+        );
     }
 
     #[test]

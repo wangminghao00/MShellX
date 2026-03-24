@@ -165,8 +165,8 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        CpuInfo, MemoryInfo, MonitorMessage, MonitorPayload, ProcessDetailPage,
-        ProcessDetailStats, ProcessInfo, SystemInfoSnapshot,
+        CpuInfo, MemoryInfo, MonitorMessage, MonitorPayload, ProcessDetailPage, ProcessDetailStats,
+        ProcessInfo, SystemInfoSnapshot,
     };
 
     #[test]

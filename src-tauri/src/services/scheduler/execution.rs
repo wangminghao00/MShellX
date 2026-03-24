@@ -7,8 +7,8 @@ use crate::db;
 use crate::errors::{AppError, Result};
 use crate::infrastructure::realtime::WebSocketService;
 use crate::protocols::shared::desktop::{DesktopProxyOptions, DesktopProxyType};
-use crate::services::ConnectionService;
 use crate::services::scheduler::SchedulerTaskEvent;
+use crate::services::ConnectionService;
 use crate::types::{ConnectionConfigNodeDto, ConnectionProtocol};
 
 use super::storage::{delete_run_state, get_run_state, upsert_run_state};
@@ -503,7 +503,9 @@ mod tests {
         let request = to_exec_request(sample_connection(ConnectionProtocol::Ssh));
 
         assert_eq!(request.port, 60001);
-        let proxy = request.proxy.expect("ssh scheduler request should keep proxy");
+        let proxy = request
+            .proxy
+            .expect("ssh scheduler request should keep proxy");
         assert_eq!(proxy.host, "proxy.test");
         assert_eq!(proxy.port, 8080);
         assert_eq!(proxy.username.as_deref(), Some("proxy-user"));

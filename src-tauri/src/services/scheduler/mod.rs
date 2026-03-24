@@ -130,7 +130,13 @@ impl SchedulerService {
             .map(|entry| entry.value().clone())
             .ok_or_else(|| AppError::Other(format!("Task not found: {task_id}")))?;
         self.validate_task_connection(&task)?;
-        execute_task(&self.connections, self.remote_exec.clone(), &self.realtime, &task).await
+        execute_task(
+            &self.connections,
+            self.remote_exec.clone(),
+            &self.realtime,
+            &task,
+        )
+        .await
     }
 
     pub async fn restore_tasks(&self) -> Result<()> {

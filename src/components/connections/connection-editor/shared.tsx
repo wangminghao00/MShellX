@@ -31,7 +31,7 @@ export const connectionEditorTypography = {
 };
 
 export const connectionEditorUi = {
-  card: "app-interactive-surface app-surface-dense rounded-[20px] border border-[color:color-mix(in_srgb,var(--theme-border-primary)_78%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_84%,transparent)] p-4 shadow-[0_14px_30px_color-mix(in_srgb,var(--theme-shadow-color)_12%,transparent)] sm:p-5",
+  card: "app-interactive-surface rounded-[20px] border border-[color:color-mix(in_srgb,var(--theme-border-primary)_62%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] p-4 shadow-[0_5px_12px_color-mix(in_srgb,var(--theme-shadow-color)_5%,transparent)] backdrop-blur-[6px] sm:p-5",
   cardTitle:
     "flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.14em] text-[color:var(--theme-text-secondary)]",
   fieldGrid: "grid gap-4 md:grid-cols-2",
@@ -43,13 +43,13 @@ export const connectionEditorUi = {
   selectTrigger:
     "h-9 border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_78%,transparent)] text-[var(--theme-text-primary)] hover:bg-[color:var(--theme-bg-hover)] focus:border-[var(--theme-accent-primary)]",
   tabButton:
-    "app-interactive-surface app-surface-dense flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition-all duration-200",
+    "app-interactive-surface flex items-center gap-2 rounded-xl border border-[color:color-mix(in_srgb,var(--theme-border-primary)_62%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_66%,transparent)] px-3 py-2 text-left transition-all duration-200",
   tabButtonActive:
-    "border-[color:color-mix(in_srgb,var(--theme-accent-primary)_32%,var(--theme-border-primary)_68%)] bg-[color:color-mix(in_srgb,var(--theme-accent-primary)_10%,var(--theme-bg-secondary)_90%)] shadow-[0_0_0_1px_color-mix(in_srgb,var(--theme-accent-primary)_10%,transparent)]",
+    "border-[color:color-mix(in_srgb,var(--theme-accent-primary)_26%,var(--theme-border-primary)_74%)] bg-[color:color-mix(in_srgb,var(--theme-accent-primary)_8%,var(--theme-bg-secondary)_92%)] shadow-[0_0_0_1px_color-mix(in_srgb,var(--theme-accent-primary)_6%,transparent)]",
   tabButtonIdle:
-    "border-[color:var(--theme-border-primary)] text-[color:var(--theme-text-secondary)] hover:border-[color:var(--theme-border-secondary)] hover:bg-[color:var(--theme-bg-hover)] hover:text-[color:var(--theme-text-primary)]",
+    "text-[color:var(--theme-text-secondary)] hover:border-[color:var(--theme-border-secondary)] hover:bg-[color:var(--theme-bg-hover)] hover:text-[color:var(--theme-text-primary)]",
   toggleRow:
-    "app-interactive-surface app-surface-dense flex w-full items-center gap-2 rounded-xl border border-[color:var(--theme-border-primary)] px-3 py-2.5 text-left text-[color:var(--theme-text-primary)] transition-all duration-200 hover:border-[color:var(--theme-border-secondary)] hover:bg-[color:var(--theme-bg-hover)]",
+    "app-interactive-surface flex w-full items-center gap-2 rounded-xl border border-[color:color-mix(in_srgb,var(--theme-border-primary)_62%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_66%,transparent)] px-3 py-2.5 text-left text-[color:var(--theme-text-primary)] transition-all duration-200 hover:border-[color:var(--theme-border-secondary)] hover:bg-[color:var(--theme-bg-hover)]",
 };
 
 export interface ConnectionEditorLabels {

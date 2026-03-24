@@ -59,6 +59,10 @@ export type WorkspaceRightPanelProps = {
   onDisconnectActive: () => void;
   onOpenSystemInfo: () => void;
   onOpenProcessManager: () => void;
+  refreshTerminalWorkingDirectory: (
+    terminalId: number,
+    sessionIdOverride?: string,
+  ) => Promise<void>;
 };
 
 export const FILE_PANEL_HEIGHT_DEFAULT = 294;

@@ -4,15 +4,19 @@ import { Minus, Square, X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@hooks/app/use-i18n";
+import { useHostEnvironmentStore } from "@stores/system/use-host-environment-store";
 import type { Window } from "@tauri-apps/api/window";
 import { Button } from "@components/ui/button";
 
 export function TitleBar() {
+  const hostEnvironment = useHostEnvironmentStore((state) => state.environment);
   const [appWindow, setAppWindow] = useState<Window | null>(null);
   const [isMaximized, setIsMaximized] = useState(false);
   const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
   const closeConfirmRef = useRef<HTMLDivElement | null>(null);
   const { t } = useI18n();
+  const trayEnabled = hostEnvironment.hostCapabilities.tray;
+  const customTitleBar = hostEnvironment.hostCapabilities.customTitleBar;
 
   useEffect(() => {
     let unlisten: (() => void) | null = null;
@@ -142,6 +146,10 @@ export function TitleBar() {
     };
   }, [closeConfirmOpen]);
 
+  if (!customTitleBar) {
+    return null;
+  }
+
   return (
     <div
       data-tauri-drag-region
@@ -202,18 +210,20 @@ export function TitleBar() {
                   {t("titleBar.closeConfirmTitle")}
                 </div>
                 <div className="mb-4 text-center text-sm leading-6 text-[color:var(--theme-text-secondary)]">
-                  {t("titleBar.closeConfirmHint")}
+                  {trayEnabled ? t("titleBar.closeConfirmHint") : t("titleBar.closeConfirmHintNoTray")}
                 </div>
                 <div className="flex items-center justify-center gap-2">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    className="h-9 rounded-full px-4"
-                    onClick={handleHideToTray}
-                  >
-                    {t("titleBar.minimizeToTray")}
-                  </Button>
+                  {trayEnabled ? (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      className="h-9 rounded-full px-4"
+                      onClick={handleHideToTray}
+                    >
+                      {t("titleBar.minimizeToTray")}
+                    </Button>
+                  ) : null}
                   <Button
                     type="button"
                     variant="destructive"

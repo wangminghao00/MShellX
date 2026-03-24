@@ -32,6 +32,7 @@ export function buildWorkspaceFilePanelLabels(
     selectHint: t("workspaceFiles.selectHint"),
     path: t("workspaceFiles.path"),
     filter: t("workspaceFiles.filter"),
+    back: t("common.back"),
     refresh: t("workspaceFiles.refresh"),
     upload: t("workspaceFiles.upload"),
     download: t("workspaceFiles.download"),

@@ -31,9 +31,9 @@ use self::service_helpers::build_process_detail_page;
 use self::service_protocol::{
     ProcessDetailSubscription, RealtimeConnection, RealtimeServerMessage, RealtimeServerRuntime,
     RealtimeSubscribeRequest, SessionMonitorDemand, SessionSupervisorHandle, SubscriptionState,
-    SLOT_SCHEDULER_EVENTS,
     SummarySubscription, SystemInfoDetailSubscription, TerminalHistoryBuffer, TerminalViewOwner,
-    SLOT_PROCESS_MANAGER_DETAIL, SLOT_SYSTEM_INFO_DETAIL, SLOT_WORKSPACE_SUMMARY,
+    SLOT_PROCESS_MANAGER_DETAIL, SLOT_SCHEDULER_EVENTS, SLOT_SYSTEM_INFO_DETAIL,
+    SLOT_WORKSPACE_SUMMARY,
 };
 use super::config::WebSocketRuntimeConfig;
 
@@ -172,7 +172,10 @@ impl WebSocketService {
         {
             let service = self.clone();
             let session_id = session_id.to_string();
-            log::info!("[realtime-monitor] supervisor-start session_id={}", session_id);
+            log::info!(
+                "[realtime-monitor] supervisor-start session_id={}",
+                session_id
+            );
             tokio::spawn(async move {
                 service.run_session_supervisor(session_id, wake_rx).await;
             });
@@ -193,7 +196,10 @@ impl WebSocketService {
             let demand = self.collect_session_monitor_demand(&session_id);
             if demand.is_empty() {
                 self.session_supervisors.remove(&session_id);
-                log::info!("[realtime-monitor] supervisor-stop session_id={} reason=no-demand", session_id);
+                log::info!(
+                    "[realtime-monitor] supervisor-stop session_id={} reason=no-demand",
+                    session_id
+                );
                 break;
             }
 
@@ -371,7 +377,10 @@ impl WebSocketService {
                 .iter()
                 .any(|subscription| !subscription.query.trim().is_empty())
             {
-                let pids = processes.iter().map(|process| process.pid).collect::<Vec<_>>();
+                let pids = processes
+                    .iter()
+                    .map(|process| process.pid)
+                    .collect::<Vec<_>>();
                 let ports = self
                     .monitor
                     .get_remote_process_ports_for_pids(remote_exec.as_ref(), &pids)
@@ -391,7 +400,9 @@ impl WebSocketService {
             };
 
             for subscription in &demand.process_details {
-                let source = detailed_processes.as_deref().unwrap_or(processes.as_slice());
+                let source = detailed_processes
+                    .as_deref()
+                    .unwrap_or(processes.as_slice());
                 let mut page = build_process_detail_page(source, subscription);
                 if subscription.include_ports_for_current_page && !page.rows.is_empty() {
                     let need_ports = page.rows.iter().any(|row| row.ports.is_empty());

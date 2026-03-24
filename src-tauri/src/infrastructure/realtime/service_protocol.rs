@@ -360,9 +360,7 @@ pub(super) enum RealtimeServerMessage {
 mod tests {
     use serde_json::json;
 
-    use super::{
-        RealtimeServerMessage, RealtimeSubscribeRequest, SLOT_SCHEDULER_EVENTS,
-    };
+    use super::{RealtimeServerMessage, RealtimeSubscribeRequest, SLOT_SCHEDULER_EVENTS};
     use crate::services::scheduler::SchedulerTaskEvent;
 
     #[test]

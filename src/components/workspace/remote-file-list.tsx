@@ -1,4 +1,5 @@
 import {
+  ArrowUp,
   CheckSquare,
   FilePlus,
   Folder,
@@ -21,6 +22,7 @@ import {
 
 type RemoteFileListProps = {
   labels: FilePanelLabels;
+  currentPath: string;
   pathInput: string;
   nameQuery: string;
   filteredFiles: SftpFileInfo[];
@@ -32,6 +34,7 @@ type RemoteFileListProps = {
   onNameQueryChange: (value: string) => void;
   nameQueryInputRef?: RefObject<HTMLInputElement | null>;
   onNavigatePath: () => void | Promise<void>;
+  onNavigateParent: () => void | Promise<void>;
   actionsDisabled: boolean;
   onRefresh: () => void | Promise<void>;
   onCreateDir: () => void | Promise<void>;
@@ -52,6 +55,7 @@ type RemoteFileListProps = {
 
 export function RemoteFileList({
   labels,
+  currentPath,
   pathInput,
   nameQuery,
   filteredFiles,
@@ -63,6 +67,7 @@ export function RemoteFileList({
   onNameQueryChange,
   nameQueryInputRef,
   onNavigatePath,
+  onNavigateParent,
   actionsDisabled,
   onRefresh,
   onCreateDir,
@@ -166,6 +171,16 @@ export function RemoteFileList({
               placeholder={labels.filter}
               className="h-6 min-w-[10rem] rounded-md px-2 text-xs"
             />
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => void onNavigateParent()}
+              disabled={actionsDisabled || currentPath === "/"}
+              className="h-6 w-6 text-[11px]"
+              title={labels.back}
+            >
+              <ArrowUp className="h-3.5 w-3.5" />
+            </Button>
             <div className="flex shrink-0 items-center gap-0.5">
               <Button
                 variant="ghost"

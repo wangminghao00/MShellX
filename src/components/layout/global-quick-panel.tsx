@@ -50,7 +50,13 @@ export function GlobalQuickPanel() {
 
   return (
     <>
-      {titleBarSlot ? createPortal(triggerButton, titleBarSlot) : null}
+      {titleBarSlot
+        ? createPortal(triggerButton, titleBarSlot)
+        : (
+            <div className="pointer-events-none fixed right-4 top-4 z-30">
+              {triggerButton}
+            </div>
+          )}
       {hydrated && open ? (
         <GlobalQuickPanelContent open={open} onClose={() => setOpen(false)} />
       ) : null}

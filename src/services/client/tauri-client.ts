@@ -4,6 +4,12 @@ export interface RequestConfig {
   signal?: AbortSignal;
 }
 
+declare global {
+  interface Window {
+    __TAURI_INTERNALS__?: unknown;
+  }
+}
+
 export type ApiResponse<T> = {
   code: number;
   data: {

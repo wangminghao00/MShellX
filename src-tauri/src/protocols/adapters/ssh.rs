@@ -7,9 +7,7 @@ use crate::core::runtime_session::{
 use crate::core::terminal::TerminalEventSnapshot;
 use crate::errors::Result;
 use crate::infrastructure::realtime::WebSocketService;
-use crate::services::ssh::{
-    PortForwardInfo, SftpFileInfo, SshClient, TransferTaskStatus,
-};
+use crate::services::ssh::{PortForwardInfo, SftpFileInfo, SshClient, TransferTaskStatus};
 
 #[derive(Clone)]
 pub struct SshSessionAdapter {

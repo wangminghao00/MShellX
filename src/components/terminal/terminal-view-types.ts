@@ -33,6 +33,7 @@ export type TerminalViewProps = {
   initialWorkingDirectory?: string;
   homeDirectory?: string;
   onCdCommand?: (targetPath: string | null) => void;
+  onPwdCommand?: () => void;
   onSessionMissing?: (sessionId: string, message: string) => void;
 };
 

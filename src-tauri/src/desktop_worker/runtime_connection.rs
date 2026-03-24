@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use ironrdp::cliprdr::backend::CliprdrBackend;
 use ironrdp::cliprdr::pdu::{
-    ClipboardFormat, ClipboardGeneralCapabilityFlags, FileContentsRequest,
-    FileContentsResponse, FormatDataRequest, FormatDataResponse, LockDataId,
+    ClipboardFormat, ClipboardGeneralCapabilityFlags, FileContentsRequest, FileContentsResponse,
+    FormatDataRequest, FormatDataResponse, LockDataId,
 };
 use ironrdp::connector::{self, Credentials};
 use ironrdp::graphics::image_processing::PixelFormat;
@@ -20,6 +20,7 @@ use rustls::{ClientConfig, ClientConnection, DigitallySignedStruct, SignatureSch
 use sspi::network_client::reqwest_network_client::ReqwestNetworkClient;
 use x509_cert::der::Decode as _;
 
+use crate::host::supports_rdp_cred_ssp;
 use crate::protocols::shared::desktop::{
     DesktopFrameRecordV2, DesktopWorkerEnvelope, DesktopWorkerEnvelopeKind,
     DesktopWorkerFramePayload,
@@ -99,6 +100,15 @@ pub(super) fn connect_rdp_session(
 }
 
 fn build_connector_config(config: &RdpRuntimeConfig) -> connector::Config {
+    let client_dir = if cfg!(target_os = "windows") {
+        "C:\\Windows\\System32\\mstscax.dll"
+    } else if cfg!(target_os = "macos") {
+        "/Applications"
+    } else if cfg!(target_os = "linux") {
+        "/usr/bin"
+    } else {
+        "/"
+    };
     connector::Config {
         credentials: Credentials::UsernamePassword {
             username: config.username.clone(),
@@ -106,7 +116,7 @@ fn build_connector_config(config: &RdpRuntimeConfig) -> connector::Config {
         },
         domain: None,
         enable_tls: false,
-        enable_credssp: true,
+        enable_credssp: supports_rdp_cred_ssp(),
         keyboard_type: KeyboardType::IbmEnhanced,
         keyboard_subtype: 0,
         keyboard_layout: 0,
@@ -120,7 +130,7 @@ fn build_connector_config(config: &RdpRuntimeConfig) -> connector::Config {
         bitmap: None,
         client_build: 0,
         client_name: "mshellx-worker".to_string(),
-        client_dir: "C:\\Windows\\System32\\mstscax.dll".to_string(),
+        client_dir: client_dir.to_string(),
         #[cfg(windows)]
         platform: MajorPlatformType::WINDOWS,
         #[cfg(target_os = "macos")]
@@ -207,7 +217,10 @@ pub(super) struct WorkerCliprdrBackend {
 ironrdp::core::impl_as_any!(WorkerCliprdrBackend);
 
 impl WorkerCliprdrBackend {
-    pub(super) fn new(event_tx: mpsc::Sender<CliprdrBackendEvent>, has_local_formats: bool) -> Self {
+    pub(super) fn new(
+        event_tx: mpsc::Sender<CliprdrBackendEvent>,
+        has_local_formats: bool,
+    ) -> Self {
         Self {
             temporary_directory: std::env::temp_dir().to_string_lossy().to_string(),
             event_tx,

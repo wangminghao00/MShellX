@@ -17,9 +17,7 @@ use crate::protocols::shared::desktop::{
 
 use super::input::{map_key_to_scan_code, map_pointer_events};
 use super::runtime_connection::{connect_rdp_session, send_frame_payload, RdpConnectedSession};
-use super::{
-    CliprdrBackendEvent, RdpRuntimeConfig, RdpWorkerCommand, RdpWorkerInputEvent,
-};
+use super::{CliprdrBackendEvent, RdpRuntimeConfig, RdpWorkerCommand, RdpWorkerInputEvent};
 
 #[derive(Debug)]
 struct RdpRuntimeState {
@@ -441,7 +439,6 @@ fn handle_rdp_input(
     }
     Ok(())
 }
-
 
 fn emit_full_frame_payload(
     outgoing_tx: &mpsc::Sender<DesktopWorkerEnvelope>,

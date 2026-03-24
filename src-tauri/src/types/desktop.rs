@@ -222,8 +222,7 @@ mod tests {
             route: "side-channel".to_string(),
         };
 
-        let encoded =
-            serde_json::to_value(result).expect("desktop transfer result should encode");
+        let encoded = serde_json::to_value(result).expect("desktop transfer result should encode");
 
         assert_eq!(encoded["sessionId"], json!("desktop-3"));
         assert_eq!(encoded["transferSessionId"], json!("transfer-3"));

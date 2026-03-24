@@ -62,8 +62,7 @@ mod tests {
             total: 1000,
         };
 
-        let encoded =
-            serde_json::to_value(payload).expect("sftp progress payload should encode");
+        let encoded = serde_json::to_value(payload).expect("sftp progress payload should encode");
 
         assert_eq!(encoded["taskId"], json!("task-1"));
         assert_eq!(encoded["sessionId"], json!("session-1"));

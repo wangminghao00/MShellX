@@ -9,9 +9,7 @@ use crate::protocols::shared::desktop::{
     DesktopBandwidthMode, DesktopControlChannel, DesktopFrameChannel, DesktopPerformanceProfile,
     DesktopSessionSnapshot,
 };
-use crate::services::{
-    RdpClient, VncClient, VncCustomCaCertificateRecord, VncTrustApprovalRecord,
-};
+use crate::services::{RdpClient, VncClient, VncCustomCaCertificateRecord, VncTrustApprovalRecord};
 
 #[derive(Clone)]
 pub struct RdpSessionAdapter {

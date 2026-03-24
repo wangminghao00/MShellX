@@ -2,8 +2,7 @@
 
 import { useEffect } from "react";
 import { useConfigStore } from "@stores/config/use-config-store";
-import { getInstallDir } from "@services/api/system";
-import { ensureApiValue } from "@services/client/tauri-client";
+import { useHostEnvironmentStore } from "@stores/system/use-host-environment-store";
 import {
   DEFAULT_CONFIG,
   normalizeAccentTonePreset,
@@ -43,6 +42,7 @@ const SHADOW_DEPTH: Record<string, string> = {
 
 export function useConfigSync() {
   const { config, updateConfig } = useConfigStore();
+  const hostEnvironment = useHostEnvironmentStore((state) => state.environment);
 
   useEffect(() => {
     const font = config.fontFamily ?? DEFAULT_CONFIG.fontFamily;
@@ -66,25 +66,13 @@ export function useConfigSync() {
     if (config.defaultDownloadPath.trim()) {
       return;
     }
-    if (!("__TAURI_INTERNALS__" in window)) {
+    const downloadsDir = hostEnvironment.hostPaths.downloadsDir.trim();
+    if (!downloadsDir) {
       return;
     }
 
-    let cancelled = false;
-    void getInstallDir()
-       .then((response) => {
-        const path = ensureApiValue(response);
-        if (cancelled) return;
-        const normalized = path.trim();
-        if (!normalized) return;
-        updateConfig({ defaultDownloadPath: normalized });
-      })
-      .catch(() => undefined);
-
-    return () => {
-      cancelled = true;
-    };
-  }, [config.defaultDownloadPath, updateConfig]);
+    updateConfig({ defaultDownloadPath: downloadsDir });
+  }, [config.defaultDownloadPath, hostEnvironment.hostPaths.downloadsDir, updateConfig]);
 
   useEffect(() => {
     const motionEnabled = resolveEffectiveMotionEnabled(config);

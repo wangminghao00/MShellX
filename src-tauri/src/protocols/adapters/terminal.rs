@@ -4,8 +4,8 @@ use crate::core::runtime_session::{RuntimeSessionControlPort, TerminalSessionPor
 use crate::core::terminal::TerminalEventSnapshot;
 use crate::errors::Result;
 use crate::infrastructure::realtime::WebSocketService;
-use crate::services::{MoshClient, RloginClient, TelnetClient};
 use crate::services::serial::SerialClient;
+use crate::services::{MoshClient, RloginClient, TelnetClient};
 
 #[derive(Clone)]
 pub struct MoshSessionAdapter {

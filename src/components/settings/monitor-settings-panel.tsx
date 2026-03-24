@@ -23,6 +23,7 @@ export function MonitorSettingsPanel() {
   const router = useRouter();
   const { t } = useI18n();
   const { config, updateConfig } = useConfigStore();
+  const performanceModeEnabled = !config.lowPerfMode;
 
   const refreshOptions = useMemo(
     () =>
@@ -102,7 +103,7 @@ export function MonitorSettingsPanel() {
               <SettingsToggle
                 label={t("systemSettings.lowPerformanceMode")}
                 description={t("systemSettings.lowPerformanceModeDesc")}
-                value={config.lowPerfMode}
+                value={performanceModeEnabled}
                 onToggle={() => updateConfig({ lowPerfMode: !config.lowPerfMode })}
               />
               <SettingsToggle

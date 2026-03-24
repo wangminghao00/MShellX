@@ -364,6 +364,7 @@ export function WorkspacePageContent({
       clearRecentConnections={clearRecentConnections}
       reconnectActiveTerminal={reconnectActiveTerminal}
       disconnectActiveTerminal={disconnectActiveTerminal}
+      refreshTerminalWorkingDirectory={refreshTerminalWorkingDirectory}
     />
   );
 }

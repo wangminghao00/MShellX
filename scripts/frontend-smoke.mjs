@@ -20,11 +20,6 @@ function assertExcludes(relativePath, pattern, message) {
 
 assertIncludes(
   "src/views/settings/settings-root-screen.tsx",
-  'return "monitor"',
-  "Settings root should resolve /settings/monitor to the monitor section",
-);
-assertIncludes(
-  "src/views/settings/settings-root-screen.tsx",
   'return "help"',
   "Settings root should resolve /settings/help to the help section",
 );
@@ -38,10 +33,10 @@ assertExcludes(
   "redirect(",
   "Settings help route should no longer redirect to system settings",
 );
-assertExcludes(
+assertIncludes(
   "src/app/settings/monitor/page.tsx",
-  "redirect(",
-  "Settings monitor route should no longer redirect to system settings",
+  'redirect("/settings/system")',
+  "Settings monitor route should continue redirecting to system settings",
 );
 assertIncludes(
   "src/views/connections/connections-screen.tsx",
@@ -57,6 +52,26 @@ assertIncludes(
   "src/components/ai/global-ai-assistant-panel.tsx",
   "Apply Changes needs a concrete local action",
   "AI assistant should require an explicit apply target",
+);
+assertIncludes(
+  "src/hooks/app/use-config-sync.ts",
+  "hostEnvironment.hostPaths.downloadsDir",
+  "Config sync should derive the default download path from host environment paths",
+);
+assertIncludes(
+  "src/components/layout/title-bar.tsx",
+  "hostEnvironment.hostCapabilities.customTitleBar",
+  "Title bar should be gated by host capabilities",
+);
+assertIncludes(
+  "src/components/layout/global-quick-panel.tsx",
+  "fixed right-4 top-4",
+  "Quick panel trigger should have a fallback position when no custom title bar slot exists",
+);
+assertIncludes(
+  "src/services/api/system.ts",
+  "system_get_host_environment",
+  "System API should expose the host environment command",
 );
 assertExcludes(
   "src/components/layout/desktop-web-guard.tsx",

@@ -47,6 +47,7 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
   initialWorkingDirectory,
   homeDirectory,
   onCdCommand,
+  onPwdCommand,
   onSessionMissing,
 }: TerminalViewProps, ref) {
   const { t } = useI18n();
@@ -392,6 +393,7 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
     homeDirectoryRef,
     handleMissingSession,
     onCdCommand,
+    onPwdCommand,
     onCommandSubmit,
     sessionId,
     terminalEpoch,

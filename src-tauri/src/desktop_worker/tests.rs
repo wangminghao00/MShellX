@@ -3,8 +3,7 @@ use super::runtime_connection::WorkerCliprdrBackend;
 use super::{
     kind_label, CliprdrBackendEvent, DesktopWorkerCli, DesktopWorkerLoopState, RdpWorkerCommand,
     RdpWorkerInputEvent, DESKTOP_WORKER_ID_FLAG, DESKTOP_WORKER_MODE_FLAG,
-    DESKTOP_WORKER_PROTOCOL_FLAG, DESKTOP_WORKER_SESSION_ID_FLAG,
-    DESKTOP_WORKER_TRANSPORT_LABEL,
+    DESKTOP_WORKER_PROTOCOL_FLAG, DESKTOP_WORKER_SESSION_ID_FLAG, DESKTOP_WORKER_TRANSPORT_LABEL,
 };
 use crate::protocols::shared::desktop::{
     DesktopWorkerEnvelope, DesktopWorkerEnvelopeKind, DesktopWorkerHealthSnapshot,
@@ -13,7 +12,10 @@ use crate::protocols::shared::desktop::{
 
 #[test]
 fn parse_returns_none_for_normal_app_mode() {
-    assert_eq!(DesktopWorkerCli::parse(["--help".to_string()]).unwrap(), None);
+    assert_eq!(
+        DesktopWorkerCli::parse(["--help".to_string()]).unwrap(),
+        None
+    );
 }
 
 #[test]
@@ -63,7 +65,8 @@ fn hello_and_health_payloads_use_expected_transport_metadata() {
     let state = DesktopWorkerLoopState::new(cli, None);
 
     let hello_payload: DesktopWorkerHello = state.hello_envelope().parse_payload().unwrap();
-    let health_payload: DesktopWorkerHealthSnapshot = state.health_envelope().parse_payload().unwrap();
+    let health_payload: DesktopWorkerHealthSnapshot =
+        state.health_envelope().parse_payload().unwrap();
 
     assert_eq!(hello_payload.worker_id, "worker-a");
     assert_eq!(hello_payload.protocol, "rdp");
@@ -83,9 +86,8 @@ fn handle_control_request_returns_ack_and_health() {
         },
         None,
     );
-    let request =
-        DesktopWorkerEnvelope::new(DesktopWorkerEnvelopeKind::AttachViewer, "session-a")
-            .with_request_id(7);
+    let request = DesktopWorkerEnvelope::new(DesktopWorkerEnvelopeKind::AttachViewer, "session-a")
+        .with_request_id(7);
 
     let step = state.handle_envelope(request);
 
@@ -106,9 +108,8 @@ fn handle_close_request_stops_worker_loop() {
         },
         None,
     );
-    let request =
-        DesktopWorkerEnvelope::new(DesktopWorkerEnvelopeKind::CloseSession, "session-a")
-            .with_request_id(11);
+    let request = DesktopWorkerEnvelope::new(DesktopWorkerEnvelopeKind::CloseSession, "session-a")
+        .with_request_id(11);
 
     let step = state.handle_envelope(request);
 
@@ -150,12 +151,18 @@ fn kind_labels_remain_stable_for_stdio_contract() {
         kind_label(DesktopWorkerEnvelopeKind::ConfigureSession),
         "configure-session"
     );
-    assert_eq!(kind_label(DesktopWorkerEnvelopeKind::FrameReady), "frame-ready");
+    assert_eq!(
+        kind_label(DesktopWorkerEnvelopeKind::FrameReady),
+        "frame-ready"
+    );
     assert_eq!(
         kind_label(DesktopWorkerEnvelopeKind::FramePayload),
         "frame-payload"
     );
-    assert_eq!(kind_label(DesktopWorkerEnvelopeKind::Clipboard), "clipboard");
+    assert_eq!(
+        kind_label(DesktopWorkerEnvelopeKind::Clipboard),
+        "clipboard"
+    );
 }
 
 #[test]
@@ -225,9 +232,11 @@ fn parse_rdp_input_recognizes_pointer_and_key_and_clipboard() {
             .with_message("key:hold:Enter");
     let clipboard = DesktopWorkerEnvelope::new(DesktopWorkerEnvelopeKind::Input, "session-a")
         .with_message("clipboard sync")
-        .with_payload(&crate::protocols::shared::desktop::DesktopWorkerClipboardPayload {
-            text: Some("hello".to_string()),
-        })
+        .with_payload(
+            &crate::protocols::shared::desktop::DesktopWorkerClipboardPayload {
+                text: Some("hello".to_string()),
+            },
+        )
         .unwrap();
 
     assert_eq!(

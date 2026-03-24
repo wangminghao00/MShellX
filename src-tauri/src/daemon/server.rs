@@ -168,12 +168,7 @@ fn handle_connection(
                         .localized_message(locale),
                 );
                 log_daemon_rpc_finish(&request_id, &command, started_at, &response);
-                send_server_message(
-                    &mut stream,
-                    &DaemonServerMessage::InvokeResult {
-                        response,
-                    },
-                )?;
+                send_server_message(&mut stream, &DaemonServerMessage::InvokeResult { response })?;
                 return Err(AppError::Auth("Backend daemon auth failed".to_string()));
             }
 
@@ -389,7 +384,9 @@ fn describe_peer_addr(stream: &std::net::TcpStream) -> String {
 }
 
 fn measure_payload_bytes(payload: &serde_json::Value) -> usize {
-    serde_json::to_vec(payload).map(|bytes| bytes.len()).unwrap_or(0)
+    serde_json::to_vec(payload)
+        .map(|bytes| bytes.len())
+        .unwrap_or(0)
 }
 
 fn truncate_log_value(value: &str) -> String {

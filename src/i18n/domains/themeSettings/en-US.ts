@@ -18,7 +18,6 @@ export const enUSThemeSettingsMessages = {
     "moveGlow": "Move Glow",
     "clickRipple": "Click Ripple",
     "backgroundGrid": "Background Grid",
-    "aiAssistant": "AI Assistant",
     "fontShort": "Font",
     "opacity": "Opacity",
     "depth": "Depth",

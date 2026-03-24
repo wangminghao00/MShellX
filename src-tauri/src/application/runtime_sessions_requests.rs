@@ -246,7 +246,9 @@ impl From<DesktopConnectRequest> for OpenSessionRequest {
 mod tests {
     use serde_json::json;
 
-    use super::{DesktopConnectRequest, OpenSessionKind, OpenSessionRequest, TerminalConnectRequest};
+    use super::{
+        DesktopConnectRequest, OpenSessionKind, OpenSessionRequest, TerminalConnectRequest,
+    };
     use crate::types::{ConnectionProtocol, SshAuthMode};
 
     #[test]

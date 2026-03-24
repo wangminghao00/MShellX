@@ -11,7 +11,7 @@ use tokio::sync::watch;
 use crate::errors::{AppError, Result};
 use crate::types::{CpuInfo, DiskInfo, MemoryInfo, NetworkInfo, SystemInfoSnapshot};
 
-use self::parse::{parse_disk_io_info, CpuSnapshot};
+use self::parse::CpuSnapshot;
 pub(crate) use self::remote::build_monitor_summary;
 
 pub(super) const REMOTE_SYSTEM_INFO_COMMAND: &str = r#"sh -lc 'echo "__MSHELLX_HOST__"; hostname 2>/dev/null || echo unknown; echo "__MSHELLX_OS__"; (grep PRETTY_NAME /etc/os-release 2>/dev/null | cut -d= -f2-) || uname -s; echo "__MSHELLX_KERNEL__"; uname -r 2>/dev/null || echo unknown; echo "__MSHELLX_ARCH__"; uname -m 2>/dev/null || echo unknown; echo "__MSHELLX_CPU__"; cat /proc/stat; echo "__MSHELLX_MEM__"; cat /proc/meminfo; echo "__MSHELLX_UPTIME__"; cat /proc/uptime; echo "__MSHELLX_LOAD__"; cat /proc/loadavg; echo "__MSHELLX_FREQ__"; grep -m1 "^cpu MHz" /proc/cpuinfo 2>/dev/null || true; echo "__MSHELLX_DISKS__"; df -kP -T 2>/dev/null; echo "__MSHELLX_NET__"; cat /proc/net/dev; echo "__MSHELLX_IO__"; cat /proc/diskstats'"#;
@@ -128,13 +128,25 @@ impl SystemMonitor {
             cpu,
             memory,
             disks,
-            disk_io: parse_disk_io_info(
-                &std::fs::read_to_string("/proc/diskstats").unwrap_or_default(),
-            ),
+            disk_io: read_local_disk_io(),
             network,
             uptime: System::uptime(),
             load_average: format!("{:.2}, {:.2}, {:.2}", load.one, load.five, load.fifteen),
         })
+    }
+}
+
+fn read_local_disk_io() -> Vec<crate::types::DiskIoInfo> {
+    #[cfg(target_os = "linux")]
+    {
+        return self::parse::parse_disk_io_info(
+            &std::fs::read_to_string("/proc/diskstats").unwrap_or_default(),
+        );
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    {
+        Vec::new()
     }
 }
 

@@ -109,8 +109,7 @@ mod tests {
             updated_at: 42,
         };
 
-        let encoded =
-            serde_json::to_value(record).expect("assistant draft record should encode");
+        let encoded = serde_json::to_value(record).expect("assistant draft record should encode");
 
         assert_eq!(encoded["draftKey"], json!("ai-assistant"));
         assert_eq!(encoded["value"], json!("draft body"));

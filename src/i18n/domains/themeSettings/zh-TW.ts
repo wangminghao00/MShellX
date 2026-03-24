@@ -18,7 +18,6 @@ export const zhTWThemeSettingsMessages = {
     "moveGlow": "移動光效",
     "clickRipple": "點擊漣漪",
     "backgroundGrid": "背景網格",
-    "aiAssistant": "AI 助手",
     "fontShort": "字體",
     "opacity": "通透度",
     "depth": "層級",

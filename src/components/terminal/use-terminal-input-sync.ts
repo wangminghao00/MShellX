@@ -18,6 +18,7 @@ type UseTerminalInputSyncArgs = {
   homeDirectoryRef: React.MutableRefObject<string>;
   handleMissingSession: (message: string) => void;
   onCdCommand?: (path: string) => void;
+  onPwdCommand?: () => void;
   onCommandSubmit?: (command: string) => void;
   sessionId: string;
   terminalEpoch: number;
@@ -32,6 +33,7 @@ export function useTerminalInputSync({
   homeDirectoryRef,
   handleMissingSession,
   onCdCommand,
+  onPwdCommand,
   onCommandSubmit,
   sessionId,
   terminalEpoch,
@@ -68,6 +70,9 @@ export function useTerminalInputSync({
             onCdCommand?.(
               normalizeRemotePath(nextPath ?? workingDirectoryRef.current),
             );
+          }
+          if (/^pwd(?:\s+.*)?$/.test(firstSegment)) {
+            onPwdCommand?.();
           }
           onCommandSubmit?.(command);
           continue;
@@ -120,6 +125,7 @@ export function useTerminalInputSync({
     handleMissingSession,
     homeDirectoryRef,
     onCdCommand,
+    onPwdCommand,
     onCommandSubmit,
     sessionId,
     terminalEpoch,

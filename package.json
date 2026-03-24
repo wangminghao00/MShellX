@@ -21,6 +21,7 @@
     "bundle:ubuntu": "tauri build --bundles deb,appimage",
     "bundle:ubuntu:deb": "tauri build --bundles deb",
     "bundle:ubuntu:appimage": "tauri build --bundles appimage",
+    "smoke:desktop:build": "node scripts/smoke-desktop-build.mjs",
     "smoke:windows:preflight": "powershell -ExecutionPolicy Bypass -File ./scripts/smoke-windows-release.ps1 -Bundle none",
     "smoke:windows:release": "powershell -ExecutionPolicy Bypass -File ./scripts/smoke-windows-release.ps1 -Bundle both",
     "start": "next start",

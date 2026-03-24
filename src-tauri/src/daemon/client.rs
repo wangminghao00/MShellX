@@ -102,7 +102,13 @@ impl DaemonClient {
         let request_id = utils::generate_id();
         let manifest = self.ensure_ready()?;
         let started_at = Instant::now();
-        log::info!("[daemon-client-viewer] start request_id={} session_id={} locale={} addr={}", request_id, session_id, locale.as_str(), manifest.rpc_addr);
+        log::info!(
+            "[daemon-client-viewer] start request_id={} session_id={} locale={} addr={}",
+            request_id,
+            session_id,
+            locale.as_str(),
+            manifest.rpc_addr
+        );
         let mut stream = connect_stream(&manifest.rpc_addr)?;
         send_message(
             &mut stream,
@@ -143,7 +149,11 @@ impl DaemonClient {
                 let mut line = String::new();
                 match reader.read_line(&mut line) {
                     Ok(0) => {
-                        log::debug!("[daemon-client-viewer] stream-closed request_id={} session_id={}", request_id, session_id);
+                        log::debug!(
+                            "[daemon-client-viewer] stream-closed request_id={} session_id={}",
+                            request_id,
+                            session_id
+                        );
                         break;
                     }
                     Ok(_) => {
@@ -255,7 +265,14 @@ impl DaemonClient {
         let request_id = utils::generate_id();
         let payload_bytes = measure_payload_bytes(&payload_value);
         let started_at = Instant::now();
-        log::info!("[daemon-client-rpc] start request_id={} command={} locale={} addr={} payload_bytes={}", request_id, command, locale.as_str(), manifest.rpc_addr, payload_bytes);
+        log::info!(
+            "[daemon-client-rpc] start request_id={} command={} locale={} addr={} payload_bytes={}",
+            request_id,
+            command,
+            locale.as_str(),
+            manifest.rpc_addr,
+            payload_bytes
+        );
         let mut stream = connect_stream(&manifest.rpc_addr)?;
         send_message(
             &mut stream,
@@ -277,7 +294,13 @@ impl DaemonClient {
             .map_err(|error| AppError::InvalidPayload(format!("daemon response: {error}")))?;
         match response {
             DaemonServerMessage::InvokeResult { response } => {
-                log_daemon_client_rpc_finish(&request_id, command, started_at, response.code, &response.msg);
+                log_daemon_client_rpc_finish(
+                    &request_id,
+                    command,
+                    started_at,
+                    response.code,
+                    &response.msg,
+                );
                 map_response(response)
             }
             other => Err(AppError::InvalidPayload(format!(
@@ -291,7 +314,10 @@ impl DaemonClient {
         let mut lock_guard = None;
         let my_pid = std::process::id();
 
-        log::debug!("[daemon-client] start spawn_or_wait_for_daemon my_pid={}", my_pid);
+        log::debug!(
+            "[daemon-client] start spawn_or_wait_for_daemon my_pid={}",
+            my_pid
+        );
 
         loop {
             if let Some(manifest) = read_manifest(&self.paths)? {
@@ -303,7 +329,10 @@ impl DaemonClient {
                 }
                 // Only remove the stale manifest if the process is confirmed dead.
                 if !is_process_alive(manifest.pid) {
-                    log::warn!("[daemon-client] manifest pid={} is dead, removing", manifest.pid);
+                    log::warn!(
+                        "[daemon-client] manifest pid={} is dead, removing",
+                        manifest.pid
+                    );
                     let _ = std::fs::remove_file(&self.paths.manifest_path);
                 } else {
                     log::debug!(
@@ -349,7 +378,11 @@ impl DaemonClient {
     fn spawn_daemon_process(&self) -> Result<()> {
         let exe = std::env::current_exe()?;
         let my_pid = std::process::id();
-        log::info!("[daemon-client] spawn daemon process my_pid={} exe={}", my_pid, exe.display());
+        log::info!(
+            "[daemon-client] spawn daemon process my_pid={} exe={}",
+            my_pid,
+            exe.display()
+        );
         let mut command = std::process::Command::new(exe);
         command.arg("--backend-daemon");
         command.stdin(Stdio::null());
@@ -517,7 +550,9 @@ fn log_daemon_client_rpc_finish(
 }
 
 fn measure_payload_bytes(payload: &serde_json::Value) -> usize {
-    serde_json::to_vec(payload).map(|bytes| bytes.len()).unwrap_or(0)
+    serde_json::to_vec(payload)
+        .map(|bytes| bytes.len())
+        .unwrap_or(0)
 }
 
 fn truncate_log_value(value: &str) -> String {

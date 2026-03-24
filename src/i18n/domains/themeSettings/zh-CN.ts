@@ -18,7 +18,6 @@ export const zhCNThemeSettingsMessages = {
     "moveGlow": "移动光效",
     "clickRipple": "点击涟漪",
     "backgroundGrid": "背景网格",
-    "aiAssistant": "AI 助手",
     "fontShort": "字体",
     "opacity": "通透度",
     "depth": "层级",

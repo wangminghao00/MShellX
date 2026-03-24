@@ -524,7 +524,10 @@ fn run_desktop_worker(cli: DesktopWorkerCli) -> std::result::Result<(), String> 
             if !heartbeat_running.load(Ordering::SeqCst) {
                 break;
             }
-            if heartbeat_tx.send(heartbeat_state.health_envelope()).is_err() {
+            if heartbeat_tx
+                .send(heartbeat_state.health_envelope())
+                .is_err()
+            {
                 break;
             }
         }

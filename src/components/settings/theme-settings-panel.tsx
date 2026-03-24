@@ -109,40 +109,6 @@ function DenseChoice({
   );
 }
 
-function CompactToggle({
-  label,
-  value,
-  onToggle,
-  onLabel,
-  offLabel,
-}: {
-  label: string;
-  value: boolean;
-  onToggle: () => void;
-  onLabel: string;
-  offLabel: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      className="app-interactive-surface flex w-full items-center justify-between rounded-xl border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] px-2.5 py-2 text-left hover:border-[color:var(--theme-border-secondary)] hover:bg-[color:var(--theme-bg-hover)]"
-    >
-      <span className="text-[13px] font-medium text-[color:var(--theme-text-primary)]">{label}</span>
-      <span
-        className={cn(
-          "rounded-full border px-2 py-0.5 text-[11px]",
-          value
-            ? "border-[color:color-mix(in_srgb,var(--theme-accent-primary)_45%,transparent)] bg-[color:var(--theme-accent-primary)] text-[color:var(--theme-bg-primary)]"
-            : "border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-hover)_76%,transparent)] text-[color:var(--theme-text-secondary)]"
-        )}
-      >
-        {value ? onLabel : offLabel}
-      </span>
-    </button>
-  );
-}
-
 function CompactSection({
   title,
   icon: Icon,
@@ -455,13 +421,6 @@ export function ThemeSettingsPanel() {
                   />
                 ))}
               </div>
-              <CompactToggle
-                label={t("themeSettings.aiAssistant")}
-                value={config.aiAssistantEnabled}
-                onToggle={() => updateConfig({ aiAssistantEnabled: !config.aiAssistantEnabled })}
-                onLabel={t("aiSettings.on")}
-                offLabel={t("aiSettings.off")}
-              />
             </div>
           </div>
 

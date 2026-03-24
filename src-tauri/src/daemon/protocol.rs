@@ -94,8 +94,7 @@ mod tests {
             reason: Some("Viewer rejected".to_string()),
         };
 
-        let encoded =
-            serde_json::to_value(message).expect("viewer closed message should encode");
+        let encoded = serde_json::to_value(message).expect("viewer closed message should encode");
 
         assert_eq!(encoded["type"], json!("viewerClosed"));
         assert_eq!(encoded["reason"], json!("Viewer rejected"));
@@ -107,8 +106,7 @@ mod tests {
             response: ApiResponse::success(json!({ "status": "ok" })),
         };
 
-        let encoded =
-            serde_json::to_value(message).expect("invoke result message should encode");
+        let encoded = serde_json::to_value(message).expect("invoke result message should encode");
 
         assert_eq!(encoded["type"], json!("invokeResult"));
         assert_eq!(encoded["response"]["code"], json!(0));

@@ -104,6 +104,7 @@ macro_rules! command_handler {
             $crate::api::tauri::scripts::scripts_delete,
             $crate::api::tauri::scripts::scripts_replace,
             $crate::api::tauri::system::system_get_install_dir,
+            $crate::api::tauri::system::system_get_host_environment,
             $crate::api::tauri::realtime::realtime_get_config,
             $crate::api::tauri::workspace_windows::workspace_windows_create_intent,
             $crate::api::tauri::workspace_windows::workspace_windows_claim_intent,
