@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
 import {
   listSchedulerRuns,
   listSchedulerTasks,
@@ -12,35 +11,100 @@ import {
   type SchedulerTaskEvent,
 } from "@services/api/scheduler";
 import { ensureApiArray, ensureApiSuccess } from "@services/client/tauri-client";
+import {
+  appWebSocketClient,
+  type SocketConnectionState,
+} from "@services/client/app-websocket-client";
 
 export type { SchedulerTaskDefinition, SchedulerTaskEvent };
 
+const SCHEDULER_RUNS_POLL_INTERVAL_MS = 3000;
+const MAX_SCHEDULER_EVENTS = 50;
+
+function getSchedulerEventKey(event: SchedulerTaskEvent) {
+  return `${event.taskId}:${event.createdAt}:${event.status}:${event.message}`;
+}
+
+function normalizeSchedulerEvents(events: SchedulerTaskEvent[]) {
+  const seen = new Set<string>();
+  const next: SchedulerTaskEvent[] = [];
+
+  for (const event of events) {
+    const key = getSchedulerEventKey(event);
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    next.push(event);
+  }
+
+  next.sort((left, right) => right.createdAt - left.createdAt);
+  return next.slice(0, MAX_SCHEDULER_EVENTS);
+}
+
 export function useScheduler(enabled = true) {
   const [events, setEvents] = useState<SchedulerTaskEvent[]>([]);
+  const [socketState, setSocketState] = useState<SocketConnectionState>(() =>
+    appWebSocketClient.getState(),
+  );
 
   useEffect(() => {
     if (!enabled) {
       return;
     }
     let disposed = false;
-    let unlisten: (() => void) | undefined;
-
-    void listen<SchedulerTaskEvent>("scheduler-task-event", (event) => {
+    const unsubscribe = appWebSocketClient.subscribeScheduler((message) => {
       if (disposed) return;
-      setEvents((prev) => [event.payload, ...prev].slice(0, 50));
-    }).then((cleanup) => {
-      if (disposed) {
-        cleanup();
-        return;
-      }
-      unlisten = cleanup;
+      setEvents((prev) => normalizeSchedulerEvents([message.event, ...prev]));
     });
 
     return () => {
       disposed = true;
-      unlisten?.();
+      unsubscribe();
     };
   }, [enabled]);
+
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+
+    const unsubscribe = appWebSocketClient.subscribeState(setSocketState);
+    return () => {
+      unsubscribe();
+    };
+  }, [enabled]);
+
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+    if (socketState === "open") {
+      return;
+    }
+
+    let disposed = false;
+
+    const refreshRuns = async () => {
+      try {
+        const next = ensureApiArray(await listSchedulerRuns());
+        if (disposed) return;
+        setEvents(normalizeSchedulerEvents(next));
+      } catch {
+        // Keep the latest in-memory events when polling fails.
+      }
+    };
+
+    void refreshRuns();
+    const timer = window.setInterval(() => {
+      void refreshRuns();
+    }, SCHEDULER_RUNS_POLL_INTERVAL_MS);
+
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+    };
+  }, [enabled, socketState]);
 
   return useMemo(
     () => ({

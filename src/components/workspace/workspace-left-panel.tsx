@@ -274,15 +274,15 @@ export function WorkspaceLeftPanel({
                 <div
                   key={proc.pid}
                   title={proc.name}
-                  className="grid grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-1.5 py-1 text-xs"
+                  className="grid grid-cols-[minmax(0,1.7fr)_minmax(3.8rem,0.95fr)_minmax(3rem,0.7fr)] items-center gap-2 rounded-lg border border-[color:color-mix(in_srgb,var(--theme-border-primary)_46%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_52%,transparent)] px-2 py-1.5 text-xs"
                 >
-                  <span className="min-w-0 truncate text-left text-[var(--theme-text-secondary)]">
+                  <span className="min-w-0 truncate text-left text-[var(--theme-text-primary)]">
                     {proc.name}
                   </span>
-                  <span className="truncate text-right tabular-nums text-[10px] text-[var(--ws-chart-rx)]">
+                  <span className="truncate text-right tabular-nums text-[10px] font-medium text-[var(--ws-chart-rx)]">
                     {proc.memory}
                   </span>
-                  <span className="truncate text-right tabular-nums text-[10px] text-[var(--ws-chart-tx)]">
+                  <span className="truncate text-right tabular-nums text-[10px] font-medium text-[var(--ws-chart-tx)]">
                     {proc.cpu}%
                   </span>
                 </div>

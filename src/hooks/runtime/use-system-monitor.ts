@@ -24,9 +24,11 @@ export type TrendPoint = {
 };
 
 type MonitorState = {
+  sessionId: string | null;
   summary: MonitorSummarySnapshot | null;
   systemInfoDetail: SystemInfoSnapshot | null;
   processDetailPage: ProcessDetailPage | null;
+  processPreviews: ProcessPreview[];
   connected: boolean;
   error: string | null;
   remoteTrend: TrendPoint[];
@@ -43,9 +45,11 @@ type UseSystemMonitorOptions = {
 };
 
 const EMPTY_STATE: MonitorState = {
+  sessionId: null,
   summary: null,
   systemInfoDetail: null,
   processDetailPage: null,
+  processPreviews: [],
   connected: false,
   error: null,
   remoteTrend: [],
@@ -112,6 +116,10 @@ export function useSystemMonitor(
   const [processDetailPage, setProcessDetailPageState] = useState(DEFAULT_PROCESS_DETAIL.page);
   const remoteTotalsRef = useRef<{ rx: number; tx: number; at: number } | null>(null);
   const localTotalsRef = useRef<{ rx: number; tx: number; at: number } | null>(null);
+
+  useEffect(() => {
+    remoteTotalsRef.current = null;
+  }, [sessionId]);
 
   const setProcessDetailQuery = useCallback((value: string) => {
     setProcessDetailPageState(DEFAULT_PROCESS_DETAIL.page);
@@ -246,11 +254,20 @@ export function useSystemMonitor(
             remoteTotalsRef.current,
           );
           remoteTotalsRef.current = trend.totals;
+          const nextProcessPreviews =
+            event.snapshot.topProcesses.length > 0
+              ? event.snapshot.topProcesses
+              : [];
           setState((prev) => ({
             ...prev,
+            sessionId: event.sessionId,
             connected: true,
             error: null,
             summary: event.snapshot,
+            processPreviews:
+              nextProcessPreviews.length > 0
+                ? nextProcessPreviews
+                : prev.processPreviews,
             remoteTrend: pushTrend(prev.remoteTrend, trend.point),
           }));
           return;
@@ -258,6 +275,7 @@ export function useSystemMonitor(
         case "monitorSystemInfoDetail":
           setState((prev) => ({
             ...prev,
+            sessionId: event.sessionId,
             connected: true,
             error: null,
             systemInfoDetail: event.snapshot,
@@ -266,9 +284,21 @@ export function useSystemMonitor(
         case "monitorProcessDetail":
           setState((prev) => ({
             ...prev,
+            sessionId: event.sessionId,
             connected: true,
             error: null,
             processDetailPage: event.page,
+            processPreviews:
+              prev.processPreviews.length > 0
+                ? prev.processPreviews
+                : event.page.rows.slice(0, 4).map((process) => ({
+                    pid: process.pid,
+                    name: process.name,
+                    command: process.command,
+                    cpuUsage: process.cpuUsage,
+                    memory: process.memory,
+                    status: process.status,
+                  })),
           }));
           return;
       }
@@ -335,12 +365,20 @@ export function useSystemMonitor(
     };
   }, [enabled, processManagerOpen, refreshProcessDetail, sessionId]);
 
-  const visibleSummary = enabled && sessionId && includeSystemInfo ? state.summary : null;
-  const visibleSystemInfoDetail = enabled && sessionId && systemInfoDetailOpen ? state.systemInfoDetail : null;
-  const visibleProcessDetailPage = enabled && sessionId && processManagerOpen ? state.processDetailPage : null;
+  const activeSessionMatches = Boolean(sessionId) && state.sessionId === sessionId;
+  const visibleSummary =
+    enabled && includeSystemInfo && activeSessionMatches ? state.summary : null;
+  const visibleSystemInfoDetail =
+    enabled && systemInfoDetailOpen && activeSessionMatches
+      ? state.systemInfoDetail
+      : null;
+  const visibleProcessDetailPage =
+    enabled && processManagerOpen && activeSessionMatches
+      ? state.processDetailPage
+      : null;
   const processPreviews = useMemo(
-    () => (includeProcesses ? visibleSummary?.topProcesses ?? [] : []),
-    [includeProcesses, visibleSummary?.topProcesses],
+    () => (includeProcesses && enabled && activeSessionMatches ? state.processPreviews : []),
+    [activeSessionMatches, enabled, includeProcesses, state.processPreviews],
   );
 
   return useMemo(
@@ -349,9 +387,9 @@ export function useSystemMonitor(
       systemInfoDetail: visibleSystemInfoDetail,
       processPreviews,
       processDetailPage: visibleProcessDetailPage,
-      connected: enabled && Boolean(sessionId) ? state.connected : false,
+      connected: enabled && activeSessionMatches ? state.connected : false,
       error: state.error,
-      remoteTrend: enabled && sessionId ? state.remoteTrend : [],
+      remoteTrend: enabled && activeSessionMatches ? state.remoteTrend : [],
       localTrend: includeLocal ? state.localTrend : [],
       processDetailQuery,
       processDetailSortKey,
@@ -391,7 +429,7 @@ export function useSystemMonitor(
       visibleSystemInfoDetail,
       enabled,
       includeLocal,
-      sessionId,
+      activeSessionMatches,
     ],
   );
 }

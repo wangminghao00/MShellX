@@ -444,7 +444,6 @@ export function useWorkspaceTerminals({
             () => undefined,
           );
         }
-        toast.success(t("workspace.connectTo", { name: nodeName }));
         void recordConnectionHistory(nodeId).then(ensureApiSuccess).catch(() => undefined);
       } catch (error) {
         const rawMessage =

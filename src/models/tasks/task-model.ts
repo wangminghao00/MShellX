@@ -27,6 +27,14 @@ export interface TaskDraft {
   steps: TaskStep[];
 }
 
+export interface TaskRuntimeEvent {
+  taskId: string;
+  taskName: string;
+  status: string;
+  message: string;
+  createdAt: number;
+}
+
 export interface ConnectionOption {
   id: string;
   name: string;

@@ -5,6 +5,7 @@ import { appWebSocketClient } from "@services/client/app-websocket-client";
 import {
   normalizeRemotePath,
   resolveWorkingDirectoryFromCommand,
+  stripTerminalReportSequences,
 } from "./terminal-view-utils";
 import type { ConnectionStatus, XtermLike } from "./terminal-view-types";
 
@@ -94,13 +95,14 @@ export function useTerminalInputSync({
       if (connectionStatusRef.current !== "connected") {
         return;
       }
-      if (!data) {
+      const outbound = stripTerminalReportSequences(data);
+      if (!outbound) {
         return;
       }
 
-      trackWorkingDirectoryInput(data);
+      trackWorkingDirectoryInput(outbound);
 
-      void appWebSocketClient.sendTerminalWrite(sessionId, data).catch((error) => {
+      void appWebSocketClient.sendTerminalWrite(sessionId, outbound).catch((error) => {
         const message = error instanceof Error ? error.message : String(error);
         if (message.includes("Session not found")) {
           handleMissingSession(message);

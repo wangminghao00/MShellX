@@ -272,7 +272,7 @@ export function WorkspaceFilePanel({
   const {
     handleNavigate, toggleDirectory, handleTreeNavigate,
     handleRename, handleRenameDirectoryPath, handleDelete, handleDeleteDirectoryPath, handleRefreshDirectoryPath, handleSaveRemoteEditor,
-    handleOpen, handleStat, handleDropUpload, handleDropUploadPaths, handleDownload, toggleSelected, toggleSelectAllVisible, handleBatchDelete, handleBatchDownload, handleSortChange, createDirAtPath, createFileAtPath,
+    handleOpen, handleStat, handleDropUpload, handleDropUploadPaths, handleDownload, toggleSelected, handleBatchDelete, handleBatchDownload, createDirAtPath, createFileAtPath,
   } = handlers;
   const handlersRef = useRef(handlers);
   useEffect(() => {
@@ -510,12 +510,8 @@ export function WorkspaceFilePanel({
                   filteredFiles={filteredFiles}
                   selectedPaths={selectedPaths}
                   loading={loading}
-                  sortKey={sortKey}
-                  sortAsc={sortAsc}
                   selectedCount={selectedPaths.length}
-                  allVisibleSelected={allVisibleSelected}
                   showCurrentDirectoryDropHint={isDragOver && !dragTargetPath}
-                  onSortChange={handleSortChange}
                   onPathInputChange={setPathInput}
                   onNameQueryChange={setNameQuery}
                   onNavigatePath={() => handleNavigate(pathInput)}
@@ -523,7 +519,6 @@ export function WorkspaceFilePanel({
                   onRefresh={refresh}
                   onCreateDir={() => startInlineCreate("folder", currentPath)}
                   onCreateFile={() => startInlineCreate("file", currentPath)}
-                  onToggleSelectAllVisible={toggleSelectAllVisible}
                   onToggleSelected={toggleSelected}
                   onOpenFile={handleOpen}
                   onOpenContextMenu={({ x, y, file }) => setContextMenu({ x, y, file })}

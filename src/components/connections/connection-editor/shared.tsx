@@ -25,13 +25,13 @@ export const connectionEditorTypography = {
   sectionTitle: "text-sm font-semibold leading-6",
   body: "text-sm leading-6",
   label:
-    "text-[12px] font-medium leading-5 tracking-[0.01em] text-[color:var(--theme-form-label)]",
+    "text-[12px] font-semibold leading-5 tracking-[0.01em] text-[color:var(--theme-form-label)]",
   hint: "text-[13px] leading-5 text-[color:var(--theme-form-helper)]",
   nav: "text-sm leading-5",
 };
 
 export const connectionEditorUi = {
-  card: "app-interactive-surface app-surface-dense rounded-[14px] p-2.5",
+  card: "app-interactive-surface app-surface-dense rounded-[16px] border border-[color:color-mix(in_srgb,var(--theme-border-primary)_78%,transparent)] p-4 shadow-[0_12px_28px_color-mix(in_srgb,var(--theme-shadow-color)_14%,transparent)]",
   cardTitle:
     "flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.14em] text-[color:var(--theme-text-secondary)]",
   fieldGrid: "grid gap-3 sm:grid-cols-2",
@@ -197,7 +197,11 @@ interface EditorFieldProps {
 }
 
 export function RequiredMark() {
-  return <span className="form-required-mark">*</span>;
+  return (
+    <span className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full border border-[color:color-mix(in_srgb,var(--theme-warning)_42%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-warning)_16%,transparent)] px-1 text-[10px] font-bold leading-none text-[color:var(--theme-warning)] align-middle">
+      *
+    </span>
+  );
 }
 
 export function EditorField({

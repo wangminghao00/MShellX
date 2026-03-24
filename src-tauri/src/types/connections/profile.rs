@@ -201,3 +201,195 @@ pub struct ConnectionProfileDto {
     pub created_at: i64,
     pub updated_at: i64,
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{
+        AuthPolicy, ConnectionProfileDto, EndpointProfile, ProfileCommon, ProtocolExtension,
+        RetryPolicy, SecretRefs, SecurityPolicy, TerminalPolicy, TransportPolicy,
+        VncProtocolExtension,
+    };
+    use crate::types::{ConnectionProtocol, SshAuthMode, VncAdvancedOptionDto};
+
+    #[test]
+    fn contract_connection_profile_vnc_extension_serializes_stably() {
+        let mut advanced_options = std::collections::BTreeMap::new();
+        advanced_options.insert(
+            "compressLevel".to_string(),
+            VncAdvancedOptionDto {
+                value: json!(6),
+                use_app_preference: true,
+            },
+        );
+
+        let profile = ConnectionProfileDto {
+            profile_id: "profile-1".to_string(),
+            node_id: "node-1".to_string(),
+            name: "VNC Profile".to_string(),
+            parent_id: Some("folder-1".to_string()),
+            protocol: ConnectionProtocol::Vnc,
+            common: ProfileCommon {
+                endpoint: EndpointProfile {
+                    host: "10.0.0.5".to_string(),
+                    port: 5900,
+                    username: "demo".to_string(),
+                },
+                remark: "lab".to_string(),
+            },
+            transport: TransportPolicy {
+                proxy_type: "none".to_string(),
+                proxy_host: String::new(),
+                proxy_port: 1080,
+                proxy_username: String::new(),
+                keepalive_seconds: 30,
+                retry: RetryPolicy {
+                    max_attempts: 3,
+                    backoff_base_ms: 500,
+                    backoff_max_ms: 5000,
+                },
+                transport_priority: "tcp,quic,relay".to_string(),
+                quic_enabled: false,
+                nat_mode: "off".to_string(),
+                stun_servers: String::new(),
+                turn_servers: String::new(),
+                relay_endpoint: String::new(),
+            },
+            security: SecurityPolicy {
+                strict_remote_identity: false,
+                tls_mode: "auto".to_string(),
+                tls_server_name: "vnc.example.test".to_string(),
+            },
+            terminal: TerminalPolicy {
+                terminal_encoding: "utf-8".to_string(),
+                terminal_type: "xterm-256color".to_string(),
+                startup_command: String::new(),
+            },
+            auth: AuthPolicy {
+                auth_mode: SshAuthMode::Password,
+                password_secret_ref: Some("secret-password".to_string()),
+                private_key_secret_ref: None,
+                private_key_passphrase_secret_ref: None,
+            },
+            secret_refs: SecretRefs {
+                proxy_password_secret_ref: None,
+                relay_token_secret_ref: None,
+            },
+            extension: ProtocolExtension::Vnc(VncProtocolExtension {
+                schema_version: 2,
+                labels: vec!["lab".to_string(), "shared".to_string()],
+                view_only: false,
+                shared_session: true,
+                fullscreen: false,
+                map_clipboard: true,
+                picture_quality: "auto".to_string(),
+                scaling_mode: "fit".to_string(),
+                preserve_aspect_ratio: true,
+                key_passthrough: true,
+                preferred_encoding: "tight".to_string(),
+                color_level: "full".to_string(),
+                compression_level: 6,
+                quality_level: 6,
+                cursor_mode: "remote".to_string(),
+                auth_mode: "auto".to_string(),
+                encryption_policy: "serverChoice".to_string(),
+                tls_server_name: "vnc.example.test".to_string(),
+                advanced_options,
+            }),
+            created_at: 100,
+            updated_at: 200,
+        };
+
+        let encoded = serde_json::to_value(profile).expect("profile should encode");
+
+        assert_eq!(encoded["profileId"], json!("profile-1"));
+        assert_eq!(encoded["protocol"], json!("vnc"));
+        assert_eq!(encoded["common"]["endpoint"]["host"], json!("10.0.0.5"));
+        assert_eq!(encoded["transport"]["retry"]["maxAttempts"], json!(3));
+        assert_eq!(encoded["auth"]["passwordSecretRef"], json!("secret-password"));
+        assert_eq!(encoded["extension"]["protocol"], json!("vnc"));
+        assert_eq!(encoded["extension"]["schemaVersion"], json!(2));
+        assert_eq!(encoded["extension"]["advancedOptions"]["compressLevel"]["useAppPreference"], json!(true));
+    }
+
+    #[test]
+    fn contract_connection_profile_mosh_extension_deserializes_stably() {
+        let raw = json!({
+            "profileId": "profile-2",
+            "nodeId": "node-2",
+            "name": "MOSH Profile",
+            "parentId": null,
+            "protocol": "mosh",
+            "common": {
+                "endpoint": {
+                    "host": "10.0.0.9",
+                    "port": 22,
+                    "username": "ubuntu"
+                },
+                "remark": ""
+            },
+            "transport": {
+                "proxyType": "none",
+                "proxyHost": "",
+                "proxyPort": 1080,
+                "proxyUsername": "",
+                "keepaliveSeconds": 30,
+                "retry": {
+                    "maxAttempts": 3,
+                    "backoffBaseMs": 500,
+                    "backoffMaxMs": 5000
+                },
+                "transportPriority": "tcp,quic,relay",
+                "quicEnabled": false,
+                "natMode": "off",
+                "stunServers": "",
+                "turnServers": "",
+                "relayEndpoint": ""
+            },
+            "security": {
+                "strictRemoteIdentity": true,
+                "tlsMode": "auto",
+                "tlsServerName": ""
+            },
+            "terminal": {
+                "terminalEncoding": "utf-8",
+                "terminalType": "xterm-256color",
+                "startupCommand": ""
+            },
+            "auth": {
+                "authMode": "privateKey",
+                "passwordSecretRef": null,
+                "privateKeySecretRef": "secret-key",
+                "privateKeyPassphraseSecretRef": null
+            },
+            "secretRefs": {
+                "proxyPasswordSecretRef": null,
+                "relayTokenSecretRef": null
+            },
+            "extension": {
+                "protocol": "mosh",
+                "sshPort": 2222,
+                "predictMode": "adaptive",
+                "serverCommand": "mosh-server",
+                "udpPortRange": "60000:61000"
+            },
+            "createdAt": 11,
+            "updatedAt": 22
+        });
+
+        let decoded: ConnectionProfileDto =
+            serde_json::from_value(raw).expect("mosh profile should decode");
+
+        assert_eq!(decoded.profile_id, "profile-2");
+        assert_eq!(decoded.protocol, ConnectionProtocol::Mosh);
+        match decoded.extension {
+            ProtocolExtension::Mosh(extension) => {
+                assert_eq!(extension.ssh_port, 2222);
+                assert_eq!(extension.predict_mode, "adaptive");
+                assert_eq!(extension.server_command, "mosh-server");
+            }
+            other => panic!("expected mosh extension, got {other:?}"),
+        }
+    }
+}

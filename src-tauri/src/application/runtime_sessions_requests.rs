@@ -242,6 +242,159 @@ impl From<DesktopConnectRequest> for OpenSessionRequest {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{DesktopConnectRequest, OpenSessionKind, OpenSessionRequest, TerminalConnectRequest};
+    use crate::types::{ConnectionProtocol, SshAuthMode};
+
+    #[test]
+    fn contract_terminal_connect_request_serializes_optional_ssh_fields() {
+        let request = TerminalConnectRequest {
+            protocol: ConnectionProtocol::Ssh,
+            host: "10.0.0.8".to_string(),
+            port: 22,
+            username: Some("ubuntu".to_string()),
+            ssh_auth_mode: Some(SshAuthMode::PrivateKey),
+            password: None,
+            key_path: Some("C:/keys/id_ed25519".to_string()),
+            private_key: None,
+            private_key_passphrase: None,
+            keepalive_seconds: Some(30),
+            initial_rows: Some(32),
+            initial_cols: Some(120),
+            terminal_encoding: Some("utf-8".to_string()),
+            terminal_type: Some("xterm-256color".to_string()),
+            startup_command: Some("htop".to_string()),
+            ssh_strict_host_key: Some(true),
+            mosh_ssh_port: None,
+            mosh_predict_mode: None,
+            mosh_server_command: None,
+            mosh_udp_port_range: None,
+        };
+
+        let encoded =
+            serde_json::to_value(request).expect("terminal connect request should encode");
+
+        assert_eq!(encoded["protocol"], json!("ssh"));
+        assert_eq!(encoded["host"], json!("10.0.0.8"));
+        assert_eq!(encoded["sshAuthMode"], json!("privateKey"));
+        assert_eq!(encoded["keyPath"], json!("C:/keys/id_ed25519"));
+        assert_eq!(encoded["startupCommand"], json!("htop"));
+    }
+
+    #[test]
+    fn contract_desktop_connect_request_deserializes_proxy_and_vnc_fields() {
+        let decoded: DesktopConnectRequest = serde_json::from_value(json!({
+            "protocol": "vnc",
+            "host": "10.0.0.9",
+            "port": 5900,
+            "username": "demo",
+            "password": "secret",
+            "width": 1600,
+            "height": 900,
+            "fullscreen": false,
+            "clipboard": true,
+            "viewOnly": false,
+            "sharedSession": true,
+            "preferredEncoding": "tight",
+            "proxyType": "http",
+            "proxyHost": "proxy.test",
+            "proxyPort": 8080
+        }))
+        .expect("desktop connect request should decode");
+
+        assert_eq!(decoded.protocol, ConnectionProtocol::Vnc);
+        assert_eq!(decoded.host, "10.0.0.9");
+        assert_eq!(decoded.width, Some(1600));
+        assert_eq!(decoded.preferred_encoding.as_deref(), Some("tight"));
+        assert_eq!(decoded.proxy_type.as_deref(), Some("http"));
+        assert_eq!(decoded.proxy_host.as_deref(), Some("proxy.test"));
+        assert_eq!(decoded.proxy_port, Some(8080));
+    }
+
+    #[test]
+    fn contract_open_session_request_from_terminal_sets_terminal_kind() {
+        let request = OpenSessionRequest::from(TerminalConnectRequest {
+            protocol: ConnectionProtocol::Mosh,
+            host: "10.0.0.10".to_string(),
+            port: 22,
+            username: Some("demo".to_string()),
+            ssh_auth_mode: Some(SshAuthMode::Password),
+            password: Some("secret".to_string()),
+            key_path: None,
+            private_key: None,
+            private_key_passphrase: None,
+            keepalive_seconds: Some(20),
+            initial_rows: Some(30),
+            initial_cols: Some(100),
+            terminal_encoding: Some("utf-8".to_string()),
+            terminal_type: Some("xterm".to_string()),
+            startup_command: None,
+            ssh_strict_host_key: Some(false),
+            mosh_ssh_port: Some(2222),
+            mosh_predict_mode: Some("adaptive".to_string()),
+            mosh_server_command: Some("mosh-server".to_string()),
+            mosh_udp_port_range: Some("60000:61000".to_string()),
+        });
+
+        assert!(matches!(request.kind, OpenSessionKind::Terminal));
+        assert_eq!(request.protocol, ConnectionProtocol::Mosh);
+        assert_eq!(request.mosh_ssh_port, Some(2222));
+        assert_eq!(request.width, None);
+        assert_eq!(request.proxy_type, None);
+    }
+
+    #[test]
+    fn contract_open_session_request_from_desktop_sets_desktop_kind() {
+        let request = OpenSessionRequest::from(DesktopConnectRequest {
+            protocol: ConnectionProtocol::Rdp,
+            host: "10.0.0.11".to_string(),
+            port: 3389,
+            username: Some("admin".to_string()),
+            password: Some("secret".to_string()),
+            width: Some(1920),
+            height: Some(1080),
+            fullscreen: Some(true),
+            clipboard: Some(true),
+            local_drive_mapping: Some(false),
+            smart_acceleration: Some(true),
+            view_only: Some(false),
+            shared_session: Some(true),
+            preferred_encoding: None,
+            color_level: None,
+            compression_level: None,
+            quality_level: None,
+            cursor_mode: None,
+            tls_mode: None,
+            tls_server_name: None,
+            vnc_auth_mode: None,
+            vnc_encryption_policy: None,
+            proxy_type: Some("http".to_string()),
+            proxy_host: Some("proxy.test".to_string()),
+            proxy_port: Some(9000),
+            proxy_username: Some("proxy".to_string()),
+            proxy_password: Some("pw".to_string()),
+            transport_priority: Some("tcp".to_string()),
+            quic_enabled: Some(false),
+            nat_mode: Some("off".to_string()),
+            stun_servers: None,
+            turn_servers: None,
+            relay_endpoint: None,
+            relay_token: None,
+        });
+
+        assert!(matches!(request.kind, OpenSessionKind::Desktop));
+        assert_eq!(request.protocol, ConnectionProtocol::Rdp);
+        assert_eq!(request.width, Some(1920));
+        assert_eq!(request.fullscreen, Some(true));
+        assert_eq!(request.proxy_type.as_deref(), Some("http"));
+        assert_eq!(request.mosh_ssh_port, None);
+        assert_eq!(request.ssh_auth_mode, None);
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RuntimeDesktopPreferences {

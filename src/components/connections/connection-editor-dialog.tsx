@@ -170,7 +170,7 @@ function ConnectionEditorDialogBody({
   return (
     <DialogContent
       showClose={false}
-      className="app-surface-overlay flex h-[78vh] max-h-[78vh] w-[94vw] max-w-none flex-col overflow-hidden border border-[var(--theme-border)] p-0 text-[var(--theme-text-primary)] sm:w-[78vw] xl:w-[72vw]"
+      className="app-surface-overlay flex h-[82vh] max-h-[82vh] w-[94vw] max-w-[min(1200px,94vw)] flex-col overflow-hidden border border-[var(--theme-border)] p-0 text-[var(--theme-text-primary)] sm:w-[88vw] xl:w-[80vw]"
     >
       <DialogTitle className="sr-only">
         {editingConfig ? labels.titleEdit : labels.titleCreate}
@@ -182,8 +182,8 @@ function ConnectionEditorDialogBody({
       </DialogDescription>
 
       <div className="min-h-0 flex-1 overflow-hidden p-5">
-        <AnimatedFadeIn className="grid h-full min-h-0 grid-cols-1 lg:grid-cols-[17rem_minmax(0,1fr)]">
-          <aside className="app-surface-dense overflow-y-auto rounded-[18px] px-3 py-3 lg:mr-4 lg:rounded-[20px]">
+        <AnimatedFadeIn className="grid h-full min-h-0 grid-cols-1 gap-4 xl:grid-cols-[18rem_minmax(0,1fr)]">
+          <aside className="app-surface-dense overflow-y-auto rounded-[18px] px-3 py-3 xl:rounded-[20px]">
             <p
               className={cn(
                 "text-[var(--theme-text-primary)]",
@@ -255,7 +255,7 @@ function ConnectionEditorDialogBody({
             </div>
           </aside>
 
-          <section className="min-h-0 min-w-0 overflow-y-auto pt-4 lg:pt-0">
+          <section className="min-h-0 min-w-0 overflow-y-auto pt-1 xl:pt-0">
             <div className="flex flex-col gap-3 border-b border-[var(--theme-border)] px-1 pb-3 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0">
                 <p
@@ -286,17 +286,17 @@ function ConnectionEditorDialogBody({
                       label={section.label}
                       icon={Icon}
                       onClick={() => setActiveSection(section.id)}
-                      className="min-w-[8.5rem]"
+                      className="min-w-[8rem]"
                     />
                   );
                 })}
               </div>
             </div>
 
-            <div className="pt-3">
+            <div className="pt-4">
               <p
                 className={cn(
-                  "mb-4",
+                  "mb-5",
                   connectionEditorTypography.hint,
                   "text-[var(--theme-text-secondary)]",
                 )}

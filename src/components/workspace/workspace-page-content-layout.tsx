@@ -227,6 +227,8 @@ export function WorkspacePageContentLayout({
         sessionMeta={sessionMeta}
       />
       <WorkspaceProcessManagerPanelDialog
+        t={t}
+        isEnglish={isEnglish}
         open={processManagerOpen}
         onOpenChange={setProcessManagerOpen}
         processes={processes as never}

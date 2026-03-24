@@ -7,6 +7,7 @@ import {
   type SetStateAction,
 } from "react";
 import { toast } from "sonner";
+import { useI18n } from "@hooks/app/use-i18n";
 import { appWebSocketClient } from "@services/client/app-websocket-client";
 import type {
   ConnectionStatus,
@@ -45,6 +46,8 @@ export function useTerminalShellSync({
   connectionStatusRef,
   setConnectionStatus,
 }: UseTerminalShellSyncOptions) {
+  const { t } = useI18n();
+
   useEffect(() => {
     if (terminalEpoch === 0 || !terminalRef.current) {
       return;
@@ -222,7 +225,7 @@ export function useTerminalShellSync({
         if (!disposed && connectionStatusRef.current === "connecting") {
           connectionStatusRef.current = "error";
           setConnectionStatus("error");
-          toast.error("Connection failed: timeout after 15 seconds");
+          toast.error(t("workspace.shellConnectTimeout"));
         }
       }, CONNECTION_STATUS_TIMEOUT_MS);
     }
@@ -248,5 +251,6 @@ export function useTerminalShellSync({
     suppressBootstrapOutputRef,
     terminalEpoch,
     terminalRef,
+    t,
   ]);
 }

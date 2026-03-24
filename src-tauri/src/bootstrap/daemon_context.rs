@@ -80,6 +80,7 @@ impl DaemonContext {
         let scheduler = SchedulerApplicationService::new(SchedulerService::new(
             connection_service,
             Arc::new(SshEphemeralExecPort::new(ssh, realtime.clone())),
+            realtime.clone(),
         ));
         let workspace_windows = WorkspaceWindowsApplicationService::new();
 

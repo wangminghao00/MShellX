@@ -7,9 +7,11 @@ import {
   parseIncomingMessage,
   SLOT_ACTIVE_TERMINAL,
   SLOT_PROCESS_MANAGER_DETAIL,
+  SLOT_SCHEDULER_EVENTS,
   SLOT_SYSTEM_INFO_DETAIL,
   SLOT_WORKSPACE_SUMMARY,
   type MonitorSocketMessage,
+  type SchedulerSocketMessage,
   type SessionStatusMessage,
   type SocketConnectionState,
   type SubscribeFrame,
@@ -19,6 +21,7 @@ import {
 
 export type {
   MonitorSocketMessage,
+  SchedulerSocketMessage,
   SessionStatusMessage,
   SocketConnectionState,
   TerminalEventPayload,
@@ -36,6 +39,7 @@ class AppWebSocketClient {
   private pingTimer: number | null = null;
   private terminalListeners = new Set<(event: TerminalSocketMessage) => void>();
   private monitorListeners = new Set<(event: MonitorSocketMessage) => void>();
+  private schedulerListeners = new Set<(event: SchedulerSocketMessage) => void>();
   private sessionStatusListeners = new Set<(event: SessionStatusMessage) => void>();
   private stateListeners = new Set<(state: SocketConnectionState) => void>();
   private slotSubscriptions = new Map<string, SubscribeFrame>();
@@ -44,6 +48,7 @@ class AppWebSocketClient {
   private activeTerminalViewGeneration = 0;
   private activeTerminalViewRefCount = 0;
   private activeTerminalViewReleaseTimer: number | null = null;
+  private schedulerEventsRefCount = 0;
 
   getState() {
     return this.state;
@@ -62,6 +67,23 @@ class AppWebSocketClient {
     void this.ensureConnected().catch(() => undefined);
     return () => {
       this.monitorListeners.delete(listener);
+    };
+  }
+
+  subscribeScheduler(listener: (event: SchedulerSocketMessage) => void) {
+    this.schedulerListeners.add(listener);
+    this.schedulerEventsRefCount += 1;
+    if (this.schedulerEventsRefCount === 1) {
+      void this.setSchedulerEvents(true).catch(() => undefined);
+    } else {
+      void this.ensureConnected().catch(() => undefined);
+    }
+    return () => {
+      this.schedulerListeners.delete(listener);
+      this.schedulerEventsRefCount = Math.max(0, this.schedulerEventsRefCount - 1);
+      if (this.schedulerEventsRefCount === 0) {
+        void this.setSchedulerEvents(false).catch(() => undefined);
+      }
     };
   }
 
@@ -228,6 +250,22 @@ class AppWebSocketClient {
     return generation;
   }
 
+  async setSchedulerEvents(enabled: boolean) {
+    if (!enabled) {
+      this.schedulerEventsRefCount = 0;
+      await this.clearSlot(SLOT_SCHEDULER_EVENTS);
+      return 0;
+    }
+    const generation = this.nextGeneration(SLOT_SCHEDULER_EVENTS);
+    await this.upsertSlot({
+      type: "subscribe",
+      slotId: SLOT_SCHEDULER_EVENTS,
+      sessionId: "scheduler",
+      generation,
+    });
+    return generation;
+  }
+
   setTerminalSessionPaused(..._args: [string, boolean]) {
     void _args;
     // No-op in native websocket mode. Only the active terminal slot receives live data.
@@ -365,6 +403,9 @@ class AppWebSocketClient {
       case "monitorSystemInfoDetail":
       case "monitorProcessDetail":
         emitToListeners(this.monitorListeners, message);
+        return;
+      case "schedulerEvent":
+        emitToListeners(this.schedulerListeners, message);
         return;
       case "sessionStatus":
         emitToListeners(this.sessionStatusListeners, message);

@@ -56,6 +56,20 @@ export type SessionStatusMessage = {
   detail?: string | null;
 };
 
+export type SchedulerSocketMessage = {
+  type: "schedulerEvent";
+  slotId: "scheduler-events";
+  sessionId: string;
+  generation: number;
+  event: {
+    taskId: string;
+    taskName: string;
+    status: string;
+    message: string;
+    createdAt: number;
+  };
+};
+
 type AuthMessage = {
   type: "auth";
   ok: boolean;
@@ -90,6 +104,7 @@ export type IncomingMessage =
   | TerminalSocketMessage
   | MonitorSocketMessage
   | SessionStatusMessage
+  | SchedulerSocketMessage
   | PongMessage
   | ErrorMessage;
 
@@ -127,12 +142,19 @@ export type SubscribeFrame =
       page?: number;
       pageSize?: number;
       includePortsForCurrentPage?: boolean;
+    }
+  | {
+      type: "subscribe";
+      slotId: "scheduler-events";
+      sessionId: string;
+      generation: number;
     };
 
 export const SLOT_ACTIVE_TERMINAL = "active-terminal-view" as const;
 export const SLOT_WORKSPACE_SUMMARY = "workspace-summary" as const;
 export const SLOT_SYSTEM_INFO_DETAIL = "system-info-detail" as const;
 export const SLOT_PROCESS_MANAGER_DETAIL = "process-manager-detail" as const;
+export const SLOT_SCHEDULER_EVENTS = "scheduler-events" as const;
 
 export function parseIncomingMessage(raw: unknown): IncomingMessage | null {
   if (typeof raw !== "string") return null;

@@ -6,6 +6,7 @@ import { ConfigSync } from "@components/layout/config-sync-effect";
 import { useConfigStore } from "@stores/config/use-config-store";
 import { DesktopWebGuard } from "@components/layout/desktop-web-guard";
 import { AppDialogProvider } from "@components/ui/app-dialog-provider";
+import { ErrorBoundarySkeleton } from "@components/ui/error-boundary";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const hydrateConfig = useConfigStore((state) => state.hydrateConfig);
@@ -31,7 +32,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <AppDialogProvider>
       <ConfigSync />
       <DesktopWebGuard />
-      {children}
+      <ErrorBoundarySkeleton>{children}</ErrorBoundarySkeleton>
       <Toaster
         position="top-center"
         theme={toasterTheme}

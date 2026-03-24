@@ -5,6 +5,7 @@ import { SystemSettingsPanel } from "@components/settings/system-settings-panel"
 import { ThemeSettingsPanel } from "@components/settings/theme-settings-panel";
 import { AiSettingsPanel } from "@components/settings/ai-settings-panel";
 import { TerminalSettingsPanel } from "@components/settings/terminal-settings-panel";
+import { HelpSettingsPanel } from "@components/settings/help-settings-panel";
 
 type SettingsRootScreenProps = {
   pathname: string;
@@ -14,17 +15,22 @@ type SettingsRootScreenProps = {
 
 function resolveSettingsSection(pathname: string): SettingsSection {
   if (pathname.startsWith("/settings/theme")) return "theme";
-  if (pathname.startsWith("/settings/monitor")) return "system";
   if (pathname.startsWith("/settings/ai")) return "ai";
   if (pathname.startsWith("/settings/terminal")) return "terminal";
-  if (pathname.startsWith("/settings/help")) return "system";
+  if (pathname.startsWith("/settings/help")) return "help";
   return "system";
 }
 
 export default function SettingsRootScreen({
   pathname,
+  active = true,
+  preloaded = false,
 }: SettingsRootScreenProps) {
   const activeSection = resolveSettingsSection(pathname);
+
+  if (preloaded && !active) {
+    return null;
+  }
 
   const sectionContent = (() => {
     switch (activeSection) {
@@ -34,6 +40,8 @@ export default function SettingsRootScreen({
         return <AiSettingsPanel />;
       case "terminal":
         return <TerminalSettingsPanel />;
+      case "help":
+        return <HelpSettingsPanel />;
       case "system":
       default:
         return <SystemSettingsPanel />;

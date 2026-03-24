@@ -2,11 +2,16 @@
 
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Bot, HelpCircle, Palette, Settings2, TerminalSquare } from "lucide-react";
+import {
+  Bot,
+  HelpCircle,
+  Palette,
+  Settings2,
+  TerminalSquare,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { motion } from "framer-motion";
 import { cn } from "@utils/cn";
-import { toast } from "sonner";
 import { useTransition } from "@hooks/app/use-animation-config";
 import { useI18n } from "@hooks/app/use-i18n";
 export type SettingsSection =
@@ -27,7 +32,7 @@ const sectionItems: SectionItem[] = [
   { key: "theme", icon: Palette, path: "/settings/theme" },
   { key: "ai", icon: Bot, path: "/settings/ai" },
   { key: "terminal", icon: TerminalSquare, path: "/settings/terminal" },
-  { key: "help", icon: HelpCircle },
+  { key: "help", icon: HelpCircle, path: "/settings/help" },
 ];
 
 export function SettingsShell({
@@ -66,12 +71,10 @@ export function SettingsShell({
   };
 
   const handleSectionClick = (item: SectionItem) => {
-    const sectionText = getSectionText(item.key);
-    if (item.path) {
-      router.push(item.path);
+    if (!item.path) {
       return;
     }
-    toast.info(t("settings.inDev", { name: sectionText.label }));
+    router.push(item.path);
   };
 
   return (

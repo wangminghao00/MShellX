@@ -359,6 +359,7 @@ impl WebSocketService {
                 self.ensure_supervisor(session_id).await?;
                 self.notify_supervisor(session_id).await;
             }
+            RealtimeSubscribeRequest::SchedulerEvents { .. } => {}
         }
 
         Ok(())
@@ -506,5 +507,6 @@ fn describe_subscription_request(request: &RealtimeSubscribeRequest) -> &'static
         RealtimeSubscribeRequest::WorkspaceSummary { .. } => "workspace-summary",
         RealtimeSubscribeRequest::SystemInfoDetail(_) => "system-info-detail",
         RealtimeSubscribeRequest::ProcessManagerDetail(_) => "process-manager-detail",
+        RealtimeSubscribeRequest::SchedulerEvents { .. } => "scheduler-events",
     }
 }

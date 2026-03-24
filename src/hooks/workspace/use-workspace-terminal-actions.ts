@@ -147,7 +147,6 @@ export function useWorkspaceTerminalActions({
       const activeSession = getWorkspaceSessionDescriptor(active);
       if (!activeSession) {
         await connectToTerminal(active.nodeId, active.nodeName, active.nodeIp);
-        toast.success(t("workspace.sessionReconnected"));
         return;
       }
 
@@ -174,7 +173,6 @@ export function useWorkspaceTerminalActions({
           () => undefined,
         );
       }
-      toast.success(t("workspace.sessionReconnected"));
     } catch (error) {
       const message =
         error instanceof Error
@@ -230,7 +228,6 @@ export function useWorkspaceTerminalActions({
             : terminal,
         ),
       );
-      toast.success(t("workspace.sessionDisconnected"));
     } catch (error) {
       const message =
         error instanceof Error

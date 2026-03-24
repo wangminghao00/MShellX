@@ -10,6 +10,7 @@ use tokio_cron_scheduler::{Job, JobScheduler};
 
 use crate::core::runtime_session::EphemeralRemoteExecPort;
 use crate::errors::{AppError, Result};
+use crate::infrastructure::realtime::WebSocketService;
 use crate::services::ConnectionService;
 use crate::types::ConnectionProtocol;
 
@@ -28,6 +29,7 @@ pub struct SchedulerService {
     tasks: Arc<DashMap<String, SchedulerTaskDefinition>>,
     connections: ConnectionService,
     remote_exec: Arc<dyn EphemeralRemoteExecPort>,
+    realtime: WebSocketService,
 }
 
 impl SchedulerService {
@@ -35,6 +37,7 @@ impl SchedulerService {
     pub fn new(
         connections: ConnectionService,
         remote_exec: Arc<dyn EphemeralRemoteExecPort>,
+        realtime: WebSocketService,
     ) -> Self {
         Self {
             scheduler: Arc::new(RwLock::new(None)),
@@ -42,6 +45,7 @@ impl SchedulerService {
             tasks: Arc::new(DashMap::new()),
             connections,
             remote_exec,
+            realtime,
         }
     }
 
@@ -74,14 +78,16 @@ impl SchedulerService {
 
         let connections = self.connections.clone();
         let remote_exec = self.remote_exec.clone();
+        let realtime = self.realtime.clone();
         let task_clone = task.clone();
 
         let job = Job::new_async(task.cron_expression.as_str(), move |_id, _lock| {
             let connections = connections.clone();
             let remote_exec = remote_exec.clone();
+            let realtime = realtime.clone();
             let task = task_clone.clone();
             Box::pin(async move {
-                let _ = execute_task(&connections, remote_exec, &task).await;
+                let _ = execute_task(&connections, remote_exec, &realtime, &task).await;
             })
         })
         .map_err(|error| AppError::Other(format!("Create cron job failed - {error}")))?;
@@ -124,7 +130,7 @@ impl SchedulerService {
             .map(|entry| entry.value().clone())
             .ok_or_else(|| AppError::Other(format!("Task not found: {task_id}")))?;
         self.validate_task_connection(&task)?;
-        execute_task(&self.connections, self.remote_exec.clone(), &task).await
+        execute_task(&self.connections, self.remote_exec.clone(), &self.realtime, &task).await
     }
 
     pub async fn restore_tasks(&self) -> Result<()> {
@@ -152,8 +158,9 @@ impl SchedulerService {
             {
                 let connections = self.connections.clone();
                 let remote_exec = self.remote_exec.clone();
+                let realtime = self.realtime.clone();
                 tokio::spawn(async move {
-                    let _ = execute_task(&connections, remote_exec, &task).await;
+                    let _ = execute_task(&connections, remote_exec, &realtime, &task).await;
                 });
             }
         }

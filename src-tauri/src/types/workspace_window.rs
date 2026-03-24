@@ -162,3 +162,89 @@ pub struct WorkspaceWindowTerminalTabDto {
     pub transfer_state: Option<WorkspaceWindowTabTransferStateDto>,
     pub transfer_intent_id: Option<String>,
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{
+        WorkspaceWindowIntentCreateRequest, WorkspaceWindowIntentKind,
+        WorkspaceWindowLaunchContextDto, WorkspaceWindowTerminalTabDto,
+        WorkspaceWindowTabKindDto, WorkspaceWindowTabStatusDto,
+        WorkspaceWindowTabTransferStateDto,
+    };
+    use crate::types::ConnectionProtocol;
+
+    #[test]
+    fn contract_workspace_window_intent_create_request_serializes_stably() {
+        let request = WorkspaceWindowIntentCreateRequest {
+            kind: WorkspaceWindowIntentKind::TransferTerminalTab,
+            payload: json!({
+                "tabId": 7,
+                "wasActive": true
+            }),
+            preferred_title: Some("Ops Terminal".to_string()),
+        };
+
+        let encoded =
+            serde_json::to_value(request).expect("workspace intent request should encode");
+
+        assert_eq!(encoded["kind"], json!("transferTerminalTab"));
+        assert_eq!(encoded["payload"]["tabId"], json!(7));
+        assert_eq!(encoded["preferredTitle"], json!("Ops Terminal"));
+    }
+
+    #[test]
+    fn contract_workspace_window_launch_context_deserializes_transfer_variant() {
+        let raw = json!({
+            "kind": "transferExistingTerminal",
+            "transferId": "transfer-1"
+        });
+
+        let decoded: WorkspaceWindowLaunchContextDto =
+            serde_json::from_value(raw).expect("launch context should decode");
+
+        match decoded {
+            WorkspaceWindowLaunchContextDto::TransferExistingTerminal { transfer_id } => {
+                assert_eq!(transfer_id, "transfer-1");
+            }
+            other => panic!("expected transferExistingTerminal, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn contract_workspace_window_terminal_tab_serializes_optional_runtime_fields() {
+        let tab = WorkspaceWindowTerminalTabDto {
+            id: 11,
+            node_id: "node-1".to_string(),
+            node_name: "DB".to_string(),
+            node_ip: "10.0.0.8".to_string(),
+            protocol: Some(ConnectionProtocol::Ssh),
+            kind: Some(WorkspaceWindowTabKindDto::Terminal),
+            terminal_session_id: Some("term-1".to_string()),
+            runtime_session_id: None,
+            status: Some(WorkspaceWindowTabStatusDto::Connected),
+            error_message: None,
+            cwd_path: Some("/srv/app".to_string()),
+            home_path: Some("/home/demo".to_string()),
+            last_health_check_at: Some(100),
+            last_connected_at: Some(90),
+            recovery_attempts: Some(1),
+            search: None,
+            command_history: None,
+            ui_paused: Some(false),
+            viewer_attached: Some(false),
+            transfer_state: Some(WorkspaceWindowTabTransferStateDto::Idle),
+            transfer_intent_id: None,
+        };
+
+        let encoded = serde_json::to_value(tab).expect("terminal tab should encode");
+
+        assert_eq!(encoded["id"], json!(11));
+        assert_eq!(encoded["protocol"], json!("ssh"));
+        assert_eq!(encoded["kind"], json!("terminal"));
+        assert_eq!(encoded["status"], json!("connected"));
+        assert_eq!(encoded["cwdPath"], json!("/srv/app"));
+        assert_eq!(encoded["transferState"], json!("idle"));
+    }
+}

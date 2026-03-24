@@ -30,20 +30,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Lint
-        run: pnpm lint
-
-      - name: Check Architecture
-        run: pnpm check:arch
-
-      - name: Check I18n
-        run: pnpm check:i18n
-
-      - name: Check Frontend Lines
-        run: pnpm check:lines:frontend
-
-      - name: Build Web
-        run: pnpm build:web
+      - name: Frontend Quality Gates
+        run: pnpm check:quality:web
 
   tauri-quality:
     name: Tauri Quality
@@ -75,11 +63,5 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Check Tauri Lines
-        run: pnpm check:lines:tauri
-
-      - name: Cargo Check
-        run: cargo check --manifest-path src-tauri/Cargo.toml
-
-      - name: Scheduler Tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml scheduler_
+      - name: Tauri Quality Gates
+        run: pnpm check:quality:tauri

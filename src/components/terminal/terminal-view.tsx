@@ -5,6 +5,7 @@ import { useConfigStore } from "@stores/config/use-config-store";
 import { DEFAULT_CONFIG } from "@models/config";
 import { appWebSocketClient } from "@services/client/app-websocket-client";
 import { cn } from "@utils/cn";
+import { useI18n } from "@hooks/app/use-i18n";
 import { useShallow } from "zustand/react/shallow";
 import {
   getTerminalFrameClasses,
@@ -48,6 +49,7 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
   onCdCommand,
   onSessionMissing,
 }: TerminalViewProps, ref) {
+  const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const terminalRef = useRef<XtermLike | null>(null);
   const fitAddonRef = useRef<FitAddonLike | null>(null);
@@ -535,12 +537,12 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
                 )}
                 <span>
                   {connectionStatus === "connecting"
-                    ? "Opening shell session..."
+                    ? t("workspace.shellOpening")
                     : connectionStatus === "reconnecting"
-                      ? "Reconnecting shell session..."
+                      ? t("workspace.shellReconnecting")
                       : connectionStatus === "degraded"
-                        ? "Connection health degraded..."
-                        : "Shell session encountered an error."}
+                        ? t("workspace.shellDegraded")
+                        : t("workspace.shellError")}
                 </span>
               </div>
             </div>

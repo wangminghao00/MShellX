@@ -1,5 +1,4 @@
 export const SYSTEM_TOPICS = {
-  scheduler: "system-scheduler",
   ssh: "system-ssh",
   sftp: "system-sftp",
 } as const;

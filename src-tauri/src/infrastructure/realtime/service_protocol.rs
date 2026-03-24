@@ -6,6 +6,7 @@ use tokio::sync::{mpsc, watch};
 use tokio::time::Duration;
 
 use crate::core::terminal::{TerminalEventPayload, TerminalEventSnapshot};
+use crate::services::scheduler::SchedulerTaskEvent;
 use crate::types::{ProcessDetailPage, SystemInfoSnapshot};
 
 pub(super) const WS_AUTH_TIMEOUT: Duration = Duration::from_secs(5);
@@ -13,6 +14,7 @@ pub(super) const SLOT_ACTIVE_TERMINAL_VIEW: &str = "active-terminal-view";
 pub(super) const SLOT_WORKSPACE_SUMMARY: &str = "workspace-summary";
 pub(super) const SLOT_SYSTEM_INFO_DETAIL: &str = "system-info-detail";
 pub(super) const SLOT_PROCESS_MANAGER_DETAIL: &str = "process-manager-detail";
+pub(super) const SLOT_SCHEDULER_EVENTS: &str = "scheduler-events";
 pub(super) const TERMINAL_HISTORY_LINE_LIMIT: usize = 500;
 
 #[derive(Debug, Clone)]
@@ -245,6 +247,8 @@ pub(super) enum RealtimeSubscribeRequest {
     SystemInfoDetail(RealtimeMonitorDetailRequest),
     #[serde(rename = "process-manager-detail")]
     ProcessManagerDetail(RealtimeMonitorDetailRequest),
+    #[serde(rename = "scheduler-events")]
+    SchedulerEvents { session_id: String, generation: u64 },
 }
 
 impl RealtimeSubscribeRequest {
@@ -254,6 +258,7 @@ impl RealtimeSubscribeRequest {
             Self::WorkspaceSummary { .. } => SLOT_WORKSPACE_SUMMARY,
             Self::SystemInfoDetail(_) => SLOT_SYSTEM_INFO_DETAIL,
             Self::ProcessManagerDetail(_) => SLOT_PROCESS_MANAGER_DETAIL,
+            Self::SchedulerEvents { .. } => SLOT_SCHEDULER_EVENTS,
         }
     }
 
@@ -264,6 +269,7 @@ impl RealtimeSubscribeRequest {
             Self::SystemInfoDetail(request) | Self::ProcessManagerDetail(request) => {
                 &request.session_id
             }
+            Self::SchedulerEvents { session_id, .. } => session_id,
         }
     }
 
@@ -274,6 +280,7 @@ impl RealtimeSubscribeRequest {
             Self::SystemInfoDetail(request) | Self::ProcessManagerDetail(request) => {
                 request.generation
             }
+            Self::SchedulerEvents { generation, .. } => *generation,
         }
     }
 }
@@ -335,10 +342,78 @@ pub(super) enum RealtimeServerMessage {
         status: String,
         detail: Option<String>,
     },
+    SchedulerEvent {
+        slot_id: String,
+        session_id: String,
+        generation: u64,
+        event: SchedulerTaskEvent,
+    },
     Pong {
         ts: u64,
     },
     Error {
         message: String,
     },
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{
+        RealtimeServerMessage, RealtimeSubscribeRequest, SLOT_SCHEDULER_EVENTS,
+    };
+    use crate::services::scheduler::SchedulerTaskEvent;
+
+    #[test]
+    fn scheduler_events_slot_metadata_stays_stable() {
+        let request = RealtimeSubscribeRequest::SchedulerEvents {
+            session_id: "scheduler".to_string(),
+            generation: 9,
+        };
+
+        assert_eq!(request.slot_id(), SLOT_SCHEDULER_EVENTS);
+        assert_eq!(request.session_id(), "scheduler");
+        assert_eq!(request.generation(), 9);
+    }
+
+    #[test]
+    fn contract_scheduler_events_subscribe_request_deserializes_stably() {
+        let request: RealtimeSubscribeRequest = serde_json::from_value(json!({
+            "slotId": "scheduler-events",
+            "sessionId": "scheduler",
+            "generation": 4
+        }))
+        .expect("scheduler subscribe should decode");
+
+        assert_eq!(request.slot_id(), "scheduler-events");
+        assert_eq!(request.session_id(), "scheduler");
+        assert_eq!(request.generation(), 4);
+    }
+
+    #[test]
+    fn contract_scheduler_event_server_message_serializes_stably() {
+        let message = RealtimeServerMessage::SchedulerEvent {
+            slot_id: "scheduler-events".to_string(),
+            session_id: "scheduler".to_string(),
+            generation: 12,
+            event: SchedulerTaskEvent {
+                task_id: "task-1".to_string(),
+                task_name: "Nightly".to_string(),
+                status: "running".to_string(),
+                message: "Task started".to_string(),
+                created_at: 123,
+            },
+        };
+
+        let encoded =
+            serde_json::to_value(message).expect("scheduler server message should encode");
+
+        assert_eq!(encoded["type"], json!("schedulerEvent"));
+        assert_eq!(encoded["slotId"], json!("scheduler-events"));
+        assert_eq!(encoded["sessionId"], json!("scheduler"));
+        assert_eq!(encoded["generation"], json!(12));
+        assert_eq!(encoded["event"]["taskId"], json!("task-1"));
+        assert_eq!(encoded["event"]["status"], json!("running"));
+    }
 }

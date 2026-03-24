@@ -69,6 +69,7 @@ function ConnectionsPageContent({
   const handledIntentRef = useRef<string | null>(null);
 
   const [nodes, setNodes] = useState<ConnectionNode[]>([]);
+  const [nodesLoaded, setNodesLoaded] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedNodeDetails, setSelectedNodeDetails] = useState<ConnectionNode | null>(null);
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
@@ -133,6 +134,7 @@ function ConnectionsPageContent({
       return;
     }
     let cancelled = false;
+    setNodesLoaded(false);
 
     const load = async () => {
       try {
@@ -142,6 +144,10 @@ function ConnectionsPageContent({
       } catch (error) {
         if (!cancelled) {
           toast.error(error instanceof Error ? error.message : labels.invalidImport);
+        }
+      } finally {
+        if (!cancelled) {
+          setNodesLoaded(true);
         }
       }
     };
@@ -357,38 +363,55 @@ function ConnectionsPageContent({
     }
 
     const folderId = searchParams.get("folderId");
-    const fingerprint = `${intent}:${folderId ?? ""}`;
+    const nodeId = searchParams.get("nodeId");
+    const fingerprint = `${intent}:${folderId ?? ""}:${nodeId ?? ""}`;
     if (handledIntentRef.current === fingerprint) {
       return;
     }
 
-    handledIntentRef.current = fingerprint;
+    if (intent !== "import" && !nodesLoaded) {
+      return;
+    }
 
     if (intent === "new-config") {
+      handledIntentRef.current = fingerprint;
       openCreateConfig(folderId);
       router.replace("/connections");
       return;
     }
 
     if (intent === "edit-config") {
-      const nodeId = searchParams.get("nodeId");
       if (!nodeId) {
+        handledIntentRef.current = fingerprint;
         router.replace("/connections");
         return;
       }
       const candidate = nodeMap.get(nodeId) ?? null;
       if (candidate && isConfigNode(candidate)) {
+        handledIntentRef.current = fingerprint;
         openEditNode(candidate);
+        router.replace("/connections");
+        return;
       }
+      handledIntentRef.current = fingerprint;
       router.replace("/connections");
       return;
     }
 
     if (intent === "import") {
+      handledIntentRef.current = fingerprint;
       setTimeout(() => importInputRef.current?.click(), 0);
       router.replace("/connections");
     }
-  }, [active, nodeMap, openCreateConfig, openEditNode, router, searchParams]);
+  }, [
+    active,
+    nodeMap,
+    nodesLoaded,
+    openCreateConfig,
+    openEditNode,
+    router,
+    searchParams,
+  ]);
 
   return (
     <>

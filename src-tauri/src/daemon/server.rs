@@ -46,11 +46,6 @@ pub fn run_backend_daemon() -> Result<()> {
         .map_err(|error| AppError::Other(format!("Create backend runtime failed: {error}")))?;
 
     let context = Arc::new(DaemonContext::new()?);
-    runtime.block_on(async {
-        context.start().await?;
-        context.scheduler().restore_tasks().await
-    })?;
-
     let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|error| {
         AppError::Other(format!("Bind backend daemon listener failed: {error}"))
     })?;
@@ -79,6 +74,20 @@ pub fn run_backend_daemon() -> Result<()> {
 
     let leases = WindowLeaseRegistry::new(WINDOW_LEASE_STARTUP_GRACE);
     let runtime_handle = runtime.handle().clone();
+    let bootstrap_context = context.clone();
+    runtime_handle.spawn(async move {
+        if let Err(error) = bootstrap_context.start().await {
+            log::error!("Backend daemon context start failed: {}", error);
+            return;
+        }
+        if let Err(error) = bootstrap_context.scheduler().restore_tasks().await {
+            bootstrap_context.logging().inner().log_with_source(
+                log::Level::Warn,
+                "scheduler-recovery",
+                &format!("Restore scheduler tasks failed: {error}"),
+            );
+        }
+    });
 
     loop {
         leases.reap_expired();

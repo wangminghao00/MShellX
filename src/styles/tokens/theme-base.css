@@ -83,8 +83,8 @@
   --z-tooltip: 1070;
 
   /* ============ 表单语义色 ============ */
-  --theme-form-label: var(--theme-text-secondary);
-  --theme-form-helper: var(--theme-text-tertiary);
+  --theme-form-label: color-mix(in srgb, var(--theme-text-primary) 88%, var(--theme-accent-primary) 12%);
+  --theme-form-helper: color-mix(in srgb, var(--theme-text-secondary) 88%, var(--theme-text-primary) 12%);
   --theme-form-required: var(--theme-warning);
 }
 

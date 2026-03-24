@@ -49,7 +49,7 @@ function buildToolRequest(
   pageId: string,
   pathname: string | null,
   sourceText?: string,
-): AIAssistantToolRequest {
+): AIAssistantToolRequest | null {
   if (name === "readPageContent") {
     return {
       name,
@@ -98,13 +98,17 @@ function buildToolRequest(
     };
   }
 
-  return {
-    name,
-    payload: {
-      target: "draft",
-      value: text || "AI draft update request.",
-    },
-  };
+  if (text) {
+    return {
+      name,
+      payload: {
+        target: "draft",
+        value: text,
+      },
+    };
+  }
+
+  return null;
 }
 
 function shouldTriggerApplyChanges(text: string): boolean {
@@ -119,7 +123,7 @@ function shouldTriggerApplyChanges(text: string): boolean {
 
 export function GlobalAIAssistantPanel() {
   const pathname = usePathname();
-  const { t } = useI18n();
+  const { t, isEnglish } = useI18n();
   const windowState = useAIAssistantStore((state) => state.window);
   const messages = useAIAssistantStore((state) => state.messages);
   const context = useAIAssistantStore((state) => state.context);
@@ -233,9 +237,17 @@ export function GlobalAIAssistantPanel() {
   const runNamedTool = useCallback(
     (name: AIAssistantToolName, sourceText?: string) => {
       const request = buildToolRequest(name, pageId, pathname, sourceText);
+      if (!request) {
+        pushSystemMessage(
+          isEnglish
+            ? "Apply Changes needs a concrete local action, such as: enable ai, disable ai, or model gpt-5."
+            : "“应用变更”需要明确的本地动作，例如：enable ai、disable ai，或 model gpt-5。",
+        );
+        return;
+      }
       void runToolRequest(request, sourceText);
     },
-    [pageId, pathname, runToolRequest],
+    [isEnglish, pageId, pathname, pushSystemMessage, runToolRequest],
   );
 
   const onSend = useCallback(

@@ -1,7 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { ConnectionConfigDraft, VncAdvancedOptionValue } from "@models/connections/connection-types";
+import type {
+  ConnectionConfigDraft,
+  VncAdvancedOptionValue,
+} from "@models/connections/connection-types";
 import {
   VNC_EXPERT_CATALOG_V1,
   coerceVncCatalogValue,
@@ -13,19 +16,34 @@ import type { DraftSetter, SectionId } from "./shared";
 export const ENCRYPTION_POLICY_OPTIONS = [
   { value: "serverChoice", en: "Let VNC server choose", zh: "由 VNC 服务器决定" },
   { value: "alwaysMaximum", en: "Always maximum", zh: "始终最高加密" },
-  { value: "alwaysOn", en: "Always on", zh: "濮嬬粓鍚敤鍔犲瘑" },
-  { value: "preferOn", en: "Prefer on", zh: "浼樺厛鍚敤鍔犲瘑" },
-  { value: "preferOff", en: "Prefer off", zh: "浼樺厛鍏抽棴鍔犲瘑" },
+  { value: "alwaysOn", en: "Always on", zh: "始终启用加密" },
+  { value: "preferOn", en: "Prefer on", zh: "优先启用加密" },
+  { value: "preferOff", en: "Prefer off", zh: "优先关闭加密" },
 ] as const;
 
 export const AUTH_MODE_OPTIONS = [
-  { value: "auto", en: "Auto", zh: "鑷姩" },
-  { value: "vncPassword", en: "Password", zh: "仅密码" },
-  { value: "userPass", en: "Username + Password", zh: "用户名 + 密码" },
-  { value: "none", en: "No authentication", zh: "鏃犻渶璁よ瘉" },
-  { value: "sso", en: "Single sign-on", zh: "鍗曠偣鐧诲綍" },
-  { value: "smartcard", en: "Smartcard / certificate", zh: "鏅鸿兘鍗?/ 璇佷功" },
+  { value: "auto", en: "Auto", zh: "自动", available: true },
+  { value: "vncPassword", en: "Password", zh: "仅密码", available: true },
+  { value: "userPass", en: "Username + Password", zh: "用户名 + 密码", available: true },
+  { value: "none", en: "No authentication", zh: "无需认证", available: true },
+  { value: "sso", en: "Single sign-on", zh: "单点登录", available: false },
+  {
+    value: "smartcard",
+    en: "Smartcard / certificate",
+    zh: "智能卡 / 证书",
+    available: false,
+  },
 ] as const;
+
+const SUPPORTED_VNC_AUTH_MODES = new Set<ConnectionConfigDraft["vncAuthMode"]>(
+  AUTH_MODE_OPTIONS.filter((item) => item.available).map(
+    (item) => item.value as ConnectionConfigDraft["vncAuthMode"],
+  ),
+);
+
+export function isSupportedVncAuthMode(value: ConnectionConfigDraft["vncAuthMode"]) {
+  return SUPPORTED_VNC_AUTH_MODES.has(value);
+}
 
 export function parseVncLabels(value: string): string[] {
   return value
@@ -153,13 +171,14 @@ export function useVncEditorState(args: {
       ? "expert"
       : "general";
 
-  const showUsername = draft.vncAuthMode === "auto" || draft.vncAuthMode === "userPass";
+  const resolvedAuthMode = isSupportedVncAuthMode(draft.vncAuthMode)
+    ? draft.vncAuthMode
+    : "auto";
+  const showUsername = resolvedAuthMode === "auto" || resolvedAuthMode === "userPass";
   const showPassword =
-    draft.vncAuthMode === "auto" ||
-    draft.vncAuthMode === "vncPassword" ||
-    draft.vncAuthMode === "userPass";
-  const showAuthPlaceholder =
-    draft.vncAuthMode === "sso" || draft.vncAuthMode === "smartcard";
+    resolvedAuthMode === "auto" ||
+    resolvedAuthMode === "vncPassword" ||
+    resolvedAuthMode === "userPass";
 
   return {
     filterKeyword,
@@ -173,8 +192,9 @@ export function useVncEditorState(args: {
     selectedParameter,
     setSelectedParameter,
     activeTab,
+    resolvedAuthMode,
     showUsername,
     showPassword,
-    showAuthPlaceholder,
+    showUnsupportedAuthModeNotice: resolvedAuthMode !== draft.vncAuthMode,
   };
 }

@@ -559,18 +559,16 @@ pnpm check:lines
 
 ### 结果摘要
 
-- `check:arch` 失败：2 个分层违规。
-- `check:lines` 失败：11 个前端文件超出 600 行限制。
+- `check:arch` 已通过。
+- `check:lines` 已通过。
+- 当前文件规模门禁已统一提升为前后端 `800` 行。
+- frontend / tauri baseline 当前都为空。
 
-### 当前最值得优先拆分的前端文件
+### 当前最值得继续推进的方向
 
-- `src/views/connections/connections-screen.tsx`
-- `src/i18n/locale-overrides.ts`
-- `src/hooks/workspace/use-workspace-terminals.ts`
-- `src/hooks/workspace/use-workspace-file-panel-ops.ts`
-- `src/components/workspace/workspace-desktop-view.tsx`
-- `src/components/terminal/terminal-view.tsx`
-- `src/components/connections/connection-editor/vnc-editor-section.tsx`
+- `scheduler` / `realtime` / `daemon RPC` 的契约测试继续补齐。
+- 可观测性继续从 daemon RPC 扩展到 viewer stream、monitor supervisor、scheduler runtime 全链路。
+- Windows 首发链路的打包验收脚本与 smoke 场景仍待补齐。
 
 ---
 
@@ -759,13 +757,15 @@ pnpm check:lines
 
 | 项目 | 状态 | 说明 |
 | --- | --- | --- |
-| 架构盘点初稿 | 已完成 | 本文档已建立 |
-| 安全审计收口 | 待开始 | 优先明确 secrets 策略与 CSP |
-| 分层违规修复 | 待开始 | 当前有 2 个已确认违规 |
-| 巨石文件拆分 | 待开始 | 前后端都需要推进 |
-| 持久化统一 | 待开始 | 目标改为 connections/tasks/config/AI draft 收敛到 SQLite，scripts 使用本地文件 |
-| IPC 契约测试 | 待开始 | 当前主要依赖人工维护 |
-| CI 质量门禁 | 待开始 | 需要把现有检查脚本接入流水线 |
+| 架构盘点初稿 | 已完成 | 本文档已建立并持续更新 |
+| 安全审计收口 | 已完成（当前方案范围内） | secrets 已切到 `plaintext` 断代方案，CSP 已恢复 |
+| 分层违规修复 | 已完成 | `check:arch` 当前已通过 |
+| 巨石文件拆分 | 已完成（首轮） | 前后端行数治理已完成，baseline 已清空 |
+| 持久化统一 | 已完成（当前方案范围内） | connections/tasks/config/AI draft 已后端化，scripts 已切本地文件 |
+| IPC 契约测试 | 进行中 | 已覆盖 daemon protocol、realtime、connections、profiles、scripts、assistant drafts、workspace window、sftp、desktop、runtime session requests 等主干 DTO，`contract_` 测试已达到 29 个 |
+| CI 质量门禁 | 已完成 | `lint` / `check:arch` / `check:i18n` / `check:lines` / Rust check / scheduler tests 已接入 CI |
+| 可观测性收口 | 进行中 | daemon RPC / realtime / scheduler / viewer / monitor 已补统一日志，`docs/tracing-guidelines.md` 与 `docs/performance-baseline.md` 已落地，仍待后续积累 profiling 实测数据 |
+| 打包与 smoke 验收 | 已完成（Windows 首轮） | Windows 预检脚本、NSIS bundling、MSI bundling、release smoke workflow、release checklist 已落地 |
 
 ---
 

@@ -1,11 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { motion } from "framer-motion";
-import { Cpu, HardDrive, Search, Trash2, Zap } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Copy, Cpu, RefreshCw, Search, Trash2 } from "lucide-react";
 import { Button } from "@components/ui/button";
 import { Input } from "@components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@components/ui/select";
 import type { ProcessInfo } from "@hooks/runtime/use-system-monitor";
 import { cn } from "@utils/cn";
 
@@ -23,9 +29,11 @@ function formatBytes(value: number) {
 
 type SortKey = "cpu" | "memory" | "pid" | "name";
 type StatusFilter = "all" | "running" | "sleeping" | "zombie";
+type TranslateFn = (key: string, params?: Record<string, string | number>) => string;
 
 type DetailPage = {
   total: number;
+  pageSize?: number;
   stats: {
     running: number;
     sleeping: number;
@@ -34,10 +42,12 @@ type DetailPage = {
     memoryHeavy: number;
     avgCpu: number;
     totalMemory: number;
-  };
+  } | null;
 } | null;
 
 type ProcessManagerPanelProps = {
+  t: TranslateFn;
+  isEnglish: boolean;
   processes: ProcessInfo[];
   detailPage: DetailPage;
   query: string;
@@ -52,42 +62,54 @@ type ProcessManagerPanelProps = {
   onPageChange: (value: number) => void;
   onRefresh: () => void;
   onKill: (pid: number) => Promise<boolean>;
-  sessionMeta?: {
-    nodeName?: string;
-    nodeIp?: string;
-    sessionId?: string;
-  };
 };
 
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-}: {
-  icon: typeof Cpu;
-  label: string;
-  value: string | number;
-}) {
+type ProcessRowContextMenu = {
+  x: number;
+  y: number;
+  anchorX: number;
+  anchorY: number;
+  process: ProcessInfo & { displayName: string };
+} | null;
+
+function statusBadgeClass(status: string) {
+  const normalized = status.trim().toLowerCase();
+  if (normalized === "running") {
+    return "border-[color:color-mix(in_srgb,var(--theme-success)_36%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-success)_12%,transparent)] text-[color:var(--theme-success)]";
+  }
+  if (normalized === "sleeping") {
+    return "border-[color:color-mix(in_srgb,var(--theme-warning)_36%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-warning)_12%,transparent)] text-[color:var(--theme-warning)]";
+  }
+  if (normalized === "zombie") {
+    return "border-[color:color-mix(in_srgb,var(--theme-error)_36%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-error)_12%,transparent)] text-[color:var(--theme-error)]";
+  }
+  return "border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] text-[color:var(--theme-text-secondary)]";
+}
+
+function compactMetric(label: string, value: string) {
   return (
-    <div className="app-interactive-surface app-surface-card rounded-[24px] p-3.5 text-sm">
-      <div className="mb-2 flex items-center gap-2 text-sm tracking-[0.16em] text-[color:var(--theme-text-secondary)]">
-        <Icon className="h-3.5 w-3.5" />
-        {label}
-      </div>
-      <div className="text-sm font-semibold text-[color:var(--theme-text-primary)]">{value}</div>
+    <div className="inline-flex items-center gap-2 rounded-full border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_68%,transparent)] px-3 py-1 text-[11px] text-[color:var(--theme-text-secondary)]">
+      <span>{label}</span>
+      <span className="font-medium text-[color:var(--theme-text-primary)]">{value}</span>
     </div>
   );
 }
 
-function statusBadgeClass(status: string) {
-  const normalized = status.trim().toLowerCase();
-  if (normalized === "running") return "border-[color:color-mix(in_srgb,var(--theme-success)_36%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-success)_14%,var(--theme-bg-secondary)_86%)] text-[color:var(--theme-success)]";
-  if (normalized === "sleeping") return "border-[color:color-mix(in_srgb,var(--theme-warning)_36%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-warning)_14%,var(--theme-bg-secondary)_86%)] text-[color:var(--theme-warning)]";
-  if (normalized === "zombie") return "border-[color:color-mix(in_srgb,var(--theme-error)_36%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-error)_14%,var(--theme-bg-secondary)_86%)] text-[color:var(--theme-error)]";
-  return "border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] text-[color:var(--theme-text-secondary)]";
+function resolvePrimaryProcessName(process: ProcessInfo, isEnglish: boolean) {
+  const name = process.name.trim();
+  if (name) return name;
+
+  const command = process.command.trim();
+  if (command) {
+    return command.split(/\s+/)[0] ?? command;
+  }
+
+  return isEnglish ? `Process ${process.pid}` : `进程 ${process.pid}`;
 }
 
 export function WorkspaceProcessManagerPanel({
+  t,
+  isEnglish,
   processes,
   detailPage,
   query,
@@ -105,12 +127,90 @@ export function WorkspaceProcessManagerPanel({
 }: ProcessManagerPanelProps) {
   const [queryInput, setQueryInput] = useState(query);
   const [busyPid, setBusyPid] = useState<number | null>(null);
-  const pageSize = 20;
+  const [contextMenu, setContextMenu] = useState<ProcessRowContextMenu>(null);
+  const contextMenuRef = useRef<HTMLDivElement | null>(null);
+  const pageSize = detailPage?.pageSize ?? 20;
   const totalPages = Math.max(1, Math.ceil((detailPage?.total ?? 0) / pageSize));
 
   useEffect(() => {
     setQueryInput(query);
   }, [query]);
+
+  useEffect(() => {
+    const trimmed = queryInput.trim();
+    if (trimmed === query.trim()) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      onQueryChange(trimmed);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [onQueryChange, query, queryInput]);
+
+  useEffect(() => {
+    if (!contextMenu) return;
+
+    const closeMenu = () => setContextMenu(null);
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setContextMenu(null);
+      }
+    };
+
+    window.addEventListener("mousedown", closeMenu);
+    window.addEventListener("blur", closeMenu);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", closeMenu);
+      window.removeEventListener("blur", closeMenu);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [contextMenu]);
+
+  useLayoutEffect(() => {
+    if (!contextMenu || !contextMenuRef.current) {
+      return;
+    }
+
+    const rect = contextMenuRef.current.getBoundingClientRect();
+    const margin = 12;
+    const rightPreferred = contextMenu.anchorX + 6;
+    const leftFallback = contextMenu.anchorX - rect.width - 6;
+    const bottomPreferred = contextMenu.anchorY + 6;
+    const topFallback = contextMenu.anchorY - rect.height - 6;
+
+    const nextX =
+      rightPreferred + rect.width + margin <= window.innerWidth
+        ? rightPreferred
+        : leftFallback >= margin
+          ? leftFallback
+          : Math.max(
+              margin,
+              Math.min(rightPreferred, window.innerWidth - rect.width - margin),
+            );
+
+    const nextY =
+      bottomPreferred + rect.height + margin <= window.innerHeight
+        ? bottomPreferred
+        : topFallback >= margin
+          ? topFallback
+          : Math.max(
+              margin,
+              Math.min(bottomPreferred, window.innerHeight - rect.height - margin),
+            );
+
+    if (nextX !== contextMenu.x || nextY !== contextMenu.y) {
+      setContextMenu((prev) =>
+        prev
+          ? {
+              ...prev,
+              x: nextX,
+              y: nextY,
+            }
+          : prev,
+      );
+    }
+  }, [contextMenu]);
 
   const handleSort = (key: SortKey) => {
     onPageChange(1);
@@ -124,8 +224,22 @@ export function WorkspaceProcessManagerPanel({
 
   const renderSortHint = (key: SortKey) => {
     if (sortKey !== key) return null;
-    return <span className="ml-1 text-[10px] text-[color:var(--theme-text-secondary)]">{sortDirection === "asc" ? "↑" : "↓"}</span>;
+    return (
+      <span className="ml-1 text-[10px] text-[color:var(--theme-text-secondary)]">
+        {sortDirection === "asc" ? "↑" : "↓"}
+      </span>
+    );
   };
+
+  const applyQuickFilter = useCallback(
+    (value: string) => {
+      const next = value.trim();
+      setQueryInput(next);
+      onPageChange(1);
+      onQueryChange(next);
+    },
+    [onPageChange, onQueryChange],
+  );
 
   const handleKill = useCallback(
     async (pid: number) => {
@@ -139,154 +253,234 @@ export function WorkspaceProcessManagerPanel({
     [onKill],
   );
 
-  return (
-    <div className="flex h-full flex-col gap-4">
-      <motion.div
-        initial={{ opacity: 0, y: 6 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.18, ease: "easeOut" }}
-        className="shrink-0 grid gap-3 md:grid-cols-2 xl:grid-cols-3"
-      >
-        <StatCard icon={Zap} label="活跃进程" value={detailPage?.stats.running ?? 0} />
-        <StatCard icon={Cpu} label="平均 CPU" value={`${(detailPage?.stats.avgCpu ?? 0).toFixed(1)}%`} />
-        <StatCard icon={HardDrive} label="内存占用" value={formatBytes(detailPage?.stats.totalMemory ?? 0)} />
-      </motion.div>
+  const rows = useMemo(
+    () =>
+      processes.map((process) => ({
+        ...process,
+        displayName: resolvePrimaryProcessName(process, isEnglish),
+      })),
+    [isEnglish, processes],
+  );
 
-      <div className="min-h-0 flex-1 overflow-y-auto pr-1">
-        <div className="flex items-center gap-3">
-          <label className="relative block flex-1">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[color:var(--theme-text-secondary)]" />
+  const statusOptions: Array<{ value: StatusFilter; label: string }> = [
+    { value: "all", label: t("workspace.statusAll") },
+    { value: "running", label: t("workspace.statusRunning") },
+    { value: "sleeping", label: t("workspace.statusSleeping") },
+    { value: "zombie", label: t("workspace.statusZombie") },
+  ];
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="shrink-0 border-b border-[color:var(--theme-border-primary)] pb-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="relative min-w-[16rem] flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[color:var(--theme-text-secondary)]" />
             <Input
               value={queryInput}
               onChange={(event) => setQueryInput(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  onPageChange(1);
-                  onQueryChange(queryInput.trim());
-                }
-              }}
-              className="h-10 rounded-xl border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_78%,transparent)] pl-9 text-xs"
-              placeholder="搜索进程名称 / PID（回车执行）"
+              placeholder={t("workspace.searchProcessFull")}
+              className="h-9 pl-9 text-xs"
             />
           </label>
 
-          <div className="w-[88px] shrink-0">
-            <Select value={statusFilter as StatusFilter} onValueChange={(value) => {
-              onPageChange(1);
-              onStatusFilterChange(value);
-            }}>
-              <SelectTrigger className="h-10 w-full border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_78%,transparent)] text-xs">
-                <SelectValue placeholder="状态筛选" />
+          <div className="w-[8.5rem] shrink-0">
+            <Select
+              value={statusFilter as StatusFilter}
+              onValueChange={(value) => {
+                onPageChange(1);
+                onStatusFilterChange(value);
+              }}
+            >
+              <SelectTrigger className="h-9 text-xs">
+                <SelectValue placeholder={t("workspace.statusFilter")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">全部</SelectItem>
-                <SelectItem value="running">运行中</SelectItem>
-                <SelectItem value="sleeping">休眠</SelectItem>
-                <SelectItem value="zombie">僵尸</SelectItem>
+                {statusOptions.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
 
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
             onClick={onRefresh}
-            className="h-10 rounded-xl border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] px-3 text-[color:var(--theme-text-secondary)]"
+            className="h-9 rounded-lg px-3 text-xs"
           >
-            刷新
+            <RefreshCw className="h-3.5 w-3.5" />
+            {t("workspace.refresh")}
           </Button>
         </div>
 
-        <div className="mt-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="text-sm font-semibold text-[color:var(--theme-text-primary)]">进程列表</div>
-            <div className="text-[11px] text-[color:var(--theme-text-secondary)]">
-              第 {page} / {totalPages} 页
-            </div>
-          </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {compactMetric(isEnglish ? "Total" : "总数", `${detailPage?.total ?? 0}`)}
+          {compactMetric(isEnglish ? "Running" : "运行中", `${detailPage?.stats?.running ?? 0}`)}
+          {compactMetric(isEnglish ? "Sleeping" : "休眠", `${detailPage?.stats?.sleeping ?? 0}`)}
+          {compactMetric(t("workspace.avgCpu"), `${(detailPage?.stats?.avgCpu ?? 0).toFixed(1)}%`)}
+          {compactMetric(t("workspace.memoryUsageTotal"), formatBytes(detailPage?.stats?.totalMemory ?? 0))}
+        </div>
+      </div>
 
-          <div className="mb-2 hidden grid-cols-[0.6fr_1.4fr_0.7fr_0.8fr_0.9fr_0.4fr] gap-3 px-1.5 text-[11px] tracking-[0.14em] text-[color:var(--theme-text-secondary)] md:grid">
-            <button type="button" onClick={() => handleSort("pid")} className="inline-flex items-center justify-center">
-              PID{renderSortHint("pid")}
-            </button>
-            <button type="button" onClick={() => handleSort("name")} className="inline-flex items-center justify-center">
-              进程{renderSortHint("name")}
-            </button>
-            <button type="button" onClick={() => handleSort("cpu")} className="inline-flex items-center justify-center">
-              CPU{renderSortHint("cpu")}
-            </button>
-            <button type="button" onClick={() => handleSort("memory")} className="inline-flex items-center justify-center">
-              内存{renderSortHint("memory")}
-            </button>
-            <span className="text-center">端口</span>
-            <span className="text-center">操作</span>
-          </div>
+      <div className="relative mt-3 min-h-0 flex-1 overflow-hidden rounded-xl border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_52%,transparent)]">
+        <div className="grid grid-cols-[minmax(0,3.3fr)_88px_92px_110px_38px] items-center gap-3 border-b border-[color:var(--theme-border-primary)] px-4 py-2 text-[11px] font-medium uppercase tracking-[0.12em] text-[color:var(--theme-text-secondary)]">
+          <button type="button" onClick={() => handleSort("name")} className="text-left">
+            {isEnglish ? "Process" : "进程"}{renderSortHint("name")}
+          </button>
+          <button type="button" onClick={() => handleSort("pid")} className="text-left">
+            PID{renderSortHint("pid")}
+          </button>
+          <button type="button" onClick={() => handleSort("cpu")} className="text-left">
+            CPU{renderSortHint("cpu")}
+          </button>
+          <button type="button" onClick={() => handleSort("memory")} className="text-left">
+            {isEnglish ? "Memory" : "内存"}{renderSortHint("memory")}
+          </button>
+          <span className="w-full text-center">{isEnglish ? "Ports" : "端口"}</span>
+        </div>
 
-          {processes.length > 0 ? (
-            processes.map((processItem) => (
-              <motion.div
-                key={`${processItem.pid}-${processItem.name}`}
-                initial={{ opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.15 }}
-                className="app-interactive-surface app-surface-card grid grid-cols-[0.6fr_1.4fr_0.7fr_0.8fr_0.9fr_0.4fr] items-center gap-3 rounded-2xl px-3.5 py-3 text-xs"
+        <div className="min-h-0 overflow-auto">
+          {rows.length > 0 ? (
+            rows.map((process) => (
+              <div
+                key={`${process.pid}-${process.displayName}`}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setContextMenu({
+                    x: event.clientX,
+                    y: event.clientY,
+                    anchorX: event.clientX,
+                    anchorY: event.clientY,
+                    process,
+                  });
+                }}
+                className="grid grid-cols-[minmax(0,3.3fr)_88px_92px_110px_38px] items-center gap-3 border-b border-[color:color-mix(in_srgb,var(--theme-border-primary)_72%,transparent)] px-4 py-2.5 text-xs transition-colors hover:bg-[color:var(--theme-bg-hover)]"
               >
-                <div className="text-center font-medium text-[color:var(--theme-text-secondary)]">{processItem.pid}</div>
-                <div className="min-w-0 text-center">
-                  <div className="flex items-center justify-center gap-2">
-                    <div className="truncate font-medium text-[color:var(--theme-text-primary)]">{processItem.name}</div>
-                    <span className={cn("rounded-full border px-2 py-0.5 text-[10px] tracking-[0.08em]", statusBadgeClass(processItem.status))}>
-                      {processItem.status || "unknown"}
+                <div className="min-w-0">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => applyQuickFilter(process.displayName)}
+                      className="truncate text-left font-medium text-[color:var(--theme-text-primary)] hover:text-[color:var(--theme-accent-primary)]"
+                      title={isEnglish ? "Filter by process name" : "按进程名过滤"}
+                    >
+                      {process.displayName}
+                    </button>
+                    <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium", statusBadgeClass(process.status))}>
+                      {process.status || t("workspace.statusUnknown")}
                     </span>
                   </div>
+                  <div className="truncate text-[11px] text-[color:var(--theme-text-secondary)]">
+                    {process.command || process.displayName}
+                  </div>
                 </div>
-                <div className="text-center">{processItem.cpuUsage.toFixed(1)}%</div>
-                <div className="text-center">{formatBytes(processItem.memory)}</div>
-                <div className="text-center text-[color:var(--theme-text-secondary)]">
-                  {processItem.ports.length > 0 ? processItem.ports.join(", ") : "-"}
+
+                <div className="font-medium tabular-nums text-[color:var(--theme-text-secondary)]">
+                  {process.pid}
                 </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={busyPid === processItem.pid}
-                  onClick={() => void handleKill(processItem.pid)}
-                  className={cn("h-8 px-2.5", busyPid === processItem.pid ? "opacity-70" : "text-[color:var(--theme-error)] hover:text-[color:var(--theme-error)]")}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
-              </motion.div>
+
+                <div className="inline-flex items-center gap-1 tabular-nums text-[color:var(--theme-text-primary)]">
+                  <Cpu className="h-3.5 w-3.5 text-[color:var(--theme-accent-primary)]" />
+                  {process.cpuUsage.toFixed(1)}%
+                </div>
+
+                <div className="text-[color:var(--theme-text-primary)] tabular-nums">
+                  {formatBytes(process.memory)}
+                </div>
+
+                <div className="flex w-full justify-center">
+                  {process.ports.length > 0 ? (
+                    <div className="flex flex-wrap justify-center gap-1">
+                      {process.ports.slice(0, 4).map((port) => (
+                        <button
+                          type="button"
+                          key={`${process.pid}-${port}`}
+                          onClick={() => applyQuickFilter(String(port))}
+                          className="rounded-full border border-[color:color-mix(in_srgb,var(--theme-info)_32%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-info)_10%,transparent)] px-2 py-0.5 text-[10px] font-medium text-[color:var(--theme-info)]"
+                          title={isEnglish ? "Filter by port" : "按端口过滤"}
+                        >
+                          {port}
+                        </button>
+                      ))}
+                      {process.ports.length > 4 ? (
+                        <span className="rounded-full border border-[color:var(--theme-border-primary)] px-2 py-0.5 text-[10px] text-[color:var(--theme-text-secondary)]">
+                          +{process.ports.length - 4}
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <span className="text-center text-[color:var(--theme-text-secondary)]">-</span>
+                  )}
+                </div>
+              </div>
             ))
           ) : (
-            <div className="app-surface-dense rounded-2xl border-dashed px-4 py-8 text-center text-xs text-[color:var(--theme-text-secondary)]">
-              未找到匹配的进程，请调整搜索词或筛选条件。
+            <div className="px-4 py-10 text-center text-sm text-[color:var(--theme-text-secondary)]">
+              {t("workspace.noProcessFound")}
             </div>
           )}
-
-          <div className="flex items-center justify-between">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => onPageChange(Math.max(1, page - 1))}
-              disabled={page <= 1}
-              className="h-9 rounded-xl border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] px-3 text-[color:var(--theme-text-secondary)]"
-            >
-              上一页
-            </Button>
-            <div className="text-[11px] text-[color:var(--theme-text-secondary)]">
-              共 {detailPage?.total ?? 0} 条
-            </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => onPageChange(Math.min(totalPages, page + 1))}
-              disabled={page >= totalPages}
-              className="h-9 rounded-xl border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] px-3 text-[color:var(--theme-text-secondary)]"
-            >
-              下一页
-            </Button>
-          </div>
         </div>
+
+        <div className="flex items-center justify-between border-t border-[color:var(--theme-border-primary)] px-4 py-2 text-[11px] text-[color:var(--theme-text-secondary)]">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onPageChange(Math.max(1, page - 1))}
+            disabled={page <= 1}
+            className="h-8 rounded-lg border border-[color:var(--theme-border-primary)] px-3"
+          >
+            {isEnglish ? "Previous" : "上一页"}
+          </Button>
+          <span>{t("workspace.pageIndicator", { current: page, total: totalPages })}</span>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onPageChange(Math.min(totalPages, page + 1))}
+            disabled={page >= totalPages}
+            className="h-8 rounded-lg border border-[color:var(--theme-border-primary)] px-3"
+          >
+            {isEnglish ? "Next" : "下一页"}
+          </Button>
+        </div>
+
+        {contextMenu && typeof document !== "undefined"
+          ? createPortal(
+              <div
+                ref={contextMenuRef}
+                className="fixed z-[180] min-w-40 rounded-xl border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_92%,var(--theme-bg-secondary)_8%)] p-1.5 shadow-[var(--app-panel-shadow)]"
+                style={{ left: contextMenu.x, top: contextMenu.y }}
+                onMouseDown={(event) => event.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-[color:var(--theme-text-primary)] hover:bg-[color:var(--theme-bg-hover)]"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(String(contextMenu.process.pid)).catch(() => undefined);
+                    setContextMenu(null);
+                  }}
+                >
+                  <Copy className="h-3.5 w-3.5 text-[color:var(--theme-text-secondary)]" />
+                  <span>{isEnglish ? "Copy PID" : "复制 PID"}</span>
+                </button>
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-[color:var(--theme-error)] hover:bg-[color:color-mix(in_srgb,var(--theme-error)_12%,transparent)]"
+                  onClick={() => {
+                    void handleKill(contextMenu.process.pid);
+                    setContextMenu(null);
+                  }}
+                  disabled={busyPid === contextMenu.process.pid}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>{t("workspace.killProcess")}</span>
+                </button>
+              </div>,
+              document.body,
+            )
+          : null}
       </div>
     </div>
   );

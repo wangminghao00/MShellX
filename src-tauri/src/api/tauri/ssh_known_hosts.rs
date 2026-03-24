@@ -33,3 +33,28 @@ pub async fn ssh_known_hosts_approve(
         })(),
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::SshKnownHostApproveRequest;
+
+    #[test]
+    fn contract_ssh_known_host_approve_request_deserializes_camel_case_fields() {
+        let raw = json!({
+            "host": "example.test",
+            "port": 22,
+            "keyType": "ssh-ed25519",
+            "fingerprintSha256": "SHA256:demo"
+        });
+
+        let decoded: SshKnownHostApproveRequest =
+            serde_json::from_value(raw).expect("ssh known host request should decode");
+
+        assert_eq!(decoded.host, "example.test");
+        assert_eq!(decoded.port, 22);
+        assert_eq!(decoded.key_type, "ssh-ed25519");
+        assert_eq!(decoded.fingerprint_sha256, "SHA256:demo");
+    }
+}

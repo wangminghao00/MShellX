@@ -353,8 +353,13 @@ impl DaemonClient {
         let mut command = std::process::Command::new(exe);
         command.arg("--backend-daemon");
         command.stdin(Stdio::null());
-        command.stdout(Stdio::null());
-        command.stderr(Stdio::null());
+        if cfg!(debug_assertions) {
+            command.stdout(Stdio::inherit());
+            command.stderr(Stdio::inherit());
+        } else {
+            command.stdout(Stdio::null());
+            command.stderr(Stdio::null());
+        }
         let child = command.spawn().map_err(|error| {
             log::warn!("[daemon-client] spawn daemon process failed: {}", error);
             AppError::RpcTransport(format!("Spawn backend daemon failed: {error}"))

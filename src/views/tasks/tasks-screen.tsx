@@ -5,12 +5,16 @@ import { toast } from "sonner";
 import { useI18n } from "@hooks/app/use-i18n";
 import { useAppDialog } from "@hooks/app/use-app-dialog";
 import { useScheduler } from "@hooks/tasks/use-scheduler";
-import { useSystemTopic } from "@hooks/runtime/use-system-topic";
-import { SYSTEM_TOPICS } from "@models/runtime/system-topics";
 import type { ScriptRecord } from "@models/scripts/script-model";
 import { getTaskPageLabels } from "@models/tasks/task-page-labels";
 import { SCRIPTS_CHANGED_EVENT } from "@services/api/scripts";
-import { createDefaultTaskDraft, createId, createStep, normalizeTaskDraft } from "@models/tasks/task-helpers";
+import {
+  createDefaultTaskDraft,
+  createId,
+  createStep,
+  getTaskSchedulePreview,
+  normalizeTaskDraft,
+} from "@models/tasks/task-helpers";
 import { bootstrapTaskPageData, loadTaskScriptData, syncTaskRecordToScheduler } from "@services/tasks/task-page-api";
 import { describeTaskSteps, mapSchedulerTaskToRecord } from "@models/tasks/task-page-utils";
 import { TaskEditorDialog } from "@components/tasks/task-editor-dialog";
@@ -25,7 +29,7 @@ type TasksScreenProps = {
 };
 
 export default function TasksPage({ active = true }: TasksScreenProps) {
-  const { t, locale } = useI18n();
+  const { t, locale, isEnglish } = useI18n();
   const { confirm } = useAppDialog();
   const { events, upsertTask, removeTask, runNow, listRuns, listTasks } = useScheduler(active);
   const [connections, setConnections] = useState<ConnectionOption[]>([]);
@@ -46,17 +50,6 @@ export default function TasksPage({ active = true }: TasksScreenProps) {
     steps: [],
   });
   const [runtimeEvents, setRuntimeEvents] = useState(events);
-
-  const { latest: latestSchedulerEvent } = useSystemTopic<{
-    taskId: string;
-    taskName: string;
-    status: string;
-    message: string;
-    createdAt: number;
-  }>(SYSTEM_TOPICS.scheduler, {
-    enabled: active,
-    getMessageKey: (payload) => `${payload.taskId}:${payload.createdAt}:${payload.status}`,
-  });
 
   const labels = useMemo(() => getTaskPageLabels(t), [t]);
   const rawScriptMap = useMemo(() => new Map(scriptRecords.map((script) => [script.id, script])), [scriptRecords]);
@@ -80,25 +73,6 @@ export default function TasksPage({ active = true }: TasksScreenProps) {
   useEffect(() => {
     setRuntimeEvents(events);
   }, [events]);
-
-  useEffect(() => {
-    if (!latestSchedulerEvent) return;
-    setRuntimeEvents((prev) => {
-      const duplicate =
-        prev[0]?.taskId === latestSchedulerEvent.taskId &&
-        prev[0]?.createdAt === latestSchedulerEvent.createdAt;
-      return duplicate ? prev : [latestSchedulerEvent, ...prev].slice(0, 50);
-    });
-  }, [latestSchedulerEvent]);
-
-  useEffect(() => {
-    if (!active) {
-      return;
-    }
-    void listRuns()
-      .then((items) => setRuntimeEvents(items))
-      .catch(() => undefined);
-  }, [active, listRuns]);
 
   useEffect(() => {
     if (!active) {
@@ -387,6 +361,14 @@ export default function TasksPage({ active = true }: TasksScreenProps) {
       toast.error(labels.validateSchedule);
       return;
     }
+    const scheduleValidation = getTaskSchedulePreview(
+      normalized.cronExpression,
+      isEnglish,
+    );
+    if (!scheduleValidation.valid) {
+      toast.error(scheduleValidation.error ?? labels.validateSchedule);
+      return;
+    }
     if (
       normalized.steps.length === 0 ||
       normalized.steps.some((step) => !step.scriptId)
@@ -463,6 +445,13 @@ export default function TasksPage({ active = true }: TasksScreenProps) {
     [rawScriptMap, selectedTask],
   );
   const selectedLatestRun = selectedTask ? latestRunMap.get(selectedTask.id) ?? null : null;
+  const selectedRecentEvents = useMemo(
+    () =>
+      selectedTask
+        ? runtimeEvents.filter((event) => event.taskId === selectedTask.id).slice(0, 8)
+        : [],
+    [runtimeEvents, selectedTask],
+  );
   const draftConnection = useMemo(() => connectionMap.get(draft.connectionId) ?? null, [connectionMap, draft.connectionId]);
   const editorConnections = useMemo(() => {
     if (!draftConnection || draftConnection.schedulable) {
@@ -473,6 +462,34 @@ export default function TasksPage({ active = true }: TasksScreenProps) {
       ...schedulableConnections.filter((item) => item.id !== draftConnection.id),
     ];
   }, [draftConnection, schedulableConnections]);
+  const schedulePreview = useMemo(() => {
+    if (!draft.cronExpression.trim()) {
+      return null;
+    }
+
+    const preview = getTaskSchedulePreview(draft.cronExpression, isEnglish);
+    if (!preview.valid) {
+      return {
+        tone: "error" as const,
+        message: preview.error ?? labels.validateSchedule,
+      };
+    }
+
+    const nextRunLabel = new Intl.DateTimeFormat(locale, {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date(preview.nextRunAt!));
+
+    return {
+      tone: "info" as const,
+      message: isEnglish
+        ? `Next run: ${nextRunLabel}`
+        : `下一次触发：${nextRunLabel}`,
+    };
+  }, [draft.cronExpression, isEnglish, labels.validateSchedule, locale]);
 
   const taskRows = useMemo<TaskWorkbenchRow[]>(
     () =>
@@ -536,12 +553,14 @@ export default function TasksPage({ active = true }: TasksScreenProps) {
         }
         detailsPanel={
           <TaskDetailsPanel
+            key={selectedTask?.id ?? "empty-task"}
             locale={locale}
             t={t}
             selectedTask={selectedTask}
             connection={selectedConnection}
             scriptItems={selectedScriptItems}
             latestRun={selectedLatestRun}
+            recentEvents={selectedRecentEvents}
             onRunTask={(task) =>
               void runNow(task.id).catch((error) =>
                 toast.error(error instanceof Error ? error.message : String(error)),
@@ -558,6 +577,7 @@ export default function TasksPage({ active = true }: TasksScreenProps) {
         editing={editing}
         labels={labels}
         draft={draft}
+        scheduleFeedback={schedulePreview}
         connections={editorConnections}
         scripts={scripts}
         onOpenChange={(open) => {

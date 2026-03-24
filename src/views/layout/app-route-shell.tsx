@@ -65,25 +65,13 @@ function isPinnedPageKey(key: PrimaryPageKey) {
   return PINNED_PAGE_KEYS.includes(key);
 }
 
-function getInitialMountedKeys(activeKey: PrimaryPageKey | null) {
-  const next = new Set<PrimaryPageKey>(PINNED_PAGE_KEYS);
-  if (activeKey) {
-    next.add(activeKey);
-    if (PINNED_PAGE_KEYS.includes(activeKey)) {
-      next.add("settings");
-    }
-  }
-  return Array.from(next);
-}
-
 function createRouteShellCache(activeKey: PrimaryPageKey | null): RouteShellCache {
-  const mountedKeys = getInitialMountedKeys(activeKey);
-
   return {
     lastActiveKey: activeKey,
-    mountedKeys,
+    mountedKeys: activeKey ? [activeKey] : [],
     activatedKeys: activeKey ? [activeKey] : [],
-    nonPinnedLruKeys: mountedKeys.filter((key) => !isPinnedPageKey(key)),
+    nonPinnedLruKeys:
+      activeKey && !isPinnedPageKey(activeKey) ? [activeKey] : [],
   };
 }
 
@@ -105,6 +93,7 @@ function syncRouteShellCache(
   const activatedKeys = cache.activatedKeys.includes(activeKey)
     ? cache.activatedKeys
     : [...cache.activatedKeys, activeKey];
+  const pinnedActivatedKeys = activatedKeys.filter(isPinnedPageKey);
 
   const nonPinnedLruKeys = isPinnedPageKey(activeKey)
     ? cache.nonPinnedLruKeys
@@ -117,7 +106,7 @@ function syncRouteShellCache(
     activatedKeys,
     nonPinnedLruKeys,
     mountedKeys: Array.from(
-      new Set<PrimaryPageKey>([...PINNED_PAGE_KEYS, ...nonPinnedLruKeys]),
+      new Set<PrimaryPageKey>([...pinnedActivatedKeys, ...nonPinnedLruKeys, activeKey]),
     ),
   };
 }

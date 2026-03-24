@@ -113,10 +113,14 @@ function CompactToggle({
   label,
   value,
   onToggle,
+  onLabel,
+  offLabel,
 }: {
   label: string;
   value: boolean;
   onToggle: () => void;
+  onLabel: string;
+  offLabel: string;
 }) {
   return (
     <button
@@ -133,7 +137,7 @@ function CompactToggle({
             : "border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-hover)_76%,transparent)] text-[color:var(--theme-text-secondary)]"
         )}
       >
-        {value ? "On" : "Off"}
+        {value ? onLabel : offLabel}
       </span>
     </button>
   );
@@ -455,6 +459,8 @@ export function ThemeSettingsPanel() {
                 label={t("themeSettings.aiAssistant")}
                 value={config.aiAssistantEnabled}
                 onToggle={() => updateConfig({ aiAssistantEnabled: !config.aiAssistantEnabled })}
+                onLabel={t("aiSettings.on")}
+                offLabel={t("aiSettings.off")}
               />
             </div>
           </div>

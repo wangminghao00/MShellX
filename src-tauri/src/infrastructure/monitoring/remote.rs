@@ -140,8 +140,21 @@ pub fn build_monitor_summary(
         },
     );
 
-    let top_processes = processes
+    let mut sorted_processes = processes
         .iter()
+        .filter(|process| !process.name.trim().is_empty() || !process.command.trim().is_empty())
+        .collect::<Vec<_>>();
+    sorted_processes.sort_by(|left, right| {
+        right
+            .cpu_usage
+            .partial_cmp(&left.cpu_usage)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| right.memory.cmp(&left.memory))
+            .then_with(|| left.pid.cmp(&right.pid))
+    });
+
+    let top_processes = sorted_processes
+        .into_iter()
         .take(SUMMARY_TOP_PROCESS_LIMIT)
         .map(|process| ProcessPreview {
             pid: process.pid,

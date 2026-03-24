@@ -24,12 +24,14 @@ use crate::infrastructure::events::{
 };
 use crate::infrastructure::monitoring::build_monitor_summary;
 use crate::infrastructure::monitoring::SystemMonitor;
+use crate::services::scheduler::SchedulerTaskEvent;
 use crate::types::{ProcessInfo, SystemInfoSnapshot};
 
 use self::service_helpers::build_process_detail_page;
 use self::service_protocol::{
     ProcessDetailSubscription, RealtimeConnection, RealtimeServerMessage, RealtimeServerRuntime,
     RealtimeSubscribeRequest, SessionMonitorDemand, SessionSupervisorHandle, SubscriptionState,
+    SLOT_SCHEDULER_EVENTS,
     SummarySubscription, SystemInfoDetailSubscription, TerminalHistoryBuffer, TerminalViewOwner,
     SLOT_PROCESS_MANAGER_DETAIL, SLOT_SYSTEM_INFO_DETAIL, SLOT_WORKSPACE_SUMMARY,
 };
@@ -104,6 +106,32 @@ impl WebSocketService {
 
     pub fn publish_system_topic(&self, topic: SystemTopic, payload: impl Serialize + Clone) {
         publish_shared_system_topic(topic, payload);
+    }
+
+    pub fn broadcast_scheduler_event(&self, event: SchedulerTaskEvent) {
+        for entry in &*self.subscriptions {
+            if let RealtimeSubscribeRequest::SchedulerEvents {
+                session_id,
+                generation,
+            } = &entry.value().request
+            {
+                self.send_to_connection(
+                    &entry.value().connection_id,
+                    RealtimeServerMessage::SchedulerEvent {
+                        slot_id: SLOT_SCHEDULER_EVENTS.to_string(),
+                        session_id: session_id.clone(),
+                        generation: *generation,
+                        event: event.clone(),
+                    },
+                );
+            }
+        }
+        log::debug!(
+            "[realtime-scheduler] broadcast task_id={} status={} subscriptions={}",
+            event.task_id,
+            event.status,
+            self.subscriptions.len()
+        );
     }
 
     pub fn clear_terminal_session(&self, session_id: &str) {
@@ -338,16 +366,48 @@ impl WebSocketService {
         }
 
         if let Some(processes) = &processes {
+            let detailed_processes = if demand
+                .process_details
+                .iter()
+                .any(|subscription| !subscription.query.trim().is_empty())
+            {
+                let pids = processes.iter().map(|process| process.pid).collect::<Vec<_>>();
+                let ports = self
+                    .monitor
+                    .get_remote_process_ports_for_pids(remote_exec.as_ref(), &pids)
+                    .await?;
+                Some(
+                    processes
+                        .iter()
+                        .cloned()
+                        .map(|mut process| {
+                            process.ports = ports.get(&process.pid).cloned().unwrap_or_default();
+                            process
+                        })
+                        .collect::<Vec<_>>(),
+                )
+            } else {
+                None
+            };
+
             for subscription in &demand.process_details {
-                let mut page = build_process_detail_page(processes, subscription);
+                let source = detailed_processes.as_deref().unwrap_or(processes.as_slice());
+                let mut page = build_process_detail_page(source, subscription);
                 if subscription.include_ports_for_current_page && !page.rows.is_empty() {
-                    let pids = page.rows.iter().map(|item| item.pid).collect::<Vec<_>>();
-                    let ports = self
-                        .monitor
-                        .get_remote_process_ports_for_pids(remote_exec.as_ref(), &pids)
-                        .await?;
+                    let need_ports = page.rows.iter().any(|row| row.ports.is_empty());
+                    if need_ports {
+                        let pids = page.rows.iter().map(|item| item.pid).collect::<Vec<_>>();
+                        let ports = self
+                            .monitor
+                            .get_remote_process_ports_for_pids(remote_exec.as_ref(), &pids)
+                            .await?;
+                        for row in &mut page.rows {
+                            row.ports = ports.get(&row.pid).cloned().unwrap_or_default();
+                        }
+                    }
+                } else if !subscription.include_ports_for_current_page {
                     for row in &mut page.rows {
-                        row.ports = ports.get(&row.pid).cloned().unwrap_or_default();
+                        row.ports.clear();
                     }
                 }
 

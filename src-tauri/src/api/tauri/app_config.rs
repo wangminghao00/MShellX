@@ -51,3 +51,24 @@ fn store_app_config(config: Value) -> Result<Value> {
 
     Ok(config)
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::store_app_config;
+
+    #[test]
+    fn contract_app_config_rejects_non_object_payload() {
+        let error = store_app_config(json!(["not-an-object"]))
+            .expect_err("config_set should reject non-object payload");
+
+        assert_eq!(error.code().value(), 1002);
+        assert!(
+            error
+                .to_string()
+                .contains("config_set expects a JSON object"),
+            "unexpected error: {error}"
+        );
+    }
+}

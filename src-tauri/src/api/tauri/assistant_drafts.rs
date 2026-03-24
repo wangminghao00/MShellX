@@ -93,3 +93,44 @@ fn store_draft(draft_key: &str, value: &str, source: &str) -> Result<AssistantDr
         updated_at: now,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{AssistantDraftRecordDto, AssistantDraftSetRequest};
+
+    #[test]
+    fn contract_assistant_draft_record_serializes_camel_case_fields() {
+        let record = AssistantDraftRecordDto {
+            draft_key: "ai-assistant".to_string(),
+            value: "draft body".to_string(),
+            source: "ai-assistant".to_string(),
+            updated_at: 42,
+        };
+
+        let encoded =
+            serde_json::to_value(record).expect("assistant draft record should encode");
+
+        assert_eq!(encoded["draftKey"], json!("ai-assistant"));
+        assert_eq!(encoded["value"], json!("draft body"));
+        assert_eq!(encoded["source"], json!("ai-assistant"));
+        assert_eq!(encoded["updatedAt"], json!(42));
+    }
+
+    #[test]
+    fn contract_assistant_draft_set_request_deserializes_camel_case_fields() {
+        let raw = json!({
+            "draftKey": "workspace-note",
+            "value": "hello",
+            "source": "ai-assistant"
+        });
+
+        let decoded: AssistantDraftSetRequest =
+            serde_json::from_value(raw).expect("assistant draft set request should decode");
+
+        assert_eq!(decoded.draft_key, "workspace-note");
+        assert_eq!(decoded.value, "hello");
+        assert_eq!(decoded.source, "ai-assistant");
+    }
+}

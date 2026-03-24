@@ -44,6 +44,10 @@ interface TaskEditorDialogProps {
     | "validateSchedulableConnection"
   >;
   draft: TaskDraft;
+  scheduleFeedback?: {
+    tone: "info" | "error";
+    message: string;
+  } | null;
   connections: ConnectionOption[];
   scripts: ScriptOption[];
   onOpenChange: (open: boolean) => void;
@@ -62,6 +66,7 @@ export function TaskEditorDialog({
   editing,
   labels,
   draft,
+  scheduleFeedback,
   connections,
   scripts,
   onOpenChange,
@@ -161,6 +166,18 @@ export function TaskEditorDialog({
                   )}
                 />
                 <p className="text-xs text-[color:var(--theme-text-secondary)]">{labels.scheduleHint}</p>
+                {scheduleFeedback ? (
+                  <p
+                    className={cn(
+                      "text-xs",
+                      scheduleFeedback.tone === "error"
+                        ? "text-[color:var(--theme-error)]"
+                        : "text-[color:var(--theme-accent-primary)]",
+                    )}
+                  >
+                    {scheduleFeedback.message}
+                  </p>
+                ) : null}
               </label>
 
               <label className="inline-flex items-center gap-2">

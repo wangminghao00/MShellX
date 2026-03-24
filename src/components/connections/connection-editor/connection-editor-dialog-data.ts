@@ -464,6 +464,10 @@ export function normalizeSubmitDraft(
   }
 
   void labels;
+  const normalizedVncAuthMode =
+    draft.vncAuthMode === "sso" || draft.vncAuthMode === "smartcard"
+      ? "auto"
+      : draft.vncAuthMode;
   return {
     ...draft,
     name,
@@ -586,7 +590,7 @@ export function normalizeSubmitDraft(
     vncTlsMode: draft.protocol === "vnc" ? draft.vncTlsMode : "auto",
     vncTlsServerName:
       draft.protocol === "vnc" ? draft.vncTlsServerName.trim() : "",
-    vncAuthMode: draft.protocol === "vnc" ? draft.vncAuthMode : "auto",
+    vncAuthMode: draft.protocol === "vnc" ? normalizedVncAuthMode : "auto",
     vncEncryptionPolicy:
       draft.protocol === "vnc" ? draft.vncEncryptionPolicy : "serverChoice",
     vncAdvancedOptions: draft.protocol === "vnc" ? draft.vncAdvancedOptions : {},

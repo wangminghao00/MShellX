@@ -39,6 +39,10 @@ pub(super) fn build_process_detail_page(
             process.name.to_lowercase().contains(&normalized_query)
                 || process.command.to_lowercase().contains(&normalized_query)
                 || process.pid.to_string().contains(&normalized_query)
+                || process
+                    .ports
+                    .iter()
+                    .any(|port| port.to_string().contains(&normalized_query))
         })
         .cloned()
         .collect::<Vec<_>>();
@@ -60,14 +64,7 @@ pub(super) fn build_process_detail_page(
     let rows = if start >= total {
         Vec::new()
     } else {
-        filtered[start..end]
-            .iter()
-            .cloned()
-            .map(|mut row| {
-                row.ports.clear();
-                row
-            })
-            .collect()
+        filtered[start..end].to_vec()
     };
 
     ProcessDetailPage {

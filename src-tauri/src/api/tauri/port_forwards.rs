@@ -102,3 +102,44 @@ pub async fn port_forwards_list(
         context.port_forwards().list(api_locale, &session_id).await,
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{PortForwardStartRequest, PortForwardStopRequest};
+
+    #[test]
+    fn contract_port_forward_start_request_deserializes_camel_case_fields() {
+        let raw = json!({
+            "sessionId": "session-1",
+            "localHost": "127.0.0.1",
+            "localPort": 9000,
+            "remoteHost": "db.internal",
+            "remotePort": 5432
+        });
+
+        let decoded: PortForwardStartRequest =
+            serde_json::from_value(raw).expect("port forward start request should decode");
+
+        assert_eq!(decoded.session_id, "session-1");
+        assert_eq!(decoded.local_host, "127.0.0.1");
+        assert_eq!(decoded.local_port, 9000);
+        assert_eq!(decoded.remote_host, "db.internal");
+        assert_eq!(decoded.remote_port, 5432);
+    }
+
+    #[test]
+    fn contract_port_forward_stop_request_deserializes_camel_case_fields() {
+        let raw = json!({
+            "sessionId": "session-2",
+            "forwardId": "forward-2"
+        });
+
+        let decoded: PortForwardStopRequest =
+            serde_json::from_value(raw).expect("port forward stop request should decode");
+
+        assert_eq!(decoded.session_id, "session-2");
+        assert_eq!(decoded.forward_id, "forward-2");
+    }
+}
