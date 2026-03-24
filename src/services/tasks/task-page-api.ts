@@ -16,6 +16,7 @@ import {
 } from "@services/tasks/task-migration-storage";
 import { mapSchedulerTaskToRecord } from "@models/tasks/task-page-utils";
 import { ensureApiArray } from "@services/client/tauri-client";
+import { isSchedulerSupportedProtocol as supportsSchedulerProtocol } from "@models/tasks/task-model";
 
 export type TaskPageBootstrapData = {
   connections: ConnectionOption[];
@@ -43,6 +44,7 @@ export function mapConnectionOptions(
             protocol: item.protocol,
             host: item.host,
             port: item.port,
+            schedulable: supportsSchedulerProtocol(item.protocol),
           }]
         : [],
     )
@@ -107,7 +109,6 @@ export async function bootstrapTaskPageData({
     listScripts(),
     listRuns().catch(() => []),
   ]);
-  const connectionItems = ensureApiArray(connectionResponse);
   const connections = mapConnectionOptions(connectionResponse);
   const scripts = mapScriptOptions(scriptRecords);
   const rawScriptMap = new Map(scriptRecords.map((script) => [script.id, script]));

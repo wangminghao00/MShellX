@@ -13,6 +13,7 @@ export type WorkspaceConnection = {
   name: string;
   ip: string;
   sessionId?: string;
+  cwdPath?: string;
   status?:
     | "idle"
     | "connecting"
@@ -43,6 +44,7 @@ export function getFilePanelLabels(isEnglish: boolean) {
       : "请先打开 SSH 终端标签以启用 SFTP 文件操作。",
     path: isEnglish ? "Remote path" : "远程路径",
     filter: isEnglish ? "Filter name" : "过滤名称",
+    back: isEnglish ? "Back" : "返回",
     refresh: isEnglish ? "Refresh" : "刷新",
     upload: isEnglish ? "Upload" : "上传",
     download: isEnglish ? "Download" : "下载",
@@ -93,6 +95,14 @@ export function normalizeRemotePath(path: string) {
   if (normalized === "/") return "/";
   const compact = normalized.replace(/\/+/g, "/");
   return compact.startsWith("/") ? compact : `/${compact}`;
+}
+
+export function getParentRemotePath(path: string) {
+  const normalized = normalizeRemotePath(path);
+  if (normalized === "/") return "/";
+  const segments = normalized.split("/").filter(Boolean);
+  segments.pop();
+  return segments.length > 0 ? `/${segments.join("/")}` : "/";
 }
 
 export function getRemotePathName(path: string) {

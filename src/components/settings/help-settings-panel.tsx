@@ -1,91 +1,150 @@
 "use client";
 
+import { useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { useLogs } from "@hooks/runtime/use-logs";
-import { SettingsChoice, SettingsGroup, SettingsInfoList, SettingsPane, SettingsToggle } from "./settings-primitives";
+import { Button } from "@components/ui/button";
 import { useI18n } from "@hooks/app/use-i18n";
-import { useConfigStore } from "@stores/config/use-config-store";
+import {
+  SettingsChoice,
+  SettingsGroup,
+  SettingsInfoList,
+  SettingsPane,
+} from "./settings-primitives";
 
 export function HelpSettingsPanel() {
   const router = useRouter();
   const { t } = useI18n();
-  const { logs } = useLogs();
-  const { config, updateConfig } = useConfigStore();
-  const errorCount = logs.filter((item) => item.level === "error").length;
-  const warnCount = logs.filter((item) => item.level === "warn").length;
-  const serviceState = errorCount > 0 ? t("helpSettings.attention") : t("helpSettings.healthy");
+
+  const resources = useMemo(
+    () => [
+      {
+        label: t("helpSettings.workspace"),
+        description: t("helpSettings.workspaceDesc"),
+        path: "/workspace",
+      },
+      {
+        label: t("helpSettings.tasks"),
+        description: t("helpSettings.tasksDesc"),
+        path: "/tasks",
+      },
+      {
+        label: t("helpSettings.aiSettings"),
+        description: t("helpSettings.aiSettingsDesc"),
+        path: "/settings/ai",
+      },
+    ],
+    [t],
+  );
+
+  const guides = useMemo(
+    () => [
+      {
+        label: t("helpSettings.connectionFlow"),
+        value: t("helpSettings.connectionFlowDesc"),
+      },
+      {
+        label: t("helpSettings.terminalWorkflow"),
+        value: t("helpSettings.terminalWorkflowDesc"),
+      },
+      {
+        label: t("helpSettings.themeWorkflow"),
+        value: t("helpSettings.themeWorkflowDesc"),
+      },
+      {
+        label: t("helpSettings.quickPanel"),
+        value: t("helpSettings.shortcuts"),
+      },
+    ],
+    [t],
+  );
+
+  const references = useMemo(
+    () => [
+      {
+        label: t("helpSettings.knowledgeBase"),
+        value: t("helpSettings.reference"),
+      },
+      {
+        label: t("helpSettings.securityNotes"),
+        value: t("helpSettings.operationGuide"),
+      },
+      {
+        label: t("helpSettings.supportStatus"),
+        value: t("helpSettings.healthy"),
+      },
+    ],
+    [t],
+  );
 
   return (
-    <div className="grid gap-3 xl:grid-cols-[minmax(0,1.06fr)_320px] xl:min-h-[calc(100vh-9rem)]">
-      <div className="space-y-3 xl:sticky xl:top-0 xl:self-start">
-        <SettingsPane>
-          <div className="grid gap-3 xl:grid-cols-[0.94fr_1.06fr]">
-            <SettingsGroup title={t("helpSettings.resources")} subtitle={t("helpSettings.resourcesDesc")}>
-              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-2">
-                <SettingsChoice active label={t("helpSettings.workspace")} description={t("helpSettings.workspaceDesc")} onClick={() => router.push("/workspace")} accent="var(--theme-accent-primary)" />
-                <SettingsChoice active label={t("helpSettings.tasks")} description={t("helpSettings.tasksDesc")} onClick={() => router.push("/tasks")} accent="var(--theme-accent-secondary)" />
-                <SettingsChoice active label={t("helpSettings.aiSettings")} description={t("helpSettings.aiSettingsDesc")} onClick={() => router.push("/settings/ai")} accent="var(--theme-warning)" />
-              </div>
-            </SettingsGroup>
-
-            <SettingsGroup title={t("helpSettings.guides")} subtitle={t("helpSettings.guidesDesc")}>
-              <div className="grid gap-2">
-                <SettingsChoice active label={t("helpSettings.connectionFlow")} description={t("helpSettings.connectionFlowDesc")} onClick={() => router.push("/connections")} accent="var(--theme-accent-primary)" />
-                <SettingsChoice active label={t("helpSettings.terminalWorkflow")} description={t("helpSettings.terminalWorkflowDesc")} onClick={() => router.push("/settings/terminal")} accent="var(--theme-success)" />
-                <SettingsChoice active label={t("helpSettings.themeWorkflow")} description={t("helpSettings.themeWorkflowDesc")} onClick={() => router.push("/settings/theme")} accent="var(--theme-warning)" />
-              </div>
-            </SettingsGroup>
-          </div>
-        </SettingsPane>
-
-        <SettingsPane>
-          <div className="grid gap-3 xl:grid-cols-[0.9fr_1.1fr]">
-            <SettingsGroup title={t("helpSettings.shortcuts")}>
-              <SettingsInfoList
-                items={[
-                  { label: t("helpSettings.quickPanel"), value: "Ctrl / Cmd + K" },
-                  { label: t("helpSettings.newTerminal"), value: "Ctrl + Shift + T" },
-                  { label: t("helpSettings.splitTerminal"), value: "Ctrl + Shift + D" },
-                  { label: t("helpSettings.clearTerminal"), value: "Ctrl + L" },
-                ]}
+    <div className="space-y-3">
+      <SettingsPane>
+        <SettingsGroup
+          title={t("helpSettings.resources")}
+          subtitle={t("helpSettings.resourcesDesc")}
+        >
+          <div className="grid gap-2 sm:grid-cols-3">
+            {resources.map((item) => (
+              <SettingsChoice
+                key={item.path}
+                active={false}
+                label={item.label}
+                description={item.description}
+                onClick={() => router.push(item.path)}
+                accent="var(--theme-accent-primary)"
               />
-            </SettingsGroup>
-
-            <SettingsGroup title={t("helpSettings.support")}>
-              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-2">
-                <SettingsChoice active label={t("helpSettings.logsPanel")} description={t("helpSettings.logsPanelDesc")} onClick={() => router.push("/")} accent="var(--theme-success)" />
-                <SettingsChoice active label={t("helpSettings.systemMonitor")} description={t("helpSettings.systemMonitorDesc")} onClick={() => router.push("/workspace")} accent="var(--theme-info)" />
-              </div>
-              <div className="mt-2 space-y-2">
-                <SettingsToggle label={t("helpSettings.frontendLogs")} description={t("helpSettings.frontendLogsDesc")} value={config.frontendLogsEnabled} onToggle={() => updateConfig({ frontendLogsEnabled: !config.frontendLogsEnabled })} />
-                <SettingsToggle label={t("helpSettings.suppressDevNoise")} description={t("helpSettings.suppressDevNoiseDesc")} value={config.suppressDevServerLogs} onToggle={() => updateConfig({ suppressDevServerLogs: !config.suppressDevServerLogs })} />
-              </div>
-            </SettingsGroup>
+            ))}
           </div>
-        </SettingsPane>
-      </div>
+        </SettingsGroup>
+      </SettingsPane>
 
-      <aside className="app-surface-card self-start rounded-[18px] p-3 xl:h-[calc(100vh-9rem)] xl:overflow-auto">
-        <div className="space-y-3">
-          <SettingsGroup title={t("helpSettings.supportStatus")}>
-            <SettingsInfoList
-              items={[
-                { label: t("helpSettings.service"), value: serviceState },
-                { label: t("helpSettings.errors"), value: String(errorCount) },
-                { label: t("helpSettings.warnings"), value: String(warnCount) },
-              ]}
-            />
-          </SettingsGroup>
+      <SettingsPane>
+        <SettingsGroup
+          title={t("helpSettings.guides")}
+          subtitle={t("helpSettings.guidesDesc")}
+        >
+          <SettingsInfoList items={guides} />
+        </SettingsGroup>
+      </SettingsPane>
 
-          <SettingsGroup title={t("helpSettings.reference")}>
-            <div className="grid gap-2">
-              <SettingsChoice active label={t("helpSettings.knowledgeBase")} onClick={() => router.push("/help")} accent="var(--theme-accent-primary)" />
-              <SettingsChoice active label={t("helpSettings.securityNotes")} onClick={() => router.push("/settings/help")} accent="var(--theme-success)" />
-              <SettingsChoice active label={t("helpSettings.operationGuide")} onClick={() => router.push("/settings/help")} accent="var(--theme-warning)" />
+      <SettingsPane>
+        <SettingsGroup
+          title={t("helpSettings.support")}
+          subtitle={t("helpSettings.logsPanelDesc")}
+        >
+          <div className="grid gap-3 xl:grid-cols-[1.1fr_0.9fr]">
+            <SettingsInfoList items={references} />
+            <div className="space-y-2">
+              <Button
+                type="button"
+                size="sm"
+                className="w-full rounded-full"
+                onClick={() => router.push("/settings/system")}
+              >
+                {t("helpSettings.logsPanel")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="w-full rounded-full"
+                onClick={() => router.push("/settings/system")}
+              >
+                {t("helpSettings.systemMonitor")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="w-full rounded-full"
+                onClick={() => router.push("/connections")}
+              >
+                {t("helpSettings.connectionFlow")}
+              </Button>
             </div>
-          </SettingsGroup>
-        </div>
-      </aside>
+          </div>
+        </SettingsGroup>
+      </SettingsPane>
     </div>
   );
 }

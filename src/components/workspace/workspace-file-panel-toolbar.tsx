@@ -92,15 +92,15 @@ export function WorkspaceFilePanelToolbar({
     : !onReconnect;
 
   return (
-    <div className="app-surface-dense flex shrink-0 flex-col gap-1.5 rounded-none border-x-0 border-t-0 px-3 py-2">
-      <div className="flex flex-wrap items-center justify-between gap-1.5">
+    <div className="app-surface-dense flex shrink-0 flex-col gap-1 rounded-none border-x-0 border-t-0 px-3 py-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-1">
         <div>
           <div className="app-surface-card inline-flex items-center rounded-lg p-0.5">
             <Button
               type="button"
               size="sm"
               variant={panelMode === "files" ? "secondary" : "ghost"}
-              className="h-7 min-w-[72px] px-2 text-[11px]"
+              className="h-6 min-w-[68px] px-2 text-[11px]"
               onClick={() => setPanelMode("files")}
             >
               {labels.filesTab}
@@ -109,21 +109,21 @@ export function WorkspaceFilePanelToolbar({
               type="button"
               size="sm"
               variant={panelMode === "scripts" ? "secondary" : "ghost"}
-              className="h-7 min-w-[72px] px-2 text-[11px]"
+              className="h-6 min-w-[68px] px-2 text-[11px]"
               onClick={() => setPanelMode("scripts")}
             >
               {labels.scriptsTab}
             </Button>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1">
           <Button
             variant="ghost"
             size="icon-sm"
             title={connectionButtonTitle}
             onClick={connectionAction}
             disabled={connectionDisabled}
-            className="h-7 w-7 text-[11px]"
+            className="h-6 w-6 text-[11px]"
           >
             {connectedLike ? <Unplug className="h-3 w-3" /> : <Plug className="h-3 w-3" />}
           </Button>
@@ -133,7 +133,7 @@ export function WorkspaceFilePanelToolbar({
             title={labels.copyTerminalSelection}
             onClick={onCopyTerminalSelection}
             disabled={!canUseTerminalActions || !onCopyTerminalSelection}
-            className="h-7 w-7 text-[11px]"
+            className="h-6 w-6 text-[11px]"
           >
             <ClipboardCopy className="h-3 w-3" />
           </Button>
@@ -143,7 +143,7 @@ export function WorkspaceFilePanelToolbar({
             title={labels.pasteToTerminal}
             onClick={onPasteToTerminal}
             disabled={!canUseTerminalActions || !onPasteToTerminal}
-            className="h-7 w-7 text-[11px]"
+            className="h-6 w-6 text-[11px]"
           >
             <ClipboardPaste className="h-3 w-3" />
           </Button>
@@ -154,7 +154,7 @@ export function WorkspaceFilePanelToolbar({
               title={labels.terminalHistory}
               onClick={() => setHistoryPanelOpen((value) => !value)}
               disabled={!canUseTerminalActions || !onApplyHistoryCommand}
-              className="h-7 w-7 text-[11px]"
+              className="h-6 w-6 text-[11px]"
             >
               <History className="h-3 w-3" />
             </Button>
@@ -223,7 +223,7 @@ export function WorkspaceFilePanelToolbar({
               title={labels.forward}
               onClick={() => setPortForwardOpen((value) => !value)}
               disabled={!sessionId}
-              className="h-7 w-7 text-[11px]"
+              className="h-6 w-6 text-[11px]"
             >
               <ArrowLeftRight className="h-3 w-3" />
             </Button>
@@ -238,14 +238,14 @@ export function WorkspaceFilePanelToolbar({
             size="icon-sm"
             title={collapsed ? labels.expandPanel : labels.collapsePanel}
             onClick={onToggleCollapsed}
-            className="h-7 w-7 text-[11px]"
+            className="h-6 w-6 text-[11px]"
           >
             {collapsed ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
           </Button>
         </div>
       </div>
       {!collapsed ? (
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1">
         {panelMode === "files" ? (
           <WorkspaceFileSelectionActions
             labels={labels}

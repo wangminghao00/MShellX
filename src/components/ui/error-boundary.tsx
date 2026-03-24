@@ -4,6 +4,7 @@ import { Component, type ReactNode } from "react";
 import { Button } from "@components/ui/button";
 import { toast } from "sonner";
 import { defaultLocale, messages } from "@i18n/messages";
+import { resolveLocale } from "@i18n/resolve-locale";
 import { useConfigStore } from "@stores/config/use-config-store";
 
 interface Props {
@@ -26,7 +27,7 @@ function resolvePath(source: unknown, path: string): unknown {
 
 function t(key: string, fallback: string): string {
   const language = useConfigStore.getState().config.language;
-  const locale = language === "en-US" ? "en-US" : defaultLocale;
+  const locale = resolveLocale(language);
   const active = resolvePath(messages[locale], key);
   if (typeof active === "string") return active;
   const fallbackText = resolvePath(messages[defaultLocale], key);

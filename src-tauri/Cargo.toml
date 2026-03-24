@@ -5,6 +5,9 @@ description = "MShellX - Modern cross-platform desktop client"
 edition = "2021"
 rust-version = "1.77"
 
+# Keep Cargo from walking up to unrelated parent manifests.
+[workspace]
+
 [lib]
 name = "mshellx_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
@@ -47,6 +50,7 @@ x509-cert = "0.2"
 # Compression and image codecs
 flate2 = "1.1"
 jpeg-decoder = "0.3"
+dirs = "6.0"
 
 # Remote access and networking
 ironrdp = { version = "0.13.0", default-features = false, features = ["core", "pdu", "connector", "session", "graphics", "input", "cliprdr"] }

@@ -29,15 +29,6 @@ export function TerminalSettingsPanel() {
     { value: "amber", label: t("terminalSettings.amber"), accent: "var(--theme-warning)" },
   ], [t]);
 
-  const hotkeyPresetOptions = useMemo(
-    () => [
-      { value: "default" as const, label: t("terminalPanel.defaultPreset") },
-      { value: "vscode" as const, label: "VS Code" },
-      { value: "iterm" as const, label: "iTerm" },
-    ],
-    [t],
-  );
-
   const resetTerminal = () => {
     updateConfig({
       terminalFontFamily: DEFAULT_CONFIG.terminalFontFamily,
@@ -45,10 +36,6 @@ export function TerminalSettingsPanel() {
       terminalMouseWheelSpeed: DEFAULT_CONFIG.terminalMouseWheelSpeed,
       terminalCopyOnSelect: DEFAULT_CONFIG.terminalCopyOnSelect,
       terminalRightClickPaste: DEFAULT_CONFIG.terminalRightClickPaste,
-      terminalHotkeyPreset: DEFAULT_CONFIG.terminalHotkeyPreset,
-      terminalHotkeyNewTab: DEFAULT_CONFIG.terminalHotkeyNewTab,
-      terminalHotkeySplit: DEFAULT_CONFIG.terminalHotkeySplit,
-      terminalHotkeyClear: DEFAULT_CONFIG.terminalHotkeyClear,
       terminalColorPreset: DEFAULT_CONFIG.terminalColorPreset,
     });
   };
@@ -127,33 +114,6 @@ export function TerminalSettingsPanel() {
           </SettingsGroup>
         </SettingsPane>
 
-        <SettingsPane>
-          <SettingsGroup
-            title={t("terminalPanel.hotkeys")}
-            subtitle={t("terminalPanel.hotkeysDesc")}
-          >
-            <div className="grid gap-3 xl:grid-cols-[0.9fr_1.1fr]">
-              <div className="grid gap-2 sm:grid-cols-3 xl:grid-cols-1">
-                {hotkeyPresetOptions.map((option) => (
-                  <SettingsChoice
-                    key={option.value}
-                    active={config.terminalHotkeyPreset === option.value}
-                    label={option.label}
-                    onClick={() => updateConfig({ terminalHotkeyPreset: option.value })}
-                    accent="var(--theme-info)"
-                  />
-                ))}
-              </div>
-              <SettingsInfoList
-                items={[
-                  { label: t("terminalSettings.newTab"), value: config.terminalHotkeyNewTab },
-                  { label: t("terminalSettings.split"), value: config.terminalHotkeySplit },
-                  { label: t("terminalSettings.clear"), value: config.terminalHotkeyClear },
-                ]}
-              />
-            </div>
-          </SettingsGroup>
-        </SettingsPane>
       </div>
 
       <aside className="app-surface-card self-start rounded-[18px] p-3 xl:h-[calc(100vh-9rem)] xl:overflow-auto">
@@ -171,7 +131,6 @@ export function TerminalSettingsPanel() {
                 { label: t("terminalSettings.fontSize"), value: `${config.terminalFontSize}px` },
                 { label: t("terminalSettings.color"), value: activeColor.label },
                 { label: t("terminalSettings.wheel"), value: `${config.terminalMouseWheelSpeed}` },
-                { label: t("terminalPanel.hotkeys"), value: hotkeyPresetOptions.find((option) => option.value === config.terminalHotkeyPreset)?.label ?? config.terminalHotkeyPreset },
               ]}
             />
           </SettingsGroup>

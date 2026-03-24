@@ -1,6 +1,7 @@
 use crate::api::response::ApiResponse;
 use crate::api::tauri::support::ok_local;
 use crate::errors::Result;
+use crate::host::{resolve_host_environment, HostEnvironmentDto};
 
 #[tauri::command]
 pub fn system_get_install_dir(locale: Option<String>) -> Result<ApiResponse<String>> {
@@ -18,4 +19,11 @@ pub fn system_get_install_dir(locale: Option<String>) -> Result<ApiResponse<Stri
             Ok(install_dir.to_string_lossy().to_string())
         })(),
     )
+}
+
+#[tauri::command]
+pub fn system_get_host_environment(
+    locale: Option<String>,
+) -> Result<ApiResponse<HostEnvironmentDto>> {
+    ok_local(locale, Ok(resolve_host_environment()))
 }

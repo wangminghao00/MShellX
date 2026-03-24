@@ -30,5 +30,6 @@ impl SystemMonitor {
 
     fn clear_session_resources(&self, session_id: &str) {
         self.remote_cpu_snapshots.remove(session_id);
+        self.remote_host_flavors.remove(session_id);
     }
 }

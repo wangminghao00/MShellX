@@ -16,19 +16,19 @@ const inputVariants = cva(
       variant: {
         // 默认输入框
         default:
-          "bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_82%,transparent)] border-[color:var(--theme-border-primary)] text-[var(--theme-text-primary)] shadow-[inset_0_1px_0_color-mix(in_srgb,white_22%,transparent)] focus-visible:border-[color:var(--theme-accent-primary)] focus-visible:ring-2 focus-visible:ring-[color:var(--app-focus-ring)] hover:border-[color:var(--theme-border-secondary)]",
+          "bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_88%,var(--theme-bg-primary)_12%)] border-[color:var(--theme-border-primary)] text-[var(--theme-text-primary)] shadow-[inset_0_1px_0_color-mix(in_srgb,white_22%,transparent)] focus-visible:border-[color:var(--theme-accent-primary)] focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[color:var(--app-focus-ring-strong)] hover:border-[color:var(--theme-border-secondary)]",
         // 轮廓输入框
         outline:
-          "bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_58%,transparent)] border-[color:var(--theme-border-primary)] text-[var(--theme-text-primary)] shadow-[inset_0_1px_0_color-mix(in_srgb,white_18%,transparent)] focus-visible:border-[color:var(--theme-accent-primary)] focus-visible:ring-2 focus-visible:ring-[color:var(--app-focus-ring)] hover:border-[color:var(--theme-border-secondary)]",
+          "bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_70%,transparent)] border-[color:var(--theme-border-primary)] text-[var(--theme-text-primary)] shadow-[inset_0_1px_0_color-mix(in_srgb,white_18%,transparent)] focus-visible:border-[color:var(--theme-accent-primary)] focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[color:var(--app-focus-ring-strong)] hover:border-[color:var(--theme-border-secondary)]",
         // 幽灵输入框（无边框）
         ghost:
-          "bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_76%,transparent)] border-transparent text-[var(--theme-text-primary)] shadow-[inset_0_1px_0_color-mix(in_srgb,white_18%,transparent)] focus-visible:border-[color:var(--theme-accent-primary)] focus-visible:ring-2 focus-visible:ring-[color:var(--app-focus-ring)] focus-visible:bg-[color:var(--theme-bg-tertiary)]",
+          "bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_80%,transparent)] border-transparent text-[var(--theme-text-primary)] shadow-[inset_0_1px_0_color-mix(in_srgb,white_18%,transparent)] focus-visible:border-[color:var(--theme-accent-primary)] focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[color:var(--app-focus-ring-strong)] focus-visible:bg-[color:var(--theme-bg-tertiary)]",
         // 错误状态
         error:
-          "bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_82%,transparent)] border-[color:var(--theme-error)] text-[var(--theme-text-primary)] shadow-[inset_0_1px_0_color-mix(in_srgb,white_18%,transparent)] focus-visible:border-[color:var(--theme-error)] focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--theme-error)_24%,transparent)]",
+          "bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_88%,var(--theme-bg-primary)_12%)] border-[color:var(--theme-error)] text-[var(--theme-text-primary)] shadow-[inset_0_1px_0_color-mix(in_srgb,white_18%,transparent)] focus-visible:border-[color:var(--theme-error)] focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[color:color-mix(in_srgb,var(--theme-error)_34%,transparent)]",
         // 成功状态
         success:
-          "bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_82%,transparent)] border-[color:var(--theme-success)] text-[var(--theme-text-primary)] shadow-[inset_0_1px_0_color-mix(in_srgb,white_18%,transparent)] focus-visible:border-[color:var(--theme-success)] focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--theme-success)_24%,transparent)]",
+          "bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_88%,var(--theme-bg-primary)_12%)] border-[color:var(--theme-success)] text-[var(--theme-text-primary)] shadow-[inset_0_1px_0_color-mix(in_srgb,white_18%,transparent)] focus-visible:border-[color:var(--theme-success)] focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[color:color-mix(in_srgb,var(--theme-success)_34%,transparent)]",
       },
       size: {
         sm: "h-8 px-3 py-1 text-sm",
@@ -206,15 +206,15 @@ const textareaVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_82%,transparent)] border-[color:var(--theme-border-primary)] text-[var(--theme-text-primary)] shadow-[inset_0_1px_0_color-mix(in_srgb,white_22%,transparent)] focus-visible:border-[color:var(--theme-accent-primary)] focus-visible:ring-2 focus-visible:ring-[color:var(--app-focus-ring)] hover:border-[color:var(--theme-border-secondary)]",
+          "bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_88%,var(--theme-bg-primary)_12%)] border-[color:var(--theme-border-primary)] text-[var(--theme-text-primary)] shadow-[inset_0_1px_0_color-mix(in_srgb,white_22%,transparent)] focus-visible:border-[color:var(--theme-accent-primary)] focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[color:var(--app-focus-ring-strong)] hover:border-[color:var(--theme-border-secondary)]",
         outline:
-          "bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_58%,transparent)] border-[color:var(--theme-border-primary)] text-[var(--theme-text-primary)] shadow-[inset_0_1px_0_color-mix(in_srgb,white_18%,transparent)] focus-visible:border-[color:var(--theme-accent-primary)] focus-visible:ring-2 focus-visible:ring-[color:var(--app-focus-ring)] hover:border-[color:var(--theme-border-secondary)]",
+          "bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_70%,transparent)] border-[color:var(--theme-border-primary)] text-[var(--theme-text-primary)] shadow-[inset_0_1px_0_color-mix(in_srgb,white_18%,transparent)] focus-visible:border-[color:var(--theme-accent-primary)] focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[color:var(--app-focus-ring-strong)] hover:border-[color:var(--theme-border-secondary)]",
         ghost:
-          "bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_76%,transparent)] border-transparent text-[var(--theme-text-primary)] shadow-[inset_0_1px_0_color-mix(in_srgb,white_18%,transparent)] focus-visible:border-[color:var(--theme-accent-primary)] focus-visible:ring-2 focus-visible:ring-[color:var(--app-focus-ring)] focus-visible:bg-[color:var(--theme-bg-tertiary)]",
+          "bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_80%,transparent)] border-transparent text-[var(--theme-text-primary)] shadow-[inset_0_1px_0_color-mix(in_srgb,white_18%,transparent)] focus-visible:border-[color:var(--theme-accent-primary)] focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[color:var(--app-focus-ring-strong)] focus-visible:bg-[color:var(--theme-bg-tertiary)]",
         error:
-          "bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_82%,transparent)] border-[color:var(--theme-error)] text-[var(--theme-text-primary)] shadow-[inset_0_1px_0_color-mix(in_srgb,white_18%,transparent)] focus-visible:border-[color:var(--theme-error)] focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--theme-error)_24%,transparent)]",
+          "bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_88%,var(--theme-bg-primary)_12%)] border-[color:var(--theme-error)] text-[var(--theme-text-primary)] shadow-[inset_0_1px_0_color-mix(in_srgb,white_18%,transparent)] focus-visible:border-[color:var(--theme-error)] focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[color:color-mix(in_srgb,var(--theme-error)_34%,transparent)]",
         success:
-          "bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_82%,transparent)] border-[color:var(--theme-success)] text-[var(--theme-text-primary)] shadow-[inset_0_1px_0_color-mix(in_srgb,white_18%,transparent)] focus-visible:border-[color:var(--theme-success)] focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--theme-success)_24%,transparent)]",
+          "bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_88%,var(--theme-bg-primary)_12%)] border-[color:var(--theme-success)] text-[var(--theme-text-primary)] shadow-[inset_0_1px_0_color-mix(in_srgb,white_18%,transparent)] focus-visible:border-[color:var(--theme-success)] focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[color:color-mix(in_srgb,var(--theme-success)_34%,transparent)]",
       },
       size: {
         sm: "px-3 py-2 text-sm",

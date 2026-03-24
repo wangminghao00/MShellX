@@ -21,25 +21,52 @@ import {
   type ScriptType,
 } from "@models/scripts/script-model";
 
+type ScriptsScreenProps = {
+  active?: boolean;
+  preloaded?: boolean;
+};
+
+type ScriptEditorDraft = {
+  name: string;
+  type: ScriptType;
+  content: string;
+};
+
+const LARGE_LIST_PAGE_SIZE = 50;
+
 function createScriptId() {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return `script-${crypto.randomUUID()}`;
+    return `draft-${crypto.randomUUID()}`;
   }
-  return `script-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  return `draft-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function toEditorContent(script: ScriptRecord | null): string {
-  return script ? script.commands.join("\n") : "";
-}
-
-function createInitialState() {
+function createEmptyEditorDraft(): ScriptEditorDraft {
   return {
-    scripts: [] as ScriptRecord[],
-    selectedId: null as string | null,
     name: "",
-    type: "shell" as ScriptType,
+    type: "shell",
     content: "",
   };
+}
+
+function toEditorDraft(script: ScriptRecord | null): ScriptEditorDraft {
+  if (!script) {
+    return createEmptyEditorDraft();
+  }
+
+  return {
+    name: script.name,
+    type: script.type,
+    content: script.commands.join("\n"),
+  };
+}
+
+function toDraftSignature(draft: ScriptEditorDraft) {
+  return JSON.stringify(draft);
+}
+
+function toScriptSignature(script: ScriptRecord | null) {
+  return toDraftSignature(toEditorDraft(script));
 }
 
 function resolvePageForScript(scripts: ScriptRecord[], selectedId: string | null) {
@@ -55,21 +82,27 @@ function resolvePageForScript(scripts: ScriptRecord[], selectedId: string | null
   return Math.floor(index / LARGE_LIST_PAGE_SIZE) + 1;
 }
 
-type ScriptsScreenProps = {
-  active?: boolean;
-  preloaded?: boolean;
-};
-
-const LARGE_LIST_PAGE_SIZE = 50;
+function sortVisibleScripts(
+  persistedScripts: ScriptRecord[],
+  draftRecord: ScriptRecord | null,
+) {
+  return sortScripts(
+    draftRecord ? [draftRecord, ...persistedScripts] : persistedScripts,
+  );
+}
 
 export default function ScriptsPage({
   active = true,
 }: ScriptsScreenProps) {
-  const { t } = useI18n();
+  const { t, isEnglish } = useI18n();
   const { confirm } = useAppDialog();
-  const [state, setState] = useState(createInitialState);
+  const [persistedScripts, setPersistedScripts] = useState<ScriptRecord[]>([]);
+  const [draftRecord, setDraftRecord] = useState<ScriptRecord | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [editorDraft, setEditorDraft] = useState<ScriptEditorDraft>(
+    createEmptyEditorDraft,
+  );
   const [page, setPage] = useState(1);
-  const { scripts, selectedId, name, type, content } = state;
 
   const labels = useMemo(
     () => ({
@@ -103,54 +136,96 @@ export default function ScriptsPage({
     [t],
   );
 
-  const selectedScript = useMemo(
-    () => scripts.find((item) => item.id === selectedId) ?? null,
-    [scripts, selectedId],
+  const visibleScripts = useMemo(
+    () => sortVisibleScripts(persistedScripts, draftRecord),
+    [draftRecord, persistedScripts],
   );
-  const paginationEnabled = scripts.length > 100;
-  const totalPages = Math.max(1, Math.ceil(scripts.length / LARGE_LIST_PAGE_SIZE));
+  const selectedScript = useMemo(
+    () => visibleScripts.find((item) => item.id === selectedId) ?? null,
+    [selectedId, visibleScripts],
+  );
+  const selectedIsLocalDraft = draftRecord?.id === selectedId;
+  const hasUnsavedChanges =
+    selectedScript !== null &&
+    toDraftSignature(editorDraft) !== toScriptSignature(selectedScript);
+  const paginationEnabled = visibleScripts.length > 100;
+  const totalPages = Math.max(
+    1,
+    Math.ceil(visibleScripts.length / LARGE_LIST_PAGE_SIZE),
+  );
   const currentPage = paginationEnabled ? Math.min(page, totalPages) : 1;
-  const visibleScripts = paginationEnabled
-    ? scripts.slice(
+  const pagedScripts = paginationEnabled
+    ? visibleScripts.slice(
         (currentPage - 1) * LARGE_LIST_PAGE_SIZE,
         currentPage * LARGE_LIST_PAGE_SIZE,
       )
-    : scripts;
+    : visibleScripts;
 
-  const syncStateFromScripts = useCallback(
-    (nextScripts: ScriptRecord[], preferredSelectedId?: string | null) => {
-      const ordered = sortScripts(nextScripts);
-      let nextPage = 1;
-      setState((prev) => {
-        const candidateId =
-          preferredSelectedId === undefined ? prev.selectedId : preferredSelectedId;
-        const nextSelected =
-          ordered.find((item) => item.id === candidateId) ?? ordered[0] ?? null;
-        nextPage = resolvePageForScript(ordered, nextSelected?.id ?? null);
-        return {
-          scripts: ordered,
-          selectedId: nextSelected?.id ?? null,
-          name: nextSelected?.name ?? "",
-          type: nextSelected?.type ?? "shell",
-          content: toEditorContent(nextSelected),
-        };
-      });
-      setPage(nextPage);
+  const setSelection = useCallback(
+    (
+      nextSelectedId: string | null,
+      nextPersistedScripts: ScriptRecord[] = persistedScripts,
+      nextDraftRecord: ScriptRecord | null = draftRecord,
+      options?: { preserveDirtySelection?: boolean },
+    ) => {
+      const nextVisibleScripts = sortVisibleScripts(
+        nextPersistedScripts,
+        nextDraftRecord,
+      );
+      const nextSelected =
+        nextVisibleScripts.find((item) => item.id === nextSelectedId) ??
+        nextVisibleScripts[0] ??
+        null;
+
+      setSelectedId(nextSelected?.id ?? null);
+      if (
+        !options?.preserveDirtySelection ||
+        !selectedScript ||
+        !nextSelected ||
+        selectedScript.id !== nextSelected.id ||
+        !hasUnsavedChanges
+      ) {
+        setEditorDraft(toEditorDraft(nextSelected));
+      }
+      setPage(resolvePageForScript(nextVisibleScripts, nextSelected?.id ?? null));
     },
-    [],
+    [draftRecord, hasUnsavedChanges, persistedScripts, selectedScript],
   );
 
-  const createDraftScript = useCallback((): ScriptRecord => {
-    const now = Date.now();
-    return {
-      id: createScriptId(),
-      name: labels.newScript,
-      type: "shell",
-      commands: [],
-      createdAt: now,
-      updatedAt: now,
-    };
-  }, [labels.newScript]);
+  const confirmDiscardChanges = useCallback(async () => {
+    if (!hasUnsavedChanges) {
+      return true;
+    }
+
+    return confirm({
+      title: isEnglish ? "Unsaved changes" : "未保存的修改",
+      message: isEnglish
+        ? "You have unsaved script changes. Discard them and continue?"
+        : "当前脚本还有未保存的修改，确定放弃并继续吗？",
+      confirmText: isEnglish ? "Discard" : "放弃修改",
+      cancelText: t("common.cancel"),
+      destructive: true,
+    });
+  }, [confirm, hasUnsavedChanges, isEnglish, t]);
+
+  const reconcilePersistedScripts = useCallback(
+    (
+      nextPersistedScripts: ScriptRecord[],
+      preferredSelectedId?: string | null,
+      nextDraftRecord: ScriptRecord | null = draftRecord,
+      options?: { preserveDirtySelection?: boolean },
+    ) => {
+      const ordered = sortScripts(nextPersistedScripts);
+      setPersistedScripts(ordered);
+      setSelection(
+        preferredSelectedId === undefined ? selectedId : preferredSelectedId,
+        ordered,
+        nextDraftRecord,
+        options,
+      );
+    },
+    [draftRecord, selectedId, setSelection],
+  );
 
   useEffect(() => {
     if (!active) {
@@ -162,7 +237,9 @@ export default function ScriptsPage({
       try {
         const records = await listScripts();
         if (disposed) return;
-        syncStateFromScripts(records);
+        reconcilePersistedScripts(records, undefined, draftRecord, {
+          preserveDirtySelection: true,
+        });
       } catch (error) {
         if (disposed) return;
         toast.error(error instanceof Error ? error.message : String(error));
@@ -180,63 +257,109 @@ export default function ScriptsPage({
       disposed = true;
       window.removeEventListener(SCRIPTS_CHANGED_EVENT, handleChanged);
     };
-  }, [active, syncStateFromScripts]);
+  }, [active, draftRecord, reconcilePersistedScripts]);
 
-  const selectScript = useCallback(
-    (nextSelectedId: string | null, nextScripts: ScriptRecord[] = scripts) => {
-      const nextSelected =
-        nextScripts.find((item) => item.id === nextSelectedId) ?? null;
-      setState((prev) => ({
-        ...prev,
-        selectedId: nextSelected?.id ?? null,
-        name: nextSelected?.name ?? "",
-        type: nextSelected?.type ?? "shell",
-        content: toEditorContent(nextSelected),
-      }));
-      setPage(resolvePageForScript(nextScripts, nextSelected?.id ?? null));
-    },
-    [scripts],
-  );
-
-  const reloadScripts = useCallback(
-    async (preferredSelectedId?: string | null) => {
-      const records = await listScripts();
-      syncStateFromScripts(records, preferredSelectedId);
-    },
-    [syncStateFromScripts],
-  );
-
-  const createScript = async () => {
-    const next = createDraftScript();
-    await createScriptRecord(next);
-    await reloadScripts(next.id);
-  };
-
-  const saveSelected = async () => {
-    if (!selectedId) {
-      toast.info(labels.missingSelection);
+  useEffect(() => {
+    if (!hasUnsavedChanges) {
       return;
     }
-    const normalizedName = name.trim();
-    if (!normalizedName) {
-      toast.error(labels.missingName);
+
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+    };
+  }, [hasUnsavedChanges]);
+
+  const attemptSelectScript = useCallback(
+    async (nextSelectedId: string | null) => {
+      if (nextSelectedId === selectedId) {
+        return;
+      }
+      const canLeave = await confirmDiscardChanges();
+      if (!canLeave) {
+        return;
+      }
+      setSelection(nextSelectedId);
+    },
+    [confirmDiscardChanges, selectedId, setSelection],
+  );
+
+  const createScript = useCallback(async () => {
+    const canLeave = await confirmDiscardChanges();
+    if (!canLeave) {
       return;
     }
-    await updateScriptRecord(selectedId, {
-      name: normalizedName,
-      type,
-      commands: parseShCommands(content),
-      updatedAt: Date.now(),
-    });
-    await reloadScripts(selectedId);
-    toast.success(labels.saved);
-  };
 
-  const deleteSelected = async () => {
+    const now = Date.now();
+    const nextDraftRecord: ScriptRecord = {
+      id: createScriptId(),
+      name: labels.newScript,
+      type: "shell",
+      commands: [],
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    setDraftRecord(nextDraftRecord);
+    setSelectedId(nextDraftRecord.id);
+    setEditorDraft(toEditorDraft(nextDraftRecord));
+    setPage(1);
+  }, [confirmDiscardChanges, labels.newScript]);
+
+  const saveSelected = useCallback(async () => {
     if (!selectedScript) {
       toast.info(labels.missingSelection);
       return;
     }
+
+    const normalizedName = editorDraft.name.trim();
+    if (!normalizedName) {
+      toast.error(labels.missingName);
+      return;
+    }
+
+    const patch = {
+      name: normalizedName,
+      type: editorDraft.type,
+      commands: parseShCommands(editorDraft.content),
+      updatedAt: Date.now(),
+    };
+
+    if (selectedIsLocalDraft) {
+      const created = await createScriptRecord({
+        ...selectedScript,
+        ...patch,
+      });
+      setDraftRecord(null);
+      reconcilePersistedScripts(await listScripts(), created.id, null);
+      toast.success(labels.saved);
+      return;
+    }
+
+    await updateScriptRecord(selectedScript.id, patch);
+    reconcilePersistedScripts(await listScripts(), selectedScript.id);
+    toast.success(labels.saved);
+  }, [
+    editorDraft,
+    labels.missingName,
+    labels.missingSelection,
+    labels.saved,
+    reconcilePersistedScripts,
+    selectedIsLocalDraft,
+    selectedScript,
+  ]);
+
+  const deleteSelected = useCallback(async () => {
+    if (!selectedScript) {
+      toast.info(labels.missingSelection);
+      return;
+    }
+
     const confirmed = await confirm({
       title: labels.deleteDialogTitle,
       message: labels.deleteConfirm,
@@ -244,12 +367,36 @@ export default function ScriptsPage({
       cancelText: t("common.cancel"),
       destructive: true,
     });
-    if (!confirmed) return;
+    if (!confirmed) {
+      return;
+    }
+
+    if (selectedIsLocalDraft) {
+      setDraftRecord(null);
+      setSelection(null, persistedScripts, null);
+      toast.success(labels.deleted);
+      return;
+    }
+
     await deleteScriptRecord(selectedScript.id);
-    const nextScripts = scripts.filter((item) => item.id !== selectedScript.id);
-    await reloadScripts(nextScripts[0]?.id ?? null);
+    const nextPersistedScripts = persistedScripts.filter(
+      (item) => item.id !== selectedScript.id,
+    );
+    reconcilePersistedScripts(nextPersistedScripts, null);
     toast.success(labels.deleted);
-  };
+  }, [
+    confirm,
+    labels.deleteConfirm,
+    labels.deleteDialogTitle,
+    labels.deleted,
+    labels.missingSelection,
+    persistedScripts,
+    reconcilePersistedScripts,
+    selectedIsLocalDraft,
+    selectedScript,
+    setSelection,
+    t,
+  ]);
 
   return (
     <div className="app-tech-page flex h-full flex-col text-[color:var(--foreground)]">
@@ -288,16 +435,19 @@ export default function ScriptsPage({
               {labels.emptyHint}
             </div>
             <div className="space-y-2">
-              {scripts.length > 0 ? (
-                visibleScripts.map((script) => {
+              {visibleScripts.length > 0 ? (
+                pagedScripts.map((script) => {
                   const selected = script.id === selectedId;
                   const scriptTypeLabel =
                     script.type === "workflow" ? labels.workflow : labels.shell;
+                  const isLocalDraft = draftRecord?.id === script.id;
                   return (
                     <button
                       key={script.id}
                       type="button"
-                      onClick={() => selectScript(script.id)}
+                      onClick={() => {
+                        void attemptSelectScript(script.id);
+                      }}
                       className={[
                         "app-tech-row flex w-full items-start gap-3 rounded-xl border px-3 py-3 text-left transition-colors",
                         selected
@@ -311,7 +461,14 @@ export default function ScriptsPage({
                           {script.name}
                         </div>
                         <div className="mt-1 text-xs text-[color:var(--theme-text-secondary)]">
-                          {labels.scriptListMeta(scriptTypeLabel, script.commands.length)}
+                          {isLocalDraft
+                            ? isEnglish
+                              ? "Local draft"
+                              : "本地草稿"
+                            : labels.scriptListMeta(
+                                scriptTypeLabel,
+                                script.commands.length,
+                              )}
                         </div>
                       </div>
                     </button>
@@ -352,15 +509,23 @@ export default function ScriptsPage({
           <section className="app-surface-card app-tech-panel min-h-[30rem] rounded-xl p-4">
             {selectedScript ? (
               <div className="space-y-4">
+                {hasUnsavedChanges ? (
+                  <div className="rounded-xl border border-[color:color-mix(in_srgb,var(--theme-warning)_36%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-warning)_14%,var(--theme-bg-secondary)_86%)] px-3 py-2 text-xs text-[color:var(--theme-text-primary)]">
+                    {isEnglish
+                      ? "You have unsaved changes in the current script."
+                      : "当前脚本有未保存的修改。"}
+                  </div>
+                ) : null}
+
                 <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_180px_140px]">
                   <label className="space-y-1.5">
                     <span className="text-xs text-[color:var(--theme-text-secondary)]">
                       {labels.name}
                     </span>
                     <Input
-                      value={name}
+                      value={editorDraft.name}
                       onChange={(event) =>
-                        setState((prev) => ({
+                        setEditorDraft((prev) => ({
                           ...prev,
                           name: event.target.value,
                         }))
@@ -373,9 +538,9 @@ export default function ScriptsPage({
                       {labels.type}
                     </span>
                     <select
-                      value={type}
+                      value={editorDraft.type}
                       onChange={(event) =>
-                        setState((prev) => ({
+                        setEditorDraft((prev) => ({
                           ...prev,
                           type: event.target.value as ScriptType,
                         }))
@@ -392,7 +557,7 @@ export default function ScriptsPage({
                       {labels.commandCount}
                     </div>
                     <div className="mt-1 text-lg font-semibold text-[color:var(--theme-text-primary)]">
-                      {parseShCommands(content).length}
+                      {parseShCommands(editorDraft.content).length}
                     </div>
                   </div>
                 </div>
@@ -402,9 +567,9 @@ export default function ScriptsPage({
                     {labels.content}
                   </span>
                   <Textarea
-                    value={content}
+                    value={editorDraft.content}
                     onChange={(event) =>
-                      setState((prev) => ({
+                      setEditorDraft((prev) => ({
                         ...prev,
                         content: event.target.value,
                       }))

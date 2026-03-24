@@ -165,7 +165,9 @@ impl WorkspaceWindowsApplicationService {
                 let remove_finalized = entry
                     .value()
                     .finalized_at
-                    .map(|finalized_at| now.duration_since(finalized_at) >= FINALIZED_INTENT_RETENTION)
+                    .map(|finalized_at| {
+                        now.duration_since(finalized_at) >= FINALIZED_INTENT_RETENTION
+                    })
                     .unwrap_or(false);
                 if remove_finalized {
                     return Some(entry.key().clone());

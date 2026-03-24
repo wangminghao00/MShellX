@@ -27,6 +27,10 @@ type Args = {
   setTerminals: React.Dispatch<React.SetStateAction<TerminalTab[]>>;
   t: TranslateFn;
   getTerminalHandle: (terminalId: number | null | undefined) => TerminalHandle | null;
+  refreshTerminalWorkingDirectory: (
+    terminalId: number,
+    sessionIdOverride?: string,
+  ) => Promise<void>;
 };
 
 export function useWorkspaceRightPanelSession({
@@ -36,6 +40,7 @@ export function useWorkspaceRightPanelSession({
   setTerminals,
   t,
   getTerminalHandle,
+  refreshTerminalWorkingDirectory,
 }: Args) {
   const allTransfers = useSftpTransferStore((state) => state.transfers);
 
@@ -174,6 +179,7 @@ export function useWorkspaceRightPanelSession({
           name: activeTerminal.nodeName,
           ip: activeTerminal.nodeIp,
           sessionId: getWorkspaceTerminalSessionId(activeTerminal) ?? undefined,
+          cwdPath: activeTerminal.cwdPath,
           status: activeTerminal.status,
         }
       : null;
@@ -234,6 +240,42 @@ export function useWorkspaceRightPanelSession({
     [activeTerminal, setTerminals],
   );
 
+  const handleActiveTerminalPwdCommand = useCallback(() => {
+    if (!activeTerminal || activeTerminal.kind === "launcher") {
+      return;
+    }
+
+    const sessionId = getWorkspaceTerminalSessionId(activeTerminal);
+    if (!sessionId) {
+      return;
+    }
+
+    void refreshTerminalWorkingDirectory(activeTerminal.id, sessionId).catch(
+      () => undefined,
+    );
+  }, [activeTerminal, refreshTerminalWorkingDirectory]);
+
+  const handleActiveTerminalCdCommand = useCallback(
+    (targetPath: string | null) => {
+      if (!activeTerminal || activeTerminal.kind === "launcher" || !targetPath) {
+        return;
+      }
+
+      setTerminals((prev) =>
+        prev.map((terminal) =>
+          terminal.id === activeTerminal.id
+            ? {
+                ...terminal,
+                cwdPath: targetPath,
+                homePath: terminal.homePath ?? targetPath,
+              }
+            : terminal,
+        ),
+      );
+    },
+    [activeTerminal, setTerminals],
+  );
+
   const copyActiveTerminalSelection = useCallback(() => {
     getTerminalHandle(activeTerminal?.id)?.copySelection();
     getTerminalHandle(activeTerminal?.id)?.focusTerminal();
@@ -284,6 +326,8 @@ export function useWorkspaceRightPanelSession({
     hasActiveTransfers,
     activeCommandHistory,
     recordActiveTerminalCommand,
+    handleActiveTerminalCdCommand,
+    handleActiveTerminalPwdCommand,
     copyActiveTerminalSelection,
     pasteToActiveTerminal,
     applyHistoryCommand,

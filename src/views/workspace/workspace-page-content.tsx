@@ -39,13 +39,6 @@ export function WorkspacePageContent({
   const fontSize = useConfigStore((state) =>
     normalizeTerminalFontSize(state.config.terminalFontSize),
   );
-  const monitorShowNetworkChart = useConfigStore(
-    (state) => state.config.monitorShowNetworkChart,
-  );
-  const monitorShowProcessList = useConfigStore(
-    (state) => state.config.monitorShowProcessList,
-  );
-  const showTopProcessPreview = monitorShowProcessList;
   const {
     innerContainerRef,
     innerLeftWidth,
@@ -77,6 +70,7 @@ export function WorkspacePageContent({
 
   const [systemInfoOpen, setSystemInfoOpen] = useState(false);
   const [processManagerOpen, setProcessManagerOpen] = useState(false);
+  const hasActiveRemoteSession = Boolean(activeMonitorSessionId);
 
   const {
     summary,
@@ -101,7 +95,7 @@ export function WorkspacePageContent({
   } = useSystemMonitor(activeMonitorSessionId, {
     enabled: active,
     includeSystemInfo: true,
-    includeProcesses: showTopProcessPreview,
+    includeProcesses: true,
     includeLocal: active,
     systemInfoDetailOpen: systemInfoOpen,
     processManagerOpen,
@@ -129,38 +123,46 @@ export function WorkspacePageContent({
       : 0;
 
     return {
-      id: activeTerminal?.nodeId ?? "active-node",
-      name: activeTerminal?.nodeName ?? "Remote Node",
-      ip: activeTerminal?.nodeIp ?? "127.0.0.1",
-      os: "Linux",
-      cpu: cpuUsage,
-      memory: effectiveSummary?.memory.total
+      id: activeTerminal?.nodeId ?? "workspace-empty",
+      name: hasActiveRemoteSession
+        ? (activeTerminal?.nodeName ?? "Remote Node")
+        : t("workspace.noActiveSession"),
+      ip: hasActiveRemoteSession ? (activeTerminal?.nodeIp ?? "--") : "--",
+      os: hasActiveRemoteSession ? (effectiveSummary?.osName ?? "--") : "--",
+      cpu: hasActiveRemoteSession ? cpuUsage : 0,
+      memory: hasActiveRemoteSession && effectiveSummary?.memory.total
         ? Math.round(
             (effectiveSummary.memory.used /
               effectiveSummary.memory.total) *
               100,
           )
         : 0,
-      swap: effectiveSummary?.memory.swapTotal
+      swap: hasActiveRemoteSession && effectiveSummary?.memory.swapTotal
         ? Math.round(
             (effectiveSummary.memory.swapUsed /
               effectiveSummary.memory.swapTotal) *
               100,
           )
         : 0,
-      uptime: formatUptime(effectiveSummary?.uptime ?? 0),
-      load: effectiveSummary?.loadAverage ?? "0.00, 0.00, 0.00",
-      networkRx: formatRate(latestTrend?.rx ?? 0),
-      networkTx: formatRate(latestTrend?.tx ?? 0),
+      uptime: hasActiveRemoteSession
+        ? formatUptime(effectiveSummary?.uptime ?? 0)
+        : "--",
+      load: hasActiveRemoteSession
+        ? (effectiveSummary?.loadAverage ?? "0.00, 0.00, 0.00")
+        : "--",
+      networkRx: hasActiveRemoteSession ? formatRate(latestTrend?.rx ?? 0) : "--",
+      networkTx: hasActiveRemoteSession ? formatRate(latestTrend?.tx ?? 0) : "--",
     };
   }, [
     activeTerminal?.nodeId,
     activeTerminal?.nodeIp,
     activeTerminal?.nodeName,
     effectiveSummary,
+    hasActiveRemoteSession,
     remoteTrend,
+    t,
   ]);
-  const selectedNodeIp = selectedNode.ip;
+  const selectedNodeIp = hasActiveRemoteSession ? selectedNode.ip : "";
 
   const {
     connectionSearch,
@@ -275,10 +277,21 @@ export function WorkspacePageContent({
   });
 
   const copyIp = () => {
-    navigator.clipboard.writeText(selectedNode.ip);
-    setCopiedIp(true);
-    toast.success(t("workspace.ipCopied"));
-    setTimeout(() => setCopiedIp(false), 2000);
+    if (!hasActiveRemoteSession || !selectedNode.ip || selectedNode.ip === "--") {
+      toast.info(t("workspace.noActiveSession"));
+      return;
+    }
+
+    void navigator.clipboard
+      .writeText(selectedNode.ip)
+      .then(() => {
+        setCopiedIp(true);
+        toast.success(t("workspace.ipCopied"));
+        setTimeout(() => setCopiedIp(false), 2000);
+      })
+      .catch(() => {
+        toast.error(isEnglish ? "Failed to copy IP address." : "复制 IP 地址失败。");
+      });
   };
 
   return (
@@ -298,8 +311,6 @@ export function WorkspacePageContent({
       disks={disks}
       uiProcesses={uiProcesses}
       localTrend={localTrend}
-      monitorShowNetworkChart={monitorShowNetworkChart}
-      monitorShowProcessList={monitorShowProcessList}
       copiedIp={copiedIp}
       copyIp={copyIp}
       openSystemInfo={openSystemInfo}
@@ -353,6 +364,8 @@ export function WorkspacePageContent({
       clearRecentConnections={clearRecentConnections}
       reconnectActiveTerminal={reconnectActiveTerminal}
       disconnectActiveTerminal={disconnectActiveTerminal}
+      refreshTerminalWorkingDirectory={refreshTerminalWorkingDirectory}
+      connectionOs={selectedNode.os}
     />
   );
 }

@@ -126,14 +126,6 @@ async function resolveBuiltInPageContext(pageId: string, fallbackTitle: string):
   if (pageId === "settings" || pageId.startsWith("settings/")) {
     return resolveSettingsContext(fallbackTitle);
   }
-  if (pageId === "help" || pageId.startsWith("help/")) {
-    return {
-      pageId: "help",
-      title: fallbackTitle,
-      summary: "Help center, update notes and troubleshooting references.",
-      data: {},
-    };
-  }
   if (pageId === "home") {
     return {
       pageId: "home",

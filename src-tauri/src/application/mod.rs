@@ -26,4 +26,3 @@ pub use runtime_sessions::{
 pub use scheduler::SchedulerApplicationService;
 pub use terminal_sessions::TerminalSessionsApplicationService;
 pub use workspace_windows::WorkspaceWindowsApplicationService;
-

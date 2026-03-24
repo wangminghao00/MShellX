@@ -271,8 +271,21 @@ CREATE TABLE IF NOT EXISTS secrets_store (
   scope TEXT NOT NULL DEFAULT 'profile',
   cipher_text BLOB NOT NULL,
   nonce BLOB NOT NULL,
-  algorithm TEXT NOT NULL DEFAULT 'xchacha20poly1305',
+  algorithm TEXT NOT NULL DEFAULT 'plaintext',
   created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS app_config (
+  config_id INTEGER PRIMARY KEY CHECK (config_id = 1),
+  config_json TEXT NOT NULL DEFAULT '{}',
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS assistant_drafts (
+  draft_key TEXT PRIMARY KEY,
+  value TEXT NOT NULL DEFAULT '',
+  source TEXT NOT NULL DEFAULT '',
   updated_at INTEGER NOT NULL
 );
 

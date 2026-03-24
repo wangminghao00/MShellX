@@ -266,6 +266,8 @@ export function WorkspaceSystemInfoPanelDialog({
   );
 }
 type ProcessManagerPanelDialogProps = {
+  t: (key: string, params?: Record<string, string | number>) => string;
+  isEnglish: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   processes: ProcessInfo[];
@@ -297,6 +299,8 @@ type ProcessManagerPanelDialogProps = {
 };
 
 export function WorkspaceProcessManagerPanelDialog({
+  t,
+  isEnglish,
   open,
   onOpenChange,
   processes,
@@ -327,13 +331,17 @@ export function WorkspaceProcessManagerPanelDialog({
         className="app-surface-overlay h-[min(68vh,620px)] w-[min(94vw,740px)] max-w-none overflow-hidden rounded-[20px] p-4 text-[color:var(--theme-text-primary)] lg:w-[min(46vw,740px)]"
       >
         <div className="mb-3 border-b border-[color:var(--theme-border-primary)] pb-3">
-          <DialogTitle className="text-center text-sm font-semibold tracking-[0.08em]">进程管理</DialogTitle>
+          <DialogTitle className="text-center text-sm font-semibold tracking-[0.08em]">
+            {t("workspace.processManagerCurrent")}
+          </DialogTitle>
           <DialogDescription className="mt-1 text-center text-xs text-[color:var(--theme-text-secondary)]">
             {sessionMeta?.nodeIp ?? "-"}
           </DialogDescription>
         </div>
         <div className="h-[calc(100%-3.25rem)] min-h-0">
           <WorkspaceProcessManagerPanel
+            t={t}
+            isEnglish={isEnglish}
             processes={processes}
             detailPage={detailPage}
             query={query}
@@ -352,7 +360,6 @@ export function WorkspaceProcessManagerPanelDialog({
               if (ok) await onRefresh();
               return ok;
             }}
-            sessionMeta={sessionMeta}
           />
         </div>
       </DialogContent>

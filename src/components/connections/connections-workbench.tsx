@@ -145,8 +145,6 @@ export function ConnectionsWorkbench({
                 onToggleExpand={onToggleExpand}
                 onToggleChecked={onToggleChecked}
                 onSelect={onSelect}
-                onEdit={onEditNode}
-                onDelete={onDeleteNode}
                 onContextMenu={onContextMenu}
                 onBlankContextMenu={onBlankContextMenu}
                 onConfigDoubleClick={(node) => onConnectNode(node.id, node.name)}

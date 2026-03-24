@@ -1,4 +1,5 @@
 import {
+  ArrowUp,
   CheckSquare,
   FilePlus,
   Folder,
@@ -16,33 +17,28 @@ import {
   formatFileSize,
   formatModified,
   iconForFile,
-  sortIndicator,
   type FilePanelLabels,
-  type SortKey,
 } from "@models/workspace/remote-files-shared";
 
 type RemoteFileListProps = {
   labels: FilePanelLabels;
+  currentPath: string;
   pathInput: string;
   nameQuery: string;
   filteredFiles: SftpFileInfo[];
   selectedPaths: string[];
   loading: boolean;
-  sortKey: SortKey;
-  sortAsc: boolean;
   selectedCount: number;
-  allVisibleSelected: boolean;
   showCurrentDirectoryDropHint: boolean;
-  onSortChange: (key: SortKey) => void;
   onPathInputChange: (value: string) => void;
   onNameQueryChange: (value: string) => void;
   nameQueryInputRef?: RefObject<HTMLInputElement | null>;
   onNavigatePath: () => void | Promise<void>;
+  onNavigateParent: () => void | Promise<void>;
   actionsDisabled: boolean;
   onRefresh: () => void | Promise<void>;
   onCreateDir: () => void | Promise<void>;
   onCreateFile: () => void | Promise<void>;
-  onToggleSelectAllVisible: () => void;
   onToggleSelected: (path: string) => void;
   onOpenFile: (file: SftpFileInfo) => void | Promise<void>;
   onOpenContextMenu: (args: { x: number; y: number; file: SftpFileInfo }) => void;
@@ -59,26 +55,23 @@ type RemoteFileListProps = {
 
 export function RemoteFileList({
   labels,
+  currentPath,
   pathInput,
   nameQuery,
   filteredFiles,
   selectedPaths,
   loading,
-  sortKey,
-  sortAsc,
   selectedCount,
-  allVisibleSelected,
   showCurrentDirectoryDropHint,
-  onSortChange,
   onPathInputChange,
   onNameQueryChange,
   nameQueryInputRef,
   onNavigatePath,
+  onNavigateParent,
   actionsDisabled,
   onRefresh,
   onCreateDir,
   onCreateFile,
-  onToggleSelectAllVisible,
   onToggleSelected,
   onOpenFile,
   onOpenContextMenu,
@@ -150,18 +143,18 @@ export function RemoteFileList({
   return (
     <div className="relative flex min-h-0 flex-col bg-transparent">
       <div className="app-surface-dense shrink-0 rounded-none border-x-0 border-t-0">
-        <div className="flex items-center justify-between px-3 py-2">
-          <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between px-3 py-1.5">
+          <div className="flex items-center gap-1.5">
             <div className="text-[11px] font-medium uppercase tracking-[0.18em] text-[color:var(--theme-text-secondary)]">
               {labels.fileList}
             </div>
             {selectedCount > 0 ? (
-              <span className="rounded-full border border-[color:color-mix(in_srgb,var(--theme-accent-primary)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-accent-primary)_12%,transparent)] px-1.5 py-0.5 text-[10px] text-[color:var(--theme-text-primary)]">
+              <span className="rounded-full border border-[color:color-mix(in_srgb,var(--theme-accent-primary)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-accent-primary)_12%,transparent)] px-1.5 py-0.5 text-[9px] text-[color:var(--theme-text-primary)]">
                 {selectedCount} {labels.selected}
               </span>
             ) : null}
           </div>
-          <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
+          <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5">
             <Input
               value={pathInput}
               onChange={(event) => onPathInputChange(event.target.value)}
@@ -169,22 +162,32 @@ export function RemoteFileList({
                 if (event.key === "Enter") void onNavigatePath();
               }}
               placeholder={labels.path}
-              className="h-8 min-w-[14rem] flex-1 rounded-md px-2 text-xs"
+              className="h-6 min-w-[14rem] flex-1 rounded-md px-2 text-xs"
             />
             <Input
               ref={nameQueryInputRef}
               value={nameQuery}
               onChange={(event) => onNameQueryChange(event.target.value)}
               placeholder={labels.filter}
-              className="h-8 min-w-[10rem] rounded-md px-2 text-xs"
+              className="h-6 min-w-[10rem] rounded-md px-2 text-xs"
             />
-            <div className="flex shrink-0 items-center gap-1">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => void onNavigateParent()}
+              disabled={actionsDisabled || currentPath === "/"}
+              className="h-6 w-6 text-[11px]"
+              title={labels.back}
+            >
+              <ArrowUp className="h-3.5 w-3.5" />
+            </Button>
+            <div className="flex shrink-0 items-center gap-0.5">
               <Button
                 variant="ghost"
                 size="icon-sm"
                 onClick={() => void onCreateDir()}
                 disabled={actionsDisabled}
-                className="h-7 w-7 text-[11px]"
+                className="h-6 w-6 text-[11px]"
                 title={labels.mkdir}
               >
                 <FolderPlus className="h-3.5 w-3.5" />
@@ -194,7 +197,7 @@ export function RemoteFileList({
                 size="icon-sm"
                 onClick={() => void onCreateFile()}
                 disabled={actionsDisabled}
-                className="h-7 w-7 text-[11px]"
+                className="h-6 w-6 text-[11px]"
                 title={labels.mkfile}
               >
                 <FilePlus className="h-3.5 w-3.5" />
@@ -204,51 +207,13 @@ export function RemoteFileList({
                 size="icon-sm"
                 onClick={() => void onRefresh()}
                 disabled={actionsDisabled}
-                className="h-7 w-7 text-[11px]"
+                className="h-6 w-6 text-[11px]"
                 title={labels.refresh}
               >
                 <RefreshCw className="h-3.5 w-3.5" />
               </Button>
             </div>
           </div>
-        </div>
-        <div className="grid shrink-0 grid-cols-[32px_minmax(220px,2fr)_120px_160px] items-center gap-2 px-3 py-2 text-[10px] tracking-wide text-[color:var(--theme-text-secondary)]">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={onToggleSelectAllVisible}
-            className="flex h-auto w-auto items-center justify-center p-0"
-          >
-            {allVisibleSelected ? (
-              <CheckSquare className="h-4 w-4" />
-            ) : (
-              <Square className="h-4 w-4" />
-            )}
-          </Button>
-          <Button
-            variant="ghost"
-            onClick={() => onSortChange("name")}
-            className="flex h-auto items-center justify-start p-0 text-left transition-colors hover:text-[color:var(--theme-text-primary)]"
-          >
-            {labels.nameCol}
-            {sortIndicator(sortKey === "name", sortAsc)}
-          </Button>
-          <Button
-            variant="ghost"
-            onClick={() => onSortChange("size")}
-            className="flex h-auto items-center justify-start p-0 text-left transition-colors hover:text-[color:var(--theme-text-primary)]"
-          >
-            {labels.sizeCol}
-            {sortIndicator(sortKey === "size", sortAsc)}
-          </Button>
-          <Button
-            variant="ghost"
-            onClick={() => onSortChange("modified")}
-            className="flex h-auto items-center justify-start p-0 text-left transition-colors hover:text-[color:var(--theme-text-primary)]"
-          >
-            {labels.modifiedCol}
-            {sortIndicator(sortKey === "modified", sortAsc)}
-          </Button>
         </div>
       </div>
 
@@ -289,7 +254,7 @@ export function RemoteFileList({
                     onInlineDraftCancel();
                   }
                 }}
-                className="h-8 rounded-md px-2 text-xs"
+                className="h-7 rounded-md px-2 text-xs"
               />
             </div>
           ) : null}
@@ -325,7 +290,7 @@ export function RemoteFileList({
                     onInlineDraftCancel();
                   }
                 }}
-                className="h-8 rounded-md px-2 text-xs"
+                className="h-7 rounded-md px-2 text-xs"
               />
             </div>
           ) : null}
@@ -359,7 +324,7 @@ export function RemoteFileList({
                     onInlineDraftCancel();
                   }
                 }}
-                className="mb-2 h-8 rounded-md px-2 text-xs"
+                className="mb-2 h-7 rounded-md px-2 text-xs"
               />
             </div>
           ) : null}

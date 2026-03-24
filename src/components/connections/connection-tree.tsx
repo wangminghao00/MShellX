@@ -7,9 +7,7 @@ import {
   ChevronRight,
   Folder,
   FolderOpen,
-  PencilLine,
   Server,
-  Trash2,
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { cn } from "@utils/cn";
@@ -35,8 +33,6 @@ interface ConnectionTreeProps {
   onToggleExpand: (id: string) => void;
   onToggleChecked: (id: string) => void;
   onSelect: (id: string) => void;
-  onEdit: (node: ConnectionNode) => void;
-  onDelete: (node: ConnectionNode) => void;
   onContextMenu: (
     event: React.MouseEvent<HTMLDivElement>,
     node: ConnectionNode,
@@ -55,8 +51,6 @@ export function ConnectionTree({
   onToggleExpand,
   onToggleChecked,
   onSelect,
-  onEdit,
-  onDelete,
   onContextMenu,
   onBlankContextMenu,
   onConfigDoubleClick,
@@ -64,10 +58,6 @@ export function ConnectionTree({
   const rows = useMemo(
     () => buildVisibleTreeRows(nodes, expandedIds, query),
     [expandedIds, nodes, query],
-  );
-  const nodeMap = useMemo(
-    () => new Map(nodes.map((node) => [node.id, node])),
-    [nodes],
   );
   const transition = useTransition();
   const enableVirtualization = rows.length > 100;
@@ -88,9 +78,6 @@ export function ConnectionTree({
     () => ({
       empty: isEnglish ? "No matching connection records." : "没有匹配的连接记录。",
       nodeType: isEnglish ? "Folder" : "目录",
-      rootNode: isEnglish ? "Root" : "根目录",
-      edit: isEnglish ? "Edit" : "编辑",
-      remove: isEnglish ? "Delete" : "删除",
       connectHint: isEnglish ? "Double-click to connect" : "双击连接",
     }),
     [isEnglish],
@@ -102,14 +89,10 @@ export function ConnectionTree({
     const selected = selectedId === node.id;
     const folder = isFolderNode(node);
     const config = isConfigNode(node);
-    const parentNode = node.parentId ? nodeMap.get(node.parentId) ?? null : null;
-    const nodeLabel = folder
-      ? (parentNode?.name ?? labels.rootNode)
-      : (parentNode?.name ?? labels.rootNode);
     const hostLabel = config ? node.host : "--";
     const typeLabel = folder ? labels.nodeType : config ? node.protocol.toUpperCase() : "--";
     const rowClassName = cn(
-      "group grid h-[44px] grid-cols-[156px_minmax(0,1.05fr)_minmax(0,0.95fr)_88px_88px] items-center gap-2 border-b px-2.5 py-2 text-xs transition-colors last:border-b-0",
+      "group grid h-[42px] grid-cols-[112px_minmax(0,1.15fr)_minmax(0,0.95fr)_78px_88px] items-center gap-2 border-b px-2.5 py-2 text-xs transition-colors last:border-b-0",
       selected
         ? "border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-accent-primary)_8%,transparent)]"
         : "border-[color:var(--theme-border-primary)] bg-transparent hover:bg-[color:color-mix(in_srgb,var(--theme-bg-hover)_72%,transparent)]",
@@ -128,13 +111,13 @@ export function ConnectionTree({
               onToggleChecked(node.id);
             }}
             className={cn(
-              "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors",
+              "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border transition-colors",
               checked
                 ? "border-[var(--theme-accent-primary)] bg-[var(--theme-accent-primary)] text-[color:var(--theme-bg-primary)]"
                 : "border-[var(--theme-border)] bg-[var(--theme-bg-primary)] text-transparent hover:border-[var(--theme-accent-primary)]",
             )}
           >
-            <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
+            <Check className="h-3 w-3" strokeWidth={2.75} />
           </button>
 
           {folder ? (
@@ -145,19 +128,19 @@ export function ConnectionTree({
                   event.stopPropagation();
                   onToggleExpand(node.id);
                 }}
-                className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-[var(--theme-text-secondary)] transition-colors hover:bg-[var(--theme-bg-tertiary)]"
+                className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded text-[var(--theme-text-secondary)] transition-colors hover:bg-[var(--theme-bg-tertiary)]"
               >
                 {row.expanded ? (
-                  <ChevronDown className="h-4 w-4" />
+                  <ChevronDown className="h-3.5 w-3.5" />
                 ) : (
-                  <ChevronRight className="h-4 w-4" />
+                  <ChevronRight className="h-3.5 w-3.5" />
                 )}
               </button>
             ) : (
-              <span className="h-5 w-5 shrink-0" />
+              <span className="h-4 w-4 shrink-0" />
             )
           ) : (
-            <span className="h-5 w-5 shrink-0" />
+            <span className="h-4 w-4 shrink-0" />
           )}
 
           {folder ? (
@@ -169,35 +152,6 @@ export function ConnectionTree({
           ) : (
             <Server className="h-4 w-4 shrink-0 text-[var(--theme-accent-primary)]" />
           )}
-
-          <span className="truncate text-[11px] text-[color:var(--theme-text-secondary)]">
-            {nodeLabel}
-          </span>
-
-          <div className="ml-auto flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-            <button
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation();
-                onEdit(node);
-              }}
-              className="inline-flex h-6 w-6 items-center justify-center rounded text-[color:var(--theme-text-secondary)] transition-colors hover:bg-[color:var(--theme-bg-hover)] hover:text-[color:var(--theme-text-primary)]"
-              aria-label={labels.edit}
-            >
-              <PencilLine className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation();
-                onDelete(node);
-              }}
-              className="inline-flex h-6 w-6 items-center justify-center rounded text-[color:var(--theme-error)] transition-colors hover:bg-[color:color-mix(in_srgb,var(--theme-error)_14%,transparent)]"
-              aria-label={labels.remove}
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
-          </div>
         </div>
 
         <span className="truncate font-medium text-[color:var(--theme-text-primary)]">
@@ -266,8 +220,8 @@ export function ConnectionTree({
       className="flex h-full min-h-0 flex-col px-2 py-2"
       onContextMenu={onBlankContextMenu}
     >
-      <div className="mb-1 grid shrink-0 grid-cols-[156px_minmax(0,1.05fr)_minmax(0,0.95fr)_88px_88px] gap-2 px-2 text-[11px] font-medium uppercase tracking-[0.14em] text-[color:var(--theme-text-secondary)]">
-        <span>{isEnglish ? "Node" : "节点"}</span>
+      <div className="mb-1 grid shrink-0 grid-cols-[112px_minmax(0,1.15fr)_minmax(0,0.95fr)_78px_88px] gap-2 px-2 text-[11px] font-medium uppercase tracking-[0.14em] text-[color:var(--theme-text-secondary)]">
+        <span />
         <span>{isEnglish ? "Name" : "名称"}</span>
         <span>{isEnglish ? "IP" : "IP"}</span>
         <span>{isEnglish ? "Type" : "类型"}</span>
@@ -281,7 +235,7 @@ export function ConnectionTree({
       ) : enableVirtualization ? (
         <FixedSizeVirtualList
           items={rows}
-          rowHeight={52}
+          rowHeight={48}
           className="pr-1"
           keyExtractor={(row) => row.node.id}
           renderItem={(row, index) => (

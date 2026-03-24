@@ -1,5 +1,5 @@
-import MonitorSettingsScreen from "@views/settings/monitor-settings-screen";
+import { redirect } from "next/navigation";
 
 export default function MonitorSettingsPage() {
-  return <MonitorSettingsScreen />;
+  redirect("/settings/system");
 }

@@ -5,10 +5,10 @@ import { useConfigStore } from "@stores/config/use-config-store";
 import { DEFAULT_CONFIG } from "@models/config";
 import { appWebSocketClient } from "@services/client/app-websocket-client";
 import { cn } from "@utils/cn";
+import { useI18n } from "@hooks/app/use-i18n";
 import { useShallow } from "zustand/react/shallow";
 import {
   getTerminalFrameClasses,
-  getTerminalSearchDecorations,
   getTerminalStatusStyles,
   getTerminalThemeOverrides,
   getTerminalTypography,
@@ -25,13 +25,13 @@ import type {
 import {
   initializedShellSessions,
   mapInitialStatus,
-  matchesShortcut,
   normalizeRemotePath,
-  resolveWorkingDirectoryFromCommand,
   shouldBootstrapTerminal,
 } from "./terminal-view-utils";
 import { finalizeTerminalBootstrap } from "./terminal-bootstrap";
 import { useTerminalShellSync } from "./use-terminal-shell-sync";
+import { useTerminalSearchControls } from "./use-terminal-search-controls";
+import { useTerminalInputSync } from "./use-terminal-input-sync";
 import "xterm/css/xterm.css";
 
 export type { TerminalHandle } from "./terminal-view-types";
@@ -44,13 +44,13 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
   searchQuery,
   onSearchResultsChange,
   onCommandSubmit,
-  onNewTerminal,
-  onSplitTerminal,
   initialWorkingDirectory,
   homeDirectory,
   onCdCommand,
+  onPwdCommand,
   onSessionMissing,
 }: TerminalViewProps, ref) {
+  const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const terminalRef = useRef<XtermLike | null>(null);
   const fitAddonRef = useRef<FitAddonLike | null>(null);
@@ -76,9 +76,6 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
       terminalMouseWheelSpeed: state.config.terminalMouseWheelSpeed,
       terminalCopyOnSelect: state.config.terminalCopyOnSelect,
       terminalRightClickPaste: state.config.terminalRightClickPaste,
-      terminalHotkeyNewTab: state.config.terminalHotkeyNewTab,
-      terminalHotkeySplit: state.config.terminalHotkeySplit,
-      terminalHotkeyClear: state.config.terminalHotkeyClear,
       terminalFontFamily: state.config.terminalFontFamily,
       terminalFontSize: state.config.terminalFontSize,
       terminalColorPreset: state.config.terminalColorPreset,
@@ -100,20 +97,15 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
     [resolvedTerminalConfig.lowPerfMode],
   );
   const statusStyle = useMemo(() => getTerminalStatusStyles(connectionStatus), [connectionStatus]);
-  const searchOptions = useMemo(() => ({ decorations: getTerminalSearchDecorations(terminalConfig.theme) }), [terminalConfig.theme]);
-  const searchRetryTimerRef = useRef<number | null>(null);
-  const onSearchResultsChangeRef = useRef(onSearchResultsChange);
-  useEffect(() => {
-    onSearchResultsChangeRef.current = onSearchResultsChange;
+  const { clearSearchResults, scheduleSearch } = useTerminalSearchControls({
+    searchAddonRef,
+    searchOpen: searchOpen ?? false,
+    searchQuery,
+    theme: terminalConfig.theme,
+    shouldLoadSearchAddon,
+    terminalEpoch,
+    onSearchResultsChange,
   });
-
-  const clearSearchResults = useMemo(
-    () => () => {
-      searchAddonRef.current?.clearDecorations();
-      onSearchResultsChangeRef.current?.({ activeMatchIndex: 0, matchCount: 0 });
-    },
-    []
-  );
 
   const handleMissingSession = useCallback(
     (message: string) => {
@@ -127,60 +119,6 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
       onSessionMissing?.(sessionId, message);
     },
     [onSessionMissing, sessionId]
-  );
-
-  const runSearch = useMemo(
-    () =>
-      (direction: "next" | "previous", incremental = false) => {
-        const addon = searchAddonRef.current;
-        const query = searchQuery?.trim() ?? "";
-        if (!addon || !searchOpen || !query) {
-          clearSearchResults();
-          return false;
-        }
-
-        const options = { ...searchOptions, incremental };
-        try {
-          return direction === "previous"
-            ? addon.findPrevious(query, options)
-            : addon.findNext(query, options);
-        } catch {
-          clearSearchResults();
-          return false;
-        }
-      },
-    [clearSearchResults, searchOpen, searchOptions, searchQuery]
-  );
-
-  const scheduleSearch = useCallback(
-    (direction: "next" | "previous", incremental = false) => {
-      if (!shouldLoadSearchAddon) {
-        clearSearchResults();
-        return;
-      }
-      if (searchRetryTimerRef.current) {
-        window.clearTimeout(searchRetryTimerRef.current);
-        searchRetryTimerRef.current = null;
-      }
-
-      const attempt = () => runSearch(direction, incremental);
-      const tryAfterPaint = () => {
-        window.requestAnimationFrame(() => {
-          window.requestAnimationFrame(() => {
-            if (attempt()) {
-              return;
-            }
-            searchRetryTimerRef.current = window.setTimeout(() => {
-              attempt();
-              searchRetryTimerRef.current = null;
-            }, 80);
-          });
-        });
-      };
-
-      tryAfterPaint();
-    },
-    [clearSearchResults, runSearch, shouldLoadSearchAddon],
   );
 
   useImperativeHandle(
@@ -368,52 +306,6 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
   ]);
 
   useEffect(() => {
-    const addon = searchAddonRef.current;
-    if (!addon) return;
-
-    const disposable = addon.onDidChangeResults(({ resultIndex, resultCount }) => {
-      onSearchResultsChangeRef.current?.({
-        activeMatchIndex: resultCount === 0 || resultIndex < 0 ? 0 : resultIndex + 1,
-        matchCount: resultCount,
-      });
-    });
-
-    return () => disposable.dispose();
-  }, [terminalEpoch]);
-
-  useEffect(() => {
-    if (
-      !shouldLoadSearchAddon ||
-      !searchOpen ||
-      !(searchQuery?.trim())
-    ) {
-      clearSearchResults();
-      return;
-    }
-
-    const timer = window.setTimeout(() => {
-      scheduleSearch("next", true);
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [
-    clearSearchResults,
-    scheduleSearch,
-    searchOpen,
-    searchQuery,
-    shouldLoadSearchAddon,
-    terminalEpoch,
-  ]);
-
-  useEffect(() => {
-    return () => {
-      if (searchRetryTimerRef.current) {
-        window.clearTimeout(searchRetryTimerRef.current);
-        searchRetryTimerRef.current = null;
-      }
-    };
-  }, []);
-
-  useEffect(() => {
     const terminal = terminalRef.current;
     if (!terminal) return;
 
@@ -492,81 +384,20 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
     return () => selectionDisposable.dispose();
   }, [terminalConfig.terminalCopyOnSelect, terminalEpoch]);
 
-  useEffect(() => {
-    const terminal = terminalRef.current;
-    if (!terminal) return;
-
-    const trackWorkingDirectoryInput = (data: string) => {
-      for (const char of data) {
-        if (escapeSequenceRef.current) {
-          if (char >= "@" && char <= "~") {
-            escapeSequenceRef.current = false;
-          }
-          continue;
-        }
-
-        if (char === "\u001b") {
-          escapeSequenceRef.current = true;
-          continue;
-        }
-
-        if (char === "\r" || char === "\n") {
-          const command = commandBufferRef.current.trim();
-          commandBufferRef.current = "";
-          if (!command) continue;
-          const nextPath = resolveWorkingDirectoryFromCommand(
-            command,
-            workingDirectoryRef.current,
-            homeDirectoryRef.current || workingDirectoryRef.current,
-          );
-          const firstSegment = command.split(/&&|\|\||;|\|/)[0]?.trim() ?? "";
-          if (/^cd(?:\s+.*)?$/.test(firstSegment)) {
-            onCdCommand?.(nextPath);
-          }
-          onCommandSubmit?.(command);
-          continue;
-        }
-
-        if (char === "\u007f" || char === "\b") {
-          commandBufferRef.current = commandBufferRef.current.slice(0, -1);
-          continue;
-        }
-
-        if (char === "\u0015") {
-          commandBufferRef.current = "";
-          continue;
-        }
-
-        if (char < " ") {
-          continue;
-        }
-
-        commandBufferRef.current += char;
-      }
-    };
-
-    const inputDisposable = terminal.onData((data: string) => {
-      if (connectionStatusRef.current !== "connected") {
-        return;
-      }
-      if (!data) {
-        return;
-      }
-
-      trackWorkingDirectoryInput(data);
-
-      void appWebSocketClient.sendTerminalWrite(sessionId, data).catch((error) => {
-        const message = error instanceof Error ? error.message : String(error);
-        if (message.includes("Session not found")) {
-          handleMissingSession(message);
-          return;
-        }
-        console.error("Terminal write error:", message);
-      });
-    });
-
-    return () => inputDisposable.dispose();
-  }, [handleMissingSession, onCdCommand, onCommandSubmit, sessionId, terminalEpoch]);
+  useTerminalInputSync({
+    terminalRef,
+    connectionStatusRef,
+    commandBufferRef,
+    escapeSequenceRef,
+    workingDirectoryRef,
+    homeDirectoryRef,
+    handleMissingSession,
+    onCdCommand,
+    onPwdCommand,
+    onCommandSubmit,
+    sessionId,
+    terminalEpoch,
+  });
 
   useEffect(() => {
     const terminal = terminalRef.current;
@@ -656,42 +487,7 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
 
   useEffect(() => {
     const host = containerRef.current;
-    const terminal = terminalRef.current;
-    if (!host || !terminal) return;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "c") {
-        const selection = terminal.getSelection();
-        if (!selection) return;
-        event.preventDefault();
-        void navigator.clipboard.writeText(selection).catch(() => undefined);
-      }
-
-      if (matchesShortcut(event, terminalConfig.terminalHotkeyNewTab) && onNewTerminal) {
-        event.preventDefault();
-        onNewTerminal();
-        return;
-      }
-
-      if (matchesShortcut(event, terminalConfig.terminalHotkeySplit) && onSplitTerminal) {
-        event.preventDefault();
-        onSplitTerminal();
-        return;
-      }
-
-      if (matchesShortcut(event, terminalConfig.terminalHotkeyClear)) {
-        event.preventDefault();
-        terminal.clear();
-        return;
-      }
-
-      if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "v") {
-        event.preventDefault();
-        void navigator.clipboard
-          .readText()
-          .then((text) => appWebSocketClient.sendTerminalWrite(sessionId, text));
-      }
-    };
+    if (!host) return;
 
     const handleContextMenu = (event: MouseEvent) => {
       if (!terminalConfig.terminalRightClickPaste) return;
@@ -701,14 +497,12 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
         .then((text) => appWebSocketClient.sendTerminalWrite(sessionId, text));
     };
 
-    host.addEventListener("keydown", handleKeyDown);
     host.addEventListener("contextmenu", handleContextMenu);
 
     return () => {
-      host.removeEventListener("keydown", handleKeyDown);
       host.removeEventListener("contextmenu", handleContextMenu);
     };
-  }, [terminalConfig.terminalHotkeyClear, terminalConfig.terminalHotkeyNewTab, terminalConfig.terminalHotkeySplit, terminalConfig.terminalRightClickPaste, onNewTerminal, onSplitTerminal, sessionId, terminalEpoch]);
+  }, [terminalConfig.terminalRightClickPaste, sessionId, terminalEpoch]);
 
   useTerminalShellSync({
     sessionId,
@@ -745,12 +539,12 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
                 )}
                 <span>
                   {connectionStatus === "connecting"
-                    ? "Opening shell session..."
+                    ? t("workspace.shellOpening")
                     : connectionStatus === "reconnecting"
-                      ? "Reconnecting shell session..."
+                      ? t("workspace.shellReconnecting")
                       : connectionStatus === "degraded"
-                        ? "Connection health degraded..."
-                        : "Shell session encountered an error."}
+                        ? t("workspace.shellDegraded")
+                        : t("workspace.shellError")}
                 </span>
               </div>
             </div>

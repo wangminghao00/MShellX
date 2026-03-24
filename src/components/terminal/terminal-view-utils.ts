@@ -4,6 +4,15 @@ import type { ConnectionStatus } from "./terminal-view-types";
 
 export const initializedShellSessions = new Set<string>();
 export const CONNECTION_STATUS_TIMEOUT_MS = 15000;
+const TERMINAL_REPORT_PATTERNS = [
+  /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g,
+  /\x1bP[\s\S]*?\x1b\\/g,
+  /\x1b\[[0-9]+;[0-9]+R/g,
+  /\x1b\[[0-9;?]*n/g,
+  /\x1b\[[?>][0-9;]*c/g,
+  /\x1b\[[0-9;?]*\$y/g,
+  /\x1b\[[0-9;?]*\$r/g,
+];
 
 export function extractPromptTail(history: string) {
   const lines = history.split(/\r?\n/);
@@ -31,33 +40,6 @@ export function mapInitialStatus(
     return status;
   }
   return "disconnected";
-}
-
-function normalizeShortcut(shortcut: string): string[] {
-  return shortcut
-    .split("+")
-    .map((part) => part.trim().toLowerCase())
-    .filter(Boolean)
-    .sort();
-}
-
-export function matchesShortcut(event: KeyboardEvent, shortcut: string) {
-  const parts = normalizeShortcut(shortcut);
-  if (parts.length === 0) return false;
-
-  const key = event.key.toLowerCase();
-  const eventParts = [
-    ...(event.ctrlKey ? ["ctrl"] : []),
-    ...(event.metaKey ? ["meta"] : []),
-    ...(event.altKey ? ["alt"] : []),
-    ...(event.shiftKey ? ["shift"] : []),
-    key,
-  ].sort();
-
-  return (
-    parts.length === eventParts.length &&
-    parts.every((part, index) => part === eventParts[index])
-  );
 }
 
 export function normalizeRemotePath(path: string) {
@@ -94,6 +76,18 @@ function stripWrappingQuotes(value: string) {
 
 export function normalizeOutputNewlines(data: string) {
   return data;
+}
+
+export function stripTerminalReportSequences(data: string) {
+  if (!data.includes("\u001b")) {
+    return data;
+  }
+
+  let next = data;
+  for (const pattern of TERMINAL_REPORT_PATTERNS) {
+    next = next.replace(pattern, "");
+  }
+  return next;
 }
 
 export function resolveWorkingDirectoryFromCommand(

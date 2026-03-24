@@ -1,4 +1,5 @@
 import { tauriInvoke } from "@services/client/tauri-client";
+import type { TaskRuntimeEvent } from "@models/tasks/task-model";
 
 export type SchedulerTaskCondition = "always" | "onSuccess" | "onFailure";
 
@@ -21,13 +22,7 @@ export type SchedulerTaskDefinition = {
   updatedAt?: number;
 };
 
-export type SchedulerTaskEvent = {
-  taskId: string;
-  taskName: string;
-  status: string;
-  message: string;
-  createdAt: number;
-};
+export type SchedulerTaskEvent = TaskRuntimeEvent;
 
 export function upsertSchedulerTask(task: SchedulerTaskDefinition) {
   return tauriInvoke("scheduler_upsert_task", { task });

@@ -42,26 +42,54 @@ type AppDialogContextValue = {
 
 const AppDialogContext = createContext<AppDialogContextValue | null>(null);
 
+type DialogState = {
+  queue: DialogRequest[];
+  promptValue: string;
+};
+
+function getPromptValueForRequest(request: DialogRequest | null | undefined) {
+  return request?.kind === "prompt" ? request.options.defaultValue ?? "" : "";
+}
+
 export function AppDialogProvider({ children }: { children: React.ReactNode }) {
-  const [queue, setQueue] = useState<DialogRequest[]>([]);
+  const [dialogState, setDialogState] = useState<DialogState>({
+    queue: [],
+    promptValue: "",
+  });
+  const { queue, promptValue } = dialogState;
   const active = queue[0] ?? null;
-  const [promptValue, setPromptValue] = useState("");
 
   const closeActive = useCallback(() => {
-    setQueue((prev) => prev.slice(1));
-    setPromptValue("");
+    setDialogState((prev) => {
+      const nextQueue = prev.queue.slice(1);
+      return {
+        queue: nextQueue,
+        promptValue: getPromptValueForRequest(nextQueue[0] ?? null),
+      };
+    });
   }, []);
 
   const confirm = useCallback((options: AppConfirmOptions) => {
     return new Promise<boolean>((resolve) => {
-      setQueue((prev) => [...prev, { kind: "confirm", options, resolve }]);
+      const request: DialogRequest = { kind: "confirm", options, resolve };
+      setDialogState((prev) => ({
+        ...prev,
+        queue: [...prev.queue, request],
+      }));
     });
   }, []);
 
   const prompt = useCallback((options: AppPromptOptions) => {
     return new Promise<string | null>((resolve) => {
-      setPromptValue(options.defaultValue ?? "");
-      setQueue((prev) => [...prev, { kind: "prompt", options, resolve }]);
+      const request: DialogRequest = { kind: "prompt", options, resolve };
+      setDialogState((prev) => {
+        const nextQueue = [...prev.queue, request];
+        return {
+          queue: nextQueue,
+          promptValue:
+            prev.queue.length === 0 ? getPromptValueForRequest(nextQueue[0]) : prev.promptValue,
+        };
+      });
     });
   }, []);
 
@@ -141,7 +169,12 @@ export function AppDialogProvider({ children }: { children: React.ReactNode }) {
               <div className="mt-4">
                 <Input
                   value={promptValue}
-                  onChange={(event) => setPromptValue(event.target.value)}
+                  onChange={(event) =>
+                    setDialogState((prev) => ({
+                      ...prev,
+                      promptValue: event.target.value,
+                    }))
+                  }
                   placeholder={active.options.placeholder}
                   autoFocus
                   onKeyDown={(event) => {

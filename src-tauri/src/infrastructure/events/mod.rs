@@ -3,29 +3,23 @@ use std::sync::OnceLock;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
-pub const TOPIC_SYSTEM_SCHEDULER: &str = "system-scheduler";
 pub const TOPIC_SYSTEM_SSH: &str = "system-ssh";
 pub const TOPIC_SYSTEM_SFTP: &str = "system-sftp";
-pub const TOPIC_SYSTEM_LOGGER: &str = "system-logger";
 
 static EVENT_APP: OnceLock<AppHandle> = OnceLock::new();
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SystemTopic {
-    Scheduler,
     Ssh,
     Sftp,
-    Logger,
 }
 
 impl SystemTopic {
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::Scheduler => TOPIC_SYSTEM_SCHEDULER,
             Self::Ssh => TOPIC_SYSTEM_SSH,
             Self::Sftp => TOPIC_SYSTEM_SFTP,
-            Self::Logger => TOPIC_SYSTEM_LOGGER,
         }
     }
 }

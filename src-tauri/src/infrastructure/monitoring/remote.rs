@@ -1,4 +1,4 @@
-use crate::core::runtime_session::RemoteExecPort;
+use crate::core::runtime_session::{RemoteExecPort, RemoteExecResult};
 use crate::errors::{AppError, Result};
 use crate::types::{
     DiskSummary, MonitorSummarySnapshot, NetworkAggregate, ProcessInfo, ProcessPreview,
@@ -6,11 +6,14 @@ use crate::types::{
 };
 
 use super::parse::{
-    parse_remote_process_list, parse_remote_process_ports, parse_remote_system_info,
+    parse_remote_process_list, parse_remote_process_list_windows, parse_remote_process_ports,
+    parse_remote_process_ports_windows, parse_remote_system_info, parse_remote_system_info_windows,
 };
 use super::{
-    SystemMonitor, REMOTE_PROCESS_LIST_COMMAND, REMOTE_PROCESS_PORT_COMMAND,
-    REMOTE_SYSTEM_INFO_COMMAND,
+    RemoteHostFlavor, SystemMonitor, REMOTE_KILL_PROCESS_COMMAND_WINDOWS_PREFIX,
+    REMOTE_PROCESS_LIST_COMMAND_UNIX, REMOTE_PROCESS_LIST_COMMAND_WINDOWS,
+    REMOTE_PROCESS_PORT_COMMAND_UNIX, REMOTE_PROCESS_PORT_COMMAND_WINDOWS,
+    REMOTE_SYSTEM_INFO_COMMAND_UNIX, REMOTE_SYSTEM_INFO_COMMAND_WINDOWS,
 };
 
 const SUMMARY_TOP_PROCESS_LIMIT: usize = 4;
@@ -21,26 +24,36 @@ impl SystemMonitor {
         remote_exec: &dyn RemoteExecPort,
         session_id: &str,
     ) -> Result<SystemInfoSnapshot> {
-        let raw = ensure_exec_success(
-            remote_exec
-                .exec_with_status(REMOTE_SYSTEM_INFO_COMMAND)
-                .await?,
-        )?;
-        parse_remote_system_info(&self.remote_cpu_snapshots, session_id, &raw.stdout)
+        let (raw, flavor) = self
+            .exec_remote_monitor_command(
+                remote_exec,
+                session_id,
+                REMOTE_SYSTEM_INFO_COMMAND_UNIX,
+                REMOTE_SYSTEM_INFO_COMMAND_WINDOWS,
+            )
+            .await?;
+        match flavor {
+            RemoteHostFlavor::UnixLike => {
+                parse_remote_system_info(&self.remote_cpu_snapshots, session_id, &raw.stdout)
+            }
+            RemoteHostFlavor::Windows => parse_remote_system_info_windows(&raw.stdout),
+        }
     }
 
     pub async fn get_remote_process_list(
         &self,
         remote_exec: &dyn RemoteExecPort,
-        _session_id: &str,
+        session_id: &str,
     ) -> Result<Vec<ProcessInfo>> {
-        let mut processes = self.get_remote_process_list_basic(remote_exec).await?;
+        let mut processes = self
+            .get_remote_process_list_basic(remote_exec, session_id)
+            .await?;
         let pids = processes
             .iter()
             .map(|process| process.pid)
             .collect::<Vec<_>>();
         let port_map = self
-            .get_remote_process_ports_for_pids(remote_exec, &pids)
+            .get_remote_process_ports_for_pids(remote_exec, session_id, &pids)
             .await?;
         for process in &mut processes {
             if let Some(ports) = port_map.get(&process.pid) {
@@ -53,13 +66,20 @@ impl SystemMonitor {
     pub async fn get_remote_process_list_basic(
         &self,
         remote_exec: &dyn RemoteExecPort,
+        session_id: &str,
     ) -> Result<Vec<ProcessInfo>> {
-        let raw = ensure_exec_success(
-            remote_exec
-                .exec_with_status(REMOTE_PROCESS_LIST_COMMAND)
-                .await?,
-        )?;
-        let mut processes = parse_remote_process_list(&raw.stdout)?;
+        let (raw, flavor) = self
+            .exec_remote_monitor_command(
+                remote_exec,
+                session_id,
+                REMOTE_PROCESS_LIST_COMMAND_UNIX,
+                REMOTE_PROCESS_LIST_COMMAND_WINDOWS,
+            )
+            .await?;
+        let mut processes = match flavor {
+            RemoteHostFlavor::UnixLike => parse_remote_process_list(&raw.stdout)?,
+            RemoteHostFlavor::Windows => parse_remote_process_list_windows(&raw.stdout)?,
+        };
         for process in &mut processes {
             process.ports.clear();
         }
@@ -69,18 +89,28 @@ impl SystemMonitor {
     pub async fn get_remote_process_ports_for_pids(
         &self,
         remote_exec: &dyn RemoteExecPort,
+        session_id: &str,
         pids: &[u32],
     ) -> Result<std::collections::HashMap<u32, Vec<u16>>> {
         if pids.is_empty() {
             return Ok(std::collections::HashMap::new());
         }
 
-        let ports_raw = remote_exec
-            .exec_with_status(REMOTE_PROCESS_PORT_COMMAND)
+        let port_map = match self
+            .exec_remote_monitor_command(
+                remote_exec,
+                session_id,
+                REMOTE_PROCESS_PORT_COMMAND_UNIX,
+                REMOTE_PROCESS_PORT_COMMAND_WINDOWS,
+            )
             .await
-            .map(|result| result.stdout)
-            .unwrap_or_default();
-        let port_map = parse_remote_process_ports(&ports_raw);
+        {
+            Ok((result, RemoteHostFlavor::UnixLike)) => parse_remote_process_ports(&result.stdout),
+            Ok((result, RemoteHostFlavor::Windows)) => {
+                parse_remote_process_ports_windows(&result.stdout)
+            }
+            Err(_) => std::collections::HashMap::new(),
+        };
         let allowed = pids
             .iter()
             .copied()
@@ -94,11 +124,66 @@ impl SystemMonitor {
     pub async fn kill_remote_process(
         &self,
         remote_exec: &dyn RemoteExecPort,
+        session_id: &str,
         pid: u32,
     ) -> Result<bool> {
-        let command = format!("sh -lc 'kill -9 {pid} >/dev/null 2>&1 && echo ok || echo fail'");
-        let output = ensure_exec_success(remote_exec.exec_with_status(&command).await?)?;
+        let unix_command =
+            format!("sh -lc 'kill -9 {pid} >/dev/null 2>&1 && echo ok || echo fail'");
+        let windows_command = format!(
+            r#"{REMOTE_KILL_PROCESS_COMMAND_WINDOWS_PREFIX}"try {{ Stop-Process -Id {pid} -Force -ErrorAction Stop; 'ok' }} catch {{ 'fail' }}""#
+        );
+        let output = self
+            .exec_remote_monitor_command(remote_exec, session_id, &unix_command, &windows_command)
+            .await?
+            .0;
         Ok(output.stdout.trim() == "ok")
+    }
+
+    async fn exec_remote_monitor_command(
+        &self,
+        remote_exec: &dyn RemoteExecPort,
+        session_id: &str,
+        unix_command: &str,
+        windows_command: &str,
+    ) -> Result<(RemoteExecResult, RemoteHostFlavor)> {
+        let preferred = self
+            .remote_host_flavors
+            .get(session_id)
+            .map(|entry| *entry.value());
+
+        let attempts = match preferred {
+            Some(RemoteHostFlavor::Windows) => [
+                (RemoteHostFlavor::Windows, windows_command),
+                (RemoteHostFlavor::UnixLike, unix_command),
+            ],
+            _ => [
+                (RemoteHostFlavor::UnixLike, unix_command),
+                (RemoteHostFlavor::Windows, windows_command),
+            ],
+        };
+
+        let mut last_error: Option<AppError> = None;
+        for (flavor, command) in attempts {
+            match remote_exec.exec_with_status(command).await {
+                Ok(result) => match ensure_exec_success(result) {
+                    Ok(result) => {
+                        self.remote_host_flavors
+                            .insert(session_id.to_string(), flavor);
+                        return Ok((result, flavor));
+                    }
+                    Err(error) => {
+                        last_error = Some(error);
+                    }
+                },
+                Err(error) => {
+                    last_error = Some(error);
+                }
+            }
+        }
+
+        Err(last_error.unwrap_or_else(|| {
+            AppError::Other("Remote monitor command failed on all platform adapters".to_string())
+        }))
     }
 }
 
@@ -140,8 +225,21 @@ pub fn build_monitor_summary(
         },
     );
 
-    let top_processes = processes
+    let mut sorted_processes = processes
         .iter()
+        .filter(|process| !process.name.trim().is_empty() || !process.command.trim().is_empty())
+        .collect::<Vec<_>>();
+    sorted_processes.sort_by(|left, right| {
+        right
+            .cpu_usage
+            .partial_cmp(&left.cpu_usage)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| right.memory.cmp(&left.memory))
+            .then_with(|| left.pid.cmp(&right.pid))
+    });
+
+    let top_processes = sorted_processes
+        .into_iter()
         .take(SUMMARY_TOP_PROCESS_LIMIT)
         .map(|process| ProcessPreview {
             pid: process.pid,

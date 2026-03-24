@@ -1,0 +1,30 @@
+﻿{
+    "generatedAt":  "2026-03-24T12:23:14.8827610+08:00",
+    "host":  "DJWANG",
+    "results":  [
+                    {
+                        "name":  "build-web",
+                        "command":  "pnpm build:web",
+                        "durationMs":  27741,
+                        "durationSeconds":  27.74
+                    },
+                    {
+                        "name":  "cargo-check",
+                        "command":  "cargo check --manifest-path src-tauri/Cargo.toml",
+                        "durationMs":  1074,
+                        "durationSeconds":  1.07
+                    },
+                    {
+                        "name":  "scheduler-tests",
+                        "command":  "pnpm test:rust:scheduler",
+                        "durationMs":  1500,
+                        "durationSeconds":  1.5
+                    },
+                    {
+                        "name":  "contract-tests",
+                        "command":  "pnpm test:rust:contracts",
+                        "durationMs":  1411,
+                        "durationSeconds":  1.41
+                    }
+                ]
+}

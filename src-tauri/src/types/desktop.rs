@@ -175,3 +175,58 @@ pub struct DesktopTransferFileResult {
     pub direction: DesktopTransferDirection,
     pub route: String,
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{
+        DesktopBandwidthMode, DesktopBandwidthModeRequest, DesktopRefreshRequest,
+        DesktopTransferDirection, DesktopTransferFileResult,
+    };
+
+    #[test]
+    fn contract_desktop_bandwidth_request_serializes_stably() {
+        let request = DesktopBandwidthModeRequest {
+            session_id: "desktop-1".to_string(),
+            bandwidth_mode: DesktopBandwidthMode::Manual,
+            bandwidth_limit_kib: Some(4096),
+        };
+
+        let encoded =
+            serde_json::to_value(request).expect("desktop bandwidth request should encode");
+
+        assert_eq!(encoded["sessionId"], json!("desktop-1"));
+        assert_eq!(encoded["bandwidthMode"], json!("manual"));
+        assert_eq!(encoded["bandwidthLimitKib"], json!(4096));
+    }
+
+    #[test]
+    fn contract_desktop_refresh_request_deserializes_optional_full_flag() {
+        let decoded: DesktopRefreshRequest = serde_json::from_value(json!({
+            "sessionId": "desktop-2",
+            "full": true
+        }))
+        .expect("desktop refresh request should decode");
+
+        assert_eq!(decoded.session_id, "desktop-2");
+        assert_eq!(decoded.full, Some(true));
+    }
+
+    #[test]
+    fn contract_desktop_transfer_result_serializes_direction_and_route() {
+        let result = DesktopTransferFileResult {
+            session_id: "desktop-3".to_string(),
+            transfer_session_id: "transfer-3".to_string(),
+            direction: DesktopTransferDirection::Upload,
+            route: "side-channel".to_string(),
+        };
+
+        let encoded = serde_json::to_value(result).expect("desktop transfer result should encode");
+
+        assert_eq!(encoded["sessionId"], json!("desktop-3"));
+        assert_eq!(encoded["transferSessionId"], json!("transfer-3"));
+        assert_eq!(encoded["direction"], json!("upload"));
+        assert_eq!(encoded["route"], json!("side-channel"));
+    }
+}

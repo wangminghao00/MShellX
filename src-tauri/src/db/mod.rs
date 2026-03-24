@@ -1,7 +1,7 @@
 //! Shared database module, initialized once at application startup.
 
 mod migrate;
-mod path;
+pub(crate) mod path;
 
 use std::path::PathBuf;
 use std::sync::OnceLock;

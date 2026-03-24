@@ -1,6 +1,7 @@
 import { cn } from "@utils/cn";
 import { Input } from "@components/ui/input";
 import { defaultPortByProtocol } from "@models/connections/connection-tree";
+import { useHostEnvironmentStore } from "@stores/system/use-host-environment-store";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@components/ui/select";
 import {
   connectionEditorTypography,
@@ -30,9 +31,27 @@ const RDP_RESOLUTION_OPTIONS = [
 
 export function RdpEditorSection(props: RdpEditorSectionProps) {
   const { draft, setDraft, labels, checkboxClassName, isEnglish } = props;
+  const rdpCredSsp = useHostEnvironmentStore(
+    (state) => state.environment.hostCapabilities.rdpCredSsp,
+  );
 
   return (
     <div className="space-y-4">
+      {!rdpCredSsp ? (
+        <div className="rounded-xl border border-[color:color-mix(in_srgb,var(--theme-warning)_32%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-warning)_10%,transparent)] px-3 py-2.5 text-xs leading-5 text-[color:var(--theme-text-primary)]">
+          <div className="font-medium">
+            {isEnglish
+              ? "This host cannot use Windows CredSSP / NLA as a local RDP client."
+              : "当前宿主无法以本地 RDP 客户端方式使用 Windows CredSSP / NLA。"}
+          </div>
+          <div className="mt-1 text-[color:var(--theme-text-secondary)]">
+            {isEnglish
+              ? "MShellX will fall back to non-CredSSP negotiation on this machine. If the remote server requires strict NLA, use the Windows host build."
+              : "MShellX 会在当前机器上回退到非 CredSSP 协商；如果远端服务器强制要求 NLA，请使用 Windows 宿主版本。"}
+          </div>
+        </div>
+      ) : null}
+
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="space-y-1.5 sm:col-span-2">
           <span className={connectionEditorTypography.label}>{labels.name}<RequiredMark /></span>

@@ -436,6 +436,12 @@ fn parse_mosh_connect_line(output: &str) -> Result<(u16, String)> {
 }
 
 fn resolve_mosh_client_path() -> Result<PathBuf> {
+    if let Some(explicit) = std::env::var_os("MSHELLX_MOSH_CLIENT_PATH").map(PathBuf::from) {
+        if explicit.is_file() {
+            return Ok(explicit);
+        }
+    }
+
     let candidates = if cfg!(target_os = "windows") {
         vec!["mosh-client.exe", "mosh-client", "mosh.exe", "mosh"]
     } else {
@@ -454,7 +460,54 @@ fn resolve_mosh_client_path() -> Result<PathBuf> {
         }
     }
 
+    for candidate in resolve_platform_mosh_candidates() {
+        if candidate.is_file() {
+            return Ok(candidate);
+        }
+    }
+
     Err(AppError::Other(
-        "MOSH client executable was not found in PATH. Install mosh-client first.".to_string(),
+        "MOSH client executable was not found. Set MSHELLX_MOSH_CLIENT_PATH or install mosh-client into a standard PATH location.".to_string(),
     ))
+}
+
+fn resolve_platform_mosh_candidates() -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+
+    if cfg!(target_os = "windows") {
+        if let Some(program_files) = std::env::var_os("ProgramFiles") {
+            paths.push(
+                PathBuf::from(&program_files)
+                    .join("Mosh")
+                    .join("mosh-client.exe"),
+            );
+        }
+        if let Some(program_files_x86) = std::env::var_os("ProgramFiles(x86)") {
+            paths.push(
+                PathBuf::from(&program_files_x86)
+                    .join("Mosh")
+                    .join("mosh-client.exe"),
+            );
+        }
+        if let Some(local_app_data) = std::env::var_os("LOCALAPPDATA") {
+            paths.push(
+                PathBuf::from(local_app_data)
+                    .join("Programs")
+                    .join("Mosh")
+                    .join("mosh-client.exe"),
+            );
+        }
+    } else if cfg!(target_os = "macos") {
+        paths.push(PathBuf::from("/opt/homebrew/bin/mosh-client"));
+        paths.push(PathBuf::from("/usr/local/bin/mosh-client"));
+        paths.push(PathBuf::from("/opt/homebrew/bin/mosh"));
+        paths.push(PathBuf::from("/usr/local/bin/mosh"));
+    } else if cfg!(target_os = "linux") {
+        paths.push(PathBuf::from("/usr/bin/mosh-client"));
+        paths.push(PathBuf::from("/usr/local/bin/mosh-client"));
+        paths.push(PathBuf::from("/usr/bin/mosh"));
+        paths.push(PathBuf::from("/usr/local/bin/mosh"));
+    }
+
+    paths
 }

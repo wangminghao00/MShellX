@@ -4,13 +4,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useSFTP } from "@hooks/runtime/use-sftp";
 import type { SftpFileInfo } from "@models/runtime/sftp";
-import type { WorkspaceCommandHistoryEntry } from "@models/workspace/workspace-model";
 import { useConfigStore } from "@stores/config/use-config-store";
+import { useHostEnvironmentStore } from "@stores/system/use-host-environment-store";
 import { cn } from "@utils/cn";
 import { RemoteFileList } from "./remote-file-list";
 import { RemoteFileTree } from "./remote-file-tree";
-import { WorkspaceScriptPanel, type WorkspaceScriptSessionTarget } from "./workspace-script-panel";
-import { buildAncestorPaths, getRemotePathName, normalizeRemotePath, sortDirectoryPaths, type DirectoryNode, type SortKey, type WorkspaceConnection } from "@models/workspace/remote-files-shared";
+import { WorkspaceScriptPanel } from "./workspace-script-panel";
+import { buildAncestorPaths, getParentRemotePath, getRemotePathName, normalizeRemotePath, sortDirectoryPaths, type DirectoryNode, type SortKey } from "@models/workspace/remote-files-shared";
 import { createWorkspaceFilePanelHandlers } from "@hooks/workspace/use-workspace-file-panel-ops";
 import { FileContextMenu, RemoteEditorOverlay, TreeContextMenu } from "./workspace-file-overlays";
 import { buildWorkspaceFilePanelLabels } from "@models/workspace/workspace-file-panel-labels";
@@ -20,33 +20,8 @@ import { WorkspaceFilePanelStateCard } from "./workspace-file-panel-state-card";
 import { useWorkspaceTransferRecord } from "@hooks/workspace/use-workspace-transfer-record";
 import { useAppDialog } from "@hooks/app/use-app-dialog";
 import { useI18n } from "@hooks/app/use-i18n";
-type WorkspaceFilePanelProps = {
-  isEnglish: boolean;
-  collapsed: boolean;
-  onToggleCollapsed: () => void;
-  connection: WorkspaceConnection;
-  sessionTargets: WorkspaceScriptSessionTarget[];
-  commandHistory: WorkspaceCommandHistoryEntry[];
-  onReconnect?: () => void;
-  onDisconnect?: () => void;
-  onCopyTerminalSelection?: () => void;
-  onPasteToTerminal?: () => void;
-  onApplyHistoryCommand?: (command: string, submit?: boolean) => void;
-};
-const DEFAULT_TREE_PANEL_WIDTH = 200;
-const MIN_TREE_PANEL_WIDTH = 160;
-const MAX_TREE_PANEL_WIDTH = 420;
-const TREE_RESIZE_HANDLE_WIDTH = 8;
-const MIN_FILE_LIST_WIDTH = 340, MAX_EDITABLE_FILE_SIZE = 512 * 1024;
-type PanelMode = "files" | "scripts";
-type RemoteFileEditorState = {
-  path: string;
-  name: string;
-  content: string;
-  dirty: boolean;
-  loading: boolean;
-  saving: boolean;
-};
+import type { WorkspaceFilePanelProps } from "./workspace-file-panel-types";
+import { clampWorkspaceTreePanelWidth, DEFAULT_TREE_PANEL_WIDTH, MAX_EDITABLE_FILE_SIZE, type PanelMode, type RemoteFileEditorState, TREE_RESIZE_HANDLE_WIDTH } from "@models/workspace/workspace-file-panel-shared";
 export function WorkspaceFilePanel({
   isEnglish,
   collapsed,
@@ -83,6 +58,9 @@ export function WorkspaceFilePanel({
     value: string;
   } | null>(null);
   const defaultDownloadPath = useConfigStore((state) => state.config.defaultDownloadPath);
+  const nativeDropSupported = useHostEnvironmentStore(
+    (state) => state.environment.hostCapabilities.nativeDrop,
+  );
   const { confirm, prompt } = useAppDialog();
   const isTauriRuntime = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
   const [directoryTree, setDirectoryTree] = useState<Record<string, DirectoryNode>>({ "/": { path: "/", name: "/", children: [], loaded: false, loading: false } });
@@ -92,19 +70,18 @@ export function WorkspaceFilePanel({
   const splitPanelRef = useRef<HTMLDivElement | null>(null);
   const fileNameQueryInputRef = useRef<HTMLInputElement | null>(null);
   const inlineCreateCommittingRef = useRef(false);
+  const currentPathRef = useRef("/");
+  const lastSyncedTerminalCwdRef = useRef<string | null>(null);
   const appendTransferRecord = useWorkspaceTransferRecord(connection?.sessionId);
   const labels = useMemo(
     () => buildWorkspaceFilePanelLabels(t, MAX_EDITABLE_FILE_SIZE),
     [t],
   );
   const clampTreePanelWidth = useCallback((nextWidth: number) => {
-    const containerWidth = splitPanelRef.current?.clientWidth ?? 0;
-    const maxByContainer =
-      containerWidth > 0
-        ? Math.max(MIN_TREE_PANEL_WIDTH, containerWidth - MIN_FILE_LIST_WIDTH - TREE_RESIZE_HANDLE_WIDTH)
-        : MAX_TREE_PANEL_WIDTH;
-    const maxWidth = Math.min(MAX_TREE_PANEL_WIDTH, maxByContainer);
-    return Math.min(Math.max(nextWidth, MIN_TREE_PANEL_WIDTH), maxWidth);
+    return clampWorkspaceTreePanelWidth(
+      nextWidth,
+      splitPanelRef.current?.clientWidth ?? 0,
+    );
   }, []);
   useEffect(() => {
     if (!isResizingTreePanel) return;
@@ -169,7 +146,31 @@ export function WorkspaceFilePanel({
   }, [clampTreePanelWidth, connection?.sessionId, error]);
   useEffect(() => {
     setPathInput(currentPath);
+    currentPathRef.current = currentPath;
   }, [currentPath]);
+  useEffect(() => {
+    lastSyncedTerminalCwdRef.current = null;
+  }, [connection?.sessionId]);
+  useEffect(() => {
+    const targetCwd = connection?.cwdPath ? normalizeRemotePath(connection.cwdPath) : null;
+    if (!connection?.sessionId || !targetCwd || panelMode !== "files") {
+      return;
+    }
+    if (targetCwd === lastSyncedTerminalCwdRef.current) {
+      return;
+    }
+    if (targetCwd === currentPathRef.current) {
+      lastSyncedTerminalCwdRef.current = targetCwd;
+      setPathInput(targetCwd);
+      return;
+    }
+    void listDir(targetCwd, { silent: true }).then((success) => {
+      if (success) {
+        lastSyncedTerminalCwdRef.current = targetCwd;
+        setPathInput(targetCwd);
+      }
+    });
+  }, [connection?.cwdPath, connection?.sessionId, listDir, panelMode]);
   useEffect(() => {
     setSelectedPaths((prev) => prev.filter((path) => files.some((file) => file.path === path)));
     setContextMenu(null);
@@ -283,7 +284,6 @@ export function WorkspaceFilePanel({
       expandedDirectories,
       files,
       filteredFiles,
-      isEnglish,
       labels,
       listDir,
       panelMode,
@@ -302,7 +302,7 @@ export function WorkspaceFilePanel({
   const {
     handleNavigate, toggleDirectory, handleTreeNavigate,
     handleRename, handleRenameDirectoryPath, handleDelete, handleDeleteDirectoryPath, handleRefreshDirectoryPath, handleSaveRemoteEditor,
-    handleOpen, handleStat, handleDropUpload, handleDropUploadPaths, handleDownload, toggleSelected, toggleSelectAllVisible, handleBatchDelete, handleBatchDownload, handleSortChange, createDirAtPath, createFileAtPath,
+    handleOpen, handleStat, handleDropUpload, handleDropUploadPaths, handleDownload, toggleSelected, handleBatchDelete, handleBatchDownload, createDirAtPath, createFileAtPath,
   } = handlers;
   const handlersRef = useRef(handlers);
   useEffect(() => {
@@ -356,7 +356,11 @@ export function WorkspaceFilePanel({
   }, [handleSaveRemoteEditor, remoteFileEditor]);
 
   useWorkspaceNativeFileDrop({
-    enabled: !collapsed && panelMode === "files" && Boolean(connection?.sessionId),
+    enabled:
+      !collapsed &&
+      panelMode === "files" &&
+      Boolean(connection?.sessionId) &&
+      nativeDropSupported,
     onHover: ({ position }) => {
       const target = document.elementFromPoint(position.x, position.y) as HTMLElement | null;
       const dropTarget = target?.closest<HTMLElement>("[data-sftp-drop-target='dir']");
@@ -534,26 +538,23 @@ export function WorkspaceFilePanel({
                 </div>
                 <RemoteFileList
                   labels={labels}
+                  currentPath={currentPath}
                   pathInput={pathInput}
                   nameQuery={nameQuery}
                   nameQueryInputRef={fileNameQueryInputRef}
                   filteredFiles={filteredFiles}
                   selectedPaths={selectedPaths}
                   loading={loading}
-                  sortKey={sortKey}
-                  sortAsc={sortAsc}
                   selectedCount={selectedPaths.length}
-                  allVisibleSelected={allVisibleSelected}
                   showCurrentDirectoryDropHint={isDragOver && !dragTargetPath}
-                  onSortChange={handleSortChange}
                   onPathInputChange={setPathInput}
                   onNameQueryChange={setNameQuery}
                   onNavigatePath={() => handleNavigate(pathInput)}
+                  onNavigateParent={() => handleNavigate(getParentRemotePath(currentPath))}
                   actionsDisabled={!connection?.sessionId || loading}
                   onRefresh={refresh}
                   onCreateDir={() => startInlineCreate("folder", currentPath)}
                   onCreateFile={() => startInlineCreate("file", currentPath)}
-                  onToggleSelectAllVisible={toggleSelectAllVisible}
                   onToggleSelected={toggleSelected}
                   onOpenFile={handleOpen}
                   onOpenContextMenu={({ x, y, file }) => setContextMenu({ x, y, file })}

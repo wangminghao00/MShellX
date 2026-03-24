@@ -1,8 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useConfigStore } from "@stores/config/use-config-store";
 
 export interface RequestConfig {
   signal?: AbortSignal;
+}
+
+declare global {
+  interface Window {
+    __TAURI_INTERNALS__?: unknown;
+  }
 }
 
 export type ApiResponse<T> = {
@@ -14,11 +19,22 @@ export type ApiResponse<T> = {
 };
 
 function buildInvokeArgs(args?: Record<string, unknown>) {
-  const locale = useConfigStore.getState().config.language;
+  const locale = resolveRequestLocale();
   if (!args) {
     return { locale };
   }
   return { ...args, locale };
+}
+
+function resolveRequestLocale() {
+  if (typeof document === "undefined") {
+    return "zh-CN";
+  }
+  const locale = document.documentElement.lang.trim();
+  if (locale === "zh-TW" || locale === "en-US" || locale === "zh-CN") {
+    return locale;
+  }
+  return "zh-CN";
 }
 
 export function isApiSuccess<T>(response: ApiResponse<T>) {

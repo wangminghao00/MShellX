@@ -1,7 +1,7 @@
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use serde_json::json;
@@ -46,11 +46,6 @@ pub fn run_backend_daemon() -> Result<()> {
         .map_err(|error| AppError::Other(format!("Create backend runtime failed: {error}")))?;
 
     let context = Arc::new(DaemonContext::new()?);
-    runtime.block_on(async {
-        context.start().await?;
-        context.scheduler().restore_tasks().await
-    })?;
-
     let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|error| {
         AppError::Other(format!("Bind backend daemon listener failed: {error}"))
     })?;
@@ -79,6 +74,20 @@ pub fn run_backend_daemon() -> Result<()> {
 
     let leases = WindowLeaseRegistry::new(WINDOW_LEASE_STARTUP_GRACE);
     let runtime_handle = runtime.handle().clone();
+    let bootstrap_context = context.clone();
+    runtime_handle.spawn(async move {
+        if let Err(error) = bootstrap_context.start().await {
+            log::error!("Backend daemon context start failed: {}", error);
+            return;
+        }
+        if let Err(error) = bootstrap_context.scheduler().restore_tasks().await {
+            bootstrap_context.logging().inner().log_with_source(
+                log::Level::Warn,
+                "scheduler-recovery",
+                &format!("Restore scheduler tasks failed: {error}"),
+            );
+        }
+    });
 
     loop {
         leases.reap_expired();
@@ -140,17 +149,26 @@ fn handle_connection(
             command,
             payload,
         } => {
+            let request_id = crate::utils::generate_id();
+            let peer = describe_peer_addr(&stream);
+            let payload_bytes = measure_payload_bytes(&payload);
+            let started_at = Instant::now();
+            log::info!(
+                "[daemon-rpc] start request_id={} peer={} locale={} command={} payload_bytes={}",
+                request_id,
+                peer,
+                locale.as_str(),
+                command,
+                payload_bytes
+            );
             if token != auth_token {
-                send_server_message(
-                    &mut stream,
-                    &DaemonServerMessage::InvokeResult {
-                        response: ApiResponse::error(
-                            crate::api::response::ApiErrorCode::AuthenticationFailure,
-                            AppError::Auth("Backend daemon auth failed".to_string())
-                                .localized_message(locale),
-                        ),
-                    },
-                )?;
+                let response = ApiResponse::error(
+                    crate::api::response::ApiErrorCode::AuthenticationFailure,
+                    AppError::Auth("Backend daemon auth failed".to_string())
+                        .localized_message(locale),
+                );
+                log_daemon_rpc_finish(&request_id, &command, started_at, &response);
+                send_server_message(&mut stream, &DaemonServerMessage::InvokeResult { response })?;
                 return Err(AppError::Auth("Backend daemon auth failed".to_string()));
             }
 
@@ -193,6 +211,7 @@ fn handle_connection(
                     runtime_handle.block_on(handle_invoke(&context, &command, payload)),
                 ),
             };
+            log_daemon_rpc_finish(&request_id, &command, started_at, &response);
 
             send_server_message(&mut stream, &DaemonServerMessage::InvokeResult { response })?;
         }
@@ -201,19 +220,53 @@ fn handle_connection(
             locale,
             session_id,
         } => {
+            let request_id = crate::utils::generate_id();
+            let peer = describe_peer_addr(&stream);
+            let started_at = Instant::now();
+            log::info!(
+                "[daemon-viewer] start request_id={} peer={} locale={} session_id={}",
+                request_id,
+                peer,
+                locale.as_str(),
+                session_id
+            );
             if token != auth_token {
+                let reason = AppError::Auth("Backend daemon auth failed".to_string())
+                    .localized_message(locale);
+                log::warn!(
+                    "[daemon-viewer] finish request_id={} session_id={} duration_ms={} outcome=rejected reason={}",
+                    request_id,
+                    session_id,
+                    started_at.elapsed().as_millis(),
+                    truncate_log_value(&reason)
+                );
                 send_server_message(
                     &mut stream,
                     &DaemonServerMessage::ViewerClosed {
-                        reason: Some(
-                            AppError::Auth("Backend daemon auth failed".to_string())
-                                .localized_message(locale),
-                        ),
+                        reason: Some(reason),
                     },
                 )?;
                 return Err(AppError::Auth("Backend daemon auth failed".to_string()));
             }
-            handle_viewer_attach(stream, context, runtime_handle, locale, session_id)?;
+            let session_id_for_log = session_id.clone();
+            let result = handle_viewer_attach(stream, context, runtime_handle, locale, session_id);
+            match &result {
+                Ok(()) => log::info!(
+                    "[daemon-viewer] finish request_id={} session_id={} duration_ms={} outcome=attached",
+                    request_id,
+                    session_id_for_log,
+                    started_at.elapsed().as_millis()
+                ),
+                Err(error) => log::warn!(
+                    "[daemon-viewer] finish request_id={} session_id={} duration_ms={} outcome=error code={} message={}",
+                    request_id,
+                    session_id_for_log,
+                    started_at.elapsed().as_millis(),
+                    error.code().value(),
+                    truncate_log_value(&error.to_string())
+                ),
+            }
+            result?;
         }
     }
 
@@ -227,9 +280,11 @@ fn handle_viewer_attach(
     locale: ApiLocale,
     session_id: String,
 ) -> Result<()> {
+    let attach_started = Instant::now();
     let (tx, rx) = std::sync::mpsc::channel::<DaemonServerMessage>();
     let control_tx = tx.clone();
     let frame_tx = tx.clone();
+    let mut stats = ViewerStreamStats::default();
 
     let control_channel = DesktopControlChannel::new(move |event| {
         control_tx
@@ -263,6 +318,7 @@ fn handle_viewer_attach(
     }
 
     while let Ok(message) = rx.recv() {
+        stats.record(&message);
         if send_server_message(&mut stream, &message).is_err() {
             break;
         }
@@ -270,6 +326,14 @@ fn handle_viewer_attach(
 
     let _ = runtime_handle
         .block_on(async { context.desktop_sessions().detach_viewer(&session_id).await });
+    log::info!(
+        "[daemon-viewer] stream-summary session_id={} duration_ms={} control_events={} frame_events={} frame_payload_chars={}",
+        session_id,
+        attach_started.elapsed().as_millis(),
+        stats.control_events,
+        stats.frame_events,
+        stats.frame_payload_chars
+    );
     Ok(())
 }
 
@@ -283,6 +347,82 @@ fn send_server_message(
     stream.write_all(b"\n")?;
     stream.flush()?;
     Ok(())
+}
+
+fn log_daemon_rpc_finish(
+    request_id: &str,
+    command: &str,
+    started_at: Instant,
+    response: &ApiResponse<serde_json::Value>,
+) {
+    let duration_ms = started_at.elapsed().as_millis();
+    if response.is_success() {
+        log::info!(
+            "[daemon-rpc] finish request_id={} command={} duration_ms={} code={} outcome=success",
+            request_id,
+            command,
+            duration_ms,
+            response.code
+        );
+    } else {
+        log::warn!(
+            "[daemon-rpc] finish request_id={} command={} duration_ms={} code={} outcome=error message={}",
+            request_id,
+            command,
+            duration_ms,
+            response.code,
+            truncate_log_value(&response.msg)
+        );
+    }
+}
+
+fn describe_peer_addr(stream: &std::net::TcpStream) -> String {
+    stream
+        .peer_addr()
+        .map(|addr| addr.to_string())
+        .unwrap_or_else(|_| "unknown".to_string())
+}
+
+fn measure_payload_bytes(payload: &serde_json::Value) -> usize {
+    serde_json::to_vec(payload)
+        .map(|bytes| bytes.len())
+        .unwrap_or(0)
+}
+
+fn truncate_log_value(value: &str) -> String {
+    const MAX_LOG_CHARS: usize = 160;
+    let trimmed = value.trim();
+    let mut chars = trimmed.chars();
+    let shortened: String = chars.by_ref().take(MAX_LOG_CHARS).collect();
+    if chars.next().is_some() {
+        format!("{shortened}...")
+    } else {
+        shortened
+    }
+}
+
+#[derive(Default)]
+struct ViewerStreamStats {
+    control_events: usize,
+    frame_events: usize,
+    frame_payload_chars: usize,
+}
+
+impl ViewerStreamStats {
+    fn record(&mut self, message: &DaemonServerMessage) {
+        match message {
+            DaemonServerMessage::ViewerControl { .. } => {
+                self.control_events += 1;
+            }
+            DaemonServerMessage::ViewerFrame { payload_base64 } => {
+                self.frame_events += 1;
+                self.frame_payload_chars += payload_base64.len();
+            }
+            DaemonServerMessage::InvokeResult { .. }
+            | DaemonServerMessage::ViewerReady
+            | DaemonServerMessage::ViewerClosed { .. } => {}
+        }
+    }
 }
 
 struct LockCleanup {
@@ -316,4 +456,3 @@ impl Drop for ManifestCleanup {
         let _ = std::fs::remove_file(&self.path);
     }
 }
-

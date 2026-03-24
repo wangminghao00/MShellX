@@ -45,7 +45,8 @@ pub(super) fn handle_workspace_windows(
                         "Decode workspace_windows_create_intent args failed: {error}"
                     ))
                 })?;
-            let source_window_id = normalize_required_string(args.source_window_id, "source_window_id")?;
+            let source_window_id =
+                normalize_required_string(args.source_window_id, "source_window_id")?;
             to_value(
                 context
                     .workspace_windows()
@@ -59,7 +60,8 @@ pub(super) fn handle_workspace_windows(
                         "Decode workspace_windows_claim_intent args failed: {error}"
                     ))
                 })?;
-            let target_window_id = normalize_required_string(args.target_window_id, "target_window_id")?;
+            let target_window_id =
+                normalize_required_string(args.target_window_id, "target_window_id")?;
             let intent_id = normalize_required_string(args.request.intent_id, "intent_id")?;
             to_value(
                 context
@@ -74,7 +76,8 @@ pub(super) fn handle_workspace_windows(
                         "Decode workspace_windows_commit_intent args failed: {error}"
                     ))
                 })?;
-            let target_window_id = normalize_required_string(args.target_window_id, "target_window_id")?;
+            let target_window_id =
+                normalize_required_string(args.target_window_id, "target_window_id")?;
             let intent_id = normalize_required_string(args.request.intent_id, "intent_id")?;
             to_value(
                 context
@@ -89,7 +92,8 @@ pub(super) fn handle_workspace_windows(
                         "Decode workspace_windows_abort_intent args failed: {error}"
                     ))
                 })?;
-            let _actor_window_id = normalize_required_string(args.actor_window_id, "actor_window_id")?;
+            let _actor_window_id =
+                normalize_required_string(args.actor_window_id, "actor_window_id")?;
             let intent_id = normalize_required_string(args.request.intent_id, "intent_id")?;
             to_value(
                 context

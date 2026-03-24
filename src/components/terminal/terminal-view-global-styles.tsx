@@ -59,7 +59,9 @@ export function TerminalViewGlobalStyles({
       }
 
       .terminal-shell-host .xterm-selection div {
-        background: color-mix(in srgb, var(--theme-accent-primary) 24%, transparent) !important;
+        border: none !important;
+        box-shadow: none !important;
+        outline: none !important;
       }
 
       .terminal-shell-host .xterm a {

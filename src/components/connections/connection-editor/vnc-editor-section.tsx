@@ -1,15 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
 import { Input } from "@components/ui/input";
 import { cn } from "@utils/cn";
 import { defaultPortByProtocol } from "@models/connections/connection-tree";
 import { useConfigStore } from "@stores/config/use-config-store";
 import type { VncAdvancedOptionValue } from "@models/connections/connection-types";
 import {
-  VNC_EXPERT_CATALOG_V1,
-  coerceVncCatalogValue,
-  getVncExpertCatalogItem,
   resolveVncOptionValue,
 } from "@models/connections/vnc-expert-catalog";
 import {
@@ -18,27 +14,15 @@ import {
   type ProtocolSectionProps,
   type SectionId,
 } from "./shared";
+import {
+  AUTH_MODE_OPTIONS,
+  ENCRYPTION_POLICY_OPTIONS,
+  useVncEditorState,
+} from "./use-vnc-editor-state";
 
 interface VncEditorSectionProps extends ProtocolSectionProps {
   activeSection: SectionId;
 }
-
-const ENCRYPTION_POLICY_OPTIONS = [
-  { value: "serverChoice", en: "Let VNC server choose", zh: "让 VNC 服务端决定" },
-  { value: "alwaysMaximum", en: "Always maximum", zh: "始终最高加密" },
-  { value: "alwaysOn", en: "Always on", zh: "始终启用加密" },
-  { value: "preferOn", en: "Prefer on", zh: "优先启用加密" },
-  { value: "preferOff", en: "Prefer off", zh: "优先关闭加密" },
-] as const;
-
-const AUTH_MODE_OPTIONS = [
-  { value: "auto", en: "Auto", zh: "自动" },
-  { value: "vncPassword", en: "Password", zh: "仅密码" },
-  { value: "userPass", en: "Username + Password", zh: "用户名 + 密码" },
-  { value: "none", en: "No authentication", zh: "无需认证" },
-  { value: "sso", en: "Single sign-on", zh: "单点登录" },
-  { value: "smartcard", en: "Smartcard / certificate", zh: "智能卡 / 证书" },
-] as const;
 
 function parseVncLabels(value: string): string[] {
   return value
@@ -63,118 +47,27 @@ export function VncEditorSection({
   isEnglish,
 }: VncEditorSectionProps) {
   const vncAppPreferences = useConfigStore((state) => state.config.vncAppPreferences);
-  const [filterKeyword, setFilterKeyword] = useState("");
-  const [selectedParameter, setSelectedParameter] = useState<string | null>(
-    VNC_EXPERT_CATALOG_V1[0]?.key ?? null,
-  );
-
-  const filteredCatalog = useMemo(() => {
-    const query = filterKeyword.trim().toLowerCase();
-    if (!query) {
-      return VNC_EXPERT_CATALOG_V1;
-    }
-    return VNC_EXPERT_CATALOG_V1.filter(
-      (item) =>
-        item.key.toLowerCase().includes(query) ||
-        item.label.toLowerCase().includes(query) ||
-        item.description.toLowerCase().includes(query),
-    );
-  }, [filterKeyword]);
-
-  const resolvedSelectedParameter = useMemo(() => {
-    if (!selectedParameter) {
-      return filteredCatalog[0]?.key ?? null;
-    }
-    if (filteredCatalog.some((item) => item.key === selectedParameter)) {
-      return selectedParameter;
-    }
-    return filteredCatalog[0]?.key ?? null;
-  }, [filteredCatalog, selectedParameter]);
-
-  const selectedCatalogItem = resolvedSelectedParameter
-    ? getVncExpertCatalogItem(resolvedSelectedParameter)
-    : undefined;
-
-  const selectedOption = resolvedSelectedParameter
-    ? draft.vncAdvancedOptions[resolvedSelectedParameter]
-    : undefined;
-
-  const selectedMappedFieldValue =
-    selectedCatalogItem?.mappedField !== undefined
-      ? (draft as unknown as Record<string, unknown>)[selectedCatalogItem.mappedField]
-      : undefined;
-
-  const selectedEffectiveValue = selectedCatalogItem
-    ? selectedOption
-      ? resolveVncOptionValue(
-          selectedCatalogItem.key,
-          selectedOption,
-          vncAppPreferences,
-        )
-      : selectedMappedFieldValue !== undefined &&
-          (typeof selectedMappedFieldValue === "string" ||
-            typeof selectedMappedFieldValue === "number" ||
-            typeof selectedMappedFieldValue === "boolean")
-        ? selectedMappedFieldValue
-        : resolveVncOptionValue(selectedCatalogItem.key, undefined, vncAppPreferences)
-    : "";
-
-  const updateExpertValue = (
-    parameterKey: string,
-    rawValue: unknown,
-    options: { useAppPreference?: boolean } = {},
-  ) => {
-    const catalog = getVncExpertCatalogItem(parameterKey);
-    if (!catalog) {
-      return;
-    }
-
-    const useAppPreference =
-      options.useAppPreference ??
-      draft.vncAdvancedOptions[parameterKey]?.useAppPreference ??
-      false;
-    const coercedValue = coerceVncCatalogValue(catalog, rawValue);
-
-    setDraft((prev) => {
-      const next = {
-        ...prev,
-        vncSchemaVersion: 2 as const,
-        vncAdvancedOptions: {
-          ...prev.vncAdvancedOptions,
-          [parameterKey]: {
-            value: coercedValue,
-            useAppPreference,
-          },
-        },
-      } as typeof prev & Record<string, unknown>;
-
-      if (catalog.mappedField) {
-        const mappedValue = useAppPreference
-          ? resolveVncOptionValue(
-              parameterKey,
-              { value: coercedValue, useAppPreference: true },
-              vncAppPreferences,
-            )
-          : coercedValue;
-        next[catalog.mappedField] = mappedValue;
-      }
-      return next;
-    });
-  };
-
-  const activeTab = activeSection === "vncOptions"
-    ? "options"
-    : activeSection === "vncExpert"
-      ? "expert"
-      : "general";
-
-  const showUsername = draft.vncAuthMode === "auto" || draft.vncAuthMode === "userPass";
-  const showPassword =
-    draft.vncAuthMode === "auto" ||
-    draft.vncAuthMode === "vncPassword" ||
-    draft.vncAuthMode === "userPass";
-  const showAuthPlaceholder =
-    draft.vncAuthMode === "sso" || draft.vncAuthMode === "smartcard";
+  const {
+    filterKeyword,
+    setFilterKeyword,
+    filteredCatalog,
+    resolvedSelectedParameter,
+    selectedCatalogItem,
+    selectedOption,
+    selectedEffectiveValue,
+    updateExpertValue,
+    setSelectedParameter,
+    activeTab,
+    resolvedAuthMode,
+    showUsername,
+    showPassword,
+    showUnsupportedAuthModeNotice,
+  } = useVncEditorState({
+    activeSection,
+    draft,
+    setDraft,
+    vncAppPreferences,
+  });
 
   return (
     <div className="space-y-4">
@@ -268,7 +161,7 @@ export function VncEditorSection({
                 {isEnglish ? "Authentication" : "认证方式"}
               </span>
               <select
-                value={draft.vncAuthMode}
+                value={resolvedAuthMode}
                 className="h-10 w-full rounded-lg border border-[color:var(--theme-border-primary)] bg-[color:var(--theme-bg-secondary)] px-3 text-sm"
                 onChange={(event) =>
                   setDraft((prev) => ({
@@ -278,8 +171,18 @@ export function VncEditorSection({
                 }
               >
                 {AUTH_MODE_OPTIONS.map((item) => (
-                  <option key={item.value} value={item.value}>
-                    {isEnglish ? item.en : item.zh}
+                  <option
+                    key={item.value}
+                    value={item.value}
+                    disabled={item.available === false}
+                  >
+                    {isEnglish
+                      ? item.available === false
+                        ? `${item.en} (Unavailable)`
+                        : item.en
+                      : item.available === false
+                        ? `${item.zh}（未实现）`
+                        : item.zh}
                   </option>
                 ))}
               </select>
@@ -352,15 +255,11 @@ export function VncEditorSection({
             </label>
           </div>
 
-          {showAuthPlaceholder ? (
+          {showUnsupportedAuthModeNotice ? (
             <div className="rounded-xl border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_82%,transparent)] px-3 py-2 text-sm text-[var(--theme-text-secondary)]">
-              {draft.vncAuthMode === "sso"
-                ? isEnglish
-                  ? "SSO is not implemented yet. Connection will fail with an explicit unsupported error."
-                  : "SSO 当前未实现，连接时会返回明确的未实现错误。"
-                : isEnglish
-                  ? "Smartcard/certificate auth is not implemented yet. Connection will fail with an explicit unsupported error."
-                  : "智能卡/证书认证当前未实现，连接时会返回明确的未实现错误。"}
+              {isEnglish
+                ? "This connection uses an auth mode that is not supported by the current UI. Saving will reset it to Auto."
+                : "当前保存的认证方式尚未接入前端界面，保存时会自动回退为“自动”。"}
             </div>
           ) : null}
         </div>
@@ -504,7 +403,7 @@ export function VncEditorSection({
       ) : null}
 
       {activeTab === "expert" ? (
-        <div className="grid min-h-[25rem] gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <div className="grid min-h-[25rem] gap-4 xl:grid-cols-[minmax(18rem,2fr)_minmax(22rem,3fr)]">
           <div className="app-surface-dense rounded-xl border border-[color:var(--theme-border-primary)] p-3">
             <Input
               value={filterKeyword}

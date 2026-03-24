@@ -11,16 +11,52 @@ const localeFiles = [
   { locale: "zh-TW", file: path.join(localeDir, "zh-TW.ts") },
 ];
 
-function loadLocaleObject(filePath) {
+const exportCache = new Map();
+
+function resolveImportPath(fromFile, specifier) {
+  const resolved = path.resolve(path.dirname(fromFile), specifier);
+  if (path.extname(resolved)) {
+    return resolved;
+  }
+  return `${resolved}.ts`;
+}
+
+function loadExportValue(filePath, exportName) {
+  const cacheKey = `${filePath}::${exportName}`;
+  if (exportCache.has(cacheKey)) {
+    return exportCache.get(cacheKey);
+  }
+
   const raw = fs.readFileSync(filePath, "utf8");
-  const match = raw.match(/export const\s+\w+\s*=\s*([\s\S]*?)\s+as const;\s*$/);
+  const importMatches = [...raw.matchAll(/^import\s+\{\s*(\w+)\s*\}\s+from\s+["']([^"']+)["'];?$/gm)];
+  const context = {};
+
+  for (const [, importedName, specifier] of importMatches) {
+    context[importedName] = loadExportValue(resolveImportPath(filePath, specifier), importedName);
+  }
+
+  const exportPattern = new RegExp(
+    `export const\\s+${exportName}\\s*=\\s*([\\s\\S]*?)\\s+as const;\\s*$`
+  );
+  const match = raw.match(exportPattern);
   if (!match) {
-    throw new Error(`Could not parse locale object from ${filePath}`);
+    throw new Error(`Could not parse export ${exportName} from ${filePath}`);
   }
 
   const expression = `(${match[1]})`;
   const script = new vm.Script(expression, { filename: filePath });
-  return script.runInNewContext({});
+  const value = script.runInNewContext(context);
+  exportCache.set(cacheKey, value);
+  return value;
+}
+
+function loadLocaleObject(filePath) {
+  const raw = fs.readFileSync(filePath, "utf8");
+  const match = raw.match(/export const\s+(\w+)\s*=/);
+  if (!match) {
+    throw new Error(`Could not parse locale object from ${filePath}`);
+  }
+  return loadExportValue(filePath, match[1]);
 }
 
 function collectPaths(value, prefix = "") {

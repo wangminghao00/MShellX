@@ -5,43 +5,31 @@ import { toast } from "sonner";
 import { useI18n } from "@hooks/app/use-i18n";
 import { useAppDialog } from "@hooks/app/use-app-dialog";
 import { useScheduler } from "@hooks/tasks/use-scheduler";
-import { useSystemTopic } from "@hooks/runtime/use-system-topic";
-import { SYSTEM_TOPICS } from "@models/runtime/system-topics";
 import type { ScriptRecord } from "@models/scripts/script-model";
+import { getTaskPageLabels } from "@models/tasks/task-page-labels";
 import { SCRIPTS_CHANGED_EVENT } from "@services/api/scripts";
 import {
   createDefaultTaskDraft,
   createId,
   createStep,
+  getTaskSchedulePreview,
   normalizeTaskDraft,
 } from "@models/tasks/task-helpers";
-import {
-  bootstrapTaskPageData,
-  loadTaskScriptData,
-  syncTaskRecordToScheduler,
-} from "@services/tasks/task-page-api";
-import { getTaskPageLabels } from "@views/tasks/task-page-labels";
+import { bootstrapTaskPageData, loadTaskScriptData, syncTaskRecordToScheduler } from "@services/tasks/task-page-api";
 import { describeTaskSteps, mapSchedulerTaskToRecord } from "@models/tasks/task-page-utils";
 import { TaskEditorDialog } from "@components/tasks/task-editor-dialog";
 import { TasksWorkbench, type TaskWorkbenchRow } from "@components/tasks/tasks-workbench";
 import { TaskDetailsPanel } from "@components/tasks/task-details-panel";
-import type {
-  ConnectionOption,
-  ScriptOption,
-  TaskCondition,
-  TaskDraft,
-  TaskRecord,
-} from "@models/tasks/task-model";
+import type { ConnectionOption, ScriptOption, TaskCondition, TaskDraft, TaskRecord } from "@models/tasks/task-model";
+import { isSchedulableConnectionOption } from "@models/tasks/task-model";
 
 type TasksScreenProps = {
   active?: boolean;
   preloaded?: boolean;
 };
 
-export default function TasksPage({
-  active = true,
-}: TasksScreenProps) {
-  const { t, locale } = useI18n();
+export default function TasksPage({ active = true }: TasksScreenProps) {
+  const { t, locale, isEnglish } = useI18n();
   const { confirm } = useAppDialog();
   const { events, upsertTask, removeTask, runNow, listRuns, listTasks } = useScheduler(active);
   const [connections, setConnections] = useState<ConnectionOption[]>([]);
@@ -63,22 +51,8 @@ export default function TasksPage({
   });
   const [runtimeEvents, setRuntimeEvents] = useState(events);
 
-  const { latest: latestSchedulerEvent } = useSystemTopic<{
-    taskId: string;
-    taskName: string;
-    status: string;
-    message: string;
-    createdAt: number;
-  }>(SYSTEM_TOPICS.scheduler, {
-    enabled: active,
-    getMessageKey: (payload) => `${payload.taskId}:${payload.createdAt}:${payload.status}`,
-  });
-
   const labels = useMemo(() => getTaskPageLabels(t), [t]);
-  const rawScriptMap = useMemo(
-    () => new Map(scriptRecords.map((script) => [script.id, script])),
-    [scriptRecords],
-  );
+  const rawScriptMap = useMemo(() => new Map(scriptRecords.map((script) => [script.id, script])), [scriptRecords]);
 
   const reloadScriptsData = useCallback(async () => {
     const next = await loadTaskScriptData();
@@ -99,25 +73,6 @@ export default function TasksPage({
   useEffect(() => {
     setRuntimeEvents(events);
   }, [events]);
-
-  useEffect(() => {
-    if (!latestSchedulerEvent) return;
-    setRuntimeEvents((prev) => {
-      const duplicate =
-        prev[0]?.taskId === latestSchedulerEvent.taskId &&
-        prev[0]?.createdAt === latestSchedulerEvent.createdAt;
-      return duplicate ? prev : [latestSchedulerEvent, ...prev].slice(0, 50);
-    });
-  }, [latestSchedulerEvent]);
-
-  useEffect(() => {
-    if (!active) {
-      return;
-    }
-    void listRuns()
-      .then((items) => setRuntimeEvents(items))
-      .catch(() => undefined);
-  }, [active, listRuns]);
 
   useEffect(() => {
     if (!active) {
@@ -165,14 +120,9 @@ export default function TasksPage({
     setTasks(items.map(mapSchedulerTaskToRecord));
   };
 
-  const connectionMap = useMemo(
-    () => new Map(connections.map((item) => [item.id, item])),
-    [connections],
-  );
-  const scriptOptionMap = useMemo(
-    () => new Map(scripts.map((item) => [item.id, item])),
-    [scripts],
-  );
+  const connectionMap = useMemo(() => new Map(connections.map((item) => [item.id, item])), [connections]);
+  const schedulableConnections = useMemo(() => connections.filter(isSchedulableConnectionOption), [connections]);
+  const scriptOptionMap = useMemo(() => new Map(scripts.map((item) => [item.id, item])), [scripts]);
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
   const latestRunMap = useMemo(() => {
     const map = new Map<string, (typeof runtimeEvents)[number]>();
@@ -242,7 +192,7 @@ export default function TasksPage({
   }, [page, totalPages]);
 
   const resetDraft = () => {
-    const defaultConnection = connections[0]?.id ?? "";
+    const defaultConnection = schedulableConnections[0]?.id ?? "";
     const defaultScript = scripts[0]?.id ?? "";
     setDraft(createDefaultTaskDraft(defaultConnection, defaultScript));
     setEditingId(null);
@@ -251,6 +201,10 @@ export default function TasksPage({
   const openCreateDialog = () => {
     if (connections.length === 0) {
       toast.info(labels.noConnectionAvailable);
+      return;
+    }
+    if (schedulableConnections.length === 0) {
+      toast.info(labels.noSchedulableConnectionAvailable);
       return;
     }
     if (scripts.length === 0) {
@@ -288,10 +242,16 @@ export default function TasksPage({
       enabled: !task.enabled,
       updatedAt: task.updatedAt + 1,
     };
+    const previousTasks = tasks;
     setTasks((prev) => prev.map((item) => (item.id === task.id ? nextTask : item)));
-    await syncTaskToScheduler(nextTask);
-    await reloadTasksFromBackend();
-    toast.success(nextTask.enabled ? labels.toggledOn : labels.toggledOff);
+    try {
+      await syncTaskToScheduler(nextTask);
+      await reloadTasksFromBackend();
+      toast.success(nextTask.enabled ? labels.toggledOn : labels.toggledOff);
+    } catch (error) {
+      setTasks(previousTasks);
+      throw error;
+    }
   };
 
   const deleteTask = async (task: TaskRecord) => {
@@ -388,8 +348,25 @@ export default function TasksPage({
       toast.error(labels.validateConnection);
       return;
     }
+    const selectedConnection = connectionMap.get(normalized.connectionId) ?? null;
+    if (!selectedConnection) {
+      toast.error(labels.validateConnection);
+      return;
+    }
+    if (!selectedConnection.schedulable) {
+      toast.error(labels.validateSchedulableConnection);
+      return;
+    }
     if (!normalized.cronExpression) {
       toast.error(labels.validateSchedule);
+      return;
+    }
+    const scheduleValidation = getTaskSchedulePreview(
+      normalized.cronExpression,
+      isEnglish,
+    );
+    if (!scheduleValidation.valid) {
+      toast.error(scheduleValidation.error ?? labels.validateSchedule);
       return;
     }
     if (
@@ -412,13 +389,19 @@ export default function TasksPage({
         createdAt: tasks.find((task) => task.id === editingId)?.createdAt ?? now,
         updatedAt: now,
       };
-      setTasks((prev) =>
-        prev.map((task) => (task.id === editingId ? updatedTask : task)),
-      );
-      await syncTaskToScheduler(updatedTask);
-      await reloadTasksFromBackend();
-      toast.success(labels.updated);
-      setDialogOpen(false);
+      const previousTasks = tasks;
+      try {
+        setTasks((prev) =>
+          prev.map((task) => (task.id === editingId ? updatedTask : task)),
+        );
+        await syncTaskToScheduler(updatedTask);
+        await reloadTasksFromBackend();
+        toast.success(labels.updated);
+        setDialogOpen(false);
+      } catch (error) {
+        setTasks(previousTasks);
+        toast.error(error instanceof Error ? error.message : String(error));
+      }
       return;
     }
 
@@ -432,21 +415,24 @@ export default function TasksPage({
       createdAt: now,
       updatedAt: now,
     };
-    setTasks((prev) => [createdTask, ...prev]);
-    setSelectedTaskId(createdTask.id);
-    await syncTaskToScheduler(createdTask);
-    await reloadTasksFromBackend();
-    toast.success(labels.created);
-    setDialogOpen(false);
+    const previousTasks = tasks;
+    const previousSelectedTaskId = selectedTaskId;
+    try {
+      setTasks((prev) => [createdTask, ...prev]);
+      setSelectedTaskId(createdTask.id);
+      await syncTaskToScheduler(createdTask);
+      await reloadTasksFromBackend();
+      toast.success(labels.created);
+      setDialogOpen(false);
+    } catch (error) {
+      setTasks(previousTasks);
+      setSelectedTaskId(previousSelectedTaskId);
+      toast.error(error instanceof Error ? error.message : String(error));
+    }
   };
 
-  const selectedTask =
-    selectedTaskId !== null
-      ? tasks.find((task) => task.id === selectedTaskId) ?? null
-      : null;
-  const selectedConnection = selectedTask
-    ? connectionMap.get(selectedTask.connectionId) ?? null
-    : null;
+  const selectedTask = selectedTaskId !== null ? tasks.find((task) => task.id === selectedTaskId) ?? null : null;
+  const selectedConnection = selectedTask ? connectionMap.get(selectedTask.connectionId) ?? null : null;
   const selectedScriptItems = useMemo(
     () =>
       selectedTask
@@ -458,17 +444,62 @@ export default function TasksPage({
         : [],
     [rawScriptMap, selectedTask],
   );
-  const selectedLatestRun = selectedTask
-    ? latestRunMap.get(selectedTask.id) ?? null
-    : null;
+  const selectedLatestRun = selectedTask ? latestRunMap.get(selectedTask.id) ?? null : null;
+  const selectedRecentEvents = useMemo(
+    () =>
+      selectedTask
+        ? runtimeEvents.filter((event) => event.taskId === selectedTask.id).slice(0, 8)
+        : [],
+    [runtimeEvents, selectedTask],
+  );
+  const draftConnection = useMemo(() => connectionMap.get(draft.connectionId) ?? null, [connectionMap, draft.connectionId]);
+  const editorConnections = useMemo(() => {
+    if (!draftConnection || draftConnection.schedulable) {
+      return schedulableConnections;
+    }
+    return [
+      draftConnection,
+      ...schedulableConnections.filter((item) => item.id !== draftConnection.id),
+    ];
+  }, [draftConnection, schedulableConnections]);
+  const schedulePreview = useMemo(() => {
+    if (!draft.cronExpression.trim()) {
+      return null;
+    }
+
+    const preview = getTaskSchedulePreview(draft.cronExpression, isEnglish);
+    if (!preview.valid) {
+      return {
+        tone: "error" as const,
+        message: preview.error ?? labels.validateSchedule,
+      };
+    }
+
+    const nextRunLabel = new Intl.DateTimeFormat(locale, {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date(preview.nextRunAt!));
+
+    return {
+      tone: "info" as const,
+      message: isEnglish
+        ? `Next run: ${nextRunLabel}`
+        : `下一次触发：${nextRunLabel}`,
+    };
+  }, [draft.cronExpression, isEnglish, labels.validateSchedule, locale]);
 
   const taskRows = useMemo<TaskWorkbenchRow[]>(
     () =>
       visibleTasks.map((task) => {
         const connection = connectionMap.get(task.connectionId);
+        const schedulable = connection?.schedulable ?? false;
         const latestRun = latestRunMap.get(task.id);
         return {
           task,
+          schedulable,
           connectionLabel: connection
             ? `${connection.name} (${connection.protocol.toUpperCase()} ${connection.host}:${connection.port})`
             : labels.unknownConnection,
@@ -522,12 +553,14 @@ export default function TasksPage({
         }
         detailsPanel={
           <TaskDetailsPanel
+            key={selectedTask?.id ?? "empty-task"}
             locale={locale}
             t={t}
             selectedTask={selectedTask}
             connection={selectedConnection}
             scriptItems={selectedScriptItems}
             latestRun={selectedLatestRun}
+            recentEvents={selectedRecentEvents}
             onRunTask={(task) =>
               void runNow(task.id).catch((error) =>
                 toast.error(error instanceof Error ? error.message : String(error)),
@@ -544,7 +577,8 @@ export default function TasksPage({
         editing={editing}
         labels={labels}
         draft={draft}
-        connections={connections}
+        scheduleFeedback={schedulePreview}
+        connections={editorConnections}
         scripts={scripts}
         onOpenChange={(open) => {
           setDialogOpen(open);

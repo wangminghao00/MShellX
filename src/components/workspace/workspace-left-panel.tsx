@@ -18,7 +18,6 @@ import {
   Wifi,
 } from "lucide-react";
 import { motion } from "framer-motion";
-import { cn } from "@utils/cn";
 import { useTransition } from "@hooks/app/use-animation-config";
 import { Button } from "@components/ui/button";
 import { WorkspaceTrendChart } from "./workspace-trend-chart";
@@ -68,8 +67,6 @@ type WorkspaceLeftPanelProps = {
   hostNetworkTrend: TrendPoint[];
   disks: DiskInfo[];
   processes: ProcessInfo[];
-  showNetworkCharts?: boolean;
-  showProcessList?: boolean;
   copiedIp: boolean;
   onCopyIp: () => void;
   onShowSystemInfo: () => void;
@@ -167,8 +164,6 @@ export function WorkspaceLeftPanel({
   hostNetworkTrend,
   disks,
   processes,
-  showNetworkCharts = true,
-  showProcessList = true,
   copiedIp,
   onCopyIp,
   onShowSystemInfo,
@@ -264,64 +259,56 @@ export function WorkspaceLeftPanel({
           </div>
 
           {/* 进程列表 */}
-          {showProcessList ? (
-            <>
-              <SectionDivider />
-              <div className="flex items-center gap-2 px-3 pt-2 pb-1">
-                <div className="ws-icon-chip"><Activity className="h-4 w-4" /></div>
-                <span className="text-xs font-normal text-[var(--theme-text-secondary)]">{t("workspace.runningProcesses")}</span>
-                <Button variant="ghost" size="icon-sm" onClick={onShowProcessManager} onMouseDown={triggerWorkspaceRipple}
-                  className="ml-auto h-7 w-7" title={t("workspace.runningProcesses")}>
-                  <ExternalLink className="h-4 w-4" />
-                </Button>
+          <SectionDivider />
+          <div className="flex items-center gap-2 px-3 pt-2 pb-1">
+            <div className="ws-icon-chip"><Activity className="h-4 w-4" /></div>
+            <span className="text-xs font-normal text-[var(--theme-text-secondary)]">{t("workspace.runningProcesses")}</span>
+            <Button variant="ghost" size="icon-sm" onClick={onShowProcessManager} onMouseDown={triggerWorkspaceRipple}
+              className="ml-auto h-7 w-7" title={t("workspace.runningProcesses")}>
+              <ExternalLink className="h-4 w-4" />
+            </Button>
+          </div>
+          <div className="px-3 pb-2 space-y-0.5">
+            {processes.length > 0 ? (
+              processes.slice(0, PROCESS_PREVIEW_LIMIT).map((proc) => (
+                <div
+                  key={proc.pid}
+                  title={proc.name}
+                  className="grid grid-cols-[minmax(0,1.7fr)_minmax(3.8rem,0.95fr)_minmax(3rem,0.7fr)] items-center gap-2 rounded-lg border border-[color:color-mix(in_srgb,var(--theme-border-primary)_46%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_52%,transparent)] px-2 py-1.5 text-xs"
+                >
+                  <span className="min-w-0 truncate text-left text-[var(--theme-text-primary)]">
+                    {proc.name}
+                  </span>
+                  <span className="truncate text-right tabular-nums text-[10px] font-medium text-[var(--ws-chart-rx)]">
+                    {proc.memory}
+                  </span>
+                  <span className="truncate text-right tabular-nums text-[10px] font-medium text-[var(--ws-chart-tx)]">
+                    {proc.cpu}%
+                  </span>
+                </div>
+              ))
+            ) : (
+              <div className="py-2 text-xs text-[var(--theme-text-tertiary)]">
+                {t("workspace.noProcessFound")}
               </div>
-              <div className="px-3 pb-2 space-y-0.5">
-                {processes.length > 0 ? (
-                  processes.slice(0, PROCESS_PREVIEW_LIMIT).map((proc) => (
-                    <div
-                      key={proc.pid}
-                      title={proc.name}
-                      className="grid grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-1.5 py-1 text-xs"
-                    >
-                      <span className="min-w-0 truncate text-left text-[var(--theme-text-secondary)]">
-                        {proc.name}
-                      </span>
-                      <span className="truncate text-right tabular-nums text-[10px] text-[var(--ws-chart-rx)]">
-                        {proc.memory}
-                      </span>
-                      <span className="truncate text-right tabular-nums text-[10px] text-[var(--ws-chart-tx)]">
-                        {proc.cpu}%
-                      </span>
-                    </div>
-                  ))
-                ) : (
-                  <div className="py-2 text-xs text-[var(--theme-text-tertiary)]">
-                    {t("workspace.noProcessFound")}
-                  </div>
-                )}
-              </div>
-            </>
-          ) : null}
+            )}
+          </div>
 
           {/* 网络流量图 */}
-          {showNetworkCharts ? (
-            <>
-              <SectionDivider />
-              <NetworkTrendRow
-                icon={<Wifi className="h-4 w-4" />}
-                rx={selectedNode.networkRx}
-                tx={selectedNode.networkTx}
-                data={networkTrend}
-              />
-              <SectionDivider />
-              <NetworkTrendRow
-                icon={<MonitorDown className="h-4 w-4" />}
-                rx={hostNetwork.rx}
-                tx={hostNetwork.tx}
-                data={hostNetworkTrend}
-              />
-            </>
-          ) : null}
+          <SectionDivider />
+          <NetworkTrendRow
+            icon={<Wifi className="h-4 w-4" />}
+            rx={selectedNode.networkRx}
+            tx={selectedNode.networkTx}
+            data={networkTrend}
+          />
+          <SectionDivider />
+          <NetworkTrendRow
+            icon={<MonitorDown className="h-4 w-4" />}
+            rx={hostNetwork.rx}
+            tx={hostNetwork.tx}
+            data={hostNetworkTrend}
+          />
 
           {/* 磁盘 */}
           <SectionDivider />

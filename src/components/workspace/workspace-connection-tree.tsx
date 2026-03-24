@@ -9,7 +9,6 @@ type WorkspaceConnectionTreeProps = {
   node: ConnectionTreeNode;
   expandedFolders: string[];
   forceExpand: boolean;
-  isEnglish: boolean;
   t: (key: string, params?: Record<string, string | number>) => string;
   selectedNodeIp: string;
   onToggleFolder: (folderId: string) => void;
@@ -21,7 +20,6 @@ function renderNode({
   node,
   expandedFolders,
   forceExpand,
-  isEnglish,
   t,
   selectedNodeIp,
   onToggleFolder,
@@ -104,13 +102,6 @@ function renderNode({
         >
           {node.name}
         </span>
-        {hasChildren && node.type !== "root" ? (
-          <span className="ml-auto text-xs text-[var(--theme-text-tertiary)]">
-            {t("workspace.connectionsCount", {
-              count: node.children!.filter((c) => c.type === "server").length,
-            })}
-          </span>
-        ) : null}
       </div>
       {isExpanded && hasChildren ? (
         <div className="space-y-0.5">
@@ -119,7 +110,6 @@ function renderNode({
               node: child,
               expandedFolders,
               forceExpand,
-              isEnglish,
               t,
               selectedNodeIp,
               onToggleFolder,

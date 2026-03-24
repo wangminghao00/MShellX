@@ -17,7 +17,6 @@ import {
   normalizeSurfaceOpacity,
   normalizeTerminalColorPreset,
   normalizeTerminalFontSize,
-  normalizeTerminalHotkeyPreset,
   normalizeTerminalMouseWheelSpeed,
 } from "@models/config/normalizers";
 import { DEFAULT_CONFIG } from "@models/config/defaults";
@@ -43,6 +42,14 @@ const REMOVED_CONFIG_KEYS = new Set([
   "updateChannel",
   "updateAutoCheck",
   "updateAutoDownload",
+  "monitorShowNetworkChart",
+  "monitorShowProcessList",
+  "frontendLogsEnabled",
+  "suppressDevServerLogs",
+  "terminalHotkeyPreset",
+  "terminalHotkeyNewTab",
+  "terminalHotkeySplit",
+  "terminalHotkeyClear",
 ]);
 
 function normalizeVncAppPreferences(
@@ -107,7 +114,6 @@ export function migrateConfigState(persistedState: unknown, persistedVersion: nu
   const nextShellBackgroundPreset = getThemeMatchedShellBackground(nextTheme);
   const nextShellBackgroundImage = normalizeShellBackgroundImage(state.config?.shellBackgroundImage);
   const nextTerminalMouseWheelSpeed = normalizeTerminalMouseWheelSpeed(state.config?.terminalMouseWheelSpeed);
-  const nextTerminalHotkeyPreset = normalizeTerminalHotkeyPreset(state.config?.terminalHotkeyPreset);
   const nextTerminalColorPreset = normalizeTerminalColorPreset(state.config?.terminalColorPreset);
   const nextTerminalCopyOnSelect =
     typeof state.config?.terminalCopyOnSelect === "boolean"
@@ -117,33 +123,11 @@ export function migrateConfigState(persistedState: unknown, persistedVersion: nu
     typeof state.config?.terminalRightClickPaste === "boolean"
       ? state.config.terminalRightClickPaste
       : DEFAULT_CONFIG.terminalRightClickPaste;
-  const nextTerminalHotkeyNewTab =
-    typeof state.config?.terminalHotkeyNewTab === "string" && state.config.terminalHotkeyNewTab.trim()
-      ? state.config.terminalHotkeyNewTab.trim()
-      : DEFAULT_CONFIG.terminalHotkeyNewTab;
-  const nextTerminalHotkeySplit =
-    typeof state.config?.terminalHotkeySplit === "string" && state.config.terminalHotkeySplit.trim()
-      ? state.config.terminalHotkeySplit.trim()
-      : DEFAULT_CONFIG.terminalHotkeySplit;
-  const nextTerminalHotkeyClear =
-    typeof state.config?.terminalHotkeyClear === "string" && state.config.terminalHotkeyClear.trim()
-      ? state.config.terminalHotkeyClear.trim()
-      : DEFAULT_CONFIG.terminalHotkeyClear;
   const nextDefaultDownloadPath =
     typeof state.config?.defaultDownloadPath === "string"
       ? state.config.defaultDownloadPath.trim()
       : DEFAULT_CONFIG.defaultDownloadPath;
   const nextMonitorRefreshInterval = normalizeMonitorRefreshInterval(state.config?.monitorRefreshInterval);
-  const nextMonitorShowNetworkChart =
-    typeof state.config?.monitorShowNetworkChart === "boolean"
-      ? state.config.monitorShowNetworkChart
-      : DEFAULT_CONFIG.monitorShowNetworkChart;
-  const nextMonitorShowProcessList =
-    persistedVersion < 19
-      ? false
-      : typeof state.config?.monitorShowProcessList === "boolean"
-      ? state.config.monitorShowProcessList
-      : DEFAULT_CONFIG.monitorShowProcessList;
   const nextLowPerfMode =
     typeof state.config?.lowPerfMode === "boolean"
       ? state.config.lowPerfMode
@@ -166,14 +150,6 @@ export function migrateConfigState(persistedState: unknown, persistedVersion: nu
       : DEFAULT_CONFIG.aiAssistantAgent;
   const nextAiAssistantSkills = normalizeAIAssistantSkills(state.config?.aiAssistantSkills);
   const nextAiAssistantDefaultScope = normalizeAIAssistantDefaultScope(state.config?.aiAssistantDefaultScope);
-  const nextFrontendLogsEnabled =
-    typeof state.config?.frontendLogsEnabled === "boolean"
-      ? state.config.frontendLogsEnabled
-      : DEFAULT_CONFIG.frontendLogsEnabled;
-  const nextSuppressDevServerLogs =
-    typeof state.config?.suppressDevServerLogs === "boolean"
-      ? state.config.suppressDevServerLogs
-      : DEFAULT_CONFIG.suppressDevServerLogs;
   const nextHoverEffectPreset = normalizeHoverEffectPreset(state.config?.hoverEffectPreset);
   const nextAccentTonePreset = normalizeAccentTonePreset(state.config?.accentTonePreset);
   const nextSurfaceOpacity = normalizeSurfaceOpacity(state.config?.surfaceOpacity);
@@ -203,16 +179,10 @@ export function migrateConfigState(persistedState: unknown, persistedVersion: nu
       terminalMouseWheelSpeed: nextTerminalMouseWheelSpeed,
       terminalCopyOnSelect: nextTerminalCopyOnSelect,
       terminalRightClickPaste: nextTerminalRightClickPaste,
-      terminalHotkeyPreset: nextTerminalHotkeyPreset,
-      terminalHotkeyNewTab: nextTerminalHotkeyNewTab,
-      terminalHotkeySplit: nextTerminalHotkeySplit,
-      terminalHotkeyClear: nextTerminalHotkeyClear,
       terminalColorPreset: nextTerminalColorPreset,
       defaultDownloadPath: nextDefaultDownloadPath,
       lowPerfMode: nextLowPerfMode,
       monitorRefreshInterval: nextMonitorRefreshInterval,
-      monitorShowNetworkChart: nextMonitorShowNetworkChart,
-      monitorShowProcessList: nextMonitorShowProcessList,
       desktopFPS: nextDesktopFPS,
       desktopQuality: nextDesktopQuality,
       desktopColorDepth: nextDesktopColorDepth,
@@ -222,8 +192,6 @@ export function migrateConfigState(persistedState: unknown, persistedVersion: nu
       aiAssistantAgent: nextAiAssistantAgent,
       aiAssistantSkills: nextAiAssistantSkills,
       aiAssistantDefaultScope: nextAiAssistantDefaultScope,
-      frontendLogsEnabled: nextFrontendLogsEnabled,
-      suppressDevServerLogs: nextSuppressDevServerLogs,
     },
   };
 }

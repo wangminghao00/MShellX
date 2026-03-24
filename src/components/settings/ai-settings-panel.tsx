@@ -23,6 +23,12 @@ function normalizeSkills(raw: string) {
   );
 }
 
+function toggleSkill(skills: string[], skill: string) {
+  return skills.includes(skill)
+    ? skills.filter((item) => item !== skill)
+    : [...skills, skill];
+}
+
 export function AiSettingsPanel() {
   const { config, updateConfig } = useConfigStore();
   const { t } = useI18n();
@@ -143,9 +149,45 @@ export function AiSettingsPanel() {
 
           <SettingsGroup title={labels.capabilities}>
             <div className="grid gap-2">
-              <SettingsChoice active label="readPageContent" description={labels.inspectPage} onClick={() => updateConfig({ aiAssistantSkills: Array.from(new Set([...config.aiAssistantSkills, "readPageContent"])) })} accent="var(--theme-success)" />
-              <SettingsChoice active label="readData" description={labels.readWhitelistedData} onClick={() => updateConfig({ aiAssistantSkills: Array.from(new Set([...config.aiAssistantSkills, "readData"])) })} accent="var(--theme-accent-primary)" />
-              <SettingsChoice active label="applyChanges" description={labels.applyGuardedChanges} onClick={() => updateConfig({ aiAssistantSkills: Array.from(new Set([...config.aiAssistantSkills, "applyChanges"])) })} accent="var(--theme-warning)" />
+              <SettingsChoice
+                active={config.aiAssistantSkills.includes("readPageContent")}
+                label="readPageContent"
+                description={labels.inspectPage}
+                onClick={() =>
+                  updateConfig({
+                    aiAssistantSkills: toggleSkill(
+                      config.aiAssistantSkills,
+                      "readPageContent",
+                    ),
+                  })
+                }
+                accent="var(--theme-success)"
+              />
+              <SettingsChoice
+                active={config.aiAssistantSkills.includes("readData")}
+                label="readData"
+                description={labels.readWhitelistedData}
+                onClick={() =>
+                  updateConfig({
+                    aiAssistantSkills: toggleSkill(config.aiAssistantSkills, "readData"),
+                  })
+                }
+                accent="var(--theme-accent-primary)"
+              />
+              <SettingsChoice
+                active={config.aiAssistantSkills.includes("applyChanges")}
+                label="applyChanges"
+                description={labels.applyGuardedChanges}
+                onClick={() =>
+                  updateConfig({
+                    aiAssistantSkills: toggleSkill(
+                      config.aiAssistantSkills,
+                      "applyChanges",
+                    ),
+                  })
+                }
+                accent="var(--theme-warning)"
+              />
             </div>
           </SettingsGroup>
 

@@ -1,10 +1,3 @@
 {
-  "allowlist": {
-    "src/components/terminal/terminal-view.tsx": 777,
-    "src/views/tasks/tasks-screen.tsx": 655,
-    "src/views/connections/connections-screen.tsx": 601,
-    "src/components/workspace/workspace-right-panel.tsx": 656,
-    "src/components/workspace/workspace-file-panel.tsx": 633,
-    "src/components/workspace/workspace-desktop-view.tsx": 743
-  }
+  "allowlist": {}
 }

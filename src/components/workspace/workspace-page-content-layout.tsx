@@ -47,8 +47,6 @@ type WorkspacePageContentLayoutProps = {
     cpu: number;
     memory: string;
   }>;
-  monitorShowNetworkChart: boolean;
-  monitorShowProcessList: boolean;
   copiedIp: boolean;
   copyIp: () => void;
   openSystemInfo: () => void;
@@ -116,6 +114,11 @@ type WorkspacePageContentLayoutProps = {
   clearRecentConnections: () => void;
   reconnectActiveTerminal: () => void;
   disconnectActiveTerminal: () => void;
+  refreshTerminalWorkingDirectory: (
+    terminalId: number,
+    sessionIdOverride?: string,
+  ) => Promise<void>;
+  connectionOs?: string;
 };
 
 export function WorkspacePageContentLayout({
@@ -131,8 +134,6 @@ export function WorkspacePageContentLayout({
   localTrend,
   disks,
   uiProcesses,
-  monitorShowNetworkChart,
-  monitorShowProcessList,
   copiedIp,
   copyIp,
   openSystemInfo,
@@ -184,6 +185,8 @@ export function WorkspacePageContentLayout({
   clearRecentConnections,
   reconnectActiveTerminal,
   disconnectActiveTerminal,
+  refreshTerminalWorkingDirectory,
+  connectionOs,
 }: WorkspacePageContentLayoutProps) {
   const activeTerminal =
     activeTerminalId === null
@@ -217,8 +220,6 @@ export function WorkspacePageContentLayout({
         hostNetworkTrend={localTrend as never}
         disks={disks}
         processes={uiProcesses}
-        showNetworkCharts={monitorShowNetworkChart}
-        showProcessList={monitorShowProcessList}
         copiedIp={copiedIp}
         onCopyIp={copyIp}
         onShowSystemInfo={openSystemInfo}
@@ -233,6 +234,8 @@ export function WorkspacePageContentLayout({
         sessionMeta={sessionMeta}
       />
       <WorkspaceProcessManagerPanelDialog
+        t={t}
+        isEnglish={isEnglish}
         open={processManagerOpen}
         onOpenChange={setProcessManagerOpen}
         processes={processes as never}
@@ -298,6 +301,8 @@ export function WorkspacePageContentLayout({
         onDisconnectActive={disconnectActiveTerminal}
         onOpenSystemInfo={openSystemInfo}
         onOpenProcessManager={openProcessManager}
+        connectionOs={connectionOs}
+        refreshTerminalWorkingDirectory={refreshTerminalWorkingDirectory}
       />
     </div>
   );

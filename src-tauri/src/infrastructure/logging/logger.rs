@@ -6,8 +6,6 @@ use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 
-use crate::infrastructure::events::{publish_system_topic, SystemTopic};
-
 const LOG_BUFFER_LIMIT: usize = 500;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -69,7 +67,6 @@ impl LoggerService {
                 }
                 entries.push_back(entry.clone());
             }
-            publish_system_topic(SystemTopic::Logger, &entry);
         }
     }
 

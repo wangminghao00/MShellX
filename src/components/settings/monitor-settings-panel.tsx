@@ -1,144 +1,244 @@
 "use client";
 
-import { Activity, BarChart3 } from "lucide-react";
+import { useMemo } from "react";
 import { useRouter } from "next/navigation";
+import { Button } from "@components/ui/button";
 import { useI18n } from "@hooks/app/use-i18n";
 import { useConfigStore } from "@stores/config/use-config-store";
-import { DEFAULT_CONFIG, MONITOR_REFRESH_INTERVALS } from "@models/config";
-import { SettingsChoice, SettingsGroup, SettingsInfoList, SettingsPane, SettingsToggle } from "./settings-primitives";
+import {
+  DESKTOP_COLOR_DEPTH_OPTIONS,
+  DESKTOP_FPS_OPTIONS,
+  DESKTOP_QUALITY_OPTIONS,
+  MONITOR_REFRESH_INTERVALS,
+} from "@models/config";
+import {
+  SettingsChoice,
+  SettingsGroup,
+  SettingsInfoList,
+  SettingsPane,
+  SettingsToggle,
+} from "./settings-primitives";
 
 export function MonitorSettingsPanel() {
   const router = useRouter();
   const { t } = useI18n();
   const { config, updateConfig } = useConfigStore();
+  const performanceModeEnabled = !config.lowPerfMode;
 
-  const labels = {
-    refreshTitle: t("monitorSettings.refreshTitle"),
-    refreshDesc: t("monitorSettings.refreshDesc"),
-    speedFast: t("monitorSettings.speedFast"),
-    speedBalanced: t("monitorSettings.speedBalanced"),
-    speedLight: t("monitorSettings.speedLight"),
-    panelTitle: t("monitorSettings.panelTitle"),
-    panelDesc: t("monitorSettings.panelDesc"),
-    networkTrend: t("monitorSettings.networkTrend"),
-    networkTrendDesc: t("monitorSettings.networkTrendDesc"),
-    presetTitle: t("monitorSettings.presetTitle"),
-    presetDesc: t("monitorSettings.presetDesc"),
-    snapshotTitle: t("monitorSettings.snapshotTitle"),
-    actionTitle: t("monitorSettings.actionTitle"),
-    resetMonitor: t("monitorSettings.resetMonitor"),
-    resetMonitorDesc: t("monitorSettings.resetMonitorDesc"),
-    openWorkspace: t("monitorSettings.openWorkspace"),
-    openWorkspaceDesc: t("monitorSettings.openWorkspaceDesc"),
-    refresh: t("monitorSettings.refresh"),
-    chartPanel: t("monitorSettings.chartPanel"),
-    processPanel: t("monitorSettings.processPanel"),
-    realtime: t("monitorSettings.realtime"),
-    balanced: t("monitorSettings.balanced"),
-    light: t("monitorSettings.light"),
-    fullCharts: t("monitorSettings.fullCharts"),
-    recommended: t("monitorSettings.recommended"),
-    lowerCost: t("monitorSettings.lowerCost"),
-    signals: t("monitorSettings.signals"),
-  };
+  const refreshOptions = useMemo(
+    () =>
+      MONITOR_REFRESH_INTERVALS.map((interval) => ({
+        value: interval,
+        label: `${interval}ms`,
+        description:
+          interval === 1000
+            ? t("monitorSettings.fullCharts")
+            : interval === 5000
+              ? t("monitorSettings.recommended")
+              : interval === 10000
+                ? t("monitorSettings.lowerCost")
+                : t("systemSettings.higherRefreshCost"),
+      })),
+    [t],
+  );
+
+  const fpsOptions = useMemo(
+    () =>
+      DESKTOP_FPS_OPTIONS.map((value) => ({
+        value,
+        label: value === "auto" ? t("systemSettings.auto") : `${value} FPS`,
+      })),
+    [t],
+  );
+
+  const qualityOptions = useMemo(
+    () =>
+      DESKTOP_QUALITY_OPTIONS.map((value) => ({
+        value,
+        label: t(`systemSettings.${value}`),
+      })),
+    [t],
+  );
+
+  const colorDepthOptions = useMemo(
+    () =>
+      DESKTOP_COLOR_DEPTH_OPTIONS.map((value) => ({
+        value,
+        label: t(`systemSettings.${value}`),
+      })),
+    [t],
+  );
 
   return (
-    <div className="grid gap-3 xl:grid-cols-[minmax(0,1.04fr)_320px] xl:min-h-[calc(100vh-9rem)]">
-      <div className="space-y-3 xl:sticky xl:top-0 xl:self-start">
-        <SettingsPane>
-          <SettingsGroup title={t("settings.sectionMonitor")} subtitle={t("settings.sectionMonitorDesc")}>
-            <div className="grid gap-2 xl:grid-cols-[1fr_1fr]">
-              <SettingsGroup title={labels.refreshTitle} subtitle={labels.refreshDesc}>
-                <div className="grid gap-2">
-                  {MONITOR_REFRESH_INTERVALS.map((interval) => (
+    <div className="space-y-3">
+      <SettingsPane>
+        <SettingsGroup
+          title={t("monitorSettings.refreshTitle")}
+          subtitle={t("monitorSettings.refreshDesc")}
+        >
+          <div className="grid gap-2 sm:grid-cols-2">
+            {refreshOptions.map((option) => (
+              <SettingsChoice
+                key={option.value}
+                active={config.monitorRefreshInterval === option.value}
+                label={option.label}
+                description={option.description}
+                onClick={() =>
+                  updateConfig({ monitorRefreshInterval: option.value })
+                }
+                accent="var(--theme-accent-primary)"
+              />
+            ))}
+          </div>
+        </SettingsGroup>
+      </SettingsPane>
+
+      <SettingsPane>
+        <SettingsGroup
+          title={t("monitorSettings.panelTitle")}
+          subtitle={t("monitorSettings.panelDesc")}
+        >
+          <div className="grid gap-3 xl:grid-cols-[0.92fr_1.08fr]">
+            <div className="space-y-3">
+              <SettingsToggle
+                label={t("systemSettings.lowPerformanceMode")}
+                description={t("systemSettings.lowPerformanceModeDesc")}
+                value={performanceModeEnabled}
+                onToggle={() => updateConfig({ lowPerfMode: !config.lowPerfMode })}
+              />
+              <SettingsToggle
+                label={t("monitorSettings.networkTrend")}
+                description={t("monitorSettings.networkTrendDesc")}
+                value={config.monitorRefreshInterval <= 5000}
+                onToggle={() =>
+                  updateConfig({
+                    monitorRefreshInterval:
+                      config.monitorRefreshInterval <= 5000 ? 10000 : 5000,
+                  })
+                }
+              />
+            </div>
+
+            <SettingsInfoList
+              items={[
+                {
+                  label: t("monitorSettings.snapshotTitle"),
+                  value: t("monitorSettings.signals"),
+                },
+                {
+                  label: t("systemSettings.monitorInterval"),
+                  value: `${config.monitorRefreshInterval}ms`,
+                },
+                {
+                  label: t("systemSettings.desktopFps"),
+                  value:
+                    config.desktopFPS === "auto"
+                      ? t("systemSettings.auto")
+                      : `${config.desktopFPS} FPS`,
+                },
+                {
+                  label: t("systemSettings.desktopQuality"),
+                  value: t(`systemSettings.${config.desktopQuality}`),
+                },
+                {
+                  label: t("systemSettings.desktopColorDepth"),
+                  value: t(`systemSettings.${config.desktopColorDepth}`),
+                },
+              ]}
+            />
+          </div>
+        </SettingsGroup>
+      </SettingsPane>
+
+      <SettingsPane>
+        <SettingsGroup
+          title={t("systemSettings.desktopFps")}
+          subtitle={t("systemSettings.runtimeConfigDesc")}
+        >
+          <div className="grid gap-3 xl:grid-cols-[0.9fr_1.1fr]">
+            <div className="grid gap-2 sm:grid-cols-2">
+              {fpsOptions.map((option) => (
+                <SettingsChoice
+                  key={String(option.value)}
+                  active={config.desktopFPS === option.value}
+                  label={option.label}
+                  onClick={() => updateConfig({ desktopFPS: option.value })}
+                  accent="var(--theme-info)"
+                />
+              ))}
+            </div>
+
+            <div className="space-y-3">
+              <SettingsGroup title={t("systemSettings.desktopQuality")}>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {qualityOptions.map((option) => (
                     <SettingsChoice
-                      key={interval}
-                      active={config.monitorRefreshInterval === interval}
-                      label={`${interval}ms`}
-                      description={
-                        interval <= 2000
-                          ? labels.speedFast
-                          : interval === 5000
-                            ? labels.speedBalanced
-                            : labels.speedLight
+                      key={option.value}
+                      active={config.desktopQuality === option.value}
+                      label={option.label}
+                      onClick={() =>
+                        updateConfig({ desktopQuality: option.value })
                       }
-                      onClick={() => updateConfig({ monitorRefreshInterval: interval })}
-                      accent="var(--theme-accent-primary)"
+                      accent="var(--theme-warning)"
                     />
                   ))}
                 </div>
               </SettingsGroup>
 
-              <SettingsGroup title={labels.panelTitle} subtitle={labels.panelDesc}>
-                <div className="grid gap-2">
-                  <SettingsToggle
-                    label={t("workspace.runningProcesses")}
-                    description={t("workspace.openProcessManager")}
-                    value={config.monitorShowProcessList}
-                    onToggle={() => updateConfig({ monitorShowProcessList: !config.monitorShowProcessList })}
-                  />
-                  <SettingsToggle
-                    label={labels.networkTrend}
-                    description={labels.networkTrendDesc}
-                    value={config.monitorShowNetworkChart}
-                    onToggle={() => updateConfig({ monitorShowNetworkChart: !config.monitorShowNetworkChart })}
-                  />
+              <SettingsGroup title={t("systemSettings.desktopColorDepth")}>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {colorDepthOptions.map((option) => (
+                    <SettingsChoice
+                      key={option.value}
+                      active={config.desktopColorDepth === option.value}
+                      label={option.label}
+                      onClick={() =>
+                        updateConfig({ desktopColorDepth: option.value })
+                      }
+                      accent="var(--theme-success)"
+                    />
+                  ))}
                 </div>
               </SettingsGroup>
             </div>
-          </SettingsGroup>
-        </SettingsPane>
+          </div>
+        </SettingsGroup>
+      </SettingsPane>
 
-        <SettingsPane>
-          <SettingsGroup title={labels.presetTitle} subtitle={labels.presetDesc}>
-            <div className="grid gap-2 sm:grid-cols-3">
-              <SettingsChoice active={config.monitorRefreshInterval === 1000 && config.monitorShowNetworkChart && config.monitorShowProcessList} label={labels.realtime} description={labels.fullCharts} onClick={() => updateConfig({ monitorRefreshInterval: 1000, monitorShowNetworkChart: true, monitorShowProcessList: true })} accent="var(--theme-success)" />
-              <SettingsChoice active={config.monitorRefreshInterval === 5000 && config.monitorShowNetworkChart && config.monitorShowProcessList} label={labels.balanced} description={labels.recommended} onClick={() => updateConfig({ monitorRefreshInterval: 5000, monitorShowNetworkChart: true, monitorShowProcessList: true })} accent="var(--theme-accent-primary)" />
-              <SettingsChoice active={config.monitorRefreshInterval === 10000 && !config.monitorShowNetworkChart} label={labels.light} description={labels.lowerCost} onClick={() => updateConfig({ monitorRefreshInterval: 10000, monitorShowNetworkChart: false, monitorShowProcessList: true })} accent="var(--theme-warning)" />
-            </div>
-          </SettingsGroup>
-        </SettingsPane>
-      </div>
-
-      <aside className="app-surface-card self-start rounded-[18px] p-3 xl:h-[calc(100vh-9rem)] xl:overflow-auto">
-        <div className="space-y-3">
-          <SettingsGroup title={labels.snapshotTitle}>
-            <SettingsInfoList
-              items={[
-                { label: labels.refresh, value: `${config.monitorRefreshInterval}ms` },
-                { label: labels.chartPanel, value: config.monitorShowNetworkChart ? t("common.enabled") : t("common.disabled") },
-                { label: labels.processPanel, value: config.monitorShowProcessList ? t("common.enabled") : t("common.disabled") },
-              ]}
-            />
-          </SettingsGroup>
-
-          <SettingsGroup title={labels.actionTitle}>
-            <div className="grid gap-2">
-              <SettingsChoice active label={labels.resetMonitor} description={labels.resetMonitorDesc} onClick={() => updateConfig({ monitorRefreshInterval: DEFAULT_CONFIG.monitorRefreshInterval, monitorShowNetworkChart: DEFAULT_CONFIG.monitorShowNetworkChart, monitorShowProcessList: DEFAULT_CONFIG.monitorShowProcessList })} accent="var(--theme-error)" />
-              <SettingsChoice active label={labels.openWorkspace} description={labels.openWorkspaceDesc} onClick={() => router.push("/workspace")} accent="var(--theme-accent-secondary)" />
-            </div>
-          </SettingsGroup>
-
-          <SettingsGroup title={labels.signals}>
-            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
-              <div className="app-surface-dense rounded-2xl px-3 py-2.5">
-                <div className="mb-1 inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.12em] text-[color:var(--theme-text-secondary)]">
-                  <BarChart3 className="h-3.5 w-3.5" />
-                  {labels.chartPanel}
-                </div>
-                <div className="text-sm text-[color:var(--theme-text-primary)]">{labels.networkTrend}</div>
-              </div>
-              <div className="app-surface-dense rounded-2xl px-3 py-2.5">
-                <div className="mb-1 inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.12em] text-[color:var(--theme-text-secondary)]">
-                  <Activity className="h-3.5 w-3.5" />
-                  {labels.processPanel}
-                </div>
-                <div className="text-sm text-[color:var(--theme-text-primary)]">{t("workspace.runningProcesses")}</div>
-              </div>
-            </div>
-          </SettingsGroup>
-        </div>
-      </aside>
+      <SettingsPane>
+        <SettingsGroup
+          title={t("monitorSettings.actionTitle")}
+          subtitle={t("monitorSettings.openWorkspaceDesc")}
+        >
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              className="rounded-full px-4"
+              onClick={() => router.push("/workspace")}
+            >
+              {t("monitorSettings.openWorkspace")}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="rounded-full px-4"
+              onClick={() =>
+                updateConfig({
+                  lowPerfMode: false,
+                  monitorRefreshInterval: 5000,
+                  desktopFPS: "auto",
+                  desktopQuality: "balanced",
+                  desktopColorDepth: "auto",
+                })
+              }
+            >
+              {t("monitorSettings.resetMonitor")}
+            </Button>
+          </div>
+        </SettingsGroup>
+      </SettingsPane>
     </div>
   );
 }

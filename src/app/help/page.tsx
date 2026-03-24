@@ -1,5 +1,5 @@
-import HelpScreen from "@views/help/help-screen";
+import HelpSettingsScreen from "@views/settings/help-settings-screen";
 
 export default function HelpPage() {
-  return <HelpScreen />;
+  return <HelpSettingsScreen />;
 }

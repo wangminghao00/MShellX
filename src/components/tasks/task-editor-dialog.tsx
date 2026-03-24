@@ -11,7 +11,7 @@ import type {
   TaskDraft,
   TaskStep,
 } from "@models/tasks/task-model";
-import type { TaskPageLabels } from "@views/tasks/task-page-labels";
+import type { TaskPageLabels } from "@models/tasks/task-page-labels";
 
 interface TaskEditorDialogProps {
   open: boolean;
@@ -41,8 +41,13 @@ interface TaskEditorDialogProps {
     | "saveCreate"
     | "saveUpdate"
     | "cancel"
+    | "validateSchedulableConnection"
   >;
   draft: TaskDraft;
+  scheduleFeedback?: {
+    tone: "info" | "error";
+    message: string;
+  } | null;
   connections: ConnectionOption[];
   scripts: ScriptOption[];
   onOpenChange: (open: boolean) => void;
@@ -61,6 +66,7 @@ export function TaskEditorDialog({
   editing,
   labels,
   draft,
+  scheduleFeedback,
   connections,
   scripts,
   onOpenChange,
@@ -71,6 +77,9 @@ export function TaskEditorDialog({
   onUpdateStep,
   onSave,
 }: TaskEditorDialogProps) {
+  const selectedConnection =
+    connections.find((connection) => connection.id === draft.connectionId) ?? null;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="app-surface-overlay app-tech-panel w-[min(74rem,96vw)] max-w-none overflow-hidden border border-[color:var(--theme-border)] p-0 text-[color:var(--theme-text-primary)]">
@@ -125,11 +134,20 @@ export function TaskEditorDialog({
                   )}
                 >
                   {connections.map((connection) => (
-                    <option key={connection.id} value={connection.id}>
+                    <option
+                      key={connection.id}
+                      value={connection.id}
+                      disabled={!connection.schedulable && connection.id !== draft.connectionId}
+                    >
                       {connection.name} ({connection.protocol.toUpperCase()} {connection.host}:{connection.port})
                     </option>
                   ))}
                 </select>
+                {selectedConnection && !selectedConnection.schedulable ? (
+                  <p className="text-xs text-[color:var(--theme-warning)]">
+                    {labels.validateSchedulableConnection}
+                  </p>
+                ) : null}
               </label>
 
               <label className="space-y-1.5">
@@ -148,6 +166,18 @@ export function TaskEditorDialog({
                   )}
                 />
                 <p className="text-xs text-[color:var(--theme-text-secondary)]">{labels.scheduleHint}</p>
+                {scheduleFeedback ? (
+                  <p
+                    className={cn(
+                      "text-xs",
+                      scheduleFeedback.tone === "error"
+                        ? "text-[color:var(--theme-error)]"
+                        : "text-[color:var(--theme-accent-primary)]",
+                    )}
+                  >
+                    {scheduleFeedback.message}
+                  </p>
+                ) : null}
               </label>
 
               <label className="inline-flex items-center gap-2">

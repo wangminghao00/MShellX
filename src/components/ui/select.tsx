@@ -49,7 +49,7 @@ const SelectTrigger = forwardRef<
             "bg-[var(--theme-bg-secondary)] border-[var(--theme-border-primary)] text-[var(--theme-text-primary)]",
             "placeholder:text-[var(--theme-text-tertiary)]",
             "hover:bg-[var(--theme-bg-hover)]",
-            "focus:outline-none focus:ring-2 focus:ring-[var(--theme-accent-primary)]/20 focus:border-[var(--theme-accent-primary)]",
+            "focus:outline-none focus:ring-1 focus:ring-inset focus:ring-[color:var(--app-focus-ring-strong)] focus:border-[var(--theme-accent-primary)]",
             "disabled:cursor-not-allowed disabled:opacity-50",
             "transition-colors duration-200",
             className
@@ -67,7 +67,7 @@ const SelectTrigger = forwardRef<
             "bg-[var(--theme-bg-secondary)] border-[var(--theme-border-primary)] text-[var(--theme-text-primary)]",
             "placeholder:text-[var(--theme-text-tertiary)]",
             "hover:bg-[var(--theme-bg-hover)]",
-            "focus:outline-none focus:ring-2 focus:ring-[var(--theme-accent-primary)]/20 focus:border-[var(--theme-accent-primary)]",
+            "focus:outline-none focus:ring-1 focus:ring-inset focus:ring-[color:var(--app-focus-ring-strong)] focus:border-[var(--theme-accent-primary)]",
             "disabled:cursor-not-allowed disabled:opacity-50",
             "transition-colors duration-200",
             className

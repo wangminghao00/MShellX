@@ -22,7 +22,7 @@ impl MonitoringApplicationService {
     pub async fn kill_process(&self, session_id: &str, pid: u32) -> Result<bool> {
         let remote_exec = self.registry.remote_exec(session_id)?;
         self.monitor
-            .kill_remote_process(remote_exec.as_ref(), pid)
+            .kill_remote_process(remote_exec.as_ref(), session_id, pid)
             .await
     }
 

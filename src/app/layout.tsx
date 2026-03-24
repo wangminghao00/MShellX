@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Script from "next/script";
 import "./globals.css";
 import { Providers } from "./providers";
 import { TitleBar } from "@components/layout/title-bar";
@@ -7,6 +8,7 @@ import { WorkspaceLaunchContextBridge } from "@components/layout/workspace-launc
 import { GlobalQuickPanel } from "@components/layout/global-quick-panel";
 import { GlobalAIAssistantEntry } from "@components/ai/global-ai-assistant-entry";
 import { AppRouteShell } from "@views/layout/app-route-shell";
+import { getConfigBootstrapScript } from "./bootstrap-config-script";
 
 export const metadata: Metadata = {
   title: "MShellX",
@@ -19,8 +21,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="zh-CN">
+    <html lang="zh-CN" suppressHydrationWarning>
       <body className="antialiased">
+        <Script id="mshellx-bootstrap-config" strategy="beforeInteractive">
+          {getConfigBootstrapScript()}
+        </Script>
         <Providers>
           <WindowDebugBeacon />
           <WorkspaceLaunchContextBridge />

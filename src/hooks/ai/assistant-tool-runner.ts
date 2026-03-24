@@ -205,14 +205,15 @@ export async function runAIAssistantTool(request: AIAssistantToolRequest): Promi
     if (target === "draft") {
       const value = String(request.payload?.value ?? "");
       try {
-        writeAIAssistantDraft(value);
+        const record = await writeAIAssistantDraft(value);
         return {
           ok: true,
           name: request.name,
           data: {
             target,
-            result: `Draft content has been written to local storage key ${getAIAssistantDraftStorageKey()}.`,
+            result: `Draft content has been stored under key ${getAIAssistantDraftStorageKey()}.`,
             length: value.length,
+            updatedAt: record.updatedAt,
           },
         };
       } catch (error) {

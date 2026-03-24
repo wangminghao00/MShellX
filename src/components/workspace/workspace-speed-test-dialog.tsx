@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -23,6 +23,7 @@ type WorkspaceSpeedTestDialogProps = {
   sessionId?: string;
   connectionName?: string;
   connectionIp?: string;
+  connectionOs?: string;
 };
 
 type SpeedTrendPoint = {
@@ -39,7 +40,14 @@ type ParsedSpeedSample = {
 const SAMPLE_LIMIT = 8;
 const SAMPLE_DELAY_MS = 900;
 
-function buildSpeedTestCommand() {
+function isWindowsRemoteOs(value?: string) {
+  return typeof value === "string" && value.toLowerCase().includes("windows");
+}
+
+function buildSpeedTestCommand(remoteOs?: string) {
+  if (isWindowsRemoteOs(remoteOs)) {
+    return `powershell -NoProfile -Command "$ProgressPreference='SilentlyContinue'; $ErrorActionPreference='SilentlyContinue'; $down=0; $up=0; if (Get-Command curl.exe -ErrorAction SilentlyContinue) { try { $down = [double](curl.exe -L --max-time 20 -o NUL -s -w '%{speed_download}' 'https://speed.cloudflare.com/__down?bytes=4000000') } catch {}; try { $uploadFile = Join-Path $env:TEMP 'mshellx-speed-upload.bin'; $upPayload = [byte[]]::new(1048576); (New-Object System.Random).NextBytes($upPayload); [System.IO.File]::WriteAllBytes($uploadFile, $upPayload); $up = [double](curl.exe --max-time 20 -o NUL -s -w '%{speed_upload}' -X POST --data-binary ('@' + $uploadFile) 'https://speed.cloudflare.com/__up'); Remove-Item $uploadFile -Force -ErrorAction SilentlyContinue } catch {} } else { try { $downloadFile = Join-Path $env:TEMP 'mshellx-speed-download.tmp'; $downloadWatch = [System.Diagnostics.Stopwatch]::StartNew(); Invoke-WebRequest -UseBasicParsing -Uri 'https://speed.cloudflare.com/__down?bytes=4000000' -OutFile $downloadFile | Out-Null; $downloadWatch.Stop(); if (Test-Path $downloadFile) { $downloadSize = (Get-Item $downloadFile).Length; if ($downloadWatch.Elapsed.TotalSeconds -gt 0) { $down = $downloadSize / $downloadWatch.Elapsed.TotalSeconds }; Remove-Item $downloadFile -Force -ErrorAction SilentlyContinue } } catch {}; try { $uploadPayload = [byte[]]::new(1048576); (New-Object System.Random).NextBytes($uploadPayload); $uploadWatch = [System.Diagnostics.Stopwatch]::StartNew(); Invoke-WebRequest -UseBasicParsing -Method Post -Uri 'https://speed.cloudflare.com/__up' -Body $uploadPayload | Out-Null; $uploadWatch.Stop(); if ($uploadWatch.Elapsed.TotalSeconds -gt 0) { $up = $uploadPayload.Length / $uploadWatch.Elapsed.TotalSeconds } } catch {} }; Write-Output ('down=' + $down + ' up=' + $up)"`;
+  }
   return `sh -lc 'if ! command -v curl >/dev/null 2>&1; then echo "__MSHELLX_SPEED_ERROR__ curl unavailable"; exit 0; fi; down=$(curl -L --max-time 20 -o /dev/null -s -w "%{speed_download}" "https://speed.cloudflare.com/__down?bytes=4000000" || true); up=$(dd if=/dev/zero bs=262144 count=4 2>/dev/null | curl --max-time 20 -o /dev/null -s -w "%{speed_upload}" -X POST --data-binary @- "https://speed.cloudflare.com/__up" || true); echo "down=\${down:-0} up=\${up:-0}"'`;
 }
 
@@ -73,6 +81,7 @@ export function WorkspaceSpeedTestDialog({
   sessionId,
   connectionName,
   connectionIp,
+  connectionOs,
 }: WorkspaceSpeedTestDialogProps) {
   const { t } = useI18n();
   const [running, setRunning] = useState(false);
@@ -134,12 +143,12 @@ export function WorkspaceSpeedTestDialog({
     [trend],
   );
 
-  const stopTest = () => {
+  const stopTest = useCallback(() => {
     runTokenRef.current += 1;
     setRunning(false);
-  };
+  }, []);
 
-  const runTest = async () => {
+  const runTest = useCallback(async () => {
     if (!sessionId || running) {
       return;
     }
@@ -157,7 +166,7 @@ export function WorkspaceSpeedTestDialog({
         }
 
         const result = ensureApiValue(
-          await runRemoteCommand(sessionId, buildSpeedTestCommand()),
+          await runRemoteCommand(sessionId, buildSpeedTestCommand(connectionOs)),
         );
         const sample = parseSpeedSample(
           result.combined || result.stdout || result.stderr || "",
@@ -197,14 +206,14 @@ export function WorkspaceSpeedTestDialog({
         setRunning(false);
       }
     }
-  };
+  }, [connectionOs, labels.complete, labels.testing, running, sessionId]);
 
   useEffect(() => {
     if (!open || !sessionId || trend.length > 0 || running) {
       return;
     }
     void runTest();
-  }, [open, running, sessionId, trend.length]);
+  }, [open, runTest, running, sessionId, trend.length]);
 
   useEffect(() => {
     if (!open) {

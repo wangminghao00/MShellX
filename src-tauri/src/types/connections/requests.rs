@@ -68,3 +68,67 @@ pub struct ConnectionExportPayloadDto {
     pub exported_at: i64,
     pub nodes: Vec<ConnectionNodeDto>,
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{ConnectionExportPayloadDto, ImportConnectionsRequest};
+    use crate::types::{ConnectionFolderNodeDto, ConnectionNodeDto, ConnectionNodeKind};
+
+    fn sample_folder_node() -> ConnectionNodeDto {
+        ConnectionNodeDto::Folder(ConnectionFolderNodeDto {
+            id: "folder-1".to_string(),
+            kind: ConnectionNodeKind::Folder,
+            parent_id: None,
+            name: "Servers".to_string(),
+            created_at: 10,
+            updated_at: 20,
+        })
+    }
+
+    #[test]
+    fn contract_connection_export_payload_serializes_stably() {
+        let payload = ConnectionExportPayloadDto {
+            version: 1,
+            exported_at: 123,
+            nodes: vec![sample_folder_node()],
+        };
+
+        let encoded =
+            serde_json::to_value(payload).expect("connection export payload should encode");
+
+        assert_eq!(encoded["version"], json!(1));
+        assert_eq!(encoded["exportedAt"], json!(123));
+        assert_eq!(encoded["nodes"][0]["kind"], json!("folder"));
+        assert_eq!(encoded["nodes"][0]["name"], json!("Servers"));
+    }
+
+    #[test]
+    fn contract_import_connections_request_deserializes_nodes_array() {
+        let raw = json!({
+            "nodes": [
+                {
+                    "id": "folder-2",
+                    "kind": "folder",
+                    "parentId": null,
+                    "name": "Imported",
+                    "createdAt": 1,
+                    "updatedAt": 2
+                }
+            ]
+        });
+
+        let decoded: ImportConnectionsRequest =
+            serde_json::from_value(raw).expect("import request should decode");
+
+        assert_eq!(decoded.nodes.len(), 1);
+        match &decoded.nodes[0] {
+            ConnectionNodeDto::Folder(node) => {
+                assert_eq!(node.id, "folder-2");
+                assert_eq!(node.name, "Imported");
+            }
+            other => panic!("expected folder node, got {other:?}"),
+        }
+    }
+}

@@ -1,0 +1,190 @@
+import type { DesktopPerformanceProfile, DesktopSessionSnapshot, DesktopViewerControlEventV2 } from "@services/api/desktop-sessions";
+import type { DesktopCursorShapeRecordV2 } from "@services/runtime/desktop-viewer";
+import type { CSSProperties } from "react";
+
+export type ScaleMode = "fit" | "fill" | "actual" | "custom";
+export type BandwidthMode = "auto" | "manual" | "unlimited";
+export type ViewerCursorState = NonNullable<DesktopViewerControlEventV2["cursor"]>;
+export type ViewerStats = {
+  droppedRecords: number;
+  queuedRecords: number;
+  surface: { width: number; height: number };
+};
+
+export const PROFILE_OPTIONS: Array<[DesktopPerformanceProfile, string]> = [
+  ["lan1080p60", "workspaceDesktopView.profileLan1080p60"],
+  ["qhd60", "workspaceDesktopView.profileQhd60"],
+  ["wanBalanced", "workspaceDesktopView.profileWanBalanced"],
+];
+
+export const SPECIAL_KEYS: Array<[string, string[]]> = [
+  ["Ctrl+Alt+Del", ["ControlLeft", "AltLeft", "Delete"]],
+  ["Alt+Tab", ["AltLeft", "Tab"]],
+  ["Alt+F4", ["AltLeft", "F4"]],
+  ["Ctrl+Shift+Esc", ["ControlLeft", "ShiftLeft", "Escape"]],
+];
+
+export function getWorkspaceDesktopText(
+  t: (key: string, params?: Record<string, string | number>) => string,
+) {
+  return {
+    refresh: t("workspaceDesktopView.refresh"),
+    full: t("workspaceDesktopView.full"),
+    reconnect: t("workspaceDesktopView.reconnect"),
+    disconnect: t("workspaceDesktopView.disconnect"),
+    pause: t("workspaceDesktopView.pause"),
+    resume: t("workspaceDesktopView.resume"),
+    fullscreen: t("workspaceDesktopView.fullscreen"),
+    screenshot: t("workspaceDesktopView.screenshot"),
+    record: t("workspaceDesktopView.record"),
+    stop: t("workspaceDesktopView.stop"),
+    waiting: t("workspaceDesktopView.waiting"),
+  };
+}
+
+export function syncDesktopSnapshot(
+  next: DesktopSessionSnapshot,
+  setSnapshot: (value: DesktopSessionSnapshot) => void,
+  setClipboardText: (value: string) => void,
+  setStatusMessage: (value: string) => void,
+  setProfileState: (value: DesktopPerformanceProfile) => void,
+  setTargetFpsInput: (value: string) => void,
+  setBandwidthMode: (value: BandwidthMode) => void,
+  setBandwidthLimitInput: (value: string) => void,
+) {
+  setSnapshot(next);
+  setClipboardText(next.clipboardText ?? "");
+  if (next.lastError) setStatusMessage(next.lastError);
+  setProfileState(next.profile);
+  setTargetFpsInput(String(next.metadata.targetFps));
+  setBandwidthMode(next.metadata.bandwidthMode as BandwidthMode);
+  setBandwidthLimitInput(String(next.metadata.bandwidthLimitKib));
+}
+
+export function mergeDesktopSnapshotFields(
+  current: DesktopSessionSnapshot | null,
+  event: DesktopViewerControlEventV2,
+) {
+  if (!current) return current;
+  return {
+    ...current,
+    capabilities: event.capabilities ?? current.capabilities,
+    metadata: {
+      ...current.metadata,
+      security:
+        event.trust === undefined ? current.metadata.security : event.trust,
+    },
+    workerState: event.workerState ?? current.workerState,
+    renderer: event.renderer ?? current.renderer,
+    transport: event.transport ?? current.transport,
+    clipboardText:
+      event.clipboard === undefined ? current.clipboardText : event.clipboard,
+  };
+}
+
+export function syncDesktopViewerStats(
+  current: ViewerStats,
+  next: ViewerStats,
+) {
+  return current.droppedRecords === next.droppedRecords &&
+    current.queuedRecords === next.queuedRecords &&
+    current.surface.width === next.surface.width &&
+    current.surface.height === next.surface.height
+    ? current
+    : next;
+}
+
+export function syncDesktopCursorOverlay(params: {
+  surface: HTMLDivElement | null;
+  canvas: HTMLCanvasElement | null;
+  overlay: HTMLDivElement | null;
+  cursorCanvas: HTMLCanvasElement | null;
+  cursor: ViewerCursorState | null;
+  cursorShape: DesktopCursorShapeRecordV2 | null;
+}) {
+  const { surface, canvas, overlay, cursorCanvas, cursor, cursorShape } = params;
+  if (!surface || !canvas || !overlay || !cursorCanvas || !cursor || !cursorShape || !cursor.visible) {
+    if (overlay) overlay.style.display = "none";
+    if (surface) surface.style.cursor = "";
+    return;
+  }
+
+  const surfaceRect = surface.getBoundingClientRect();
+  const canvasRect = canvas.getBoundingClientRect();
+  if (canvasRect.width <= 0 || canvasRect.height <= 0 || canvas.width <= 0 || canvas.height <= 0) {
+    overlay.style.display = "none";
+    surface.style.cursor = "";
+    return;
+  }
+
+  const scaleX = canvasRect.width / canvas.width;
+  const scaleY = canvasRect.height / canvas.height;
+  const left = canvasRect.left - surfaceRect.left + (cursor.x - cursor.hotspotX) * scaleX;
+  const top = canvasRect.top - surfaceRect.top + (cursor.y - cursor.hotspotY) * scaleY;
+
+  overlay.style.display = "block";
+  overlay.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+  overlay.style.width = `${Math.max(1, Math.round(cursor.width * scaleX))}px`;
+  overlay.style.height = `${Math.max(1, Math.round(cursor.height * scaleY))}px`;
+  surface.style.cursor = "none";
+}
+
+export function drawDesktopCursorShape(
+  canvas: HTMLCanvasElement | null,
+  cursor: DesktopCursorShapeRecordV2 | null,
+) {
+  if (!canvas) return;
+  const context = canvas.getContext("2d");
+  if (!context) return;
+
+  if (!cursor || cursor.rgba.byteLength === 0) {
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    return;
+  }
+
+  canvas.width = Math.max(1, cursor.width);
+  canvas.height = Math.max(1, cursor.height);
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  context.putImageData(
+    new ImageData(new Uint8ClampedArray(cursor.rgba), cursor.width, cursor.height),
+    0,
+    0,
+  );
+}
+
+export function resolveDesktopCanvasStyle(
+  scaleMode: ScaleMode,
+  remoteWidth: number,
+  remoteHeight: number,
+  zoomInput: string,
+): CSSProperties {
+  const zoom = Math.min(300, Math.max(25, Number.parseInt(zoomInput, 10) || 125));
+  return scaleMode === "actual"
+    ? { width: `${remoteWidth}px`, height: `${remoteHeight}px` }
+    : scaleMode === "custom"
+      ? {
+          width: `${Math.round((remoteWidth * zoom) / 100)}px`,
+          height: `${Math.round((remoteHeight * zoom) / 100)}px`,
+        }
+      : scaleMode === "fill"
+        ? { width: "100%", height: "100%" }
+        : { width: "100%", height: "auto" };
+}
+
+export function resolveRemoteDesktopPoint(params: {
+  canvas: HTMLCanvasElement | null;
+  remoteWidth: number;
+  remoteHeight: number;
+  clientX: number;
+  clientY: number;
+}) {
+  const { canvas, remoteWidth, remoteHeight, clientX, clientY } = params;
+  const rect = canvas?.getBoundingClientRect();
+  if (!rect || remoteWidth <= 0 || remoteHeight <= 0 || rect.width <= 0 || rect.height <= 0) {
+    return null;
+  }
+  return {
+    x: Math.min(remoteWidth - 1, Math.max(0, Math.round(((clientX - rect.left) / rect.width) * remoteWidth))),
+    y: Math.min(remoteHeight - 1, Math.max(0, Math.round(((clientY - rect.top) / rect.height) * remoteHeight))),
+  };
+}

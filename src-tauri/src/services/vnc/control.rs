@@ -1,14 +1,18 @@
+#[path = "control_profile.rs"]
+mod control_profile;
+#[path = "control_viewer.rs"]
+mod control_viewer;
+
 use tauri::AppHandle;
 
 use crate::errors::{AppError, Result};
-use crate::protocols::shared::desktop::VncPreferredEncoding;
 use crate::protocols::shared::desktop::{
     DesktopBandwidthMode, DesktopControlChannel, DesktopEventData, DesktopEventPublisher,
     DesktopFrameChannel, DesktopPerformanceProfile, DesktopProtocol, DesktopViewerControlEventV2,
     DesktopWorkerEnvelope, DesktopWorkerEnvelopeKind,
 };
 
-use super::config::VncSessionRequest;
+use self::control_profile::apply_profile_to_vnc_request;
 use super::{VncClient, VncInputEvent};
 
 impl VncClient {
@@ -142,81 +146,6 @@ impl VncClient {
             let _ = self.push_viewer_metrics(session_id).await;
         }
         Ok(())
-    }
-
-    pub(crate) async fn push_viewer_status(
-        &self,
-        session_id: &str,
-        message: Option<String>,
-    ) -> Result<()> {
-        let snapshot = self.sessions.get(session_id)?.snapshot().await;
-        self.viewers.send_control(
-            session_id,
-            DesktopViewerControlEventV2::status(snapshot, message),
-        )
-    }
-
-    pub(crate) async fn push_viewer_clipboard(
-        &self,
-        session_id: &str,
-        text: Option<String>,
-    ) -> Result<()> {
-        let snapshot = self.sessions.get(session_id)?.snapshot().await;
-        self.viewers.send_control(
-            session_id,
-            DesktopViewerControlEventV2::clipboard(snapshot, text),
-        )
-    }
-
-    pub(crate) async fn push_viewer_bell(
-        &self,
-        session_id: &str,
-        message: Option<String>,
-    ) -> Result<()> {
-        let snapshot = self.sessions.get(session_id)?.snapshot().await;
-        self.viewers.send_control(
-            session_id,
-            DesktopViewerControlEventV2::bell(snapshot, message),
-        )
-    }
-
-    pub(crate) async fn push_viewer_trust(&self, session_id: &str) -> Result<()> {
-        let snapshot = self.sessions.get(session_id)?.snapshot().await;
-        self.viewers
-            .send_control(session_id, DesktopViewerControlEventV2::trust(snapshot))
-    }
-
-    pub(crate) async fn push_viewer_metrics(&self, session_id: &str) -> Result<()> {
-        let snapshot = self.sessions.get(session_id)?.snapshot().await;
-        self.viewers
-            .send_control(session_id, DesktopViewerControlEventV2::metrics(snapshot))
-    }
-
-    pub(crate) async fn push_viewer_worker_state(
-        &self,
-        session_id: &str,
-        message: Option<String>,
-    ) -> Result<()> {
-        let snapshot = self.sessions.get(session_id)?.snapshot().await;
-        self.viewers.send_control(
-            session_id,
-            DesktopViewerControlEventV2::worker_state(snapshot, message),
-        )
-    }
-
-    pub(crate) fn send_worker_envelope(
-        &self,
-        session_id: &str,
-        envelope: DesktopWorkerEnvelope,
-    ) -> Result<()> {
-        let state = self
-            .runtime
-            .get(session_id)
-            .ok_or_else(|| AppError::SessionNotFound(session_id.to_string()))?;
-        state
-            .worker_tx
-            .send(envelope)
-            .map_err(|_| AppError::Other("VNC worker control channel closed".to_string()))
     }
 
     pub async fn send_pointer(
@@ -613,47 +542,5 @@ impl VncClient {
             )
             .await;
         Ok(())
-    }
-}
-
-fn apply_profile_to_vnc_request(
-    request: &mut VncSessionRequest,
-    profile: DesktopPerformanceProfile,
-) {
-    request.connection.profile = profile;
-    match profile {
-        DesktopPerformanceProfile::Lan1080p60 => {
-            request.connection.target_fps = 60;
-            request.policy.target_fps = 60;
-            request.connection.bandwidth_mode = DesktopBandwidthMode::Unlimited;
-            request.policy.bandwidth_mode = DesktopBandwidthMode::Unlimited;
-            request.connection.bandwidth_limit_kib = 0;
-            request.policy.bandwidth_limit_kib = 0;
-            request.preferred_encoding = VncPreferredEncoding::Hextile;
-            request.compression_level = 2;
-            request.quality_level = 8;
-        }
-        DesktopPerformanceProfile::Qhd60 => {
-            request.connection.target_fps = 60;
-            request.policy.target_fps = 60;
-            request.connection.bandwidth_mode = DesktopBandwidthMode::Unlimited;
-            request.policy.bandwidth_mode = DesktopBandwidthMode::Unlimited;
-            request.connection.bandwidth_limit_kib = 0;
-            request.policy.bandwidth_limit_kib = 0;
-            request.preferred_encoding = VncPreferredEncoding::Zrle;
-            request.compression_level = 4;
-            request.quality_level = 8;
-        }
-        DesktopPerformanceProfile::WanBalanced => {
-            request.connection.target_fps = 30;
-            request.policy.target_fps = 30;
-            request.connection.bandwidth_mode = DesktopBandwidthMode::Auto;
-            request.policy.bandwidth_mode = DesktopBandwidthMode::Auto;
-            request.connection.bandwidth_limit_kib = 0;
-            request.policy.bandwidth_limit_kib = 0;
-            request.preferred_encoding = VncPreferredEncoding::Tight;
-            request.compression_level = 7;
-            request.quality_level = 6;
-        }
     }
 }
