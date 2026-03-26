@@ -223,8 +223,13 @@ impl VncStream {
         server_name: ServerName<'static>,
         trust_target: &VncTrustTarget,
         trust_store: &VncTrustStore,
+        auth_certificate_path: Option<&str>,
     ) -> Result<Self> {
-        let connector = build_tls_connector(trust_target, trust_store)?;
+        let connector = build_tls_connector(
+            trust_target,
+            trust_store,
+            auth_certificate_path,
+        )?;
         match self {
             Self::Closed => Err(AppError::Other("VNC stream is not connected".to_string())),
             Self::Tcp { inner } => connector

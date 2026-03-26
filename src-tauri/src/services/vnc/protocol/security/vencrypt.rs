@@ -219,7 +219,12 @@ async fn upgrade_vencrypt_tls(
     );
     let upgraded = std::mem::replace(stream, VncStream::Closed);
     *stream = upgraded
-        .upgrade_to_tls(server_name, &trust_target, trust_store)
+        .upgrade_to_tls(
+            server_name,
+            &trust_target,
+            trust_store,
+            request.auth_certificate_path.as_deref(),
+        )
         .await?;
     Ok(server_name_label)
 }

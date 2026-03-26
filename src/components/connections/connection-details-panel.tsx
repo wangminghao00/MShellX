@@ -386,7 +386,7 @@ export function ConnectionDetailsPanel({
                   <DetailField
                     label={text.display}
                     value={
-                      selectedNode.vncLaunchWindowMode === "maximized"
+                      selectedNode.vnc.params["FullScreen"] === true
                         ? (isEnglish ? "Maximized" : "最大化")
                         : text.windowed
                     }
@@ -394,42 +394,51 @@ export function ConnectionDetailsPanel({
                   <DetailField
                     label={text.clipboard}
                     value={
-                      selectedNode.vncMapClipboard
+                      selectedNode.vnc.params["ClientCutText"] === true ||
+                      selectedNode.vnc.params["ServerCutText"] === true
                         ? text.enabled
                         : text.disabled
                     }
                   />
                   <DetailField
                     label={isEnglish ? "Encoding" : "编码"}
-                    value={selectedNode.vncPreferredEncoding.toUpperCase()}
+                    value={String(selectedNode.vnc.params["PreferredEncoding"] ?? text.none)}
                   />
                   <DetailField
                     label={isEnglish ? "Color" : "颜色"}
-                    value={selectedNode.vncColorLevel}
+                    value={String(selectedNode.vnc.params["ColorLevel"] ?? text.none)}
                   />
                   <DetailField
                     label={isEnglish ? "Shared Session" : "共享会话"}
-                    value={selectedNode.vncSharedSession ? text.enabled : text.disabled}
+                    value={selectedNode.vnc.params["Shared"] === true ? text.enabled : text.disabled}
                   />
                   <DetailField
                     label={isEnglish ? "Auth Mode" : "认证方式"}
-                    value={selectedNode.vncAuthMode}
+                    value={
+                      typeof selectedNode.vnc.params["UserName"] === "string" &&
+                      selectedNode.vnc.params["UserName"]
+                        ? "UserPass"
+                        : typeof selectedNode.vnc.params["Password"] === "string" &&
+                            selectedNode.vnc.params["Password"]
+                          ? "VncPassword"
+                          : "Auto"
+                    }
                   />
                   <DetailField
                     label={isEnglish ? "Encryption" : "加密策略"}
-                    value={selectedNode.vncSecurityPolicy}
+                    value={String(selectedNode.vnc.params["Encryption"] ?? text.none)}
                   />
                   <DetailField
-                    label={isEnglish ? "Preset" : "Preset"}
-                    value={selectedNode.vncSessionPreset}
+                    label={isEnglish ? "Quality" : "质量"}
+                    value={String(selectedNode.vnc.params["Quality"] ?? text.none)}
                   />
                   <DetailField
-                    label={isEnglish ? "Target FPS" : "Target FPS"}
-                    value={String(selectedNode.vncTargetFps)}
+                    label={isEnglish ? "Record FPS" : "录制帧率"}
+                    value={String(selectedNode.vnc.params["SessionRecordEncodingFrameRate"] ?? text.none)}
                   />
                   <DetailField
                     label={isEnglish ? "TLS Name" : "TLS 名称"}
-                    value={selectedNode.vncTlsServerName || text.none}
+                    value={String(selectedNode.vnc.params["AuthCertificate"] ?? text.none)}
                     mono
                   />
                 </>
@@ -486,6 +495,18 @@ export function ConnectionDetailsPanel({
             <p className="break-words text-sm leading-6 text-[color:var(--theme-text-primary)]">
               {selectedNode.remark}
             </p>
+          </div>
+        ) : null}
+
+        {config && selectedNode.protocol === "vnc" ? (
+          <div className="app-surface-dense mt-4 rounded-[14px] p-4">
+            <div className="mb-2 flex items-center gap-2 text-xs text-[color:var(--theme-text-secondary)]">
+              <ScrollText className="h-4 w-4" />
+              <span>{isEnglish ? "Canonical VNC Params" : "Canonical VNC 参数"}</span>
+            </div>
+            <pre className="overflow-auto whitespace-pre-wrap break-all rounded-[12px] bg-[color:color-mix(in_srgb,var(--theme-bg-hover)_72%,transparent)] p-3 text-xs leading-6 text-[color:var(--theme-text-primary)]">
+              {JSON.stringify(selectedNode.vnc.params, null, 2)}
+            </pre>
           </div>
         ) : null}
 

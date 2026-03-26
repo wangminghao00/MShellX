@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use super::DesktopBandwidthMode;
 
@@ -85,6 +86,8 @@ pub struct DesktopSessionMetadata {
     pub bandwidth_limit_kib: u32,
     pub username: Option<String>,
     pub security: Option<DesktopSecurityMetadata>,
+    pub vnc_params: Option<Value>,
+    pub resolved_vnc_params: Option<Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

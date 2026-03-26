@@ -45,6 +45,26 @@ impl ConnectionService {
         if config.relay_token.trim().is_empty() {
             config.relay_token = load_secret_or_default(refs.relay_token_secret_ref.as_deref())?;
         }
+        let vnc_secret_refs = config.vnc.secret_refs.clone();
+        for (key, secret_ref) in vnc_secret_refs {
+            let is_missing = config
+                .vnc
+                .params
+                .get(&key)
+                .map(|value| match value {
+                    serde_json::Value::String(current) => current.trim().is_empty(),
+                    _ => false,
+                })
+                .unwrap_or(true);
+            if !is_missing {
+                continue;
+            }
+            let secret = load_secret_or_default(Some(secret_ref.as_str()))?;
+            config
+                .vnc
+                .params
+                .insert(key, serde_json::Value::String(secret));
+        }
         Ok(config)
     }
 

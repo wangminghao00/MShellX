@@ -191,6 +191,16 @@ impl VncClient {
         session_id: &str,
         text: Option<String>,
     ) -> Result<()> {
+        let request = self
+            .requests
+            .get(session_id)
+            .map(|entry| entry.value().clone())
+            .ok_or_else(|| AppError::SessionNotFound(session_id.to_string()))?;
+        if !request.allow_client_clipboard {
+            return Err(AppError::Other(
+                "VNC client clipboard sending is disabled by ClientCutText".to_string(),
+            ));
+        }
         let state = self
             .runtime
             .get(session_id)
@@ -230,30 +240,33 @@ impl VncClient {
             .ok_or_else(|| AppError::SessionNotFound(session_id.to_string()))?;
         request.connection.width = width;
         request.connection.height = height;
+        let dynamic_resolution = request.dynamic_resolution;
         self.requests.insert(session_id.to_string(), request);
 
         let session = self.sessions.get(session_id)?;
         session.update_dimensions(width, height).await;
         let publisher = DesktopEventPublisher::new(app.clone());
+        let status_message = if dynamic_resolution {
+            format!(
+                "DynamicResolution requested a {width}x{height} viewport; MShellX applied the viewport target and refreshed the session"
+            )
+        } else {
+            format!(
+                "VNC remote framebuffer stays server-sized; viewport requested {width}x{height}"
+            )
+        };
         publisher.emit(
             session_id,
             DesktopProtocol::Vnc,
             "status",
             None,
             DesktopEventData {
-                message: Some(format!(
-                    "VNC remote framebuffer stays server-sized; viewport requested {width}x{height}"
-                )),
+                message: Some(status_message.clone()),
                 ..DesktopEventData::default()
             },
         );
         let _ = self
-            .push_viewer_status(
-                session_id,
-                Some(format!(
-            "VNC remote framebuffer stays server-sized; viewport requested {width}x{height}"
-        )),
-            )
+            .push_viewer_status(session_id, Some(status_message))
             .await;
         if let Some(state) = self.runtime.get(session_id) {
             let _ = state.input_tx.send(VncInputEvent::Refresh { full: true });

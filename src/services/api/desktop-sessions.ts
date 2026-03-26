@@ -57,14 +57,34 @@ export type DesktopSessionDescriptor = {
   host: string;
   port: number;
   displayName: string;
+  vncParams?: Record<string, unknown> | null;
+  resolvedVncParams?: Record<string, unknown> | null;
   viewer?: {
     launchWindowMode: VncLaunchWindowMode;
     scalingMode: VncScalingMode;
     scalePercent: number;
     preserveAspectRatio: boolean;
     keyPassthrough: boolean;
+    showToolbar: boolean;
     viewOnly: boolean;
     mapClipboard: boolean;
+    clientClipboard: boolean;
+    serverClipboard: boolean;
+    dynamicResolution: boolean;
+    acceptBell: boolean;
+    hideCloseAlert: boolean;
+    passwordStoreOffer: boolean;
+    enableChat: boolean;
+    enableRemotePrinting: boolean;
+    defaultPrinterPreferred: boolean;
+    scalePrintOutput: boolean;
+    shareFiles: boolean;
+    useLegacyFileTransfer: boolean;
+    allowRecordingControl: boolean;
+    recordAllSessions: boolean;
+    recordingFrameRate: number;
+    recordingStorageFolder?: string | null;
+    fetchDir?: string | null;
     sharedSession: boolean;
     cursorMode: VncCursorMode;
   } | null;
@@ -107,6 +127,8 @@ export type DesktopSessionSnapshot = {
       peerCertificateCount: number;
       peerCertificateFingerprintSha256?: string | null;
     } | null;
+    vncParams?: Record<string, unknown> | null;
+    resolvedVncParams?: Record<string, unknown> | null;
   };
   state: RuntimeSessionState;
   capabilities: {

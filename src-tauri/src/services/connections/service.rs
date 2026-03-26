@@ -13,11 +13,11 @@ use crate::db;
 use crate::errors::{AppError, Result};
 use crate::infrastructure::connections::ConnectionRepository;
 use crate::types::{
-    ConnectionConfigDraftDto, ConnectionConfigNodeDto, ConnectionExportPayloadDto,
-    ConnectionFolderNodeDto, ConnectionNodeDto, ConnectionProfileDto, ConnectionProtocol,
-    CreateConfigRequest, CreateFolderRequest, CreateProfileRequest, ImportConnectionsRequest,
-    ProfileSecretPayloadDto, ProtocolExtension, RecentConnectionDto, UpdateConfigRequest,
-    UpdateFolderRequest, UpdateProfileRequest, WorkspaceConnectionTreeNode,
+    create_default_vnc_config, ConnectionConfigDraftDto, ConnectionConfigNodeDto,
+    ConnectionExportPayloadDto, ConnectionFolderNodeDto, ConnectionNodeDto, ConnectionProfileDto,
+    ConnectionProtocol, CreateConfigRequest, CreateFolderRequest, CreateProfileRequest,
+    ImportConnectionsRequest, ProfileSecretPayloadDto, ProtocolExtension, RecentConnectionDto,
+    UpdateConfigRequest, UpdateFolderRequest, UpdateProfileRequest, WorkspaceConnectionTreeNode,
 };
 
 use self::service_profile_row::map_profile_row;
@@ -42,17 +42,7 @@ SELECT
     me.ssh_port, me.predict_mode, me.server_command, me.udp_port_range,
     sre.data_bits, sre.stop_bits, sre.parity, sre.flow_control, sre.local_echo, sre.rts_on_connect, sre.dtr_on_connect,
     re.resolution, re.fullscreen, re.map_clipboard, re.local_drives, re.smart_acceleration, re.domain, re.color_depth, re.audio_mode, re.admin_mode,
-    COALESCE(ve.labels_json, '[]'), COALESCE(ve.auth_mode, 'auto'),
-    COALESCE(ve.security_policy, 'serverChoice'), COALESCE(ve.launch_window_mode, 'normal'),
-    COALESCE(ve.scaling_mode, 'fit'), COALESCE(ve.scale_percent, 125),
-    COALESCE(ve.preserve_aspect_ratio, 1), COALESCE(ve.key_passthrough, 1),
-    COALESCE(ve.cursor_mode, 'remote'), COALESCE(ve.session_preset, 'wanBalanced'),
-    COALESCE(ve.target_fps, 30), COALESCE(ve.bandwidth_mode, 'auto'),
-    COALESCE(ve.bandwidth_limit_kib, 0), COALESCE(ve.preferred_encoding, 'auto'),
-    COALESCE(ve.color_level, 'full'), COALESCE(ve.compression_level, 6),
-    COALESCE(ve.quality_level, 6), COALESCE(ve.view_only, 0),
-    COALESCE(ve.shared_session, 1), COALESCE(ve.map_clipboard, 1),
-    COALESCE(ve.tls_server_name, '')
+    vcfg.params_json, vcfg.secret_refs_json
 FROM connection_profiles p
 INNER JOIN connection_nodes n ON n.id = p.node_id
 LEFT JOIN profile_common pc ON pc.profile_id = p.profile_id
@@ -64,7 +54,7 @@ LEFT JOIN profile_ssh_ext se ON se.profile_id = p.profile_id
 LEFT JOIN profile_mosh_ext me ON me.profile_id = p.profile_id
 LEFT JOIN profile_serial_ext sre ON sre.profile_id = p.profile_id
 LEFT JOIN profile_rdp_ext re ON re.profile_id = p.profile_id
-LEFT JOIN profile_vnc_ext ve ON ve.profile_id = p.profile_id
+LEFT JOIN profile_vnc_config vcfg ON vcfg.profile_id = p.profile_id
 ";
 
 impl ConnectionService {
@@ -265,7 +255,10 @@ impl ConnectionService {
             secret_payload.and_then(|payload| payload.relay_token.clone()),
             profile.secret_refs.relay_token_secret_ref.as_deref(),
         )?;
-
+        let vnc_password = self.resolve_secret_for_profile(
+            secret_payload.and_then(|payload| payload.password.clone()),
+            profile.vnc.secret_refs.get("Password").map(String::as_str),
+        )?;
         let mut draft = ConnectionConfigDraftDto {
             name: if profile.name.trim().is_empty() {
                 format!(
@@ -282,8 +275,16 @@ impl ConnectionService {
             port: profile.common.endpoint.port,
             remark: profile.common.remark.clone(),
             ssh_auth_mode: profile.auth.auth_mode,
-            username: profile.common.endpoint.username.clone(),
-            password,
+            username: if matches!(profile.protocol, ConnectionProtocol::Vnc) {
+                String::new()
+            } else {
+                profile.common.endpoint.username.clone()
+            },
+            password: if matches!(profile.protocol, ConnectionProtocol::Vnc) {
+                String::new()
+            } else {
+                password
+            },
             private_key,
             private_key_passphrase,
             terminal_encoding: profile.terminal.terminal_encoding.clone(),
@@ -322,27 +323,11 @@ impl ConnectionService {
             rdp_color_depth: "32".to_string(),
             rdp_audio_mode: "redirect".to_string(),
             rdp_admin_mode: false,
-            vnc_labels: Vec::new(),
-            vnc_auth_mode: "auto".to_string(),
-            vnc_security_policy: "serverChoice".to_string(),
-            vnc_launch_window_mode: "normal".to_string(),
-            vnc_scaling_mode: "fit".to_string(),
-            vnc_scale_percent: 125,
-            vnc_preserve_aspect_ratio: true,
-            vnc_key_passthrough: true,
-            vnc_cursor_mode: "remote".to_string(),
-            vnc_session_preset: "wanBalanced".to_string(),
-            vnc_target_fps: 30,
-            vnc_bandwidth_mode: "auto".to_string(),
-            vnc_bandwidth_limit_kib: 0,
-            vnc_preferred_encoding: "auto".to_string(),
-            vnc_color_level: "full".to_string(),
-            vnc_compression_level: 6,
-            vnc_quality_level: 6,
-            vnc_view_only: false,
-            vnc_shared_session: true,
-            vnc_map_clipboard: true,
-            vnc_tls_server_name: profile.security.tls_server_name.clone(),
+            vnc: if matches!(profile.protocol, ConnectionProtocol::Vnc) {
+                profile.vnc.clone()
+            } else {
+                create_default_vnc_config()
+            },
             transport_priority: profile.transport.transport_priority.clone(),
             quic_enabled: profile.transport.quic_enabled,
             nat_mode: profile.transport.nat_mode.clone(),
@@ -352,20 +337,20 @@ impl ConnectionService {
             relay_token,
         };
 
-        match &profile.extension {
-            ProtocolExtension::Ssh(ext) => {
+        match profile.extension.as_ref() {
+            Some(ProtocolExtension::Ssh(ext)) => {
                 draft.ssh_agent_forward = ext.agent_forward;
                 draft.ssh_compression = ext.compression;
                 draft.ssh_x11_forward = ext.x11_forward;
             }
-            ProtocolExtension::Mosh(ext) => {
+            Some(ProtocolExtension::Mosh(ext)) => {
                 draft.mosh_ssh_port = ext.ssh_port;
                 draft.mosh_predict_mode = ext.predict_mode.clone();
                 draft.mosh_server_command = ext.server_command.clone();
                 draft.mosh_udp_port_range = ext.udp_port_range.clone();
             }
-            ProtocolExtension::Telnet | ProtocolExtension::Rlogin => {}
-            ProtocolExtension::Serial(ext) => {
+            Some(ProtocolExtension::Telnet | ProtocolExtension::Rlogin) | None => {}
+            Some(ProtocolExtension::Serial(ext)) => {
                 draft.serial_data_bits = ext.data_bits;
                 draft.serial_stop_bits = ext.stop_bits.clone();
                 draft.serial_parity = ext.parity.clone();
@@ -374,7 +359,7 @@ impl ConnectionService {
                 draft.serial_rts_on_connect = ext.rts_on_connect;
                 draft.serial_dtr_on_connect = ext.dtr_on_connect;
             }
-            ProtocolExtension::Rdp(ext) => {
+            Some(ProtocolExtension::Rdp(ext)) => {
                 draft.rdp_resolution = ext.resolution.clone();
                 draft.rdp_fullscreen = ext.fullscreen;
                 draft.rdp_map_clipboard = ext.map_clipboard;
@@ -385,29 +370,12 @@ impl ConnectionService {
                 draft.rdp_audio_mode = ext.audio_mode.clone();
                 draft.rdp_admin_mode = ext.admin_mode;
             }
-            ProtocolExtension::Vnc(ext) => {
-                draft.vnc_labels = ext.labels.clone();
-                draft.vnc_auth_mode = ext.auth_mode.clone();
-                draft.vnc_security_policy = ext.security_policy.clone();
-                draft.vnc_launch_window_mode = ext.launch_window_mode.clone();
-                draft.vnc_scaling_mode = ext.scaling_mode.clone();
-                draft.vnc_scale_percent = ext.scale_percent;
-                draft.vnc_preserve_aspect_ratio = ext.preserve_aspect_ratio;
-                draft.vnc_key_passthrough = ext.key_passthrough;
-                draft.vnc_cursor_mode = ext.cursor_mode.clone();
-                draft.vnc_session_preset = ext.session_preset.clone();
-                draft.vnc_target_fps = ext.target_fps;
-                draft.vnc_bandwidth_mode = ext.bandwidth_mode.clone();
-                draft.vnc_bandwidth_limit_kib = ext.bandwidth_limit_kib;
-                draft.vnc_preferred_encoding = ext.preferred_encoding.clone();
-                draft.vnc_color_level = ext.color_level.clone();
-                draft.vnc_compression_level = ext.compression_level;
-                draft.vnc_quality_level = ext.quality_level;
-                draft.vnc_view_only = ext.view_only;
-                draft.vnc_shared_session = ext.shared_session;
-                draft.vnc_map_clipboard = ext.map_clipboard;
-                draft.vnc_tls_server_name = ext.tls_server_name.clone();
-            }
+        }
+
+        if matches!(profile.protocol, ConnectionProtocol::Vnc) {
+            draft.vnc
+                .params
+                .insert("Password".to_string(), serde_json::Value::String(vnc_password));
         }
 
         Ok(draft)

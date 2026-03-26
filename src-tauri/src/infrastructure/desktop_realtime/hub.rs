@@ -351,6 +351,8 @@ mod tests {
                 bandwidth_limit_kib: 0,
                 username: Some("viewer".to_string()),
                 security: None,
+                vnc_params: None,
+                resolved_vnc_params: None,
             },
             state: DesktopConnectionState::Ready,
             capabilities: DesktopCapabilities {

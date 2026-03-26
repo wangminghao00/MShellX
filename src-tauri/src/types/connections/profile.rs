@@ -1,41 +1,11 @@
 use serde::{Deserialize, Serialize};
 
-use super::{ConnectionProtocol, SshAuthMode};
+use super::{
+    create_default_vnc_config, ConnectionProtocol, SshAuthMode, VncConfigDto,
+};
 
-fn default_true() -> bool {
-    true
-}
-
-fn default_vnc_auth_mode() -> String {
-    "auto".to_string()
-}
-
-fn default_vnc_security_policy() -> String {
-    "serverChoice".to_string()
-}
-
-fn default_vnc_launch_window_mode() -> String {
-    "normal".to_string()
-}
-
-fn default_vnc_scaling_mode() -> String {
-    "fit".to_string()
-}
-
-fn default_vnc_scale_percent() -> i64 {
-    125
-}
-
-fn default_vnc_session_preset() -> String {
-    "wanBalanced".to_string()
-}
-
-fn default_vnc_target_fps() -> i64 {
-    30
-}
-
-fn default_vnc_bandwidth_mode() -> String {
-    "auto".to_string()
+fn default_vnc_config() -> VncConfigDto {
+    create_default_vnc_config()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -153,45 +123,6 @@ pub struct RdpProtocolExtension {
     pub admin_mode: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct VncProtocolExtension {
-    #[serde(default)]
-    pub labels: Vec<String>,
-    #[serde(default = "default_vnc_auth_mode")]
-    pub auth_mode: String,
-    #[serde(default = "default_vnc_security_policy")]
-    pub security_policy: String,
-    #[serde(default = "default_vnc_launch_window_mode")]
-    pub launch_window_mode: String,
-    #[serde(default = "default_vnc_scaling_mode")]
-    pub scaling_mode: String,
-    #[serde(default = "default_vnc_scale_percent")]
-    pub scale_percent: i64,
-    #[serde(default = "default_true")]
-    pub preserve_aspect_ratio: bool,
-    #[serde(default = "default_true")]
-    pub key_passthrough: bool,
-    pub cursor_mode: String,
-    #[serde(default = "default_vnc_session_preset")]
-    pub session_preset: String,
-    #[serde(default = "default_vnc_target_fps")]
-    pub target_fps: i64,
-    #[serde(default = "default_vnc_bandwidth_mode")]
-    pub bandwidth_mode: String,
-    #[serde(default)]
-    pub bandwidth_limit_kib: i64,
-    pub preferred_encoding: String,
-    pub color_level: String,
-    pub compression_level: i64,
-    pub quality_level: i64,
-    pub view_only: bool,
-    pub shared_session: bool,
-    pub map_clipboard: bool,
-    #[serde(default)]
-    pub tls_server_name: String,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(
     tag = "protocol",
@@ -205,7 +136,6 @@ pub enum ProtocolExtension {
     Rlogin,
     Serial(SerialProtocolExtension),
     Rdp(RdpProtocolExtension),
-    Vnc(VncProtocolExtension),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -222,7 +152,10 @@ pub struct ConnectionProfileDto {
     pub terminal: TerminalPolicy,
     pub auth: AuthPolicy,
     pub secret_refs: SecretRefs,
-    pub extension: ProtocolExtension,
+    #[serde(default)]
+    pub extension: Option<ProtocolExtension>,
+    #[serde(default = "default_vnc_config")]
+    pub vnc: VncConfigDto,
     pub created_at: i64,
     pub updated_at: i64,
 }
@@ -232,14 +165,14 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        AuthPolicy, ConnectionProfileDto, EndpointProfile, ProfileCommon, ProtocolExtension,
-        RetryPolicy, SecretRefs, SecurityPolicy, TerminalPolicy, TransportPolicy,
-        VncProtocolExtension,
+        AuthPolicy, ConnectionProfileDto, EndpointProfile, MoshProtocolExtension, ProfileCommon,
+        ProtocolExtension, RetryPolicy, SecretRefs, SecurityPolicy, TerminalPolicy,
+        TransportPolicy,
     };
     use crate::types::{ConnectionProtocol, SshAuthMode};
 
     #[test]
-    fn contract_connection_profile_vnc_extension_serializes_stably() {
+    fn contract_connection_profile_vnc_serializes_stably() {
         let profile = ConnectionProfileDto {
             profile_id: "profile-1".to_string(),
             node_id: "node-1".to_string(),
@@ -250,7 +183,7 @@ mod tests {
                 endpoint: EndpointProfile {
                     host: "10.0.0.5".to_string(),
                     port: 5900,
-                    username: "demo".to_string(),
+                    username: String::new(),
                 },
                 remark: "lab".to_string(),
             },
@@ -292,29 +225,8 @@ mod tests {
                 proxy_password_secret_ref: None,
                 relay_token_secret_ref: None,
             },
-            extension: ProtocolExtension::Vnc(VncProtocolExtension {
-                labels: vec!["lab".to_string(), "shared".to_string()],
-                auth_mode: "auto".to_string(),
-                security_policy: "serverChoice".to_string(),
-                launch_window_mode: "normal".to_string(),
-                scaling_mode: "fit".to_string(),
-                scale_percent: 125,
-                preserve_aspect_ratio: true,
-                key_passthrough: true,
-                cursor_mode: "remote".to_string(),
-                session_preset: "wanBalanced".to_string(),
-                target_fps: 30,
-                bandwidth_mode: "auto".to_string(),
-                bandwidth_limit_kib: 0,
-                preferred_encoding: "tight".to_string(),
-                color_level: "full".to_string(),
-                compression_level: 6,
-                quality_level: 6,
-                view_only: false,
-                shared_session: true,
-                map_clipboard: true,
-                tls_server_name: "vnc.example.test".to_string(),
-            }),
+            extension: None,
+            vnc: super::create_default_vnc_config(),
             created_at: 100,
             updated_at: 200,
         };
@@ -325,13 +237,9 @@ mod tests {
         assert_eq!(encoded["protocol"], json!("vnc"));
         assert_eq!(encoded["common"]["endpoint"]["host"], json!("10.0.0.5"));
         assert_eq!(encoded["transport"]["retry"]["maxAttempts"], json!(3));
-        assert_eq!(
-            encoded["auth"]["passwordSecretRef"],
-            json!("secret-password")
-        );
-        assert_eq!(encoded["extension"]["protocol"], json!("vnc"));
-        assert_eq!(encoded["extension"]["launchWindowMode"], json!("normal"));
-        assert_eq!(encoded["extension"]["bandwidthMode"], json!("auto"));
+        assert_eq!(encoded["auth"]["passwordSecretRef"], json!("secret-password"));
+        assert_eq!(encoded["vnc"]["params"]["ColorLevel"], json!("rgb222"));
+        assert_eq!(encoded["vnc"]["params"]["Scaling"], json!("FitAutoAspect"));
     }
 
     #[test]
@@ -395,6 +303,12 @@ mod tests {
                 "serverCommand": "mosh-server",
                 "udpPortRange": "60000:61000"
             },
+            "vnc": {
+                "params": {
+                    "ColorLevel": "rgb222"
+                },
+                "secretRefs": {}
+            },
             "createdAt": 11,
             "updatedAt": 22
         });
@@ -405,12 +319,25 @@ mod tests {
         assert_eq!(decoded.profile_id, "profile-2");
         assert_eq!(decoded.protocol, ConnectionProtocol::Mosh);
         match decoded.extension {
-            ProtocolExtension::Mosh(extension) => {
-                assert_eq!(extension.ssh_port, 2222);
-                assert_eq!(extension.predict_mode, "adaptive");
-                assert_eq!(extension.server_command, "mosh-server");
+            Some(ProtocolExtension::Mosh(MoshProtocolExtension {
+                ssh_port,
+                predict_mode,
+                server_command,
+                ..
+            })) => {
+                assert_eq!(ssh_port, 2222);
+                assert_eq!(predict_mode, "adaptive");
+                assert_eq!(server_command, "mosh-server");
             }
             other => panic!("expected mosh extension, got {other:?}"),
         }
+        assert_eq!(
+            decoded
+                .vnc
+                .params
+                .get("ColorLevel")
+                .and_then(serde_json::Value::as_str),
+            Some("rgb222")
+        );
     }
 }

@@ -56,6 +56,20 @@ impl VncClient {
                     peer_certificate_count: 0,
                     peer_certificate_fingerprint_sha256: None,
                 }),
+                vnc_params: Some(serde_json::Value::Object(
+                    request
+                        .effective_params
+                        .iter()
+                        .map(|(key, value)| (key.clone(), value.clone()))
+                        .collect(),
+                )),
+                resolved_vnc_params: Some(serde_json::Value::Object(
+                    request
+                        .resolved_params
+                        .iter()
+                        .map(|(key, value)| (key.clone(), value.clone()))
+                        .collect(),
+                )),
             },
             state: DesktopConnectionState::Connecting,
             capabilities: request.desktop_capabilities(),

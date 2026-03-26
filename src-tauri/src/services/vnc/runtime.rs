@@ -65,6 +65,8 @@ pub(super) async fn run_vnc_loop(
     let mut framebuffer = VncFramebuffer::new(init.width, init.height);
     let mut frame_request_interval = interval(frame_request_period(request.policy.target_fps));
     frame_request_interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let mut keepalive_probe_interval = interval(request.policy.keepalive_interval);
+    keepalive_probe_interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut stall_check_interval =
         interval(helpers::stall_check_period(request.policy.stall_timeout));
     stall_check_interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -72,12 +74,14 @@ pub(super) async fn run_vnc_loop(
     let mut has_raster_frame = false;
     let mut ended_with_error = false;
     let mut display_paused = session.snapshot().await.metadata.display_paused;
+    let mut last_client_clipboard_push_at: Option<Instant> = None;
     let mut request_pending = true;
     let mut awaiting_frame_response = false;
     let mut pending_full_refresh = false;
     let mut bandwidth_limiter = BandwidthLimiter::new(
         request.policy.bandwidth_mode,
         request.policy.bandwidth_limit_kib,
+        request.policy.target_fps,
     );
     let mut runtime_profile = request.connection.profile;
     let mut runtime_preferred_encoding = request.preferred_encoding;
@@ -90,6 +94,16 @@ pub(super) async fn run_vnc_loop(
     let mut last_metrics_push = Instant::now()
         .checked_sub(VIEWER_METRICS_PUSH_PERIOD)
         .unwrap_or_else(Instant::now);
+
+    if request.send_initial_clipboard && request.allow_client_clipboard {
+        if let Some(text) = session.snapshot().await.clipboard_text {
+            if !text.is_empty() {
+                if write_client_cut_text(&mut stream, &text).await.is_ok() {
+                    last_client_clipboard_push_at = Some(Instant::now());
+                }
+            }
+        }
+    }
 
     loop {
         tokio::select! {
@@ -110,6 +124,16 @@ pub(super) async fn run_vnc_loop(
                     ended_with_error = true;
                     break;
                 }
+            }
+            _ = keepalive_probe_interval.tick() => {
+                if display_paused
+                    || awaiting_frame_response
+                    || last_server_activity.elapsed() < request.policy.keepalive_interval
+                {
+                    continue;
+                }
+                request_pending = true;
+                frame_request_interval.reset_immediately();
             }
             _ = frame_request_interval.tick() => {
                 if display_paused || !request_pending || awaiting_frame_response || !bandwidth_limiter.can_request_frame() {
@@ -147,13 +171,27 @@ pub(super) async fn run_vnc_loop(
                 let Some(input) = maybe_input else { break; };
                 let result = match input {
                     VncInputEvent::Pointer { x, y, buttons } => {
-                        write_pointer_event(&mut stream, x, y, buttons).await
+                        let result = write_pointer_event(&mut stream, x, y, buttons).await;
+                        if result.is_ok() && !display_paused {
+                            request_pending = true;
+                            frame_request_interval.reset_immediately();
+                        }
+                        result
                     }
                     VncInputEvent::Key { key, down } => {
                         write_key_event(&mut stream, &key, down).await
                     }
                     VncInputEvent::Clipboard { text } => {
-                        write_client_cut_text(&mut stream, text.as_deref().unwrap_or("")).await
+                        if request.allow_client_clipboard {
+                            let result =
+                                write_client_cut_text(&mut stream, text.as_deref().unwrap_or("")).await;
+                            if result.is_ok() {
+                                last_client_clipboard_push_at = Some(Instant::now());
+                            }
+                            result
+                        } else {
+                            Ok(())
+                        }
                     }
                     VncInputEvent::Refresh { full } => {
                         if display_paused {
@@ -180,6 +218,7 @@ pub(super) async fn run_vnc_loop(
                     VncInputEvent::SetTargetFps { fps } => {
                         frame_request_interval = interval(frame_request_period(fps));
                         frame_request_interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
+                        bandwidth_limiter.set_target_fps(fps);
                         request_pending = true;
                         frame_request_interval.reset_immediately();
                         Ok(())
@@ -360,42 +399,59 @@ pub(super) async fn run_vnc_loop(
                         }
                     }
                     2 => {
-                        let _ = client
-                            .push_viewer_bell(
+                        if request.accept_bell {
+                            let _ = client
+                                .push_viewer_bell(
+                                    &session_id,
+                                    Some("VNC server requested attention".to_string()),
+                                )
+                                .await;
+                            publisher.emit(
                                 &session_id,
-                                Some("VNC server requested attention".to_string()),
-                            )
-                            .await;
-                        publisher.emit(
-                            &session_id,
-                            DesktopProtocol::Vnc,
-                            "bell",
-                            None,
-                            DesktopEventData {
-                                message: Some("VNC server requested attention".to_string()),
-                                ..DesktopEventData::default()
-                            },
-                        );
+                                DesktopProtocol::Vnc,
+                                "bell",
+                                None,
+                                DesktopEventData {
+                                    message: Some("VNC server requested attention".to_string()),
+                                    ..DesktopEventData::default()
+                                },
+                            );
+                        }
                         Ok(())
                     }
                     3 => {
                         match handle_server_cut_text(&mut stream).await {
                             Ok(text) => {
-                                session.update_clipboard(Some(text.clone())).await;
-                                let _ = client
-                                    .push_viewer_clipboard(&session_id, Some(text.clone()))
-                                    .await;
-                                publisher.emit(
-                                    &session_id,
-                                    DesktopProtocol::Vnc,
-                                    "clipboard",
-                                    None,
-                                    DesktopEventData {
-                                        clipboard: Some(text),
-                                        ..DesktopEventData::default()
-                                    },
-                                );
-                                Ok(())
+                                if !request.allow_server_clipboard {
+                                    Ok(())
+                                } else if request.server_clipboard_grace_time_ms > 0
+                                    && last_client_clipboard_push_at
+                                        .map(|instant| {
+                                            instant.elapsed()
+                                                < std::time::Duration::from_millis(
+                                                    request.server_clipboard_grace_time_ms,
+                                                )
+                                        })
+                                        .unwrap_or(false)
+                                {
+                                    Ok(())
+                                } else {
+                                    session.update_clipboard(Some(text.clone())).await;
+                                    let _ = client
+                                        .push_viewer_clipboard(&session_id, Some(text.clone()))
+                                        .await;
+                                    publisher.emit(
+                                        &session_id,
+                                        DesktopProtocol::Vnc,
+                                        "clipboard",
+                                        None,
+                                        DesktopEventData {
+                                            clipboard: Some(text),
+                                            ..DesktopEventData::default()
+                                        },
+                                    );
+                                    Ok(())
+                                }
                             }
                             Err(error) => Err(error),
                         }
@@ -461,6 +517,8 @@ pub(super) async fn run_vnc_loop(
         .await;
     }
     if ended_with_error && is_active {
-        schedule_auto_reconnect(client, app, session_id, session, request);
+        if request.auto_reconnect {
+            schedule_auto_reconnect(client, app, session_id, session, request);
+        }
     }
 }

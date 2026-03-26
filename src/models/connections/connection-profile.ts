@@ -1,4 +1,5 @@
 import type { ConnectionProtocol, SshAuthMode } from "./connection-types";
+import type { VncConfig } from "./vnc-params";
 
 export type EndpointProfile = {
   host: string;
@@ -91,51 +92,13 @@ export type RdpProtocolExtension = {
   adminMode: boolean;
 };
 
-export type VncProtocolExtension = {
-  labels: string[];
-  authMode:
-    | "auto"
-    | "none"
-    | "vncPassword"
-    | "userPass"
-    | "realvncRa2"
-    | "realvncRa2ne"
-    | "ultraMsLogonII"
-    | "appleArd";
-  securityPolicy:
-    | "serverChoice"
-    | "preferEncrypted"
-    | "requireEncrypted"
-    | "requireX509"
-    | "preferUnencrypted";
-  launchWindowMode: "normal" | "maximized";
-  scalingMode: "fit" | "fill" | "actual" | "custom";
-  scalePercent: number;
-  preserveAspectRatio: boolean;
-  keyPassthrough: boolean;
-  cursorMode: "remote" | "local" | "dot";
-  sessionPreset: "lan1080p60" | "qhd60" | "wanBalanced" | "custom";
-  targetFps: number;
-  bandwidthMode: "auto" | "manual" | "unlimited";
-  bandwidthLimitKib: number;
-  preferredEncoding: "auto" | "tight" | "zrle" | "hextile" | "raw";
-  colorLevel: "full" | "high" | "medium" | "low";
-  compressionLevel: number;
-  qualityLevel: number;
-  viewOnly: boolean;
-  sharedSession: boolean;
-  mapClipboard: boolean;
-  tlsServerName: string;
-};
-
 export type ProtocolExtension =
   | ({ protocol: "ssh" } & SshProtocolExtension)
   | ({ protocol: "mosh" } & MoshProtocolExtension)
   | { protocol: "telnet" }
   | { protocol: "rlogin" }
   | ({ protocol: "serial" } & SerialProtocolExtension)
-  | ({ protocol: "rdp" } & RdpProtocolExtension)
-  | ({ protocol: "vnc" } & VncProtocolExtension);
+  | ({ protocol: "rdp" } & RdpProtocolExtension);
 
 export type ConnectionProfile = {
   profileId: string;
@@ -149,7 +112,8 @@ export type ConnectionProfile = {
   terminal: TerminalPolicy;
   auth: AuthPolicy;
   secretRefs: SecretRefs;
-  extension: ProtocolExtension;
+  extension?: ProtocolExtension | null;
+  vnc: VncConfig;
   createdAt: number;
   updatedAt: number;
 };

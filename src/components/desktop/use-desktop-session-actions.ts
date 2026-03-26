@@ -5,7 +5,11 @@ import type { DesktopSocketClientMessage } from "@services/api/desktop-realtime"
 import { createVncWheelButtonPulses } from "@models/runtime/vnc-pointer";
 import type { DesktopPerformanceProfile, DesktopSessionSnapshot } from "@services/api/desktop-sessions";
 import { resolveRemoteDesktopPoint, type BandwidthMode } from "./desktop-session-helpers";
-import { queueDesktopPointerSend } from "./desktop-session-pointer";
+import {
+  queueDesktopPointerSend,
+  type DesktopPointerPayload,
+  type DesktopPointerSendMode,
+} from "./desktop-session-pointer";
 import { ignoreDesktopSessionGone } from "./desktop-session-errors";
 
 type UseDesktopSessionActionsArgs = {
@@ -18,12 +22,21 @@ type UseDesktopSessionActionsArgs = {
   bandwidthMode: BandwidthMode;
   bandwidthLimitInput: string;
   clipboardText: string;
+  recordingFrameRate: number;
+  scalePrintOutput: boolean;
+  defaultPrinterPreferred: boolean;
+  pointerEventIntervalMs: number;
+  pointerCornerSnapThreshold: number;
+  scrollWheelThreshold: number;
+  bumpScrollSpeed: number;
   remoteWidth: number;
   remoteHeight: number;
   canvasRef: React.MutableRefObject<HTMLCanvasElement | null>;
   surfaceRef: React.MutableRefObject<HTMLDivElement | null>;
-  pendingPointerRef: React.MutableRefObject<{ x: number; y: number; buttons: number } | null>;
+  pendingPointerRef: React.MutableRefObject<DesktopPointerPayload | null>;
   pointerFlushFrameRef: React.MutableRefObject<number | null>;
+  pointerFlushTimeoutRef: React.MutableRefObject<number | null>;
+  lastPointerSentRef: React.MutableRefObject<DesktopPointerPayload | null>;
   mediaRecorderRef: React.MutableRefObject<MediaRecorder | null>;
   recordingChunksRef: React.MutableRefObject<Blob[]>;
   pressedKeysRef: React.MutableRefObject<Set<string>>;
@@ -45,12 +58,21 @@ export function useDesktopSessionActions({
   bandwidthMode,
   bandwidthLimitInput,
   clipboardText,
+  recordingFrameRate,
+  scalePrintOutput,
+  defaultPrinterPreferred,
+  pointerEventIntervalMs,
+  pointerCornerSnapThreshold,
+  scrollWheelThreshold,
+  bumpScrollSpeed,
   remoteWidth,
   remoteHeight,
   canvasRef,
   surfaceRef,
   pendingPointerRef,
   pointerFlushFrameRef,
+  pointerFlushTimeoutRef,
+  lastPointerSentRef,
   mediaRecorderRef,
   recordingChunksRef,
   pressedKeysRef,
@@ -118,6 +140,55 @@ export function useDesktopSessionActions({
     }, "image/png");
   }, [canvasRef, protocol]);
 
+  const onPrint = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const dataUrl = canvas.toDataURL("image/png");
+    const printWindow = window.open("", "_blank", "noopener,noreferrer,width=1080,height=860");
+    if (!printWindow) {
+      setStatusMessage("Unable to open print preview window.");
+      return;
+    }
+    const imageStyle = scalePrintOutput
+      ? "width:100%;height:auto;display:block;"
+      : "width:auto;height:auto;max-width:none;display:block;";
+    printWindow.document.write(`<!doctype html>
+<html>
+  <head>
+    <title>${protocol.toUpperCase()} Print</title>
+    <style>
+      :root { color-scheme: light; }
+      body { margin: 0; padding: 24px; background: #fff; }
+      .frame { display: flex; justify-content: center; align-items: flex-start; }
+      img { ${imageStyle} }
+      @media print {
+        body { padding: 0; }
+        .frame { display: block; }
+        img { ${scalePrintOutput ? "width:100%;height:auto;" : "width:auto;height:auto;"} }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="frame">
+      <img src="${dataUrl}" alt="${protocol.toUpperCase()} desktop capture" />
+    </div>
+    <script>
+      window.addEventListener("load", () => {
+        window.focus();
+        window.print();
+      });
+      window.addEventListener("afterprint", () => window.close());
+    </script>
+  </body>
+</html>`);
+    printWindow.document.close();
+    setStatusMessage(
+      defaultPrinterPreferred
+        ? "Print preview opened; the system default printer will be preferred when available."
+        : "Print preview opened; choose a printer in the system dialog.",
+    );
+  }, [canvasRef, defaultPrinterPreferred, protocol, scalePrintOutput, setStatusMessage]);
+
   const onToggleRecording = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas || typeof canvas.captureStream !== "function") return;
@@ -126,7 +197,7 @@ export function useDesktopSessionActions({
       setIsRecording(false);
       return;
     }
-    const recorder = new MediaRecorder(canvas.captureStream(30), {
+    const recorder = new MediaRecorder(canvas.captureStream(Math.min(60, Math.max(1, recordingFrameRate))), {
       mimeType: "video/webm;codecs=vp9,opus",
     });
     recordingChunksRef.current = [];
@@ -149,7 +220,15 @@ export function useDesktopSessionActions({
     mediaRecorderRef.current = recorder;
     recorder.start();
     setIsRecording(true);
-  }, [canvasRef, isRecording, mediaRecorderRef, protocol, recordingChunksRef, setIsRecording]);
+  }, [
+    canvasRef,
+    isRecording,
+    mediaRecorderRef,
+    protocol,
+    recordingChunksRef,
+    recordingFrameRate,
+    setIsRecording,
+  ]);
 
   const statusText = useMemo(
     () =>
@@ -160,27 +239,41 @@ export function useDesktopSessionActions({
   );
 
   const handlePointerSend = useCallback(
-    (clientX: number, clientY: number, buttons: number) => {
+    (
+      clientX: number,
+      clientY: number,
+      buttons: number,
+      mode: DesktopPointerSendMode = "move",
+    ) => {
       queueDesktopPointerSend({
         sessionInteractive,
         pointerInput: snapshot?.capabilities.pointerInput ?? false,
         canvas: canvasRef.current,
         remoteWidth,
         remoteHeight,
+        pointerEventIntervalMs,
+        cornerSnapThreshold: pointerCornerSnapThreshold,
         clientX,
         clientY,
         buttons,
+        mode,
         sendPointer: (payload) => sendCommand({ type: "pointer", ...payload }),
         pendingPointerRef,
         pointerFlushFrameRef,
+        pointerFlushTimeoutRef,
+        lastPointerSentRef,
       });
     },
     [
       canvasRef,
+      lastPointerSentRef,
       pendingPointerRef,
       pointerFlushFrameRef,
+      pointerFlushTimeoutRef,
       remoteHeight,
       remoteWidth,
+      pointerCornerSnapThreshold,
+      pointerEventIntervalMs,
       sendCommand,
       sessionInteractive,
       snapshot?.capabilities.pointerInput,
@@ -197,13 +290,13 @@ export function useDesktopSessionActions({
         clientY,
       });
       if (!point) return;
-      for (const buttons of createVncWheelButtonPulses(deltaY)) {
+      for (const buttons of createVncWheelButtonPulses(deltaY, scrollWheelThreshold, bumpScrollSpeed)) {
         void sendCommand({ type: "pointer", x: point.x, y: point.y, buttons }).catch(
           ignoreDesktopSessionGone,
         );
       }
     },
-    [canvasRef, remoteHeight, remoteWidth, sendCommand],
+    [bumpScrollSpeed, canvasRef, remoteHeight, remoteWidth, scrollWheelThreshold, sendCommand],
   );
 
   const handleKeyDownSend = useCallback((key: string) => {
@@ -254,6 +347,7 @@ export function useDesktopSessionActions({
     onReconnectAction,
     onDisconnectAction,
     onScreenshot,
+    onPrint,
     onToggleRecording,
     statusText,
     handlePointerSend,

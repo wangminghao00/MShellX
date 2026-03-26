@@ -321,13 +321,13 @@ mod tests {
 
     #[test]
     fn dropping_slot_backed_frame_releases_slot_budget() {
-        let pool = DesktopFrameSlotPool::new(1, 16).unwrap();
+        let pool = DesktopFrameSlotPool::new(2, 16).unwrap();
         let mut ring = DesktopFrameRing::new(8);
         ring.push(
             DesktopFrameRecordKindV2::CursorShape,
             slot_frame(&pool, b"a"),
         );
-        assert_eq!(pool.available_slots(), 0);
+        assert_eq!(pool.available_slots(), 1);
 
         ring.push(
             DesktopFrameRecordKindV2::CursorShape,

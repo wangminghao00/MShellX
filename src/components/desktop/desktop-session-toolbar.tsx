@@ -7,6 +7,7 @@ import {
   Pause,
   Play,
   Power,
+  Printer,
   RefreshCcw,
   RefreshCw,
   RotateCcw,
@@ -20,6 +21,7 @@ type DesktopSessionToolbarProps = {
   text: Record<string, string>;
   displayPaused: boolean;
   isRecording: boolean;
+  recordingControlEnabled: boolean;
   eventLog: string[];
   onRefresh: () => void;
   onFullRefresh: () => void;
@@ -27,6 +29,8 @@ type DesktopSessionToolbarProps = {
   onReconnect: () => void;
   onDisconnect: () => void;
   onScreenshot: () => void;
+  onPrint: () => void;
+  printingEnabled: boolean;
   onToggleRecording: () => void;
   floating?: boolean;
   className?: string;
@@ -36,6 +40,7 @@ export function DesktopSessionToolbar({
   text,
   displayPaused,
   isRecording,
+  recordingControlEnabled,
   eventLog,
   onRefresh,
   onFullRefresh,
@@ -43,6 +48,8 @@ export function DesktopSessionToolbar({
   onReconnect,
   onDisconnect,
   onScreenshot,
+  onPrint,
+  printingEnabled,
   onToggleRecording,
   floating = false,
   className,
@@ -55,6 +62,7 @@ export function DesktopSessionToolbar({
       icon: <RefreshCcw className="h-4 w-4" />,
       onClick: onRefresh,
       variant: "secondary" as const,
+      disabled: false,
     },
     {
       id: "full-refresh",
@@ -62,6 +70,7 @@ export function DesktopSessionToolbar({
       icon: <RotateCcw className="h-4 w-4" />,
       onClick: onFullRefresh,
       variant: "secondary" as const,
+      disabled: false,
     },
     {
       id: "pause",
@@ -69,6 +78,7 @@ export function DesktopSessionToolbar({
       icon: displayPaused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />,
       onClick: onTogglePause,
       variant: "secondary" as const,
+      disabled: false,
     },
     {
       id: "reconnect",
@@ -76,6 +86,7 @@ export function DesktopSessionToolbar({
       icon: <RefreshCw className="h-4 w-4" />,
       onClick: onReconnect,
       variant: "outline" as const,
+      disabled: false,
     },
     {
       id: "disconnect",
@@ -83,6 +94,7 @@ export function DesktopSessionToolbar({
       icon: <Power className="h-4 w-4" />,
       onClick: onDisconnect,
       variant: "outline" as const,
+      disabled: false,
     },
     {
       id: "screenshot",
@@ -90,6 +102,15 @@ export function DesktopSessionToolbar({
       icon: <Camera className="h-4 w-4" />,
       onClick: onScreenshot,
       variant: "secondary" as const,
+      disabled: false,
+    },
+    {
+      id: "print",
+      label: text.print,
+      icon: <Printer className="h-4 w-4" />,
+      onClick: onPrint,
+      variant: "secondary" as const,
+      disabled: !printingEnabled,
     },
     {
       id: "log",
@@ -97,6 +118,7 @@ export function DesktopSessionToolbar({
       icon: <ListTree className="h-4 w-4" />,
       onClick: () => setLogOpen(true),
       variant: "secondary" as const,
+      disabled: false,
     },
     {
       id: "recording",
@@ -104,6 +126,7 @@ export function DesktopSessionToolbar({
       icon: <Video className="h-4 w-4" />,
       onClick: onToggleRecording,
       variant: "secondary" as const,
+      disabled: !recordingControlEnabled,
     },
   ];
   const floatingPrimaryActions = floatingActions.slice(0, 5);
@@ -139,6 +162,7 @@ export function DesktopSessionToolbar({
                         onClick={action.onClick}
                         title={action.label}
                         aria-label={action.label}
+                        disabled={action.disabled}
                       >
                         {action.icon}
                       </Button>
@@ -161,6 +185,7 @@ export function DesktopSessionToolbar({
                         onClick={action.onClick}
                         title={action.label}
                         aria-label={action.label}
+                        disabled={action.disabled}
                       >
                         {action.icon}
                       </Button>
@@ -222,10 +247,25 @@ export function DesktopSessionToolbar({
           <Button size="sm" variant="secondary" className="rounded-full" onClick={onScreenshot}>
             <Camera className="mr-2 h-4 w-4" />{text.screenshot}
           </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            className="rounded-full"
+            onClick={onPrint}
+            disabled={!printingEnabled}
+          >
+            <Printer className="mr-2 h-4 w-4" />{text.print}
+          </Button>
           <Button size="sm" variant="secondary" className="rounded-full" onClick={() => setLogOpen(true)}>
             <ListTree className="mr-2 h-4 w-4" />{text.log}
           </Button>
-          <Button size="sm" variant="secondary" className="rounded-full" onClick={onToggleRecording}>
+          <Button
+            size="sm"
+            variant="secondary"
+            className="rounded-full"
+            onClick={onToggleRecording}
+            disabled={!recordingControlEnabled}
+          >
             <Video className="mr-2 h-4 w-4" />{isRecording ? text.stop : text.record}
           </Button>
         </div>

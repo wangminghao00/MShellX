@@ -164,6 +164,62 @@ impl PixelFormat {
         self.decode_pixel(&full)
     }
 
+    pub(crate) fn compact_rgb_channel_offsets(&self) -> Result<[usize; 3]> {
+        if self.bytes_per_cpixel() != 3 {
+            return Err(AppError::Other(format!(
+                "Compact RGB channel offsets require 3-byte pixels, got {}",
+                self.bytes_per_cpixel()
+            )));
+        }
+        if self.red_shift % 8 != 0 || self.green_shift % 8 != 0 || self.blue_shift % 8 != 0 {
+            return Err(AppError::Other(
+                "Compact RGB channel offsets require byte-aligned channel shifts".to_string(),
+            ));
+        }
+
+        let offsets = if self.uses_least_significant_24_bits() {
+            if self.big_endian {
+                [
+                    usize::from((16_u8.saturating_sub(self.red_shift)) / 8),
+                    usize::from((16_u8.saturating_sub(self.green_shift)) / 8),
+                    usize::from((16_u8.saturating_sub(self.blue_shift)) / 8),
+                ]
+            } else {
+                [
+                    usize::from(self.red_shift / 8),
+                    usize::from(self.green_shift / 8),
+                    usize::from(self.blue_shift / 8),
+                ]
+            }
+        } else if self.uses_most_significant_24_bits() {
+            if self.big_endian {
+                [
+                    usize::from((24_u8.saturating_sub(self.red_shift)) / 8),
+                    usize::from((24_u8.saturating_sub(self.green_shift)) / 8),
+                    usize::from((24_u8.saturating_sub(self.blue_shift)) / 8),
+                ]
+            } else {
+                [
+                    usize::from((self.red_shift - 8) / 8),
+                    usize::from((self.green_shift - 8) / 8),
+                    usize::from((self.blue_shift - 8) / 8),
+                ]
+            }
+        } else {
+            return Err(AppError::Other(
+                "Compact RGB channel offsets are not supported for this pixel format".to_string(),
+            ));
+        };
+
+        if offsets.iter().any(|offset| *offset > 2) {
+            return Err(AppError::Other(
+                "Compact RGB channel offsets resolved out of bounds".to_string(),
+            ));
+        }
+
+        Ok(offsets)
+    }
+
     fn pixel_to_rgba(&self, pixel: u32) -> [u8; 4] {
         [
             scale_channel(

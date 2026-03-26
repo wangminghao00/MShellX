@@ -1,11 +1,11 @@
 "use client";
 
-import { Clipboard } from "lucide-react";
+import { Clipboard, MessageSquareMore, Paperclip, X } from "lucide-react";
 import { cn } from "@utils/cn";
 import { useI18n } from "@hooks/app/use-i18n";
 import { type DesktopSessionSnapshot } from "@services/api/desktop-sessions";
 import { Button } from "@components/ui/button";
-import { Input } from "@components/ui/input";
+import { Input, Textarea } from "@components/ui/input";
 
 type ViewerStats = {
   droppedRecords: number;
@@ -13,17 +13,42 @@ type ViewerStats = {
   surface: { width: number; height: number };
 };
 
+export type SessionChatMessage = {
+  id: string;
+  text: string;
+  createdAt: number;
+};
+
+export type SessionSharedFile = {
+  id: string;
+  name: string;
+  size: number;
+  type: string;
+};
+
 type DesktopSessionSidebarProps = {
   snapshot: DesktopSessionSnapshot | null;
   clipboardText: string;
-  clipboardEnabled: boolean;
+  clipboardEditable: boolean;
+  clipboardPushEnabled: boolean;
   keyboardEnabled: boolean;
+  chatEnabled: boolean;
+  chatDraft: string;
+  chatMessages: SessionChatMessage[];
+  shareFilesEnabled: boolean;
+  legacyFileTransfer: boolean;
+  fetchDirHint?: string | null;
+  sharedFiles: SessionSharedFile[];
   viewerStats: ViewerStats;
   remoteWidth: number;
   remoteHeight: number;
   specialKeys: Array<[string, string[]]>;
   onClipboardTextChange: (value: string) => void;
   onPushClipboard: () => void;
+  onChatDraftChange: (value: string) => void;
+  onSendChatMessage: () => void;
+  onStageFiles: (files: FileList | null) => void;
+  onRemoveSharedFile: (id: string) => void;
   onSendKeyCombo: (keys: string[]) => void;
   variant?: "stacked" | "singleCard";
   className?: string;
@@ -67,23 +92,45 @@ function formatWorkerId(value: string | null | undefined) {
   return value.length <= 18 ? value : `${value.slice(0, 8)}...${value.slice(-6)}`;
 }
 
+function formatJsonBlock(value: Record<string, unknown> | null | undefined) {
+  if (!value || Object.keys(value).length === 0) {
+    return "{}";
+  }
+  return JSON.stringify(value, null, 2);
+}
+
 export function DesktopSessionSidebar({
   snapshot,
   clipboardText,
-  clipboardEnabled,
+  clipboardEditable,
+  clipboardPushEnabled,
   keyboardEnabled,
+  chatEnabled,
+  chatDraft,
+  chatMessages,
+  shareFilesEnabled,
+  legacyFileTransfer,
+  fetchDirHint,
+  sharedFiles,
   viewerStats,
   remoteWidth,
   remoteHeight,
   specialKeys,
   onClipboardTextChange,
   onPushClipboard,
+  onChatDraftChange,
+  onSendChatMessage,
+  onStageFiles,
+  onRemoveSharedFile,
   onSendKeyCombo,
   variant = "stacked",
   className,
 }: DesktopSessionSidebarProps) {
   const { t } = useI18n();
   const singleCard = variant === "singleCard";
+  const hasVncDiagnostics = Boolean(
+    snapshot?.metadata.vncParams || snapshot?.metadata.resolvedVncParams,
+  );
   const sectionClass = singleCard
     ? "border-b border-[color:color-mix(in_srgb,var(--theme-border-primary)_82%,transparent)] pb-5 last:border-b-0 last:pb-0"
     : "rounded-3xl border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_88%,transparent)] p-4";
@@ -111,7 +158,7 @@ export function DesktopSessionSidebar({
           <Input
             value={clipboardText}
             onChange={(event) => onClipboardTextChange(event.target.value)}
-            disabled={!clipboardEnabled}
+            disabled={!clipboardEditable}
             placeholder={t("desktopSessionSidebar.clipboardText")}
           />
           <div className="flex flex-wrap gap-2">
@@ -119,7 +166,7 @@ export function DesktopSessionSidebar({
               size="sm"
               variant="secondary"
               className="rounded-2xl"
-              disabled={!clipboardEnabled}
+              disabled={!clipboardPushEnabled}
               onClick={onPushClipboard}
             >
               {t("desktopSessionSidebar.pushClipboard")}
@@ -169,6 +216,141 @@ export function DesktopSessionSidebar({
           </div>
         </div>
       </section>
+
+      {chatEnabled ? (
+        <section className={cn(sectionClass, singleCard ? "mt-5" : "")}>
+          <div className={cn(sectionTitleClass, singleCard ? "" : "mb-3")}>
+            <MessageSquareMore className="h-4 w-4" />
+            Session Chat
+          </div>
+          <div className={sectionBodyClass}>
+            <div className="max-h-44 space-y-2 overflow-auto rounded-2xl border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_78%,transparent)] p-3">
+              {chatMessages.length === 0 ? (
+                <div className="text-xs text-[color:var(--theme-text-secondary)]">
+                  No session chat messages yet.
+                </div>
+              ) : (
+                chatMessages.map((message) => (
+                  <div
+                    key={message.id}
+                    className="rounded-2xl border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_84%,transparent)] px-3 py-2 text-sm text-[color:var(--theme-text-primary)]"
+                  >
+                    <div>{message.text}</div>
+                    <div className="mt-1 text-[11px] text-[color:var(--theme-text-secondary)]">
+                      {new Date(message.createdAt).toLocaleTimeString()}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+            <Textarea
+              value={chatDraft}
+              onChange={(event) => onChatDraftChange(event.target.value)}
+              placeholder="Add a session note or operator message"
+              rows={3}
+            />
+            <div className="flex justify-end">
+              <Button
+                size="sm"
+                variant="secondary"
+                className="rounded-2xl"
+                onClick={onSendChatMessage}
+                disabled={!chatDraft.trim()}
+              >
+                Send Note
+              </Button>
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      {shareFilesEnabled ? (
+        <section className={cn(sectionClass, singleCard ? "mt-5" : "")}>
+          <div className={cn(sectionTitleClass, singleCard ? "" : "mb-3")}>
+            <Paperclip className="h-4 w-4" />
+            Session Files
+          </div>
+          <div className={sectionBodyClass}>
+            <div className="text-xs text-[color:var(--theme-text-secondary)]">
+              {legacyFileTransfer
+                ? "Legacy transfer mode stages one file per action."
+                : "Stage local files for this session workspace."}
+            </div>
+            {fetchDirHint ? (
+              <div className="text-xs text-[color:var(--theme-text-secondary)]">
+                Fetch dir: {fetchDirHint}
+              </div>
+            ) : null}
+            <Input
+              type="file"
+              multiple={!legacyFileTransfer}
+              onChange={(event) => {
+                onStageFiles(event.target.files);
+                event.currentTarget.value = "";
+              }}
+            />
+            <div className="max-h-44 space-y-2 overflow-auto rounded-2xl border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_78%,transparent)] p-3">
+              {sharedFiles.length === 0 ? (
+                <div className="text-xs text-[color:var(--theme-text-secondary)]">
+                  No staged files yet.
+                </div>
+              ) : (
+                sharedFiles.map((file) => (
+                  <div
+                    key={file.id}
+                    className="flex items-start justify-between gap-3 rounded-2xl border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_84%,transparent)] px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-sm text-[color:var(--theme-text-primary)]">
+                        {file.name}
+                      </div>
+                      <div className="text-[11px] text-[color:var(--theme-text-secondary)]">
+                        {formatBytes(file.size)}{file.type ? ` / ${file.type}` : ""}
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      className="rounded-full"
+                      onClick={() => onRemoveSharedFile(file.id)}
+                      aria-label={`Remove ${file.name}`}
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      {hasVncDiagnostics ? (
+        <section className={cn(sectionClass, singleCard ? "mt-5" : "")}>
+          <div className={cn(sectionTitleClass, singleCard ? "" : "mb-3")}>
+            VNC Diagnostics
+          </div>
+          <div className="grid gap-3">
+            <div>
+              <div className="mb-2 text-xs uppercase tracking-[0.14em] text-[color:var(--theme-text-secondary)]">
+                Canonical Params
+              </div>
+              <pre className="overflow-auto rounded-2xl border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_78%,transparent)] p-3 text-xs leading-5 text-[color:var(--theme-text-secondary)]">
+                {formatJsonBlock(snapshot?.metadata.vncParams ?? null)}
+              </pre>
+            </div>
+            <div>
+              <div className="mb-2 text-xs uppercase tracking-[0.14em] text-[color:var(--theme-text-secondary)]">
+                Resolved Launch Params
+              </div>
+              <pre className="overflow-auto rounded-2xl border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_78%,transparent)] p-3 text-xs leading-5 text-[color:var(--theme-text-secondary)]">
+                {formatJsonBlock(snapshot?.metadata.resolvedVncParams ?? null)}
+              </pre>
+            </div>
+          </div>
+        </section>
+      ) : null}
 
       <section className={cn(sectionClass, singleCard ? "mt-5" : "")}>
         <div className={cn(sectionTitleClass, singleCard ? "" : "mb-3")}>

@@ -140,14 +140,6 @@ export interface ConnectionEditorLabels {
   tunnelPort: string;
   username: string;
   vnc: string;
-  vncColorLevel: string;
-  vncCompressionLevel: string;
-  vncCursorMode: string;
-  vncPreferredEncoding: string;
-  vncQualityLevel: string;
-  vncSharedSession: string;
-  vncTlsServerName: string;
-  vncViewOnly: string;
   required: string;
   sectionHintRDP: string;
   sectionHintRlogin: string;

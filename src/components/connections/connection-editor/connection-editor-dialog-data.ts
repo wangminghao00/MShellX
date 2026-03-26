@@ -1,4 +1,4 @@
-import type { LucideIcon } from "lucide-react";
+﻿import type { LucideIcon } from "lucide-react";
 import {
   Cable,
   LaptopMinimal,
@@ -19,6 +19,10 @@ import type {
   ConnectionNode,
   ConnectionProtocol,
 } from "@models/connections/connection-types";
+import {
+  createDefaultVncConfig,
+  normalizeVncConfig,
+} from "@models/connections/vnc-params";
 import type { ConnectionEditorLabels, SectionId } from "./shared";
 
 export type SectionItem = {
@@ -126,27 +130,7 @@ export function createDefaultDraft(): ConnectionConfigDraft {
     rdpColorDepth: "32",
     rdpAudioMode: "redirect",
     rdpAdminMode: false,
-    vncLabels: [],
-    vncAuthMode: "auto",
-    vncSecurityPolicy: "serverChoice",
-    vncLaunchWindowMode: "normal",
-    vncScalingMode: "fit",
-    vncScalePercent: 125,
-    vncPreserveAspectRatio: true,
-    vncKeyPassthrough: true,
-    vncCursorMode: "remote",
-    vncSessionPreset: "wanBalanced",
-    vncTargetFps: 30,
-    vncBandwidthMode: "auto",
-    vncBandwidthLimitKib: 0,
-    vncPreferredEncoding: "auto",
-    vncColorLevel: "full",
-    vncCompressionLevel: 6,
-    vncQualityLevel: 6,
-    vncViewOnly: false,
-    vncSharedSession: true,
-    vncMapClipboard: true,
-    vncTlsServerName: "",
+    vnc: createDefaultVncConfig(),
   };
 }
 
@@ -202,27 +186,7 @@ export function createDraftFromNode(node: ConnectionNode | null): ConnectionConf
     rdpColorDepth: node.rdpColorDepth,
     rdpAudioMode: node.rdpAudioMode,
     rdpAdminMode: node.rdpAdminMode,
-    vncLabels: node.vncLabels,
-    vncAuthMode: node.vncAuthMode,
-    vncSecurityPolicy: node.vncSecurityPolicy,
-    vncLaunchWindowMode: node.vncLaunchWindowMode,
-    vncScalingMode: node.vncScalingMode,
-    vncScalePercent: node.vncScalePercent,
-    vncPreserveAspectRatio: node.vncPreserveAspectRatio,
-    vncKeyPassthrough: node.vncKeyPassthrough,
-    vncCursorMode: node.vncCursorMode,
-    vncSessionPreset: node.vncSessionPreset,
-    vncTargetFps: node.vncTargetFps,
-    vncBandwidthMode: node.vncBandwidthMode,
-    vncBandwidthLimitKib: node.vncBandwidthLimitKib,
-    vncPreferredEncoding: node.vncPreferredEncoding,
-    vncColorLevel: node.vncColorLevel,
-    vncCompressionLevel: node.vncCompressionLevel,
-    vncQualityLevel: node.vncQualityLevel,
-    vncViewOnly: node.vncViewOnly,
-    vncSharedSession: node.vncSharedSession,
-    vncMapClipboard: node.vncMapClipboard,
-    vncTlsServerName: node.vncTlsServerName,
+    vnc: normalizeVncConfig(node.vnc),
   };
 }
 
@@ -244,10 +208,10 @@ export function createConnectionEditorLabels(isEnglish: boolean): ConnectionEdit
     protocolFirst: isEnglish ? "Protocol" : "协议",
     protocolHint: isEnglish
       ? "Fields below map directly to the protocol profile stored by the backend."
-      : "下方字段直接映射为后端保存的协议配置。",
+      : "下方字段会直接映射到后端保存的协议配置。",
     protocolListHint: isEnglish
       ? "Choose a protocol on the left. The right side keeps a fixed height and scrolls independently."
-      : "左侧选择协议，右侧固定高度并独立滚动。",
+      : "左侧选择协议，右侧区域保持固定高度并独立滚动。",
     protocolSSH: "SSH",
     protocolMOSH: "MOSH",
     protocolTelnet: "Telnet",
@@ -264,7 +228,7 @@ export function createConnectionEditorLabels(isEnglish: boolean): ConnectionEdit
     protocolVNCDesc: isEnglish ? "Viewer profile" : "查看器配置",
     general: isEnglish ? "General" : "常规",
     options: isEnglish ? "Options" : "选项",
-    expert: "Expert",
+    expert: isEnglish ? "Expert" : "高级",
     viewer: isEnglish ? "Viewer" : "查看器",
     performance: isEnglish ? "Performance" : "性能",
     common: isEnglish ? "Common" : "通用",
@@ -274,6 +238,7 @@ export function createConnectionEditorLabels(isEnglish: boolean): ConnectionEdit
     rlogin: "Rlogin",
     serial: isEnglish ? "Serial Console" : "串口控制台",
     terminal: isEnglish ? "Terminal" : "终端",
+    proxy: isEnglish ? "Proxy Server" : "代理服务器",
     rdp: isEnglish ? "Windows Desktop" : "Windows 桌面",
     vnc: "VNC",
     name: isEnglish ? "Name" : "名称",
@@ -284,7 +249,7 @@ export function createConnectionEditorLabels(isEnglish: boolean): ConnectionEdit
     authMode: isEnglish ? "Auth Method" : "认证方式",
     authPassword: isEnglish ? "Username & Password" : "用户名 + 密码",
     authPrivateKey: isEnglish ? "Private Key" : "私钥",
-    authKeyboardInteractive: "Keyboard Interactive",
+    authKeyboardInteractive: isEnglish ? "Keyboard Interactive" : "键盘交互",
     authWindowsPassword: isEnglish ? "Password" : "密码",
     username: isEnglish ? "Username" : "用户名",
     password: isEnglish ? "Password" : "密码",
@@ -292,7 +257,6 @@ export function createConnectionEditorLabels(isEnglish: boolean): ConnectionEdit
     terminalEncoding: isEnglish ? "Encoding" : "编码",
     terminalType: isEnglish ? "Terminal Type" : "终端类型",
     startupCommand: isEnglish ? "Startup Command" : "启动命令",
-    proxy: isEnglish ? "Proxy Server" : "代理服务器",
     proxyType: isEnglish ? "Proxy Type" : "代理类型",
     proxyHost: isEnglish ? "Proxy Host" : "代理主机",
     proxyPort: isEnglish ? "Proxy Port" : "代理端口",
@@ -328,23 +292,15 @@ export function createConnectionEditorLabels(isEnglish: boolean): ConnectionEdit
     rdpColorDepth: isEnglish ? "Color Depth" : "色深",
     rdpAudioMode: isEnglish ? "Audio Mode" : "音频模式",
     rdpAdminMode: isEnglish ? "Admin Session" : "管理员会话",
-    vncViewOnly: isEnglish ? "View Only" : "仅查看",
-    vncSharedSession: isEnglish ? "Shared Session" : "共享会话",
-    vncPreferredEncoding: isEnglish ? "Preferred Encoding" : "首选编码",
-    vncColorLevel: isEnglish ? "Color Level" : "颜色级别",
-    vncCompressionLevel: isEnglish ? "Compression" : "压缩级别",
-    vncQualityLevel: isEnglish ? "Quality" : "质量级别",
-    vncCursorMode: isEnglish ? "Cursor Mode" : "光标模式",
-    vncTlsServerName: isEnglish ? "TLS Server Name" : "TLS 服务器名",
     cancel: isEnglish ? "Cancel" : "取消",
     save: isEnglish ? "Save" : "保存",
     required: isEnglish ? "Please fill in required fields." : "请填写必填项。",
     sectionHintSSH: isEnglish
       ? "Configure SSH host, auth and terminal encoding."
-      : "配置 SSH 主机、认证与终端编码。",
+      : "配置 SSH 主机、认证和终端编码。",
     sectionHintMOSH: isEnglish
       ? "Configure Mosh SSH bootstrap auth and prediction behavior."
-      : "配置 Mosh 的 SSH 引导认证和预测模式。",
+      : "配置 Mosh 的 SSH 引导认证和预测行为。",
     sectionHintTelnet: isEnglish
       ? "Configure Telnet endpoint, credentials and encoding."
       : "配置 Telnet 地址、账号和编码。",
@@ -356,7 +312,7 @@ export function createConnectionEditorLabels(isEnglish: boolean): ConnectionEdit
       : "配置串口设备路径、波特率和线路参数。",
     sectionHintTerminal: isEnglish
       ? "Configure terminal encoding used by the shell session."
-      : "配置 shell 会话的终端编码。",
+      : "配置 shell 会话使用的终端编码。",
     sectionHintRDP: isEnglish
       ? "Configure RDP account, resolution and desktop capabilities."
       : "配置 RDP 账号、分辨率和桌面能力。",
@@ -565,49 +521,10 @@ export function normalizeSubmitDraft(
     rdpDomain: draft.protocol === "rdp" ? draft.rdpDomain.trim() : "",
     rdpColorDepth: draft.protocol === "rdp" ? draft.rdpColorDepth : "32",
     rdpAudioMode: draft.protocol === "rdp" ? draft.rdpAudioMode : "redirect",
-    rdpAdminMode: draft.protocol === "rdp" ? draft.rdpAdminMode : false,
-    vncLabels: draft.protocol === "vnc" ? draft.vncLabels : [],
-    vncAuthMode: draft.protocol === "vnc" ? draft.vncAuthMode : "auto",
-    vncSecurityPolicy:
-      draft.protocol === "vnc" ? draft.vncSecurityPolicy : "serverChoice",
-    vncLaunchWindowMode:
-      draft.protocol === "vnc" ? draft.vncLaunchWindowMode : "normal",
-    vncScalingMode: draft.protocol === "vnc" ? draft.vncScalingMode : "fit",
-    vncScalePercent:
-      draft.protocol === "vnc"
-        ? Math.max(25, Math.min(300, Math.round(Number(draft.vncScalePercent) || 125)))
-        : 125,
-    vncPreserveAspectRatio:
-      draft.protocol === "vnc" ? draft.vncPreserveAspectRatio : true,
-    vncKeyPassthrough: draft.protocol === "vnc" ? draft.vncKeyPassthrough : true,
-    vncCursorMode: draft.protocol === "vnc" ? draft.vncCursorMode : "remote",
-    vncSessionPreset:
-      draft.protocol === "vnc" ? draft.vncSessionPreset : "wanBalanced",
-    vncTargetFps:
-      draft.protocol === "vnc"
-        ? Math.max(1, Math.min(60, Math.round(Number(draft.vncTargetFps) || 30)))
-        : 30,
-    vncBandwidthMode:
-      draft.protocol === "vnc" ? draft.vncBandwidthMode : "auto",
-    vncBandwidthLimitKib:
-      draft.protocol === "vnc"
-        ? Math.max(0, Math.round(Number(draft.vncBandwidthLimitKib) || 0))
-        : 0,
-    vncPreferredEncoding:
-      draft.protocol === "vnc" ? draft.vncPreferredEncoding : "auto",
-    vncColorLevel: draft.protocol === "vnc" ? draft.vncColorLevel : "full",
-    vncCompressionLevel:
-      draft.protocol === "vnc"
-        ? Math.max(0, Math.min(9, Math.round(Number(draft.vncCompressionLevel) || 6)))
-        : 6,
-    vncQualityLevel:
-      draft.protocol === "vnc"
-        ? Math.max(0, Math.min(9, Math.round(Number(draft.vncQualityLevel) || 6)))
-        : 6,
-    vncViewOnly: draft.protocol === "vnc" ? draft.vncViewOnly : false,
-    vncSharedSession: draft.protocol === "vnc" ? draft.vncSharedSession : true,
-    vncMapClipboard: draft.protocol === "vnc" ? draft.vncMapClipboard : true,
-    vncTlsServerName:
-      draft.protocol === "vnc" ? draft.vncTlsServerName.trim() : "",
-  };
+      rdpAdminMode: draft.protocol === "rdp" ? draft.rdpAdminMode : false,
+      vnc:
+        draft.protocol === "vnc"
+          ? normalizeVncConfig(draft.vnc)
+          : createDefaultVncConfig(),
+    };
 }

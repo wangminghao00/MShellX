@@ -51,27 +51,8 @@ pub(super) const LIST_SQL: &str = "SELECT
         COALESCE(re.color_depth, '32'),
         COALESCE(re.audio_mode, 'redirect'),
         COALESCE(re.admin_mode, 0),
-        COALESCE(ve.labels_json, '[]'),
-        COALESCE(ve.auth_mode, 'auto'),
-        COALESCE(ve.security_policy, 'serverChoice'),
-        COALESCE(ve.launch_window_mode, 'normal'),
-        COALESCE(ve.scaling_mode, 'fit'),
-        COALESCE(ve.scale_percent, 125),
-        COALESCE(ve.preserve_aspect_ratio, 1),
-        COALESCE(ve.key_passthrough, 1),
-        COALESCE(ve.cursor_mode, 'remote'),
-        COALESCE(ve.session_preset, 'wanBalanced'),
-        COALESCE(ve.target_fps, 30),
-        COALESCE(ve.bandwidth_mode, 'auto'),
-        COALESCE(ve.bandwidth_limit_kib, 0),
-        COALESCE(ve.preferred_encoding, 'auto'),
-        COALESCE(ve.color_level, 'full'),
-        COALESCE(ve.compression_level, 6),
-        COALESCE(ve.quality_level, 6),
-        COALESCE(ve.view_only, 0),
-        COALESCE(ve.shared_session, 1),
-        COALESCE(ve.map_clipboard, 1),
-        COALESCE(ve.tls_server_name, sp.tls_server_name, ''),
+        vcfg.params_json,
+        vcfg.secret_refs_json,
         COALESCE(tp.transport_priority, 'tcp,quic,relay'),
         COALESCE(tp.quic_enabled, 0),
         COALESCE(tp.nat_mode, 'off'),
@@ -90,7 +71,7 @@ pub(super) const LIST_SQL: &str = "SELECT
      LEFT JOIN profile_mosh_ext me ON me.profile_id = p.profile_id
      LEFT JOIN profile_serial_ext sre ON sre.profile_id = p.profile_id
      LEFT JOIN profile_rdp_ext re ON re.profile_id = p.profile_id
-     LEFT JOIN profile_vnc_ext ve ON ve.profile_id = p.profile_id
+     LEFT JOIN profile_vnc_config vcfg ON vcfg.profile_id = p.profile_id
      ORDER BY n.kind ASC, COALESCE(n.parent_id, ''), n.sort_order ASC, n.created_at ASC";
 
 pub(super) const GET_BY_ID_SQL: &str = "SELECT
@@ -140,27 +121,8 @@ pub(super) const GET_BY_ID_SQL: &str = "SELECT
         COALESCE(re.color_depth, '32'),
         COALESCE(re.audio_mode, 'redirect'),
         COALESCE(re.admin_mode, 0),
-        COALESCE(ve.labels_json, '[]'),
-        COALESCE(ve.auth_mode, 'auto'),
-        COALESCE(ve.security_policy, 'serverChoice'),
-        COALESCE(ve.launch_window_mode, 'normal'),
-        COALESCE(ve.scaling_mode, 'fit'),
-        COALESCE(ve.scale_percent, 125),
-        COALESCE(ve.preserve_aspect_ratio, 1),
-        COALESCE(ve.key_passthrough, 1),
-        COALESCE(ve.cursor_mode, 'remote'),
-        COALESCE(ve.session_preset, 'wanBalanced'),
-        COALESCE(ve.target_fps, 30),
-        COALESCE(ve.bandwidth_mode, 'auto'),
-        COALESCE(ve.bandwidth_limit_kib, 0),
-        COALESCE(ve.preferred_encoding, 'auto'),
-        COALESCE(ve.color_level, 'full'),
-        COALESCE(ve.compression_level, 6),
-        COALESCE(ve.quality_level, 6),
-        COALESCE(ve.view_only, 0),
-        COALESCE(ve.shared_session, 1),
-        COALESCE(ve.map_clipboard, 1),
-        COALESCE(ve.tls_server_name, sp.tls_server_name, ''),
+        vcfg.params_json,
+        vcfg.secret_refs_json,
         COALESCE(tp.transport_priority, 'tcp,quic,relay'),
         COALESCE(tp.quic_enabled, 0),
         COALESCE(tp.nat_mode, 'off'),
@@ -179,7 +141,7 @@ pub(super) const GET_BY_ID_SQL: &str = "SELECT
      LEFT JOIN profile_mosh_ext me ON me.profile_id = p.profile_id
      LEFT JOIN profile_serial_ext sre ON sre.profile_id = p.profile_id
      LEFT JOIN profile_rdp_ext re ON re.profile_id = p.profile_id
-     LEFT JOIN profile_vnc_ext ve ON ve.profile_id = p.profile_id
+     LEFT JOIN profile_vnc_config vcfg ON vcfg.profile_id = p.profile_id
      WHERE n.id = ?1";
 
 pub(super) fn insert_config_node_row(

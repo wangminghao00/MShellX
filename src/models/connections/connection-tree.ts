@@ -4,6 +4,10 @@ import type {
   ConnectionTreeRow,
 } from "@models/connections/connection-types";
 import {
+  createDefaultVncConfig,
+  normalizeVncConfig,
+} from "@models/connections/vnc-params";
+import {
   generateNodeId,
   isConfigNode,
   isFolderNode,
@@ -107,46 +111,10 @@ export function createConfigNode(
     rdpColorDepth: draft.rdpColorDepth,
     rdpAudioMode: draft.rdpAudioMode,
     rdpAdminMode: Boolean(draft.rdpAdminMode),
-    vncLabels: Array.isArray(draft.vncLabels)
-      ? draft.vncLabels
-          .map((label) => normalizeText(label))
-          .filter((label) => label.length > 0)
-      : [],
-    vncAuthMode: draft.vncAuthMode,
-    vncSecurityPolicy: draft.vncSecurityPolicy,
-    vncLaunchWindowMode: draft.vncLaunchWindowMode,
-    vncScalingMode: draft.vncScalingMode,
-    vncScalePercent: Math.max(
-      25,
-      Math.min(300, Math.round(Number(draft.vncScalePercent) || 125)),
-    ),
-    vncPreserveAspectRatio: Boolean(draft.vncPreserveAspectRatio),
-    vncKeyPassthrough: Boolean(draft.vncKeyPassthrough),
-    vncCursorMode: draft.vncCursorMode,
-    vncSessionPreset: draft.vncSessionPreset,
-    vncTargetFps: Math.max(
-      1,
-      Math.min(60, Math.round(Number(draft.vncTargetFps) || 30)),
-    ),
-    vncBandwidthMode: draft.vncBandwidthMode,
-    vncBandwidthLimitKib: Math.max(
-      0,
-      Math.round(Number(draft.vncBandwidthLimitKib) || 0),
-    ),
-    vncPreferredEncoding: draft.vncPreferredEncoding,
-    vncColorLevel: draft.vncColorLevel,
-    vncCompressionLevel: Math.max(
-      0,
-      Math.min(9, Math.round(Number(draft.vncCompressionLevel) || 6)),
-    ),
-    vncQualityLevel: Math.max(
-      0,
-      Math.min(9, Math.round(Number(draft.vncQualityLevel) || 6)),
-    ),
-    vncViewOnly: Boolean(draft.vncViewOnly),
-    vncSharedSession: Boolean(draft.vncSharedSession),
-    vncMapClipboard: Boolean(draft.vncMapClipboard),
-    vncTlsServerName: normalizeText(draft.vncTlsServerName),
+    vnc:
+      draft.protocol === "vnc"
+        ? normalizeVncConfig(draft.vnc)
+        : createDefaultVncConfig(),
     createdAt: now,
     updatedAt: now,
   };
@@ -200,27 +168,7 @@ export function configDraftFromNode(node: Extract<ConnectionNode, { kind: "confi
     rdpColorDepth: node.rdpColorDepth,
     rdpAudioMode: node.rdpAudioMode,
     rdpAdminMode: node.rdpAdminMode,
-    vncLabels: node.vncLabels,
-    vncAuthMode: node.vncAuthMode,
-    vncSecurityPolicy: node.vncSecurityPolicy,
-    vncLaunchWindowMode: node.vncLaunchWindowMode,
-    vncScalingMode: node.vncScalingMode,
-    vncScalePercent: node.vncScalePercent,
-    vncPreserveAspectRatio: node.vncPreserveAspectRatio,
-    vncKeyPassthrough: node.vncKeyPassthrough,
-    vncCursorMode: node.vncCursorMode,
-    vncSessionPreset: node.vncSessionPreset,
-    vncTargetFps: node.vncTargetFps,
-    vncBandwidthMode: node.vncBandwidthMode,
-    vncBandwidthLimitKib: node.vncBandwidthLimitKib,
-    vncPreferredEncoding: node.vncPreferredEncoding,
-    vncColorLevel: node.vncColorLevel,
-    vncCompressionLevel: node.vncCompressionLevel,
-    vncQualityLevel: node.vncQualityLevel,
-    vncViewOnly: node.vncViewOnly,
-    vncSharedSession: node.vncSharedSession,
-    vncMapClipboard: node.vncMapClipboard,
-    vncTlsServerName: node.vncTlsServerName,
+    vnc: normalizeVncConfig(node.vnc),
   };
 }
 

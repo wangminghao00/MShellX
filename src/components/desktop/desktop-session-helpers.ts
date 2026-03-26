@@ -36,6 +36,7 @@ export function getDesktopSessionText(
     resume: t("desktopSessionView.resume"),
     fullscreen: t("desktopSessionView.fullscreen"),
     screenshot: t("desktopSessionView.screenshot"),
+    print: "Print",
     record: t("desktopSessionView.record"),
     stop: t("desktopSessionView.stop"),
     log: t("desktopSessionView.log"),
@@ -43,6 +44,11 @@ export function getDesktopSessionText(
     logDescription: t("desktopSessionView.logDescription"),
     noViewerEvents: t("desktopSessionSidebar.noViewerEvents"),
     waiting: t("desktopSessionView.waiting"),
+    securityAlertUnencrypted: "VNC session is running without TLS protection.",
+    securityAlertIdentityStrict:
+      "VNC identity verification requires trust review before continuing safely.",
+    securityAlertIdentityWarn:
+      "VNC identity validation reported a warning for this session.",
   };
 }
 

@@ -278,8 +278,16 @@ mod tests {
                 relay_endpoint: None,
                 relay_token: None,
             },
+            auth_certificate_path: None,
             view_only: false,
             shared_session: true,
+            accept_bell: true,
+            allow_client_clipboard: true,
+            allow_server_clipboard: true,
+            send_initial_clipboard: false,
+            server_clipboard_grace_time_ms: 1000,
+            auto_reconnect: true,
+            dynamic_resolution: false,
             preferred_encoding: VncPreferredEncoding::Auto,
             color_level: VncColorLevel::Full,
             compression_level: 6,
@@ -290,6 +298,8 @@ mod tests {
             tls_server_name: Some("vnc.example".to_string()),
             proxy: None,
             policy: VncRuntimePolicy::default(),
+            effective_params: std::collections::BTreeMap::new(),
+            resolved_params: std::collections::BTreeMap::new(),
         }
     }
 

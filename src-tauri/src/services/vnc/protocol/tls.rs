@@ -1,5 +1,6 @@
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::client::WebPkiServerVerifier;
+use rustls::pki_types::CertificateDer;
 use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, RootCertStore};
 use sha2::{Digest, Sha256};
@@ -19,6 +20,7 @@ struct ApprovedFingerprintServerCertVerifier {
 pub(super) fn build_tls_connector(
     trust_target: &VncTrustTarget,
     trust_store: &VncTrustStore,
+    auth_certificate_path: Option<&str>,
 ) -> Result<TlsConnector> {
     let mut roots = RootCertStore::empty();
     let certificate_result = rustls_native_certs::load_native_certs();
@@ -28,6 +30,7 @@ pub(super) fn build_tls_connector(
         })?;
     }
     trust_store.append_custom_ca_roots(&mut roots)?;
+    append_session_auth_certificate_roots(&mut roots, auth_certificate_path)?;
     let roots = Arc::new(roots);
     let verifier: Arc<dyn ServerCertVerifier> = Arc::new(ApprovedFingerprintServerCertVerifier {
         inner: WebPkiServerVerifier::builder(roots.clone())
@@ -41,6 +44,38 @@ pub(super) fn build_tls_connector(
         .with_custom_certificate_verifier(verifier)
         .with_no_client_auth();
     Ok(TlsConnector::from(Arc::new(config)))
+}
+
+fn append_session_auth_certificate_roots(
+    roots: &mut RootCertStore,
+    auth_certificate_path: Option<&str>,
+) -> Result<()> {
+    let Some(path) = auth_certificate_path.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(());
+    };
+    let bytes = std::fs::read(path)
+        .map_err(|error| AppError::Other(format!("Read VNC AuthCertificate {path} failed: {error}")))?;
+    let mut reader = std::io::Cursor::new(bytes.as_slice());
+    let parsed_pem = rustls_pemfile::certs(&mut reader)
+        .collect::<std::result::Result<Vec<_>, _>>()
+        .map_err(|error| {
+            AppError::Other(format!("Parse VNC AuthCertificate {path} failed: {error}"))
+        })?;
+
+    let certificates = if parsed_pem.is_empty() {
+        vec![CertificateDer::from(bytes)]
+    } else {
+        parsed_pem
+    };
+
+    for certificate in certificates {
+        roots.add(certificate).map_err(|error| {
+            AppError::Other(format!(
+                "Load VNC AuthCertificate {path} into trust roots failed: {error}"
+            ))
+        })?;
+    }
+    Ok(())
 }
 
 pub(super) fn sha256_fingerprint(bytes: &[u8]) -> String {

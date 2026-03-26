@@ -57,7 +57,14 @@ impl DesktopSessionsApplicationService {
             .connections
             .get_runtime_config(&request.connection_id)?;
         if let Some(password_override) = request.password_override.as_ref() {
-            config.password = password_override.clone();
+            if matches!(config.protocol, ConnectionProtocol::Vnc) {
+                config.vnc.params.insert(
+                    "Password".to_string(),
+                    serde_json::Value::String(password_override.clone()),
+                );
+            } else {
+                config.password = password_override.clone();
+            }
         }
         if config.protocol != request.protocol {
             return Err(AppError::Other(format!(
@@ -89,12 +96,15 @@ impl DesktopSessionsApplicationService {
                     port: config.port as u16,
                     display_name: config.name.clone(),
                     viewer: None,
+                    vnc_params: None,
+                    resolved_vnc_params: None,
                 }
             }
             ConnectionProtocol::Vnc => {
+                let options = VncConnectOptions::from_connection(&config);
                 let info = self
                     .vnc
-                    .connect(app, VncConnectOptions::from_connection(&config))
+                    .connect(app, options.clone())
                     .await?;
                 DesktopSessionDescriptorDto {
                     session_id: info.session_id,
@@ -104,16 +114,36 @@ impl DesktopSessionsApplicationService {
                     port: config.port as u16,
                     display_name: config.name.clone(),
                     viewer: Some(DesktopSessionViewerConfigDto {
-                        launch_window_mode: config.vnc_launch_window_mode.clone(),
-                        scaling_mode: config.vnc_scaling_mode.clone(),
-                        scale_percent: config.vnc_scale_percent.clamp(25, 300) as u16,
-                        preserve_aspect_ratio: config.vnc_preserve_aspect_ratio,
-                        key_passthrough: config.vnc_key_passthrough,
-                        view_only: config.vnc_view_only,
-                        map_clipboard: config.vnc_map_clipboard,
-                        shared_session: config.vnc_shared_session,
-                        cursor_mode: config.vnc_cursor_mode.clone(),
+                        launch_window_mode: options.launch_window_mode.label().to_string(),
+                        scaling_mode: options.scaling_mode.label().to_string(),
+                        scale_percent: options.scale_percent,
+                        preserve_aspect_ratio: options.preserve_aspect_ratio,
+                        key_passthrough: options.key_passthrough,
+                        show_toolbar: options.enable_toolbar,
+                        view_only: options.view_only,
+                        map_clipboard: options.clipboard,
+                        client_clipboard: options.allow_client_clipboard,
+                        server_clipboard: options.allow_server_clipboard,
+                        dynamic_resolution: options.dynamic_resolution,
+                        accept_bell: options.accept_bell,
+                        hide_close_alert: options.hide_close_alert,
+                        password_store_offer: options.password_store_offer,
+                        enable_chat: options.enable_chat,
+                        enable_remote_printing: options.enable_remote_printing,
+                        default_printer_preferred: options.change_server_default_printer,
+                        scale_print_output: options.scale_print_output,
+                        share_files: options.share_files,
+                        use_legacy_file_transfer: options.use_legacy_file_transfer,
+                        allow_recording_control: options.session_record_allow_user_control,
+                        record_all_sessions: options.session_record_all_sessions,
+                        recording_frame_rate: options.session_record_encoding_frame_rate,
+                        recording_storage_folder: options.session_record_storage_folder.clone(),
+                        fetch_dir: options.fetch_dir.clone(),
+                        shared_session: options.shared_session,
+                        cursor_mode: options.cursor_mode.label().to_string(),
                     }),
+                    vnc_params: Some(options.effective_params_json_value()),
+                    resolved_vnc_params: Some(options.resolved_params_json_value()),
                 }
             }
             other => {

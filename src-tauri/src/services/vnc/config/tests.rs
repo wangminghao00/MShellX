@@ -20,9 +20,11 @@ fn sample_request() -> VncSessionRequest {
         port: 5900,
         username: Some("viewer".to_string()),
         password: None,
+        auth_certificate_path: None,
         proxy: None,
         display: DesktopDisplaySize::new(1280, 720),
         launch_window_mode: VncLaunchWindowMode::Normal,
+        full_screen_change_resolution: false,
         scaling_mode: VncScalingMode::Fit,
         scale_percent: 125,
         preserve_aspect_ratio: true,
@@ -43,6 +45,7 @@ fn sample_request() -> VncSessionRequest {
         encryption_policy: VncEncryptionPolicy::ServerChoice,
         tls_mode: VncTlsMode::Auto,
         tls_server_name: None,
+        single_sign_on: false,
         transport_priority: vec!["tcp".to_string(), "quic".to_string(), "relay".to_string()],
         quic_enabled: false,
         nat_mode: "off".to_string(),
@@ -50,6 +53,34 @@ fn sample_request() -> VncSessionRequest {
         turn_servers: Vec::new(),
         relay_endpoint: None,
         relay_token: None,
+        accept_bell: true,
+        allow_client_clipboard: true,
+        allow_server_clipboard: true,
+        send_initial_clipboard: false,
+        server_clipboard_grace_time_ms: 1000,
+        auto_reconnect: true,
+        keep_alive_interval_secs: 30,
+        keep_alive_response_timeout_secs: 30,
+        dynamic_resolution: false,
+        hide_close_alert: false,
+        password_store_offer: true,
+        enable_toolbar: true,
+        enable_chat: true,
+        enable_remote_printing: true,
+        change_server_default_printer: true,
+        scale_print_output: true,
+        share_files: true,
+        use_legacy_file_transfer: false,
+        session_record_allow_user_control: true,
+        session_record_all_sessions: false,
+        session_record_encoding_frame_rate: 20,
+        session_record_storage_folder: None,
+        fetch_dir: None,
+        monitor: None,
+        use_all_monitors: false,
+        full_screen_monitors: Vec::new(),
+        scaling_monitors: Vec::new(),
+        effective_params: std::collections::BTreeMap::new(),
     })
 }
 
@@ -62,6 +93,21 @@ fn view_only_sessions_disable_input_capabilities() {
     assert!(!capabilities.pointer_input);
     assert!(!capabilities.keyboard_input);
     assert!(capabilities.clipboard);
+    assert!(!capabilities.remote_resize);
+}
+
+#[test]
+fn capabilities_reflect_clipboard_direction_and_dynamic_resolution() {
+    let mut request = sample_request();
+    request.allow_client_clipboard = false;
+    request.allow_server_clipboard = false;
+    request.connection.clipboard = false;
+    request.dynamic_resolution = true;
+
+    let capabilities = request.desktop_capabilities();
+
+    assert!(!capabilities.clipboard);
+    assert!(capabilities.remote_resize);
 }
 
 #[test]
@@ -200,8 +246,21 @@ fn runtime_policy_defaults_include_stall_detection_budget() {
     assert!(policy.target_fps > 0);
     assert_eq!(policy.bandwidth_mode, DesktopBandwidthMode::Unlimited);
     assert_eq!(policy.bandwidth_limit_kib, 0);
+    assert!(policy.keepalive_interval.as_secs() > 0);
     assert!(policy.stall_timeout.as_secs() > 0);
     assert!(!policy.reconnect_backoff.is_empty());
+}
+
+#[test]
+fn session_request_tracks_auth_certificate_and_keepalive_budget() {
+    let mut request = sample_request();
+    request.auth_certificate_path = Some("custom-ca.pem".to_string());
+    request.policy.keepalive_interval = std::time::Duration::from_secs(45);
+    request.policy.stall_timeout = std::time::Duration::from_secs(57);
+
+    assert_eq!(request.auth_certificate_path.as_deref(), Some("custom-ca.pem"));
+    assert_eq!(request.policy.keepalive_interval.as_secs(), 45);
+    assert_eq!(request.policy.stall_timeout.as_secs(), 57);
 }
 
 #[test]

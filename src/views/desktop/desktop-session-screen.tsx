@@ -59,7 +59,7 @@ function DesktopSessionScreenContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { t, locale } = useI18n();
-  const { prompt } = useAppDialog();
+  const { confirm, prompt } = useAppDialog();
   const [descriptor, setDescriptor] = useState<DesktopSessionDescriptor | null>(null);
   const [headerSnapshot, setHeaderSnapshot] = useState<DesktopSessionSnapshot | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -86,6 +86,9 @@ function DesktopSessionScreenContent() {
     locale === "en-US" ? "Password" : locale === "zh-TW" ? "密碼" : "密码";
   const retryPasswordLabel =
     locale === "en-US" ? "Retry Password" : locale === "zh-TW" ? "重試密碼" : "重试密码";
+
+  const passwordStoreOffer = descriptor?.viewer?.passwordStoreOffer ?? true;
+  const hideCloseAlert = descriptor?.viewer?.hideCloseAlert ?? false;
 
   const closeWindow = useCallback(async () => {
     if (typeof window === "undefined") {
@@ -147,6 +150,18 @@ function DesktopSessionScreenContent() {
     retryPasswordLabel,
     t,
   ]);
+
+  const confirmCloseDesktopWindow = useCallback(async () => {
+    if (protocol !== "vnc" || hideCloseAlert || !descriptor?.sessionId) {
+      return true;
+    }
+    return confirm({
+      title: "Close VNC Session",
+      message: "Disconnect this VNC session and close the viewer window?",
+      confirmText: "Disconnect",
+      cancelText: "Cancel",
+    });
+  }, [confirm, descriptor?.sessionId, hideCloseAlert, protocol]);
 
   const attemptOpenDesktopSession = useCallback(
     async (passwordOverride?: string | null) => {
@@ -223,6 +238,15 @@ function DesktopSessionScreenContent() {
     setHeaderSnapshot(null);
     await attemptOpenDesktopSession();
   }, [attemptOpenDesktopSession, connectionId, protocol]);
+
+  const disconnectAndCloseWindow = useCallback(async () => {
+    const confirmed = await confirmCloseDesktopWindow();
+    if (!confirmed) {
+      return;
+    }
+    await releaseSession();
+    await closeWindow();
+  }, [closeWindow, confirmCloseDesktopWindow, releaseSession]);
 
   useEffect(() => {
     debugDesktopSession("page-mounted", {
@@ -302,8 +326,11 @@ function DesktopSessionScreenContent() {
         isAuthenticationFailureMessage(snapshot.lastError)
       ) {
         setErrorMessage(snapshot.lastError ?? null);
-        setShowPasswordRetry(true);
-        if (!promptedSessionIdsRef.current.has(descriptor.sessionId)) {
+        setShowPasswordRetry(passwordStoreOffer);
+        if (
+          passwordStoreOffer &&
+          !promptedSessionIdsRef.current.has(descriptor.sessionId)
+        ) {
           promptedSessionIdsRef.current.add(descriptor.sessionId);
           void retryWithPassword(descriptor.sessionId);
         }
@@ -319,7 +346,14 @@ function DesktopSessionScreenContent() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [connectionId, descriptor?.sessionId, protocol, reopenDetachedSession, retryWithPassword]);
+  }, [
+    connectionId,
+    descriptor?.sessionId,
+    passwordStoreOffer,
+    protocol,
+    reopenDetachedSession,
+    retryWithPassword,
+  ]);
 
   const title = useMemo(() => {
     if (descriptor?.displayName) {
@@ -402,6 +436,10 @@ function DesktopSessionScreenContent() {
               return;
             }
             event.preventDefault();
+            const confirmed = await confirmCloseDesktopWindow();
+            if (!confirmed) {
+              return;
+            }
             await releaseSession();
             await closeWindowRef.current?.();
           });
@@ -433,7 +471,7 @@ function DesktopSessionScreenContent() {
       window.removeEventListener("beforeunload", handleBeforeUnload);
       window.removeEventListener("pagehide", handlePageHide);
     };
-  }, [descriptor?.sessionId, releaseSession]);
+  }, [confirmCloseDesktopWindow, descriptor?.sessionId, releaseSession]);
 
   if (!protocol || !connectionId) {
     return renderDesktopFrame(
@@ -509,9 +547,7 @@ function DesktopSessionScreenContent() {
               variant="ghost"
               className="rounded-full px-4"
               onClick={() => {
-                void releaseSession().finally(() => {
-                  void closeWindow();
-                });
+                void disconnectAndCloseWindow();
               }}
             >
               {t("desktopSession.closeWindow")}
@@ -546,6 +582,7 @@ function DesktopSessionScreenContent() {
         sessionId={descriptor.sessionId}
         protocol={protocol}
         viewerConfig={descriptor.viewer ?? null}
+        vncParams={descriptor.vncParams ?? null}
         onReconnect={() => reopenDetachedSession()}
         onDisconnect={() => {
           void releaseSession().finally(() => {

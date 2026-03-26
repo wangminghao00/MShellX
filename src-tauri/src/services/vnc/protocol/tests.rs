@@ -207,7 +207,20 @@ fn key_to_keysym_maps_named_and_ascii_keys() {
 
 #[test]
 fn decode_tight_gradient_decodes_first_row_with_left_prediction() {
-    let rgba = decode_tight_gradient(&[1, 2, 3, 1, 1, 1], 2, 1).expect("gradient should decode");
+    let pixel_format = PixelFormat {
+        bits_per_pixel: 32,
+        depth: 24,
+        big_endian: true,
+        true_color: true,
+        red_max: 255,
+        green_max: 255,
+        blue_max: 255,
+        red_shift: 16,
+        green_shift: 8,
+        blue_shift: 0,
+    };
+    let rgba = decode_tight_gradient(&[1, 2, 3, 1, 1, 1], 2, 1, pixel_format)
+        .expect("gradient should decode");
 
     assert_eq!(rgba, vec![1, 2, 3, 0xFF, 2, 3, 4, 0xFF]);
 }

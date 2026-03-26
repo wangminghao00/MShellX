@@ -1,28 +1,28 @@
 use crate::types::{
-    AuthPolicy, ConnectionProfileDto, ConnectionProtocol, EndpointProfile, MoshProtocolExtension,
-    ProfileCommon, RdpProtocolExtension, RetryPolicy, SecretRefs, SecurityPolicy,
-    SerialProtocolExtension, SshProtocolExtension, TerminalPolicy, TransportPolicy,
-    VncProtocolExtension,
+    normalize_vnc_config, AuthPolicy, ConnectionProfileDto, ConnectionProtocol, EndpointProfile,
+    MoshProtocolExtension, ProfileCommon, RdpProtocolExtension, RetryPolicy, SecretRefs,
+    SecurityPolicy, SerialProtocolExtension, SshProtocolExtension, TerminalPolicy, TransportPolicy,
+    VncConfigDto,
 };
 use crate::types::ProtocolExtension;
 
 pub(super) fn map_profile_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ConnectionProfileDto> {
     let protocol = protocol_from_str(row.get::<_, String>(4)?.as_str())?;
     let extension = match protocol {
-        ConnectionProtocol::Ssh => ProtocolExtension::Ssh(SshProtocolExtension {
+        ConnectionProtocol::Ssh => Some(ProtocolExtension::Ssh(SshProtocolExtension {
             agent_forward: int_to_bool(row.get::<_, i64>(37)?),
             compression: int_to_bool(row.get::<_, i64>(38)?),
             x11_forward: int_to_bool(row.get::<_, i64>(39)?),
-        }),
-        ConnectionProtocol::Mosh => ProtocolExtension::Mosh(MoshProtocolExtension {
+        })),
+        ConnectionProtocol::Mosh => Some(ProtocolExtension::Mosh(MoshProtocolExtension {
             ssh_port: row.get(40)?,
             predict_mode: row.get(41)?,
             server_command: row.get(42)?,
             udp_port_range: row.get(43)?,
-        }),
-        ConnectionProtocol::Telnet => ProtocolExtension::Telnet,
-        ConnectionProtocol::Rlogin => ProtocolExtension::Rlogin,
-        ConnectionProtocol::Serial => ProtocolExtension::Serial(SerialProtocolExtension {
+        })),
+        ConnectionProtocol::Telnet => Some(ProtocolExtension::Telnet),
+        ConnectionProtocol::Rlogin => Some(ProtocolExtension::Rlogin),
+        ConnectionProtocol::Serial => Some(ProtocolExtension::Serial(SerialProtocolExtension {
             data_bits: row.get(44)?,
             stop_bits: row.get(45)?,
             parity: row.get(46)?,
@@ -30,8 +30,8 @@ pub(super) fn map_profile_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Conne
             local_echo: int_to_bool(row.get::<_, i64>(48)?),
             rts_on_connect: int_to_bool(row.get::<_, i64>(49)?),
             dtr_on_connect: int_to_bool(row.get::<_, i64>(50)?),
-        }),
-        ConnectionProtocol::Rdp => ProtocolExtension::Rdp(RdpProtocolExtension {
+        })),
+        ConnectionProtocol::Rdp => Some(ProtocolExtension::Rdp(RdpProtocolExtension {
             resolution: row.get(51)?,
             fullscreen: int_to_bool(row.get::<_, i64>(52)?),
             map_clipboard: int_to_bool(row.get::<_, i64>(53)?),
@@ -41,30 +41,8 @@ pub(super) fn map_profile_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Conne
             color_depth: row.get(57)?,
             audio_mode: row.get(58)?,
             admin_mode: int_to_bool(row.get::<_, i64>(59)?),
-        }),
-        ConnectionProtocol::Vnc => ProtocolExtension::Vnc(VncProtocolExtension {
-            labels: parse_labels_json(row.get(60)?),
-            auth_mode: row.get(61)?,
-            security_policy: row.get(62)?,
-            launch_window_mode: row.get(63)?,
-            scaling_mode: row.get(64)?,
-            scale_percent: row.get(65)?,
-            preserve_aspect_ratio: int_to_bool(row.get::<_, i64>(66)?),
-            key_passthrough: int_to_bool(row.get::<_, i64>(67)?),
-            cursor_mode: row.get(68)?,
-            session_preset: row.get(69)?,
-            target_fps: row.get(70)?,
-            bandwidth_mode: row.get(71)?,
-            bandwidth_limit_kib: row.get(72)?,
-            preferred_encoding: row.get(73)?,
-            color_level: row.get(74)?,
-            compression_level: row.get(75)?,
-            quality_level: row.get(76)?,
-            view_only: int_to_bool(row.get::<_, i64>(77)?),
-            shared_session: int_to_bool(row.get::<_, i64>(78)?),
-            map_clipboard: int_to_bool(row.get::<_, i64>(79)?),
-            tls_server_name: row.get(80)?,
-        }),
+        })),
+        ConnectionProtocol::Vnc => None,
     };
 
     Ok(ConnectionProfileDto {
@@ -120,6 +98,7 @@ pub(super) fn map_profile_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Conne
             relay_token_secret_ref: optional_secret_ref(row.get::<_, String>(26)?),
         },
         extension,
+        vnc: parse_vnc_config(row.get(60)?, row.get(61)?),
         created_at: row.get(5)?,
         updated_at: row.get(6)?,
     })
@@ -134,13 +113,16 @@ fn optional_secret_ref(value: String) -> Option<String> {
     }
 }
 
-fn parse_labels_json(raw: String) -> Vec<String> {
-    let parsed = serde_json::from_str::<Vec<String>>(&raw).unwrap_or_default();
-    parsed
-        .into_iter()
-        .map(|label| label.trim().to_string())
-        .filter(|label| !label.is_empty())
-        .collect()
+fn parse_vnc_config(params_json: Option<String>, secret_refs_json: Option<String>) -> VncConfigDto {
+    let params = params_json
+        .as_deref()
+        .and_then(|value| serde_json::from_str(value).ok())
+        .unwrap_or_default();
+    let secret_refs = secret_refs_json
+        .as_deref()
+        .and_then(|value| serde_json::from_str(value).ok())
+        .unwrap_or_default();
+    normalize_vnc_config(VncConfigDto { params, secret_refs })
 }
 
 fn protocol_from_str(value: &str) -> rusqlite::Result<ConnectionProtocol> {

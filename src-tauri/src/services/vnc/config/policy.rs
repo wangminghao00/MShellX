@@ -8,6 +8,7 @@ pub struct VncRuntimePolicy {
     pub target_fps: u16,
     pub bandwidth_mode: DesktopBandwidthMode,
     pub bandwidth_limit_kib: u32,
+    pub keepalive_interval: Duration,
     pub stall_timeout: Duration,
     pub reconnect_backoff: Vec<Duration>,
 }
@@ -29,8 +30,12 @@ impl VncRuntimePolicy {
         DesktopBandwidthMode::Unlimited
     }
 
+    pub fn default_keepalive_interval() -> Duration {
+        Duration::from_secs(30)
+    }
+
     pub fn default_stall_timeout() -> Duration {
-        Duration::from_secs(45)
+        Duration::from_secs(60)
     }
 
     pub fn default_reconnect_backoff() -> Vec<Duration> {
@@ -51,6 +56,7 @@ impl Default for VncRuntimePolicy {
             target_fps: Self::default_target_fps(),
             bandwidth_mode: Self::default_bandwidth_mode(),
             bandwidth_limit_kib: Self::default_bandwidth_limit_kib(),
+            keepalive_interval: Self::default_keepalive_interval(),
             stall_timeout: Self::default_stall_timeout(),
             reconnect_backoff: Self::default_reconnect_backoff(),
         }

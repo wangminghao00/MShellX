@@ -67,6 +67,8 @@ impl RdpClient {
                 bandwidth_limit_kib: 0,
                 username: Some(options.username),
                 security: None,
+                vnc_params: None,
+                resolved_vnc_params: None,
             },
             state: DesktopConnectionState::Connecting,
             capabilities: build_capabilities(

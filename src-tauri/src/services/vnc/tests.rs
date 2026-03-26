@@ -58,7 +58,7 @@ fn target_fps_period_is_clamped_into_safe_range() {
 
 #[test]
 fn bandwidth_limiter_allows_unlimited_mode() {
-    let mut limiter = BandwidthLimiter::new(DesktopBandwidthMode::Unlimited, 0);
+    let mut limiter = BandwidthLimiter::new(DesktopBandwidthMode::Unlimited, 0, 30);
     assert!(limiter.can_request_frame());
     limiter.consume(10_000_000);
     assert!(limiter.can_request_frame());
@@ -66,7 +66,7 @@ fn bandwidth_limiter_allows_unlimited_mode() {
 
 #[test]
 fn bandwidth_limiter_blocks_after_budget_is_consumed() {
-    let mut limiter = BandwidthLimiter::new(DesktopBandwidthMode::Manual, 1);
+    let mut limiter = BandwidthLimiter::new(DesktopBandwidthMode::Manual, 1, 30);
     assert!(limiter.can_request_frame());
     limiter.consume(10_000);
     assert!(!limiter.can_request_frame());
@@ -76,11 +76,33 @@ fn bandwidth_limiter_blocks_after_budget_is_consumed() {
 
 #[test]
 fn bandwidth_limiter_auto_mode_starts_with_safe_budget() {
-    let mut limiter = BandwidthLimiter::new(DesktopBandwidthMode::Auto, 0);
+    let mut limiter = BandwidthLimiter::new(DesktopBandwidthMode::Auto, 0, 30);
     assert!(limiter.can_request_frame());
     assert!(
         limiter.effective_limit_bytes_per_sec() >= u64::from(AUTO_BANDWIDTH_MIN_KIB_PER_SEC) * 1024
     );
+}
+
+#[test]
+fn bandwidth_limiter_uses_target_fps_credit_in_manual_mode() {
+    let mut limiter = BandwidthLimiter::new(DesktopBandwidthMode::Manual, 2048, 30);
+    let credit = limiter.minimum_request_credit_for_test();
+
+    assert!(credit < 128 * 1024);
+
+    limiter.consume(limiter.effective_limit_bytes_per_sec().saturating_sub(credit));
+    assert!(limiter.can_request_frame());
+}
+
+#[test]
+fn bandwidth_limiter_uses_target_fps_credit_in_auto_mode() {
+    let mut limiter = BandwidthLimiter::new(DesktopBandwidthMode::Auto, 0, 30);
+    let credit = limiter.minimum_request_credit_for_test();
+
+    assert!(credit < 128 * 1024);
+
+    limiter.consume(limiter.effective_limit_bytes_per_sec().saturating_sub(credit));
+    assert!(limiter.can_request_frame());
 }
 
 #[test]
@@ -102,6 +124,7 @@ fn connect_status_mentions_proxy_path() {
         port: 5902,
         username: Some("operator".to_string()),
         password: None,
+        auth_certificate_path: None,
         proxy: Some(DesktopProxyOptions {
             proxy_type: DesktopProxyType::Http,
             host: "127.0.0.1".to_string(),
@@ -111,6 +134,7 @@ fn connect_status_mentions_proxy_path() {
         }),
         display: DesktopDisplaySize::new(1280, 720),
         launch_window_mode: VncLaunchWindowMode::Normal,
+        full_screen_change_resolution: false,
         scaling_mode: VncScalingMode::Fit,
         scale_percent: 125,
         preserve_aspect_ratio: true,
@@ -131,6 +155,7 @@ fn connect_status_mentions_proxy_path() {
         encryption_policy: VncEncryptionPolicy::ServerChoice,
         tls_mode: VncTlsMode::Auto,
         tls_server_name: None,
+        single_sign_on: false,
         transport_priority: vec!["tcp".to_string(), "quic".to_string(), "relay".to_string()],
         quic_enabled: false,
         nat_mode: "off".to_string(),
@@ -138,6 +163,34 @@ fn connect_status_mentions_proxy_path() {
         turn_servers: Vec::new(),
         relay_endpoint: None,
         relay_token: None,
+        accept_bell: true,
+        allow_client_clipboard: true,
+        allow_server_clipboard: true,
+        send_initial_clipboard: false,
+        server_clipboard_grace_time_ms: 1000,
+        auto_reconnect: true,
+        keep_alive_interval_secs: 30,
+        keep_alive_response_timeout_secs: 30,
+        dynamic_resolution: false,
+        hide_close_alert: false,
+        password_store_offer: true,
+        enable_toolbar: true,
+        enable_chat: true,
+        enable_remote_printing: true,
+        change_server_default_printer: true,
+        scale_print_output: true,
+        share_files: true,
+        use_legacy_file_transfer: false,
+        session_record_allow_user_control: true,
+        session_record_all_sessions: false,
+        session_record_encoding_frame_rate: 20,
+        session_record_storage_folder: None,
+        fetch_dir: None,
+        monitor: None,
+        use_all_monitors: false,
+        full_screen_monitors: Vec::new(),
+        scaling_monitors: Vec::new(),
+        effective_params: std::collections::BTreeMap::new(),
     });
 
     assert_eq!(
