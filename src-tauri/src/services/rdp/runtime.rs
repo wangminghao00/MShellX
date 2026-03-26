@@ -1,6 +1,3 @@
-#[path = "runtime_placeholder.rs"]
-mod runtime_placeholder;
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,7 +13,6 @@ use crate::protocols::shared::desktop::{
     DesktopViewerControlEventV2,
 };
 
-pub(crate) use self::runtime_placeholder::emit_runtime_frame;
 use super::local_runtime::{RdpLocalRuntimeCommand, RdpLocalRuntimeEvent, RdpLocalRuntimeSender};
 use super::probe::{probe_rdp, RdpProbeResult};
 use super::RdpClient;

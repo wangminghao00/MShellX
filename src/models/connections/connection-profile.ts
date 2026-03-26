@@ -92,13 +92,23 @@ export type RdpProtocolExtension = {
   adminMode: boolean;
 };
 
+export type WebrtcProtocolExtension = {
+  displayServer: string;
+  captureSource: string;
+  videoCodec: string;
+  transport: string;
+  wsPath: string;
+  accessTokenSecretRef?: string | null;
+};
+
 export type ProtocolExtension =
   | ({ protocol: "ssh" } & SshProtocolExtension)
   | ({ protocol: "mosh" } & MoshProtocolExtension)
   | { protocol: "telnet" }
   | { protocol: "rlogin" }
   | ({ protocol: "serial" } & SerialProtocolExtension)
-  | ({ protocol: "rdp" } & RdpProtocolExtension);
+  | ({ protocol: "rdp" } & RdpProtocolExtension)
+  | ({ protocol: "webrtc" } & WebrtcProtocolExtension);
 
 export type ConnectionProfile = {
   profileId: string;
@@ -124,4 +134,5 @@ export type ProfileSecretPayload = {
   privateKeyPassphrase?: string;
   proxyPassword?: string;
   relayToken?: string;
+  webrtcAccessToken?: string;
 };

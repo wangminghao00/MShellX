@@ -91,6 +91,9 @@ impl VncClient {
                 route_kind: Some(route_kind(&request)),
                 ..DesktopTransportStats::default()
             },
+            negotiated_security: None,
+            channel_states: vec![],
+            surface_generation: 0,
             last_frame_seq: 0,
             last_frame_at: 0,
             last_error: None,

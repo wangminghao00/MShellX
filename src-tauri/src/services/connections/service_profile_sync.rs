@@ -49,7 +49,10 @@ impl ConnectionService {
                     profile_id,
                     config.host,
                     config.port,
-                    if matches!(config.protocol, ConnectionProtocol::Vnc) {
+                    if matches!(
+                        config.protocol,
+                        ConnectionProtocol::Vnc | ConnectionProtocol::Webrtc
+                    ) {
                         String::new()
                     } else {
                         config.username.clone()
@@ -63,6 +66,7 @@ impl ConnectionService {
             let private_key_passphrase_ref = format!("{profile_id}:private_key_passphrase");
             let proxy_password_ref = format!("{profile_id}:proxy_password");
             let relay_token_ref = format!("{profile_id}:relay_token");
+            let webrtc_access_token_ref = format!("{profile_id}:webrtc_access_token");
 
             db::tx_execute(
                 tx,
@@ -116,7 +120,10 @@ impl ConnectionService {
                     tls_server_name = excluded.tls_server_name",
                 params![
                     profile_id,
-                    bool_to_int(if matches!(config.protocol, ConnectionProtocol::Vnc) {
+                    bool_to_int(if matches!(
+                        config.protocol,
+                        ConnectionProtocol::Vnc | ConnectionProtocol::Webrtc
+                    ) {
                         false
                     } else {
                         config.ssh_strict_host_key
@@ -184,6 +191,11 @@ impl ConnectionService {
             db::tx_execute(
                 tx,
                 "DELETE FROM profile_vnc_config WHERE profile_id = ?1",
+                params![profile_id.clone()],
+            )?;
+            db::tx_execute(
+                tx,
+                "DELETE FROM profile_webrtc_ext WHERE profile_id = ?1",
                 params![profile_id.clone()],
             )?;
 
@@ -296,6 +308,23 @@ impl ConnectionService {
                         ],
                     )?;
                 }
+                ConnectionProtocol::Webrtc => {
+                    db::tx_execute(
+                        tx,
+                        "INSERT INTO profile_webrtc_ext (
+                           profile_id, display_server, capture_source, video_codec, transport, ws_path, access_token_secret_ref
+                         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                        params![
+                            profile_id,
+                            config.webrtc_display_server,
+                            config.webrtc_capture_source,
+                            config.webrtc_video_codec,
+                            config.webrtc_transport,
+                            config.webrtc_ws_path,
+                            webrtc_access_token_ref,
+                        ],
+                    )?;
+                }
                 ConnectionProtocol::Telnet | ConnectionProtocol::Rlogin => {}
             }
 
@@ -309,6 +338,12 @@ impl ConnectionService {
             )?;
             upsert_secret_tx(tx, &proxy_password_ref, &config.proxy_password, now)?;
             upsert_secret_tx(tx, &relay_token_ref, &config.relay_token, now)?;
+            upsert_secret_tx(
+                tx,
+                &webrtc_access_token_ref,
+                &config.webrtc_access_token,
+                now,
+            )?;
 
             Ok(())
         })
@@ -340,5 +375,6 @@ fn protocol_to_str(protocol: ConnectionProtocol) -> &'static str {
         ConnectionProtocol::Serial => "serial",
         ConnectionProtocol::Rdp => "rdp",
         ConnectionProtocol::Vnc => "vnc",
+        ConnectionProtocol::Webrtc => "webrtc",
     }
 }

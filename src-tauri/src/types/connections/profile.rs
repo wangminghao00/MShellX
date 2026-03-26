@@ -123,6 +123,17 @@ pub struct RdpProtocolExtension {
     pub admin_mode: bool,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct WebrtcProtocolExtension {
+    pub display_server: String,
+    pub capture_source: String,
+    pub video_codec: String,
+    pub transport: String,
+    pub ws_path: String,
+    pub access_token_secret_ref: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(
     tag = "protocol",
@@ -136,6 +147,7 @@ pub enum ProtocolExtension {
     Rlogin,
     Serial(SerialProtocolExtension),
     Rdp(RdpProtocolExtension),
+    Webrtc(WebrtcProtocolExtension),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

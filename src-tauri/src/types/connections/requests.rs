@@ -44,6 +44,7 @@ pub struct ProfileSecretPayloadDto {
     pub private_key_passphrase: Option<String>,
     pub proxy_password: Option<String>,
     pub relay_token: Option<String>,
+    pub webrtc_access_token: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

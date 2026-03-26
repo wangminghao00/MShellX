@@ -131,6 +131,13 @@ export function DesktopSessionSidebar({
   const hasVncDiagnostics = Boolean(
     snapshot?.metadata.vncParams || snapshot?.metadata.resolvedVncParams,
   );
+  const hasSecurityDiagnostics = Boolean(
+    snapshot?.metadata.security ||
+      snapshot?.negotiatedSecurity ||
+      snapshot?.channelStates.length ||
+      snapshot?.routeState.kind ||
+      snapshot?.routeState.label,
+  );
   const sectionClass = singleCard
     ? "border-b border-[color:color-mix(in_srgb,var(--theme-border-primary)_82%,transparent)] pb-5 last:border-b-0 last:pb-0"
     : "rounded-3xl border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_88%,transparent)] p-4";
@@ -347,6 +354,41 @@ export function DesktopSessionSidebar({
               <pre className="overflow-auto rounded-2xl border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_78%,transparent)] p-3 text-xs leading-5 text-[color:var(--theme-text-secondary)]">
                 {formatJsonBlock(snapshot?.metadata.resolvedVncParams ?? null)}
               </pre>
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      {hasSecurityDiagnostics ? (
+        <section className={cn(sectionClass, singleCard ? "mt-5" : "")}>
+          <div className={cn(sectionTitleClass, singleCard ? "" : "mb-3")}>
+            {t("desktopSessionSidebar.security")}
+          </div>
+          <div className="grid gap-2 text-sm text-[color:var(--theme-text-secondary)]">
+            <div>
+              {t("desktopSessionSidebar.negotiatedSecurity")}: {snapshot?.negotiatedSecurity ?? snapshot?.metadata.security?.securityLabel ?? "--"}
+            </div>
+            <div>
+              {t("desktopSessionSidebar.transportLabel")}: {snapshot?.metadata.security?.transport ?? "--"}
+            </div>
+            <div>
+              {t("desktopSessionSidebar.validation")}: {snapshot?.metadata.security?.tlsValidation ?? "--"}
+            </div>
+            <div>
+              {t("desktopSessionSidebar.route")}: {snapshot?.routeState.label ?? "--"}
+            </div>
+            <div>
+              {t("desktopSessionSidebar.routeState")}: {snapshot?.routeState.kind ?? "--"} / {snapshot?.routeState.switchCount ?? 0}
+            </div>
+            <div>
+              {t("desktopSessionSidebar.surfaceGeneration")}: {snapshot?.surfaceGeneration ?? 0}
+            </div>
+            <div className="break-all">
+              {t("desktopSessionSidebar.channels")}: {snapshot?.channelStates.length
+                ? snapshot.channelStates
+                    .map((channel) => `${channel.name}:${channel.ready ? "ready" : channel.enabled ? "pending" : "off"}`)
+                    .join(", ")
+                : "--"}
             </div>
           </div>
         </section>

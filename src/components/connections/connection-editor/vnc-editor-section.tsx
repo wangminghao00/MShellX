@@ -30,6 +30,7 @@ const SECTION_MAP: Record<SectionId, string | null> = {
   terminal: null,
   proxy: null,
   rdp: null,
+  webrtc: null,
   vnc: null,
   vncGeneral: "general",
   vncSecurity: "security",

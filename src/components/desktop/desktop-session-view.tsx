@@ -599,7 +599,7 @@ export function DesktopSessionView({
       });
       coordinator = new VncStandaloneRenderCoordinator(renderer, () => {
         const recoveryMessage =
-          "VNC viewer backlog overflowed; requesting a full refresh to recover the framebuffer.";
+          "Desktop viewer backlog overflowed; requesting a full refresh to recover the framebuffer.";
         queueMicrotask(() => {
           setStatusMessage(recoveryMessage);
           pushEventLog(recoveryMessage);

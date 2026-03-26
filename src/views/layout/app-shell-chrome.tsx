@@ -16,7 +16,7 @@ function isDesktopRoute(pathname: string | null | undefined) {
 
 function buildDesktopRoute(context: {
   connectionId: string;
-  protocol: "rdp" | "vnc";
+  protocol: "rdp" | "vnc" | "webrtc";
 }) {
   const query = new URLSearchParams({
     connectionId: context.connectionId,

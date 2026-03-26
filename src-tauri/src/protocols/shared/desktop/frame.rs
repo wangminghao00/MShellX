@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-pub const DESKTOP_FRAME_RECORD_VERSION: u8 = 2;
+pub const DESKTOP_FRAME_RECORD_VERSION: u8 = 3;
+const DESKTOP_FRAME_HEADER_LEN: usize = 22;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -18,6 +19,43 @@ pub struct DesktopFramePatchRecordV2 {
     pub width: u16,
     pub height: u16,
     pub rgba: Vec<u8>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct DesktopFramePatchRef<'a> {
+    pub x: u16,
+    pub y: u16,
+    pub width: u16,
+    pub height: u16,
+    pub rgba: &'a [u8],
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum DesktopFrameRecordRef<'a> {
+    SurfaceReset {
+        width: u16,
+        height: u16,
+    },
+    FullFrame {
+        width: u16,
+        height: u16,
+        rgba: &'a [u8],
+    },
+    PatchBatch {
+        surface_width: u16,
+        surface_height: u16,
+        patches: &'a [DesktopFramePatchRef<'a>],
+    },
+    CursorShape {
+        x: u16,
+        y: u16,
+        hotspot_x: u16,
+        hotspot_y: u16,
+        width: u16,
+        height: u16,
+        visible: bool,
+        rgba: &'a [u8],
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -62,19 +100,26 @@ impl DesktopFrameRecordV2 {
     #[must_use]
     pub fn encoded_len(&self) -> usize {
         match self {
-            Self::SurfaceReset { .. } => 6,
-            Self::FullFrame { rgba, .. } => 10 + rgba.len(),
+            Self::SurfaceReset { .. } => DESKTOP_FRAME_HEADER_LEN + 4,
+            Self::FullFrame { rgba, .. } => DESKTOP_FRAME_HEADER_LEN + 8 + rgba.len(),
             Self::PatchBatch { patches, .. } => {
-                8 + patches
+                DESKTOP_FRAME_HEADER_LEN
+                    + 6
+                    + patches
                     .iter()
                     .map(|patch| 12 + patch.rgba.len())
                     .sum::<usize>()
             }
-            Self::CursorShape { rgba, .. } => 19 + rgba.len(),
+            Self::CursorShape { rgba, .. } => DESKTOP_FRAME_HEADER_LEN + 17 + rgba.len(),
         }
     }
 
-    pub fn encode_into(&self, bytes: &mut [u8]) -> usize {
+    pub fn encode_into_with_header(
+        &self,
+        bytes: &mut [u8],
+        sequence: u64,
+        surface_generation: u64,
+    ) -> usize {
         let expected_len = self.encoded_len();
         assert!(
             bytes.len() >= expected_len,
@@ -85,11 +130,14 @@ impl DesktopFrameRecordV2 {
         let mut offset = 0;
         bytes[offset] = DESKTOP_FRAME_RECORD_VERSION;
         offset += 1;
+        offset = write_u64(bytes, offset, sequence);
+        offset = write_u64(bytes, offset, surface_generation);
+        bytes[offset] = self.kind_code();
+        offset += 1;
+        offset = write_u32(bytes, offset, self.payload_len() as u32);
 
         match self {
             Self::SurfaceReset { width, height } => {
-                bytes[offset] = 1;
-                offset += 1;
                 offset = write_u16(bytes, offset, *width);
                 offset = write_u16(bytes, offset, *height);
             }
@@ -98,8 +146,6 @@ impl DesktopFrameRecordV2 {
                 height,
                 rgba,
             } => {
-                bytes[offset] = 2;
-                offset += 1;
                 offset = write_u16(bytes, offset, *width);
                 offset = write_u16(bytes, offset, *height);
                 offset = write_u32(bytes, offset, rgba.len() as u32);
@@ -111,8 +157,6 @@ impl DesktopFrameRecordV2 {
                 surface_height,
                 patches,
             } => {
-                bytes[offset] = 3;
-                offset += 1;
                 offset = write_u16(bytes, offset, *surface_width);
                 offset = write_u16(bytes, offset, *surface_height);
                 offset = write_u16(bytes, offset, patches.len() as u16);
@@ -136,8 +180,6 @@ impl DesktopFrameRecordV2 {
                 visible,
                 rgba,
             } => {
-                bytes[offset] = 4;
-                offset += 1;
                 offset = write_u16(bytes, offset, *x);
                 offset = write_u16(bytes, offset, *y);
                 offset = write_u16(bytes, offset, *hotspot_x);
@@ -156,17 +198,193 @@ impl DesktopFrameRecordV2 {
     }
 
     #[must_use]
-    pub fn encode(&self) -> Vec<u8> {
+    pub fn encode(&self, sequence: u64, surface_generation: u64) -> Vec<u8> {
         let mut bytes = vec![0_u8; self.encoded_len()];
-        let written = self.encode_into(&mut bytes);
+        let written = self.encode_into_with_header(&mut bytes, sequence, surface_generation);
         debug_assert_eq!(written, bytes.len());
         bytes
+    }
+
+    fn kind_code(&self) -> u8 {
+        match self {
+            Self::SurfaceReset { .. } => 1,
+            Self::FullFrame { .. } => 2,
+            Self::PatchBatch { .. } => 3,
+            Self::CursorShape { .. } => 4,
+        }
+    }
+
+    fn payload_len(&self) -> usize {
+        match self {
+            Self::SurfaceReset { .. } => 4,
+            Self::FullFrame { rgba, .. } => 8 + rgba.len(),
+            Self::PatchBatch { patches, .. } => {
+                6 + patches
+                    .iter()
+                    .map(|patch| 12 + patch.rgba.len())
+                    .sum::<usize>()
+            }
+            Self::CursorShape { rgba, .. } => 17 + rgba.len(),
+        }
+    }
+}
+
+impl DesktopFramePatchRecordV2 {
+    #[must_use]
+    pub fn as_ref(&self) -> DesktopFramePatchRef<'_> {
+        DesktopFramePatchRef {
+            x: self.x,
+            y: self.y,
+            width: self.width,
+            height: self.height,
+            rgba: &self.rgba,
+        }
+    }
+}
+
+impl<'a> DesktopFrameRecordRef<'a> {
+    #[must_use]
+    pub fn kind(&self) -> DesktopFrameRecordKindV2 {
+        match self {
+            Self::SurfaceReset { .. } => DesktopFrameRecordKindV2::SurfaceReset,
+            Self::FullFrame { .. } => DesktopFrameRecordKindV2::FullFrame,
+            Self::PatchBatch { .. } => DesktopFrameRecordKindV2::PatchBatch,
+            Self::CursorShape { .. } => DesktopFrameRecordKindV2::CursorShape,
+        }
+    }
+
+    #[must_use]
+    pub fn encoded_len(&self) -> usize {
+        match self {
+            Self::SurfaceReset { .. } => DESKTOP_FRAME_HEADER_LEN + 4,
+            Self::FullFrame { rgba, .. } => DESKTOP_FRAME_HEADER_LEN + 8 + rgba.len(),
+            Self::PatchBatch { patches, .. } => {
+                DESKTOP_FRAME_HEADER_LEN
+                    + 6
+                    + patches
+                        .iter()
+                        .map(|patch| 12 + patch.rgba.len())
+                        .sum::<usize>()
+            }
+            Self::CursorShape { rgba, .. } => DESKTOP_FRAME_HEADER_LEN + 17 + rgba.len(),
+        }
+    }
+
+    pub fn encode_into(
+        &self,
+        bytes: &mut [u8],
+        sequence: u64,
+        surface_generation: u64,
+    ) -> usize {
+        let expected_len = self.encoded_len();
+        assert!(
+            bytes.len() >= expected_len,
+            "DesktopFrameRecordRef::encode_into buffer too small: {} < {}",
+            bytes.len(),
+            expected_len
+        );
+        let mut offset = 0;
+        bytes[offset] = DESKTOP_FRAME_RECORD_VERSION;
+        offset += 1;
+        offset = write_u64(bytes, offset, sequence);
+        offset = write_u64(bytes, offset, surface_generation);
+        bytes[offset] = self.kind_code();
+        offset += 1;
+        offset = write_u32(bytes, offset, self.payload_len() as u32);
+
+        match self {
+            Self::SurfaceReset { width, height } => {
+                offset = write_u16(bytes, offset, *width);
+                offset = write_u16(bytes, offset, *height);
+            }
+            Self::FullFrame {
+                width,
+                height,
+                rgba,
+            } => {
+                offset = write_u16(bytes, offset, *width);
+                offset = write_u16(bytes, offset, *height);
+                offset = write_u32(bytes, offset, rgba.len() as u32);
+                bytes[offset..offset + rgba.len()].copy_from_slice(rgba);
+                offset += rgba.len();
+            }
+            Self::PatchBatch {
+                surface_width,
+                surface_height,
+                patches,
+            } => {
+                offset = write_u16(bytes, offset, *surface_width);
+                offset = write_u16(bytes, offset, *surface_height);
+                offset = write_u16(bytes, offset, patches.len() as u16);
+                for patch in *patches {
+                    offset = write_u16(bytes, offset, patch.x);
+                    offset = write_u16(bytes, offset, patch.y);
+                    offset = write_u16(bytes, offset, patch.width);
+                    offset = write_u16(bytes, offset, patch.height);
+                    offset = write_u32(bytes, offset, patch.rgba.len() as u32);
+                    bytes[offset..offset + patch.rgba.len()].copy_from_slice(patch.rgba);
+                    offset += patch.rgba.len();
+                }
+            }
+            Self::CursorShape {
+                x,
+                y,
+                hotspot_x,
+                hotspot_y,
+                width,
+                height,
+                visible,
+                rgba,
+            } => {
+                offset = write_u16(bytes, offset, *x);
+                offset = write_u16(bytes, offset, *y);
+                offset = write_u16(bytes, offset, *hotspot_x);
+                offset = write_u16(bytes, offset, *hotspot_y);
+                offset = write_u16(bytes, offset, *width);
+                offset = write_u16(bytes, offset, *height);
+                bytes[offset] = u8::from(*visible);
+                offset += 1;
+                offset = write_u32(bytes, offset, rgba.len() as u32);
+                bytes[offset..offset + rgba.len()].copy_from_slice(rgba);
+                offset += rgba.len();
+            }
+        }
+
+        offset
+    }
+
+    fn kind_code(&self) -> u8 {
+        match self {
+            Self::SurfaceReset { .. } => 1,
+            Self::FullFrame { .. } => 2,
+            Self::PatchBatch { .. } => 3,
+            Self::CursorShape { .. } => 4,
+        }
+    }
+
+    fn payload_len(&self) -> usize {
+        match self {
+            Self::SurfaceReset { .. } => 4,
+            Self::FullFrame { rgba, .. } => 8 + rgba.len(),
+            Self::PatchBatch { patches, .. } => {
+                6 + patches
+                    .iter()
+                    .map(|patch| 12 + patch.rgba.len())
+                    .sum::<usize>()
+            }
+            Self::CursorShape { rgba, .. } => 17 + rgba.len(),
+        }
     }
 }
 
 fn write_u16(bytes: &mut [u8], offset: usize, value: u16) -> usize {
     bytes[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
     offset + 2
+}
+
+fn write_u64(bytes: &mut [u8], offset: usize, value: u64) -> usize {
+    bytes[offset..offset + 8].copy_from_slice(&value.to_le_bytes());
+    offset + 8
 }
 
 fn write_u32(bytes: &mut [u8], offset: usize, value: u32) -> usize {
@@ -188,11 +406,16 @@ mod tests {
             height: 1080,
         };
 
+        let encoded = record.encode(7, 3);
+
         assert_eq!(record.kind(), DesktopFrameRecordKindV2::SurfaceReset);
-        assert_eq!(
-            record.encode(),
-            vec![DESKTOP_FRAME_RECORD_VERSION, 1, 0x80, 0x07, 0x38, 0x04,]
-        );
+        assert_eq!(encoded[0], DESKTOP_FRAME_RECORD_VERSION);
+        assert_eq!(u64::from_le_bytes(encoded[1..9].try_into().unwrap()), 7);
+        assert_eq!(u64::from_le_bytes(encoded[9..17].try_into().unwrap()), 3);
+        assert_eq!(encoded[17], 1);
+        assert_eq!(u32::from_le_bytes(encoded[18..22].try_into().unwrap()), 4);
+        assert_eq!(u16::from_le_bytes(encoded[22..24].try_into().unwrap()), 1920);
+        assert_eq!(u16::from_le_bytes(encoded[24..26].try_into().unwrap()), 1080);
     }
 
     #[test]
@@ -209,40 +432,16 @@ mod tests {
             }],
         };
 
+        let encoded = record.encode(2, 9);
+
         assert_eq!(record.kind(), DesktopFrameRecordKindV2::PatchBatch);
-        assert_eq!(
-            record.encode(),
-            vec![
-                DESKTOP_FRAME_RECORD_VERSION,
-                3,
-                4,
-                0,
-                3,
-                0,
-                1,
-                0,
-                1,
-                0,
-                2,
-                0,
-                2,
-                0,
-                1,
-                0,
-                8,
-                0,
-                0,
-                0,
-                1,
-                2,
-                3,
-                4,
-                5,
-                6,
-                7,
-                8,
-            ]
-        );
+        assert_eq!(encoded[0], DESKTOP_FRAME_RECORD_VERSION);
+        assert_eq!(u64::from_le_bytes(encoded[1..9].try_into().unwrap()), 2);
+        assert_eq!(u64::from_le_bytes(encoded[9..17].try_into().unwrap()), 9);
+        assert_eq!(encoded[17], 3);
+        assert_eq!(u16::from_le_bytes(encoded[22..24].try_into().unwrap()), 4);
+        assert_eq!(u16::from_le_bytes(encoded[24..26].try_into().unwrap()), 3);
+        assert_eq!(u16::from_le_bytes(encoded[26..28].try_into().unwrap()), 1);
     }
 
     #[test]
@@ -258,35 +457,18 @@ mod tests {
             rgba: vec![9, 8, 7, 6],
         };
 
+        let encoded = record.encode(5, 11);
+
         assert_eq!(record.kind(), DesktopFrameRecordKindV2::CursorShape);
-        assert_eq!(
-            record.encode(),
-            vec![
-                DESKTOP_FRAME_RECORD_VERSION,
-                4,
-                12,
-                0,
-                34,
-                0,
-                1,
-                0,
-                2,
-                0,
-                3,
-                0,
-                4,
-                0,
-                1,
-                4,
-                0,
-                0,
-                0,
-                9,
-                8,
-                7,
-                6,
-            ]
-        );
+        assert_eq!(encoded[0], DESKTOP_FRAME_RECORD_VERSION);
+        assert_eq!(u64::from_le_bytes(encoded[1..9].try_into().unwrap()), 5);
+        assert_eq!(u64::from_le_bytes(encoded[9..17].try_into().unwrap()), 11);
+        assert_eq!(encoded[17], 4);
+        assert_eq!(u16::from_le_bytes(encoded[22..24].try_into().unwrap()), 12);
+        assert_eq!(u16::from_le_bytes(encoded[24..26].try_into().unwrap()), 34);
+        assert_eq!(u16::from_le_bytes(encoded[30..32].try_into().unwrap()), 3);
+        assert_eq!(u16::from_le_bytes(encoded[32..34].try_into().unwrap()), 4);
+        assert_eq!(encoded[34], 1);
     }
 
     #[test]
@@ -297,9 +479,9 @@ mod tests {
             rgba: vec![1, 2, 3, 4, 5, 6, 7, 8],
         };
 
-        let encoded = record.encode();
+        let encoded = record.encode(13, 21);
         let mut reused = vec![0_u8; record.encoded_len()];
-        let written = record.encode_into(&mut reused);
+        let written = record.encode_into_with_header(&mut reused, 13, 21);
 
         assert_eq!(written, encoded.len());
         assert_eq!(reused, encoded);

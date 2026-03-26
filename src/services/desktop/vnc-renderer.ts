@@ -251,6 +251,8 @@ export class VncStandaloneRenderCoordinator {
   private cursorListener: ((cursor: DesktopCursorShapeRecordV2) => void) | null = null;
   private awaitingRecoveryAnchor = false;
   private recoveryNoticeEmitted = false;
+  private lastSequence = 0;
+  private lastSurfaceGeneration = 0;
 
   constructor(
     private readonly renderer: VncStandaloneRenderer,
@@ -259,6 +261,35 @@ export class VncStandaloneRenderCoordinator {
 
   enqueueBytes(buffer: ArrayBuffer) {
     const record = parseDesktopFrameRecordV2(buffer);
+    if (record.surfaceGeneration < this.lastSurfaceGeneration) {
+      this.droppedRecords += 1;
+      return;
+    }
+    if (record.surfaceGeneration > this.lastSurfaceGeneration) {
+      this.queue = this.queue.filter((queued) => queued.kind === "cursor-shape");
+      this.awaitingRecoveryAnchor = false;
+      this.recoveryNoticeEmitted = false;
+      this.lastSurfaceGeneration = record.surfaceGeneration;
+      this.lastSequence = 0;
+    }
+
+    const isAnchor =
+      record.kind === "surface-reset" || record.kind === "full-frame";
+    const hasGap =
+      record.kind !== "cursor-shape" &&
+      this.lastSequence > 0 &&
+      record.sequence > this.lastSequence + 1;
+
+    if (hasGap && !isAnchor) {
+      this.droppedRecords += 1;
+      this.awaitingRecoveryAnchor = true;
+      if (!this.recoveryNoticeEmitted) {
+        this.recoveryNoticeEmitted = true;
+        this.onRecoveryNeeded?.();
+      }
+      return;
+    }
+
     if (record.kind === "cursor-shape") {
       this.queue = this.queue.filter((queued) => queued.kind !== "cursor-shape");
       this.queue.push(record);
@@ -276,6 +307,7 @@ export class VncStandaloneRenderCoordinator {
       } else {
         this.queue.push(record);
       }
+      this.lastSequence = Math.max(this.lastSequence, record.sequence);
       this.trimQueue();
     }
 

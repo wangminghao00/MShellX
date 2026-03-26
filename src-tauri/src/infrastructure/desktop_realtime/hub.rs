@@ -4,12 +4,13 @@ use std::sync::{
     Arc, Mutex,
 };
 
+use bytes::Bytes;
 use dashmap::DashMap;
 use tokio::sync::{mpsc, Notify};
 
 use crate::errors::{AppError, Result};
 use crate::protocols::shared::desktop::{
-    DesktopFrameData, DesktopFrameRecordKindV2, DesktopFrameRecordV2, DesktopFrameRing,
+    DesktopFrameData, DesktopFrameRecordRef, DesktopFrameRecordV2, DesktopFrameRing,
     DesktopFrameRingEntry, DesktopFrameRingStats, DesktopFrameSlotError, DesktopFrameSlotLease,
     DesktopFrameSlotPool, DesktopSessionHandle, DesktopViewerControlEventV2,
 };
@@ -21,7 +22,7 @@ const DESKTOP_MAX_PENDING_FRAME_RECORDS: usize = 8;
 #[derive(Debug, Clone)]
 pub enum DesktopRealtimeOutboundMessage {
     Control(DesktopViewerControlEventV2),
-    Binary(Vec<u8>),
+    Binary(Bytes),
     Close,
 }
 
@@ -145,8 +146,13 @@ impl DesktopRealtimeSessionHub {
             .get(session_id)
             .map(|entry| entry.value().clone())
             .ok_or_else(|| AppError::SessionNotFound(session_id.to_string()))?;
-        let data = self.slot_encode_record(&attachment.frame_queue, record)?;
-        let stats = attachment.frame_queue.enqueue(record.kind(), data)?;
+        let surface_generation = attachment
+            .session
+            .surface_generation_for_record(record.kind())
+            .await;
+        let stats = attachment
+            .frame_queue
+            .enqueue_record(&self.frame_slots, record, surface_generation)?;
         attachment
             .session
             .sync_viewer_transport_metrics(stats.queue_depth, stats.backlog, stats.dropped_frames)
@@ -154,35 +160,29 @@ impl DesktopRealtimeSessionHub {
         Ok(())
     }
 
-    fn slot_encode_record(
+    pub async fn send_frame_record_ref(
         &self,
-        frame_queue: &DesktopRealtimeFrameQueue,
-        record: &DesktopFrameRecordV2,
-    ) -> Result<DesktopFrameData> {
-        loop {
-            match self
-                .frame_slots
-                .try_write_with(record.encoded_len(), |buffer| record.encode_into(buffer))
-            {
-                Ok(lease) => {
-                    return Ok(slot_backed_frame(&self.frame_slots, lease));
-                }
-                Err(DesktopFrameSlotError::NoFreeSlots) => {
-                    if !frame_queue.drop_one_for_slot_budget()? {
-                        return Err(AppError::Other(
-                            "Desktop realtime slot pool saturated with no releasable frame".to_string(),
-                        ));
-                    }
-                }
-                Err(error) => {
-                    return Err(AppError::Other(format!(
-                        "Desktop realtime slot encode failed: {error:?}"
-                    )));
-                }
-            }
-        }
+        session_id: &str,
+        record: &DesktopFrameRecordRef<'_>,
+    ) -> Result<()> {
+        let attachment = self
+            .attachments
+            .get(session_id)
+            .map(|entry| entry.value().clone())
+            .ok_or_else(|| AppError::SessionNotFound(session_id.to_string()))?;
+        let surface_generation = attachment
+            .session
+            .surface_generation_for_record(record.kind())
+            .await;
+        let stats = attachment
+            .frame_queue
+            .enqueue_record_ref(&self.frame_slots, record, surface_generation)?;
+        attachment
+            .session
+            .sync_viewer_transport_metrics(stats.queue_depth, stats.backlog, stats.dropped_frames)
+            .await;
+        Ok(())
     }
-
 }
 
 impl fmt::Debug for DesktopRealtimeFrameQueue {
@@ -216,12 +216,13 @@ impl DesktopRealtimeFrameQueue {
         }
     }
 
-    fn enqueue(
+    fn enqueue_record(
         &self,
-        kind: DesktopFrameRecordKindV2,
-        data: DesktopFrameData,
+        frame_slots: &DesktopFrameSlotPool,
+        record: &DesktopFrameRecordV2,
+        surface_generation: u64,
     ) -> Result<DesktopFrameRingStats> {
-        let stats = {
+        loop {
             let mut guard = self.inner.state.lock().map_err(|_| {
                 AppError::Other("Desktop realtime queue lock poisoned".to_string())
             })?;
@@ -230,27 +231,83 @@ impl DesktopRealtimeFrameQueue {
                     "Desktop realtime frame queue is closed".to_string(),
                 ));
             }
-            let _ = guard.ring.push(kind, data);
-            guard.ring.stats()
-        };
-        self.inner.notify.notify_one();
-        Ok(stats)
+
+            let next_sequence = guard.ring.next_sequence_hint();
+            match frame_slots.try_write_with(record.encoded_len(), |buffer| {
+                record.encode_into_with_header(buffer, next_sequence, surface_generation)
+            }) {
+                Ok(lease) => {
+                    let data = slot_backed_frame(frame_slots, lease);
+                    let descriptor = guard.ring.push(record.kind(), data);
+                    debug_assert_eq!(descriptor.sequence, next_sequence);
+                    let stats = guard.ring.stats();
+                    drop(guard);
+                    self.inner.notify.notify_one();
+                    return Ok(stats);
+                }
+                Err(DesktopFrameSlotError::NoFreeSlots) => {
+                    if !guard.ring.drop_one_for_budget() {
+                        return Err(AppError::Other(
+                            "Desktop realtime slot pool saturated with no releasable frame".to_string(),
+                        ));
+                    }
+                    drop(guard);
+                    self.inner.notify.notify_one();
+                }
+                Err(error) => {
+                    return Err(AppError::Other(format!(
+                        "Desktop realtime slot encode failed: {error:?}"
+                    )));
+                }
+            }
+        }
     }
 
-    fn drop_one_for_slot_budget(&self) -> Result<bool> {
-        let dropped = {
+    fn enqueue_record_ref(
+        &self,
+        frame_slots: &DesktopFrameSlotPool,
+        record: &DesktopFrameRecordRef<'_>,
+        surface_generation: u64,
+    ) -> Result<DesktopFrameRingStats> {
+        loop {
             let mut guard = self.inner.state.lock().map_err(|_| {
                 AppError::Other("Desktop realtime queue lock poisoned".to_string())
             })?;
             if guard.closed {
-                return Ok(false);
+                return Err(AppError::Other(
+                    "Desktop realtime frame queue is closed".to_string(),
+                ));
             }
-            guard.ring.drop_one_for_budget()
-        };
-        if dropped {
-            self.inner.notify.notify_one();
+
+            let next_sequence = guard.ring.next_sequence_hint();
+            match frame_slots.try_write_with(record.encoded_len(), |buffer| {
+                record.encode_into(buffer, next_sequence, surface_generation)
+            }) {
+                Ok(lease) => {
+                    let data = slot_backed_frame(frame_slots, lease);
+                    let descriptor = guard.ring.push(record.kind(), data);
+                    debug_assert_eq!(descriptor.sequence, next_sequence);
+                    let stats = guard.ring.stats();
+                    drop(guard);
+                    self.inner.notify.notify_one();
+                    return Ok(stats);
+                }
+                Err(DesktopFrameSlotError::NoFreeSlots) => {
+                    if !guard.ring.drop_one_for_budget() {
+                        return Err(AppError::Other(
+                            "Desktop realtime slot pool saturated with no releasable frame".to_string(),
+                        ));
+                    }
+                    drop(guard);
+                    self.inner.notify.notify_one();
+                }
+                Err(error) => {
+                    return Err(AppError::Other(format!(
+                        "Desktop realtime slot encode failed: {error:?}"
+                    )));
+                }
+            }
         }
-        Ok(dropped)
     }
 
     async fn next_frame(&self) -> Option<(DesktopFrameRingEntry, DesktopFrameRingStats)> {
@@ -382,6 +439,9 @@ mod tests {
                 viewer_attached: true,
                 ..DesktopTransportStats::default()
             },
+            negotiated_security: None,
+            channel_states: vec![],
+            surface_generation: 0,
             last_frame_seq: 0,
             last_frame_at: 0,
             last_error: None,
@@ -434,7 +494,7 @@ mod tests {
             .unwrap();
         match message {
             DesktopRealtimeOutboundMessage::Binary(bytes) => {
-                assert_eq!(bytes, record.encode());
+                assert_eq!(bytes.as_ref(), record.encode(1, 1).as_slice());
             }
             other => panic!("unexpected outbound message: {other:?}"),
         }

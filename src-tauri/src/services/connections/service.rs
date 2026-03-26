@@ -42,6 +42,7 @@ SELECT
     me.ssh_port, me.predict_mode, me.server_command, me.udp_port_range,
     sre.data_bits, sre.stop_bits, sre.parity, sre.flow_control, sre.local_echo, sre.rts_on_connect, sre.dtr_on_connect,
     re.resolution, re.fullscreen, re.map_clipboard, re.local_drives, re.smart_acceleration, re.domain, re.color_depth, re.audio_mode, re.admin_mode,
+    wre.display_server, wre.capture_source, wre.video_codec, wre.transport, wre.ws_path, wre.access_token_secret_ref,
     vcfg.params_json, vcfg.secret_refs_json
 FROM connection_profiles p
 INNER JOIN connection_nodes n ON n.id = p.node_id
@@ -54,6 +55,7 @@ LEFT JOIN profile_ssh_ext se ON se.profile_id = p.profile_id
 LEFT JOIN profile_mosh_ext me ON me.profile_id = p.profile_id
 LEFT JOIN profile_serial_ext sre ON sre.profile_id = p.profile_id
 LEFT JOIN profile_rdp_ext re ON re.profile_id = p.profile_id
+LEFT JOIN profile_webrtc_ext wre ON wre.profile_id = p.profile_id
 LEFT JOIN profile_vnc_config vcfg ON vcfg.profile_id = p.profile_id
 ";
 
@@ -255,6 +257,13 @@ impl ConnectionService {
             secret_payload.and_then(|payload| payload.relay_token.clone()),
             profile.secret_refs.relay_token_secret_ref.as_deref(),
         )?;
+        let webrtc_access_token = self.resolve_secret_for_profile(
+            secret_payload.and_then(|payload| payload.webrtc_access_token.clone()),
+            match profile.extension.as_ref() {
+                Some(ProtocolExtension::Webrtc(ext)) => ext.access_token_secret_ref.as_deref(),
+                _ => None,
+            },
+        )?;
         let vnc_password = self.resolve_secret_for_profile(
             secret_payload.and_then(|payload| payload.password.clone()),
             profile.vnc.secret_refs.get("Password").map(String::as_str),
@@ -275,12 +284,18 @@ impl ConnectionService {
             port: profile.common.endpoint.port,
             remark: profile.common.remark.clone(),
             ssh_auth_mode: profile.auth.auth_mode,
-            username: if matches!(profile.protocol, ConnectionProtocol::Vnc) {
+            username: if matches!(
+                profile.protocol,
+                ConnectionProtocol::Vnc | ConnectionProtocol::Webrtc
+            ) {
                 String::new()
             } else {
                 profile.common.endpoint.username.clone()
             },
-            password: if matches!(profile.protocol, ConnectionProtocol::Vnc) {
+            password: if matches!(
+                profile.protocol,
+                ConnectionProtocol::Vnc | ConnectionProtocol::Webrtc
+            ) {
                 String::new()
             } else {
                 password
@@ -335,6 +350,12 @@ impl ConnectionService {
             turn_servers: profile.transport.turn_servers.clone(),
             relay_endpoint: profile.transport.relay_endpoint.clone(),
             relay_token,
+            webrtc_display_server: "GNOME (Wayland)".to_string(),
+            webrtc_capture_source: "PipeWire".to_string(),
+            webrtc_video_codec: "H264".to_string(),
+            webrtc_transport: "WebSocket".to_string(),
+            webrtc_ws_path: "/ws/desktop".to_string(),
+            webrtc_access_token,
         };
 
         match profile.extension.as_ref() {
@@ -370,6 +391,13 @@ impl ConnectionService {
                 draft.rdp_audio_mode = ext.audio_mode.clone();
                 draft.rdp_admin_mode = ext.admin_mode;
             }
+            Some(ProtocolExtension::Webrtc(ext)) => {
+                draft.webrtc_display_server = ext.display_server.clone();
+                draft.webrtc_capture_source = ext.capture_source.clone();
+                draft.webrtc_video_codec = ext.video_codec.clone();
+                draft.webrtc_transport = ext.transport.clone();
+                draft.webrtc_ws_path = ext.ws_path.clone();
+            }
         }
 
         if matches!(profile.protocol, ConnectionProtocol::Vnc) {
@@ -391,5 +419,6 @@ fn protocol_label(protocol: ConnectionProtocol) -> &'static str {
         ConnectionProtocol::Serial => "Serial",
         ConnectionProtocol::Rdp => "RDP",
         ConnectionProtocol::Vnc => "VNC",
+        ConnectionProtocol::Webrtc => "WebRTC",
     }
 }

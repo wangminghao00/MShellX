@@ -127,6 +127,8 @@ mod tests {
                 username: Some("demo".to_string()),
                 password: Some("secret".to_string()),
                 proxy: None,
+                strict_remote_identity: false,
+                tls_server_name: None,
                 width: 1280,
                 height: 720,
                 fullscreen: false,

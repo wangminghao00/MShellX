@@ -59,7 +59,13 @@ pub(super) const LIST_SQL: &str = "SELECT
         COALESCE(tp.stun_servers, ''),
         COALESCE(tp.turn_servers, ''),
         COALESCE(tp.relay_endpoint, ''),
-        '' AS relay_token
+        '' AS relay_token,
+        COALESCE(wre.display_server, 'GNOME (Wayland)'),
+        COALESCE(wre.capture_source, 'PipeWire'),
+        COALESCE(wre.video_codec, 'H264'),
+        COALESCE(wre.transport, 'WebSocket'),
+        COALESCE(wre.ws_path, '/ws/desktop'),
+        '' AS webrtc_access_token
      FROM connection_nodes n
      LEFT JOIN connection_profiles p ON p.node_id = n.id
      LEFT JOIN profile_common pc ON pc.profile_id = p.profile_id
@@ -71,6 +77,7 @@ pub(super) const LIST_SQL: &str = "SELECT
      LEFT JOIN profile_mosh_ext me ON me.profile_id = p.profile_id
      LEFT JOIN profile_serial_ext sre ON sre.profile_id = p.profile_id
      LEFT JOIN profile_rdp_ext re ON re.profile_id = p.profile_id
+     LEFT JOIN profile_webrtc_ext wre ON wre.profile_id = p.profile_id
      LEFT JOIN profile_vnc_config vcfg ON vcfg.profile_id = p.profile_id
      ORDER BY n.kind ASC, COALESCE(n.parent_id, ''), n.sort_order ASC, n.created_at ASC";
 
@@ -129,7 +136,13 @@ pub(super) const GET_BY_ID_SQL: &str = "SELECT
         COALESCE(tp.stun_servers, ''),
         COALESCE(tp.turn_servers, ''),
         COALESCE(tp.relay_endpoint, ''),
-        '' AS relay_token
+        '' AS relay_token,
+        COALESCE(wre.display_server, 'GNOME (Wayland)'),
+        COALESCE(wre.capture_source, 'PipeWire'),
+        COALESCE(wre.video_codec, 'H264'),
+        COALESCE(wre.transport, 'WebSocket'),
+        COALESCE(wre.ws_path, '/ws/desktop'),
+        '' AS webrtc_access_token
      FROM connection_nodes n
      LEFT JOIN connection_profiles p ON p.node_id = n.id
      LEFT JOIN profile_common pc ON pc.profile_id = p.profile_id
@@ -141,6 +154,7 @@ pub(super) const GET_BY_ID_SQL: &str = "SELECT
      LEFT JOIN profile_mosh_ext me ON me.profile_id = p.profile_id
      LEFT JOIN profile_serial_ext sre ON sre.profile_id = p.profile_id
      LEFT JOIN profile_rdp_ext re ON re.profile_id = p.profile_id
+     LEFT JOIN profile_webrtc_ext wre ON wre.profile_id = p.profile_id
      LEFT JOIN profile_vnc_config vcfg ON vcfg.profile_id = p.profile_id
      WHERE n.id = ?1";
 

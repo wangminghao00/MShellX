@@ -1,5 +1,4 @@
-use std::io::Write;
-use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
+use std::net::TcpStream;
 use std::sync::{mpsc, Arc};
 use std::time::Duration;
 
@@ -16,11 +15,14 @@ use ironrdp::session::ActiveStage;
 use ironrdp_blocking::{connect_begin, connect_finalize, mark_as_upgraded, Framed};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types;
-use rustls::{ClientConfig, ClientConnection, DigitallySignedStruct, SignatureScheme, StreamOwned};
+use rustls::{ClientConfig, ClientConnection, DigitallySignedStruct, RootCertStore, SignatureScheme, StreamOwned};
+use sha2::{Digest, Sha256};
 use sspi::network_client::reqwest_network_client::ReqwestNetworkClient;
 use x509_cert::der::Decode as _;
 
 use crate::host::supports_rdp_cred_ssp;
+use crate::protocols::shared::desktop::{DesktopProxyOptions, DesktopSecurityMetadata};
+use crate::services::proxy::connect_tcp_async;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum CliprdrBackendEvent {
@@ -36,6 +38,9 @@ pub(super) struct RdpRuntimeConfig {
     pub port: u16,
     pub username: String,
     pub password: String,
+    pub proxy: Option<DesktopProxyOptions>,
+    pub strict_remote_identity: bool,
+    pub tls_server_name: Option<String>,
     pub width: u16,
     pub height: u16,
 }
@@ -47,15 +52,16 @@ pub(super) struct RdpConnectedSession {
     pub(super) cliprdr_events: mpsc::Receiver<CliprdrBackendEvent>,
     pub(super) last_buttons: u8,
     pub(super) last_surface: Option<(u16, u16)>,
+    pub(super) last_frame_rgba: Vec<u8>,
+    pub(super) security: DesktopSecurityMetadata,
 }
 
 pub(super) fn connect_rdp_session(
+    runtime_handle: &tokio::runtime::Handle,
     config: &RdpRuntimeConfig,
     local_clipboard: Option<String>,
 ) -> std::result::Result<RdpConnectedSession, String> {
-    let addr = resolve_socket_addr(&config.host, config.port)?;
-    let stream = TcpStream::connect_timeout(&addr, Duration::from_secs(8))
-        .map_err(|error| error.to_string())?;
+    let stream = connect_rdp_transport(runtime_handle, config)?;
     stream
         .set_nodelay(true)
         .map_err(|error| format!("Failed to set TCP_NODELAY: {error}"))?;
@@ -78,7 +84,7 @@ pub(super) fn connect_rdp_session(
     let should_upgrade =
         connect_begin(&mut framed, &mut connector).map_err(|error| error.to_string())?;
     let tcp_stream = framed.into_inner_no_leftover();
-    let (tls_stream, server_public_key) = tls_upgrade(tcp_stream, &config.host)?;
+    let (tls_stream, server_public_key, security) = tls_upgrade(tcp_stream, config)?;
 
     let upgraded = mark_as_upgraded(should_upgrade, &mut connector);
     let mut framed = Framed::new(tls_stream);
@@ -106,6 +112,8 @@ pub(super) fn connect_rdp_session(
         cliprdr_events: backend_rx,
         last_buttons: 0,
         last_surface: None,
+        last_frame_rgba: vec![],
+        security,
     })
 }
 
@@ -172,34 +180,52 @@ fn build_connector_config(config: &RdpRuntimeConfig) -> connector::Config {
     }
 }
 
-fn resolve_socket_addr(host: &str, port: u16) -> std::result::Result<SocketAddr, String> {
-    (host, port)
-        .to_socket_addrs()
-        .map_err(|error| format!("Resolve {host}:{port} failed: {error}"))?
-        .next()
-        .ok_or_else(|| format!("Resolve {host}:{port} returned no addresses"))
+fn connect_rdp_transport(
+    runtime_handle: &tokio::runtime::Handle,
+    config: &RdpRuntimeConfig,
+) -> std::result::Result<TcpStream, String> {
+    let tokio_stream = runtime_handle
+        .block_on(connect_tcp_async(
+            &config.host,
+            config.port,
+            config.proxy.as_ref(),
+            Duration::from_secs(8),
+        ))
+        .map_err(|error| error.to_string())?;
+    tokio_stream
+        .into_std()
+        .map_err(|error| format!("Convert RDP transport to std stream failed: {error}"))
 }
 
 fn tls_upgrade(
     stream: TcpStream,
-    server_name: &str,
-) -> std::result::Result<(StreamOwned<ClientConnection, TcpStream>, Vec<u8>), String> {
-    let mut config = ClientConfig::builder()
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(NoCertificateVerification))
-        .with_no_client_auth();
-    config.resumption = rustls::client::Resumption::disabled();
-    let client_config = Arc::new(config);
-    let server_name = server_name
+    runtime: &RdpRuntimeConfig,
+) -> std::result::Result<
+    (
+        StreamOwned<ClientConnection, TcpStream>,
+        Vec<u8>,
+        DesktopSecurityMetadata,
+    ),
+    String,
+> {
+    let tls_server_name = runtime
+        .tls_server_name
+        .clone()
+        .unwrap_or_else(|| runtime.host.clone());
+    let client_config = Arc::new(build_tls_client_config(runtime.strict_remote_identity)?);
+    let server_name = tls_server_name
         .to_string()
         .try_into()
         .map_err(|error| format!("Invalid server name for TLS: {error}"))?;
     let client = ClientConnection::new(client_config, server_name)
         .map_err(|error| format!("Create TLS client failed: {error}"))?;
     let mut tls_stream = StreamOwned::new(client, stream);
-    tls_stream
-        .flush()
-        .map_err(|error| format!("TLS flush failed: {error}"))?;
+    while tls_stream.conn.is_handshaking() {
+        tls_stream
+            .conn
+            .complete_io(&mut tls_stream.sock)
+            .map_err(|error| format!("Complete TLS handshake failed: {error}"))?;
+    }
     let cert = tls_stream
         .conn
         .peer_certificates()
@@ -214,7 +240,72 @@ fn tls_upgrade(
         .as_bytes()
         .ok_or_else(|| "Peer certificate public key is not byte-aligned".to_string())?
         .to_vec();
-    Ok((tls_stream, server_public_key))
+    let peer_certificates = tls_stream.conn.peer_certificates();
+    let peer_certificate_count = peer_certificates.map(|certs| certs.len()).unwrap_or(0) as u16;
+    let peer_certificate_fingerprint_sha256 =
+        peer_certificates.and_then(|certs| certs.first()).map(|certificate| {
+            let digest = Sha256::digest(certificate.as_ref());
+            digest
+                .iter()
+                .map(|byte| format!("{byte:02X}"))
+                .collect::<Vec<_>>()
+                .join(":")
+        });
+    let security = DesktopSecurityMetadata {
+        transport: "tls".to_string(),
+        security_label: if runtime.strict_remote_identity {
+            "CredSSP / TLS (validated)".to_string()
+        } else {
+            "CredSSP / TLS (unvalidated)".to_string()
+        },
+        tls_mode: Some(if runtime.strict_remote_identity {
+            "systemOrTrustStore".to_string()
+        } else {
+            "insecureNoValidation".to_string()
+        }),
+        tls_active: true,
+        tls_server_name: Some(tls_server_name),
+        tls_protocol_version: tls_stream
+            .conn
+            .protocol_version()
+            .and_then(|version| version.as_str().map(str::to_string)),
+        tls_cipher_suite: tls_stream
+            .conn
+            .negotiated_cipher_suite()
+            .and_then(|suite| suite.suite().as_str().map(str::to_string)),
+        tls_validation: Some(if runtime.strict_remote_identity {
+            "native-root-store".to_string()
+        } else {
+            "insecure-no-remote-identity".to_string()
+        }),
+        peer_certificate_count,
+        peer_certificate_fingerprint_sha256,
+    };
+    Ok((tls_stream, server_public_key, security))
+}
+
+fn build_tls_client_config(
+    strict_remote_identity: bool,
+) -> std::result::Result<ClientConfig, String> {
+    let mut config = if strict_remote_identity {
+        let mut roots = RootCertStore::empty();
+        let certificate_result = rustls_native_certs::load_native_certs();
+        for certificate in certificate_result.certs {
+            roots
+                .add(certificate)
+                .map_err(|error| format!("Load native TLS certificate failed: {error}"))?;
+        }
+        ClientConfig::builder()
+            .with_root_certificates(roots)
+            .with_no_client_auth()
+    } else {
+        ClientConfig::builder()
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(NoCertificateVerification))
+            .with_no_client_auth()
+    };
+    config.resumption = rustls::client::Resumption::disabled();
+    Ok(config)
 }
 
 #[derive(Debug)]

@@ -201,6 +201,22 @@ pub struct DesktopCursorMetadata {
     pub visible: bool,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopRouteState {
+    pub kind: Option<String>,
+    pub label: Option<String>,
+    pub switch_count: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopChannelState {
+    pub name: String,
+    pub enabled: bool,
+    pub ready: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopSessionSnapshot {
@@ -212,6 +228,10 @@ pub struct DesktopSessionSnapshot {
     pub renderer: DesktopRendererInfo,
     pub worker_state: DesktopWorkerState,
     pub transport: DesktopTransportStats,
+    pub negotiated_security: Option<String>,
+    pub channel_states: Vec<DesktopChannelState>,
+    pub route_state: DesktopRouteState,
+    pub surface_generation: u64,
     pub last_frame_seq: u64,
     pub last_frame_at: i64,
     pub last_error: Option<String>,
@@ -456,6 +476,8 @@ pub struct DesktopConnectionRequest {
     pub username: Option<String>,
     pub password: Option<String>,
     pub proxy: Option<super::DesktopProxyOptions>,
+    pub strict_remote_identity: bool,
+    pub tls_server_name: Option<String>,
     pub width: u16,
     pub height: u16,
     pub fullscreen: bool,

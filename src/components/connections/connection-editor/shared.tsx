@@ -13,6 +13,7 @@ export type SectionId =
   | "terminal"
   | "proxy"
   | "rdp"
+  | "webrtc"
   | "vnc"
   | "vncGeneral"
   | "vncSecurity"
@@ -84,6 +85,8 @@ export interface ConnectionEditorLabels {
   protocolMOSHDesc: string;
   protocolRDP: string;
   protocolRDPDesc: string;
+  protocolWebRTC: string;
+  protocolWebRTCDesc: string;
   protocolRlogin: string;
   protocolRloginDesc: string;
   protocolSSH: string;
@@ -112,6 +115,13 @@ export interface ConnectionEditorLabels {
   rdpAudioMode: string;
   rdpColorDepth: string;
   rdpDomain: string;
+  webrtc: string;
+  webrtcAccessToken: string;
+  webrtcCaptureSource: string;
+  webrtcDisplayServer: string;
+  webrtcTransport: string;
+  webrtcVideoCodec: string;
+  webrtcWsPath: string;
   serial: string;
   serialDataBits: string;
   serialDtrOnConnect: string;
@@ -148,6 +158,7 @@ export interface ConnectionEditorLabels {
   sectionHintSerial: string;
   sectionHintTelnet: string;
   sectionHintTerminal: string;
+  sectionHintWebRTC: string;
   sectionHintVNC: string;
   save: string;
 }

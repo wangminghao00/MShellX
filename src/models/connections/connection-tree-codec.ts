@@ -152,6 +152,30 @@ function parseNode(raw: unknown): ConnectionNode | null {
         ? source.rdpAudioMode
         : "redirect",
     rdpAdminMode: normalizeBoolean(source.rdpAdminMode, false),
+    webrtcDisplayServer:
+      typeof source.webrtcDisplayServer === "string"
+        ? normalizeText(source.webrtcDisplayServer) || "GNOME (Wayland)"
+        : "GNOME (Wayland)",
+    webrtcCaptureSource:
+      typeof source.webrtcCaptureSource === "string"
+        ? normalizeText(source.webrtcCaptureSource) || "PipeWire"
+        : "PipeWire",
+    webrtcVideoCodec:
+      typeof source.webrtcVideoCodec === "string"
+        ? normalizeText(source.webrtcVideoCodec) || "H264"
+        : "H264",
+    webrtcTransport:
+      typeof source.webrtcTransport === "string"
+        ? normalizeText(source.webrtcTransport) || "WebSocket"
+        : "WebSocket",
+    webrtcWsPath:
+      typeof source.webrtcWsPath === "string"
+        ? normalizeText(source.webrtcWsPath) || "/ws/desktop"
+        : "/ws/desktop",
+    webrtcAccessToken:
+      typeof source.webrtcAccessToken === "string"
+        ? source.webrtcAccessToken
+        : "",
     vnc:
       source.vnc && typeof source.vnc === "object"
         ? normalizeVncConfig(source.vnc)

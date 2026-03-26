@@ -342,5 +342,11 @@ fn config_node_from_draft(
         turn_servers: draft.turn_servers,
         relay_endpoint: draft.relay_endpoint,
         relay_token: draft.relay_token,
+        webrtc_display_server: draft.webrtc_display_server,
+        webrtc_capture_source: draft.webrtc_capture_source,
+        webrtc_video_codec: draft.webrtc_video_codec,
+        webrtc_transport: draft.webrtc_transport,
+        webrtc_ws_path: draft.webrtc_ws_path,
+        webrtc_access_token: draft.webrtc_access_token,
     }
 }

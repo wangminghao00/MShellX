@@ -84,6 +84,12 @@ pub(super) fn map_connection_node(row: &Row<'_>) -> rusqlite::Result<ConnectionN
         turn_servers: row.get(57)?,
         relay_endpoint: row.get(58)?,
         relay_token: row.get(59)?,
+        webrtc_display_server: row.get(60)?,
+        webrtc_capture_source: row.get(61)?,
+        webrtc_video_codec: row.get(62)?,
+        webrtc_transport: row.get(63)?,
+        webrtc_ws_path: row.get(64)?,
+        webrtc_access_token: row.get(65)?,
     }))
 }
 

@@ -204,6 +204,7 @@ fn scheduler_protocol_label(protocol: ConnectionProtocol) -> &'static str {
         ConnectionProtocol::Serial => "Serial",
         ConnectionProtocol::Rdp => "RDP",
         ConnectionProtocol::Vnc => "VNC",
+        ConnectionProtocol::Webrtc => "WebRTC",
     }
 }
 
@@ -221,5 +222,6 @@ mod tests {
         assert!(!supports_scheduler_protocol(ConnectionProtocol::Serial));
         assert!(!supports_scheduler_protocol(ConnectionProtocol::Rdp));
         assert!(!supports_scheduler_protocol(ConnectionProtocol::Vnc));
+        assert!(!supports_scheduler_protocol(ConnectionProtocol::Webrtc));
     }
 }

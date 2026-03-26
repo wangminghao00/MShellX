@@ -9,15 +9,16 @@ mod supervisor;
 
 pub use self::events::{DesktopEventData, DesktopEventPublisher};
 pub use self::frame::{
-    DesktopFramePatchRecordV2, DesktopFrameRecordKindV2, DesktopFrameRecordV2,
+    DesktopFramePatchRecordV2, DesktopFramePatchRef, DesktopFrameRecordKindV2,
+    DesktopFrameRecordRef, DesktopFrameRecordV2,
     DESKTOP_FRAME_RECORD_VERSION,
 };
 pub use self::models::{
-    DesktopCapabilities, DesktopConnectionRequest, DesktopConnectionState, DesktopCursorMetadata,
-    DesktopEventPayload, DesktopFramePatch, DesktopPerformanceProfile, DesktopProtocol,
-    DesktopRendererInfo, DesktopSecurityMetadata, DesktopSessionMetadata, DesktopSessionMetrics,
-    DesktopSessionSnapshot, DesktopTransportStats, DesktopViewerControlEventV2,
-    DesktopViewerControlKind, DesktopWorkerState,
+    DesktopCapabilities, DesktopChannelState, DesktopConnectionRequest, DesktopConnectionState,
+    DesktopCursorMetadata, DesktopEventPayload, DesktopFramePatch, DesktopPerformanceProfile,
+    DesktopProtocol, DesktopRendererInfo, DesktopRouteState, DesktopSecurityMetadata,
+    DesktopSessionMetadata, DesktopSessionMetrics, DesktopSessionSnapshot, DesktopTransportStats,
+    DesktopViewerControlEventV2, DesktopViewerControlKind, DesktopWorkerState,
 };
 pub use self::options::{
     DesktopDisplaySize, DesktopProxyOptions, DesktopProxyType, RdpConnectOptions, VncAuthMode,

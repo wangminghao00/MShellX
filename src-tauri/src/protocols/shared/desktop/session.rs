@@ -10,8 +10,9 @@ use crate::errors::{AppError, Result};
 use crate::utils;
 
 use super::{
-    DesktopBandwidthMode, DesktopCapabilities, DesktopConnectionState, DesktopPerformanceProfile,
-    DesktopRendererInfo, DesktopSecurityMetadata, DesktopSessionMetadata, DesktopSessionMetrics,
+    DesktopBandwidthMode, DesktopCapabilities, DesktopChannelState, DesktopConnectionState,
+    DesktopFrameRecordKindV2, DesktopPerformanceProfile, DesktopRendererInfo,
+    DesktopRouteState, DesktopSecurityMetadata, DesktopSessionMetadata, DesktopSessionMetrics,
     DesktopSessionSnapshot, DesktopTransportStats, DesktopWorkerState,
 };
 
@@ -28,6 +29,9 @@ pub struct DesktopSession {
     pub renderer: DesktopRendererInfo,
     pub worker_state: DesktopWorkerState,
     pub transport: DesktopTransportStats,
+    pub negotiated_security: Option<String>,
+    pub channel_states: Vec<DesktopChannelState>,
+    pub surface_generation: u64,
     pub last_frame_seq: u64,
     pub last_frame_at: i64,
     pub last_error: Option<String>,
@@ -75,6 +79,14 @@ impl DesktopSession {
             renderer: self.renderer.clone(),
             worker_state: self.worker_state,
             transport: self.transport.clone(),
+            negotiated_security: self.negotiated_security.clone(),
+            channel_states: self.channel_states.clone(),
+            route_state: DesktopRouteState {
+                kind: self.transport.route_kind.clone(),
+                label: self.metadata.route_label.clone(),
+                switch_count: self.transport.route_switch_count,
+            },
+            surface_generation: self.surface_generation,
             last_frame_seq: self.last_frame_seq,
             last_frame_at: self.last_frame_at,
             last_error: self.last_error.clone(),
@@ -156,7 +168,15 @@ impl DesktopSessionHandle {
 
     pub async fn update_security(&self, security: Option<DesktopSecurityMetadata>) {
         let mut guard = self.inner.write().await;
+        guard.negotiated_security = security
+            .as_ref()
+            .map(|value| value.security_label.clone());
         guard.metadata.security = security;
+    }
+
+    pub async fn update_channel_states(&self, channel_states: Vec<DesktopChannelState>) {
+        let mut guard = self.inner.write().await;
+        guard.channel_states = channel_states;
     }
 
     pub async fn update_route_label(&self, route_label: Option<String>) {
@@ -221,6 +241,17 @@ impl DesktopSessionHandle {
                 guard.transport.route_switch_count.saturating_add(1);
         }
         guard.transport.route_kind = Some(route_kind);
+    }
+
+    pub async fn surface_generation_for_record(
+        &self,
+        kind: DesktopFrameRecordKindV2,
+    ) -> u64 {
+        let mut guard = self.inner.write().await;
+        if matches!(kind, DesktopFrameRecordKindV2::SurfaceReset) {
+            guard.surface_generation = guard.surface_generation.saturating_add(1);
+        }
+        guard.surface_generation
     }
 
     pub async fn update_network_quality(&self, rtt_ms: f64, jitter_ms: f64, loss_pct: f64) {
@@ -314,6 +345,7 @@ impl DesktopSessionHandle {
         guard.metrics.average_fps = 0.0;
         guard.transport.effective_fps = 0.0;
         guard.last_error = None;
+        guard.surface_generation = 0;
         guard.worker_state = DesktopWorkerState::Running;
         guard.state = DesktopConnectionState::Ready;
     }

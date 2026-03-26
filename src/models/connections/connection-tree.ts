@@ -111,6 +111,27 @@ export function createConfigNode(
     rdpColorDepth: draft.rdpColorDepth,
     rdpAudioMode: draft.rdpAudioMode,
     rdpAdminMode: Boolean(draft.rdpAdminMode),
+    webrtcDisplayServer:
+      typeof draft.webrtcDisplayServer === "string"
+        ? draft.webrtcDisplayServer.trim() || "GNOME (Wayland)"
+        : "GNOME (Wayland)",
+    webrtcCaptureSource:
+      typeof draft.webrtcCaptureSource === "string"
+        ? draft.webrtcCaptureSource.trim() || "PipeWire"
+        : "PipeWire",
+    webrtcVideoCodec:
+      typeof draft.webrtcVideoCodec === "string"
+        ? draft.webrtcVideoCodec.trim() || "H264"
+        : "H264",
+    webrtcTransport:
+      typeof draft.webrtcTransport === "string"
+        ? draft.webrtcTransport.trim() || "WebSocket"
+        : "WebSocket",
+    webrtcWsPath:
+      typeof draft.webrtcWsPath === "string"
+        ? draft.webrtcWsPath.trim() || "/ws/desktop"
+        : "/ws/desktop",
+    webrtcAccessToken: draft.webrtcAccessToken,
     vnc:
       draft.protocol === "vnc"
         ? normalizeVncConfig(draft.vnc)
@@ -168,6 +189,12 @@ export function configDraftFromNode(node: Extract<ConnectionNode, { kind: "confi
     rdpColorDepth: node.rdpColorDepth,
     rdpAudioMode: node.rdpAudioMode,
     rdpAdminMode: node.rdpAdminMode,
+    webrtcDisplayServer: node.webrtcDisplayServer,
+    webrtcCaptureSource: node.webrtcCaptureSource,
+    webrtcVideoCodec: node.webrtcVideoCodec,
+    webrtcTransport: node.webrtcTransport,
+    webrtcWsPath: node.webrtcWsPath,
+    webrtcAccessToken: node.webrtcAccessToken,
     vnc: normalizeVncConfig(node.vnc),
   };
 }

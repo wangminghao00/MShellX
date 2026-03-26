@@ -7,7 +7,8 @@ export type ConnectionProtocol =
   | "rlogin"
   | "serial"
   | "rdp"
-  | "vnc";
+  | "vnc"
+  | "webrtc";
 
 export type SshAuthMode = "password" | "privateKey" | "keyboardInteractive";
 export type VncScalingMode = "fit" | "fill" | "actual" | "custom";
@@ -76,6 +77,12 @@ export interface ConnectionConfigNode extends ConnectionNodeBase {
   rdpColorDepth: "16" | "24" | "32";
   rdpAudioMode: "redirect" | "local" | "mute";
   rdpAdminMode: boolean;
+  webrtcDisplayServer: string;
+  webrtcCaptureSource: string;
+  webrtcVideoCodec: string;
+  webrtcTransport: string;
+  webrtcWsPath: string;
+  webrtcAccessToken: string;
   vnc: VncConfig;
 }
 
@@ -128,6 +135,12 @@ export interface ConnectionConfigDraft {
   rdpColorDepth: "16" | "24" | "32";
   rdpAudioMode: "redirect" | "local" | "mute";
   rdpAdminMode: boolean;
+  webrtcDisplayServer: string;
+  webrtcCaptureSource: string;
+  webrtcVideoCodec: string;
+  webrtcTransport: string;
+  webrtcWsPath: string;
+  webrtcAccessToken: string;
   vnc: VncConfig;
 }
 

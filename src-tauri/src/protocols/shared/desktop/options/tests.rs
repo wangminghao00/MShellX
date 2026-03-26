@@ -457,5 +457,11 @@ fn sample_config(rdp_resolution: &str) -> ConnectionConfigNodeDto {
         turn_servers: String::new(),
         relay_endpoint: String::new(),
         relay_token: String::new(),
+        webrtc_display_server: "GNOME (Wayland)".to_string(),
+        webrtc_capture_source: "PipeWire".to_string(),
+        webrtc_video_codec: "H264".to_string(),
+        webrtc_transport: "WebSocket".to_string(),
+        webrtc_ws_path: "/ws/desktop".to_string(),
+        webrtc_access_token: String::new(),
     }
 }

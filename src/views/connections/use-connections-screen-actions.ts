@@ -383,7 +383,9 @@ export function useConnectionsScreenActions({
       try {
         if (
           isConfigNode(targetNode) &&
-          (targetNode.protocol === "vnc" || targetNode.protocol === "rdp")
+          (targetNode.protocol === "vnc" ||
+            targetNode.protocol === "rdp" ||
+            targetNode.protocol === "webrtc")
         ) {
           await openDesktopProcess({
             connectionId: nodeId,

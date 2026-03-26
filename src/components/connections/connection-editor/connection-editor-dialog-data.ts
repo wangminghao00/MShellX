@@ -47,6 +47,7 @@ const SECTION_ORDER_BY_PROTOCOL: Record<ConnectionProtocol, SectionId[]> = {
   rlogin: ["rlogin", "proxy"],
   serial: ["serial"],
   rdp: ["rdp", "proxy"],
+  webrtc: ["webrtc", "proxy"],
   vnc: ["vncGeneral", "vncSecurity", "vncViewer", "vncPerformance"],
 };
 
@@ -59,6 +60,7 @@ const SECTION_ICON: Record<SectionId, LucideIcon> = {
   terminal: TerminalSquare,
   proxy: Server,
   rdp: Monitor,
+  webrtc: Monitor,
   vnc: Monitor,
   vncGeneral: Monitor,
   vncSecurity: Monitor,
@@ -75,6 +77,7 @@ const SECTION_LABEL: Record<SectionId, (labels: ConnectionEditorLabels) => strin
   terminal: (labels) => labels.terminal,
   proxy: (labels) => labels.proxy,
   rdp: (labels) => labels.rdp,
+  webrtc: (labels) => labels.webrtc,
   vnc: (labels) => labels.vnc,
   vncGeneral: (labels) => labels.general,
   vncSecurity: (labels) => labels.authentication,
@@ -130,6 +133,12 @@ export function createDefaultDraft(): ConnectionConfigDraft {
     rdpColorDepth: "32",
     rdpAudioMode: "redirect",
     rdpAdminMode: false,
+    webrtcDisplayServer: "GNOME (Wayland)",
+    webrtcCaptureSource: "PipeWire",
+    webrtcVideoCodec: "H264",
+    webrtcTransport: "WebSocket",
+    webrtcWsPath: "/ws/desktop",
+    webrtcAccessToken: "",
     vnc: createDefaultVncConfig(),
   };
 }
@@ -186,6 +195,12 @@ export function createDraftFromNode(node: ConnectionNode | null): ConnectionConf
     rdpColorDepth: node.rdpColorDepth,
     rdpAudioMode: node.rdpAudioMode,
     rdpAdminMode: node.rdpAdminMode,
+    webrtcDisplayServer: node.webrtcDisplayServer,
+    webrtcCaptureSource: node.webrtcCaptureSource,
+    webrtcVideoCodec: node.webrtcVideoCodec,
+    webrtcTransport: node.webrtcTransport,
+    webrtcWsPath: node.webrtcWsPath,
+    webrtcAccessToken: node.webrtcAccessToken,
     vnc: normalizeVncConfig(node.vnc),
   };
 }
@@ -218,6 +233,7 @@ export function createConnectionEditorLabels(isEnglish: boolean): ConnectionEdit
     protocolRlogin: "Rlogin",
     protocolSerial: isEnglish ? "Serial" : "串口",
     protocolRDP: isEnglish ? "Windows Remote Desktop" : "Windows 远程桌面",
+    protocolWebRTC: "WebRTC",
     protocolVNC: "VNC",
     protocolSSHDesc: isEnglish ? "Secure shell" : "安全终端",
     protocolMOSHDesc: isEnglish ? "Roaming shell" : "漫游终端",
@@ -225,6 +241,9 @@ export function createConnectionEditorLabels(isEnglish: boolean): ConnectionEdit
     protocolRloginDesc: isEnglish ? "Legacy login" : "传统登录",
     protocolSerialDesc: isEnglish ? "Serial console" : "串口控制台",
     protocolRDPDesc: isEnglish ? "Remote desktop" : "远程桌面",
+    protocolWebRTCDesc: isEnglish
+      ? "Wayland + PipeWire + H264 desktop stream"
+      : "Wayland + PipeWire + H264 桌面流",
     protocolVNCDesc: isEnglish ? "Viewer profile" : "查看器配置",
     general: isEnglish ? "General" : "常规",
     options: isEnglish ? "Options" : "选项",
@@ -240,6 +259,7 @@ export function createConnectionEditorLabels(isEnglish: boolean): ConnectionEdit
     terminal: isEnglish ? "Terminal" : "终端",
     proxy: isEnglish ? "Proxy Server" : "代理服务器",
     rdp: isEnglish ? "Windows Desktop" : "Windows 桌面",
+    webrtc: "WebRTC",
     vnc: "VNC",
     name: isEnglish ? "Name" : "名称",
     host: isEnglish ? "Host / Device" : "主机 / 设备",
@@ -292,6 +312,12 @@ export function createConnectionEditorLabels(isEnglish: boolean): ConnectionEdit
     rdpColorDepth: isEnglish ? "Color Depth" : "色深",
     rdpAudioMode: isEnglish ? "Audio Mode" : "音频模式",
     rdpAdminMode: isEnglish ? "Admin Session" : "管理员会话",
+    webrtcDisplayServer: isEnglish ? "Display Server" : "显示服务",
+    webrtcCaptureSource: isEnglish ? "Capture Source" : "采集源",
+    webrtcVideoCodec: isEnglish ? "Video Codec" : "视频编码",
+    webrtcTransport: isEnglish ? "Transport" : "传输方式",
+    webrtcWsPath: isEnglish ? "WebSocket Path" : "WebSocket 路径",
+    webrtcAccessToken: isEnglish ? "Access Token" : "访问令牌",
     cancel: isEnglish ? "Cancel" : "取消",
     save: isEnglish ? "Save" : "保存",
     required: isEnglish ? "Please fill in required fields." : "请填写必填项。",
@@ -316,6 +342,9 @@ export function createConnectionEditorLabels(isEnglish: boolean): ConnectionEdit
     sectionHintRDP: isEnglish
       ? "Configure RDP account, resolution and desktop capabilities."
       : "配置 RDP 账号、分辨率和桌面能力。",
+    sectionHintWebRTC: isEnglish
+      ? "Configure the Wayland + PipeWire + H264 + WebSocket desktop stream pipeline."
+      : "配置 Wayland + PipeWire + H264 + WebSocket 桌面流链路。",
     sectionHintVNC: isEnglish
       ? "Configure VNC authentication and viewer preferences."
       : "配置 VNC 认证和查看器偏好。",
@@ -361,6 +390,12 @@ export function createProtocolItems(labels: ConnectionEditorLabels): ProtocolIte
       icon: Monitor,
     },
     {
+      id: "webrtc",
+      label: labels.protocolWebRTC,
+      description: labels.protocolWebRTCDesc,
+      icon: Monitor,
+    },
+    {
       id: "vnc",
       label: labels.protocolVNC,
       description: labels.protocolVNCDesc,
@@ -393,6 +428,7 @@ export function resolveSectionHint(
     terminal: labels.sectionHintTerminal,
     proxy: labels.sectionHintSSH,
     rdp: labels.sectionHintRDP,
+    webrtc: labels.sectionHintWebRTC,
     vnc: labels.sectionHintVNC,
     vncGeneral: labels.sectionHintVNC,
     vncSecurity: labels.sectionHintVNC,
@@ -425,6 +461,10 @@ export function normalizeSubmitDraft(
     return null;
   }
 
+  if (draft.protocol === "webrtc" && !draft.webrtcAccessToken.trim()) {
+    return null;
+  }
+
   void labels;
   return {
     ...draft,
@@ -439,11 +479,16 @@ export function normalizeSubmitDraft(
       : supportsSshPrivateKey && draft.sshAuthMode === "privateKey"
         ? "privateKey"
         : "password",
-    username: draft.protocol === "serial" ? "" : draft.username.trim(),
+    username:
+      draft.protocol === "serial" || draft.protocol === "webrtc"
+        ? ""
+        : draft.username.trim(),
     password:
       supportsSshPrivateKey && draft.sshAuthMode === "privateKey"
         ? ""
-        : draft.password,
+        : draft.protocol === "webrtc"
+          ? ""
+          : draft.password,
     privateKey: supportsSshPrivateKey && draft.sshAuthMode === "privateKey"
       ? draft.privateKey
       : "",
@@ -521,10 +566,34 @@ export function normalizeSubmitDraft(
     rdpDomain: draft.protocol === "rdp" ? draft.rdpDomain.trim() : "",
     rdpColorDepth: draft.protocol === "rdp" ? draft.rdpColorDepth : "32",
     rdpAudioMode: draft.protocol === "rdp" ? draft.rdpAudioMode : "redirect",
-      rdpAdminMode: draft.protocol === "rdp" ? draft.rdpAdminMode : false,
-      vnc:
-        draft.protocol === "vnc"
-          ? normalizeVncConfig(draft.vnc)
-          : createDefaultVncConfig(),
-    };
+    rdpAdminMode: draft.protocol === "rdp" ? draft.rdpAdminMode : false,
+    webrtcDisplayServer:
+      draft.protocol === "webrtc"
+        ? draft.webrtcDisplayServer.trim() || "GNOME (Wayland)"
+        : "GNOME (Wayland)",
+    webrtcCaptureSource:
+      draft.protocol === "webrtc"
+        ? draft.webrtcCaptureSource.trim() || "PipeWire"
+        : "PipeWire",
+    webrtcVideoCodec:
+      draft.protocol === "webrtc"
+        ? draft.webrtcVideoCodec.trim() || "H264"
+        : "H264",
+    webrtcTransport:
+      draft.protocol === "webrtc"
+        ? draft.webrtcTransport.trim() || "WebSocket"
+        : "WebSocket",
+    webrtcWsPath:
+      draft.protocol === "webrtc"
+        ? draft.webrtcWsPath.trim() || "/ws/desktop"
+        : "/ws/desktop",
+    webrtcAccessToken:
+      draft.protocol === "webrtc"
+        ? draft.webrtcAccessToken
+        : "",
+    vnc:
+      draft.protocol === "vnc"
+        ? normalizeVncConfig(draft.vnc)
+        : createDefaultVncConfig(),
+  };
 }

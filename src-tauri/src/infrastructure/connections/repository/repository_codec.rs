@@ -13,6 +13,7 @@ pub(super) fn protocol_to_str(value: ConnectionProtocol) -> &'static str {
         ConnectionProtocol::Serial => "serial",
         ConnectionProtocol::Rdp => "rdp",
         ConnectionProtocol::Vnc => "vnc",
+        ConnectionProtocol::Webrtc => "webrtc",
     }
 }
 
@@ -25,6 +26,7 @@ pub(super) fn protocol_from_str(value: &str) -> rusqlite::Result<ConnectionProto
         "serial" => Ok(ConnectionProtocol::Serial),
         "rdp" => Ok(ConnectionProtocol::Rdp),
         "vnc" => Ok(ConnectionProtocol::Vnc),
+        "webrtc" => Ok(ConnectionProtocol::Webrtc),
         other => conversion_failure("protocol", other),
     }
 }

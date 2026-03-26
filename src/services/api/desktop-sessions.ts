@@ -100,6 +100,18 @@ export type DesktopCursorMetadata = {
   visible: boolean;
 };
 
+export type DesktopRouteState = {
+  kind?: string | null;
+  label?: string | null;
+  switchCount: number;
+};
+
+export type DesktopChannelState = {
+  name: string;
+  enabled: boolean;
+  ready: boolean;
+};
+
 export type DesktopSessionSnapshot = {
   metadata: {
     sessionId: string;
@@ -155,6 +167,10 @@ export type DesktopSessionSnapshot = {
   renderer: DesktopRendererInfo;
   workerState: DesktopWorkerState;
   transport: DesktopTransportStats;
+  negotiatedSecurity?: string | null;
+  channelStates: DesktopChannelState[];
+  routeState: DesktopRouteState;
+  surfaceGeneration: number;
   lastFrameSeq: number;
   lastFrameAt: number;
   lastError?: string | null;
@@ -189,20 +205,26 @@ export type DesktopViewerControlEventV2 = {
 
 export type DesktopFrameRecordV2 =
   | {
-      version: 2;
+      version: 3;
+      sequence: number;
+      surfaceGeneration: number;
       kind: "surface-reset";
       width: number;
       height: number;
     }
   | {
-      version: 2;
+      version: 3;
+      sequence: number;
+      surfaceGeneration: number;
       kind: "full-frame";
       width: number;
       height: number;
       rgba: Uint8Array;
     }
   | {
-      version: 2;
+      version: 3;
+      sequence: number;
+      surfaceGeneration: number;
       kind: "patch-batch";
       surfaceWidth: number;
       surfaceHeight: number;
@@ -215,7 +237,9 @@ export type DesktopFrameRecordV2 =
       }>;
     }
   | {
-      version: 2;
+      version: 3;
+      sequence: number;
+      surfaceGeneration: number;
       kind: "cursor-shape";
       x: number;
       y: number;

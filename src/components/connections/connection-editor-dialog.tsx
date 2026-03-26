@@ -39,6 +39,7 @@ import {
 } from "./connection-editor/shared";
 import { ProxyEditorSection } from "./connection-editor/proxy-editor-section";
 import { VncEditorSection } from "./connection-editor/vnc-editor-section";
+import { WebrtcEditorSection } from "./connection-editor/webrtc-editor-section";
 
 type ProtocolSectionComponentProps = ProtocolSectionProps & {
   activeSection: SectionId;
@@ -54,6 +55,7 @@ const PROTOCOL_SECTION_COMPONENT: Record<
   rlogin: LegacyShellEditorSection,
   serial: SerialEditorSection,
   rdp: RdpEditorSection,
+  webrtc: WebrtcEditorSection,
   vnc: VncEditorSection,
 };
 

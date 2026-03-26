@@ -1,5 +1,6 @@
 use std::collections::VecDeque;
 
+use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 
 use crate::errors::{AppError, Result};
@@ -137,6 +138,10 @@ impl DesktopFrameRing {
         self.entries.is_empty()
     }
 
+    pub fn next_sequence_hint(&self) -> u64 {
+        self.next_sequence.saturating_add(1)
+    }
+
     #[cfg(test)]
     pub fn descriptors(&self) -> Vec<DesktopFrameRingEntryDescriptor> {
         self.entries.iter().map(|entry| entry.descriptor).collect()
@@ -187,7 +192,7 @@ impl DesktopFrameData {
         }
     }
 
-    pub fn into_bytes(mut self) -> Result<Vec<u8>> {
+    pub fn into_bytes(mut self) -> Result<Bytes> {
         match &mut self {
             Self::Slot {
                 pool,
@@ -198,7 +203,7 @@ impl DesktopFrameData {
                     AppError::Other("Desktop frame slot payload already released".to_string())
                 })?;
                 let bytes = pool
-                    .with_slot_bytes(lease, |buffer| buffer.to_vec())
+                    .with_slot_bytes(lease, Bytes::copy_from_slice)
                     .map_err(|error| {
                         AppError::Other(format!(
                             "Read desktop frame slot payload failed for slot {} gen {} len {}: {error:?}",

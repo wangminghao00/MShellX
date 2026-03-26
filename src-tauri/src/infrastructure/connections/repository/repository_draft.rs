@@ -31,6 +31,12 @@ pub(super) fn normalize_draft(mut draft: ConnectionConfigDraftDto) -> Connection
     draft.turn_servers = normalize_endpoint_list_csv(&draft.turn_servers);
     draft.relay_endpoint = draft.relay_endpoint.trim().to_string();
     draft.relay_token = draft.relay_token.trim().to_string();
+    draft.webrtc_display_server = blank_as(draft.webrtc_display_server, "GNOME (Wayland)");
+    draft.webrtc_capture_source = blank_as(draft.webrtc_capture_source, "PipeWire");
+    draft.webrtc_video_codec = blank_as(draft.webrtc_video_codec, "H264");
+    draft.webrtc_transport = blank_as(draft.webrtc_transport, "WebSocket");
+    draft.webrtc_ws_path = blank_as(draft.webrtc_ws_path, "/ws/desktop");
+    draft.webrtc_access_token = draft.webrtc_access_token.trim().to_string();
     draft.port = draft.port.clamp(1, 65535);
     draft.proxy_port = draft.proxy_port.clamp(1, 65535);
     draft.tunnel_port = draft.tunnel_port.clamp(1, 65535);
@@ -104,6 +110,20 @@ pub(super) fn normalize_draft(mut draft: ConnectionConfigDraftDto) -> Connection
     {
         draft.terminal_type = "xterm-256color".to_string();
         draft.startup_command.clear();
+    }
+
+    if draft.protocol != ConnectionProtocol::Webrtc {
+        draft.webrtc_display_server = "GNOME (Wayland)".to_string();
+        draft.webrtc_capture_source = "PipeWire".to_string();
+        draft.webrtc_video_codec = "H264".to_string();
+        draft.webrtc_transport = "WebSocket".to_string();
+        draft.webrtc_ws_path = "/ws/desktop".to_string();
+        draft.webrtc_access_token.clear();
+    } else {
+        draft.username.clear();
+        draft.password.clear();
+        draft.private_key.clear();
+        draft.private_key_passphrase.clear();
     }
 
     draft

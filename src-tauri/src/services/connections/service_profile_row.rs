@@ -1,8 +1,8 @@
 use crate::types::{
     normalize_vnc_config, AuthPolicy, ConnectionProfileDto, ConnectionProtocol, EndpointProfile,
     MoshProtocolExtension, ProfileCommon, RdpProtocolExtension, RetryPolicy, SecretRefs,
-    SecurityPolicy, SerialProtocolExtension, SshProtocolExtension, TerminalPolicy, TransportPolicy,
-    VncConfigDto,
+    SecurityPolicy, SerialProtocolExtension, SshProtocolExtension, TerminalPolicy,
+    TransportPolicy, VncConfigDto, WebrtcProtocolExtension,
 };
 use crate::types::ProtocolExtension;
 
@@ -42,6 +42,18 @@ pub(super) fn map_profile_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Conne
             audio_mode: row.get(58)?,
             admin_mode: int_to_bool(row.get::<_, i64>(59)?),
         })),
+        ConnectionProtocol::Webrtc => Some(ProtocolExtension::Webrtc(
+            WebrtcProtocolExtension {
+                display_server: row.get(60)?,
+                capture_source: row.get(61)?,
+                video_codec: row.get(62)?,
+                transport: row.get(63)?,
+                ws_path: row.get(64)?,
+                access_token_secret_ref: row
+                    .get::<_, Option<String>>(65)?
+                    .and_then(|value| optional_secret_ref(value)),
+            },
+        )),
         ConnectionProtocol::Vnc => None,
     };
 
@@ -98,18 +110,18 @@ pub(super) fn map_profile_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Conne
             relay_token_secret_ref: optional_secret_ref(row.get::<_, String>(26)?),
         },
         extension,
-        vnc: parse_vnc_config(row.get(60)?, row.get(61)?),
+        vnc: parse_vnc_config(row.get(66)?, row.get(67)?),
         created_at: row.get(5)?,
         updated_at: row.get(6)?,
     })
 }
 
 fn optional_secret_ref(value: String) -> Option<String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        None
-    } else {
-        Some(trimmed.to_string())
+  let trimmed = value.trim();
+  if trimmed.is_empty() {
+      None
+  } else {
+      Some(trimmed.to_string())
     }
 }
 
@@ -134,6 +146,7 @@ fn protocol_from_str(value: &str) -> rusqlite::Result<ConnectionProtocol> {
         "serial" => Ok(ConnectionProtocol::Serial),
         "rdp" => Ok(ConnectionProtocol::Rdp),
         "vnc" => Ok(ConnectionProtocol::Vnc),
+        "webrtc" => Ok(ConnectionProtocol::Webrtc),
         other => Err(rusqlite::Error::FromSqlConversionFailure(
             0,
             rusqlite::types::Type::Text,

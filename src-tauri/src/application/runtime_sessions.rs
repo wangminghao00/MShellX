@@ -362,7 +362,9 @@ impl RuntimeSessionsApplicationService {
                     session_id,
                 )
             }
-            ConnectionProtocol::Rdp | ConnectionProtocol::Vnc => Err(AppError::Other(format!(
+            ConnectionProtocol::Rdp
+            | ConnectionProtocol::Vnc
+            | ConnectionProtocol::Webrtc => Err(AppError::Other(format!(
                 "Desktop protocols are not supported by runtime sessions: {:?}",
                 config.protocol
             ))),

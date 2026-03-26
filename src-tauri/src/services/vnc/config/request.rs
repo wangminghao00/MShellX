@@ -55,6 +55,8 @@ impl VncSessionRequest {
                 username: options.username,
                 password: options.password,
                 proxy: proxy.clone(),
+                strict_remote_identity: false,
+                tls_server_name: options.tls_server_name.clone(),
                 width: options.display.width,
                 height: options.display.height,
                 fullscreen: matches!(options.launch_window_mode, crate::protocols::shared::desktop::VncLaunchWindowMode::Maximized),

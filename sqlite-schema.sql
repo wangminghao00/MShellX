@@ -11,6 +11,7 @@
 -- DROP TABLE IF EXISTS transfer_task_state;
 -- DROP TABLE IF EXISTS scheduler_run_state;
 -- DROP TABLE IF EXISTS runtime_session_snapshots;
+-- DROP TABLE IF EXISTS schema_meta;
 -- DROP TABLE IF EXISTS secrets_store;
 -- DROP TABLE IF EXISTS profile_vnc_config;
 -- DROP TABLE IF EXISTS profile_rdp_ext;
@@ -30,6 +31,21 @@
 -- DROP TABLE IF EXISTS vnc_trust_store;
 -- DROP TABLE IF EXISTS connection_history;
 -- DROP TABLE IF EXISTS connection_nodes;
+
+-- =========================================================
+-- 表：schema_meta
+-- 用途：记录当前数据库 schema 版本。
+-- 规则：
+-- 1. 新版本仅接受 schema_version = 2。
+-- 2. 旧库若不存在 schema_meta，启动时直接拒绝，不做迁移。
+-- =========================================================
+CREATE TABLE IF NOT EXISTS schema_meta (
+  schema_id INTEGER PRIMARY KEY CHECK (schema_id = 1),
+  schema_version INTEGER NOT NULL
+);
+
+INSERT OR IGNORE INTO schema_meta (schema_id, schema_version)
+VALUES (1, 2);
 
 -- =========================================================
 -- 表：connection_nodes
@@ -59,7 +75,7 @@ CREATE TABLE IF NOT EXISTS connection_history (
   history_id INTEGER PRIMARY KEY AUTOINCREMENT,
   connection_id TEXT NOT NULL REFERENCES connection_nodes(id) ON DELETE CASCADE,
   connection_name TEXT NOT NULL,
-  protocol TEXT NOT NULL CHECK (protocol IN ('ssh', 'mosh', 'telnet', 'rlogin', 'serial', 'rdp', 'vnc')),
+  protocol TEXT NOT NULL CHECK (protocol IN ('ssh', 'mosh', 'telnet', 'rlogin', 'serial', 'rdp', 'vnc', 'webrtc')),
   host TEXT NOT NULL,
   port INTEGER NOT NULL CHECK (port BETWEEN 1 AND 65535),
   username TEXT NOT NULL DEFAULT '',
@@ -149,7 +165,7 @@ CREATE TABLE IF NOT EXISTS scheduler_task_runs (
 CREATE TABLE IF NOT EXISTS connection_profiles (
   profile_id TEXT PRIMARY KEY,
   node_id TEXT UNIQUE NOT NULL REFERENCES connection_nodes(id) ON DELETE CASCADE,
-  protocol TEXT NOT NULL CHECK (protocol IN ('ssh', 'mosh', 'telnet', 'rlogin', 'serial', 'rdp', 'vnc')),
+  protocol TEXT NOT NULL CHECK (protocol IN ('ssh', 'mosh', 'telnet', 'rlogin', 'serial', 'rdp', 'vnc', 'webrtc')),
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
@@ -241,6 +257,16 @@ CREATE TABLE IF NOT EXISTS profile_rdp_ext (
   color_depth TEXT NOT NULL DEFAULT '32' CHECK (color_depth IN ('16', '24', '32')),
   audio_mode TEXT NOT NULL DEFAULT 'redirect' CHECK (audio_mode IN ('redirect', 'local', 'mute')),
   admin_mode INTEGER NOT NULL DEFAULT 0 CHECK (admin_mode IN (0, 1))
+);
+
+CREATE TABLE IF NOT EXISTS profile_webrtc_ext (
+  profile_id TEXT PRIMARY KEY REFERENCES connection_profiles(profile_id) ON DELETE CASCADE,
+  display_server TEXT NOT NULL DEFAULT 'GNOME (Wayland)',
+  capture_source TEXT NOT NULL DEFAULT 'PipeWire',
+  video_codec TEXT NOT NULL DEFAULT 'H264',
+  transport TEXT NOT NULL DEFAULT 'WebSocket',
+  ws_path TEXT NOT NULL DEFAULT '/ws/desktop',
+  access_token_secret_ref TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS profile_vnc_config (

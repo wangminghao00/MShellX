@@ -113,6 +113,16 @@ function draftToProfile(draft: ConnectionConfigDraft, nodeId = ""): ConnectionPr
           audioMode: draft.rdpAudioMode,
           adminMode: draft.rdpAdminMode,
         };
+      case "webrtc":
+        return {
+          protocol: "webrtc",
+          displayServer: draft.webrtcDisplayServer,
+          captureSource: draft.webrtcCaptureSource,
+          videoCodec: draft.webrtcVideoCodec,
+          transport: draft.webrtcTransport,
+          wsPath: draft.webrtcWsPath,
+          accessTokenSecretRef: null,
+        };
       case "vnc":
         return null;
       case "telnet":
@@ -140,7 +150,10 @@ function draftToProfile(draft: ConnectionConfigDraft, nodeId = ""): ConnectionPr
       endpoint: {
         host: draft.host,
         port: draft.port,
-        username: draft.protocol === "vnc" ? "" : draft.username,
+        username:
+          draft.protocol === "vnc" || draft.protocol === "webrtc"
+            ? ""
+            : draft.username,
       },
       remark: draft.remark,
     },
@@ -209,6 +222,10 @@ function draftToSecretPayload(
     privateKeyPassphrase: toField(draft.privateKeyPassphrase),
     proxyPassword: toField(draft.proxyPassword),
     relayToken: undefined,
+    webrtcAccessToken:
+      draft.protocol === "webrtc"
+        ? toField(draft.webrtcAccessToken)
+        : undefined,
   };
 }
 
@@ -236,6 +253,10 @@ export async function updateConnectionConfig(id: string, draft: ConnectionConfig
   profile.secretRefs.proxyPasswordSecretRef =
     existing.secretRefs.proxyPasswordSecretRef ?? null;
   profile.secretRefs.relayTokenSecretRef = existing.secretRefs.relayTokenSecretRef ?? null;
+  if (profile.extension?.protocol === "webrtc" && existing.extension?.protocol === "webrtc") {
+    profile.extension.accessTokenSecretRef =
+      existing.extension.accessTokenSecretRef ?? null;
+  }
   profile.createdAt = existing.createdAt;
 
   const updated = ensureApiValue(await tauriInvoke<ConnectionProfile>("connections_update_profile", {

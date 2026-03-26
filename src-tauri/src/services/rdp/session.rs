@@ -3,18 +3,17 @@ use tokio::sync::mpsc;
 
 use crate::errors::{AppError, Result};
 use crate::protocols::shared::desktop::{
-    DesktopBandwidthMode, DesktopCapabilities, DesktopConnectionRequest, DesktopConnectionState,
-    DesktopEventData, DesktopEventPublisher, DesktopProtocol, DesktopRendererInfo, DesktopSession,
-    DesktopSessionHandle, DesktopSessionMetadata, DesktopSessionMetrics, DesktopSessionSnapshot,
-    DesktopTransportStats, DesktopWorkerRuntimeKind, DesktopWorkerState, RdpConnectOptions,
+    DesktopBandwidthMode, DesktopCapabilities, DesktopChannelState, DesktopConnectionRequest,
+    DesktopConnectionState, DesktopEventData, DesktopEventPublisher, DesktopProtocol,
+    DesktopRendererInfo, DesktopSecurityMetadata, DesktopSession, DesktopSessionHandle,
+    DesktopSessionMetadata, DesktopSessionMetrics, DesktopSessionSnapshot, DesktopTransportStats,
+    DesktopWorkerRuntimeKind, DesktopWorkerState, RdpConnectOptions,
 };
 use crate::utils;
 
 use super::probe::probe_rdp;
 use super::local_runtime::spawn_rdp_local_runtime;
-use super::runtime::{
-    emit_runtime_frame, run_rdp_loop, RdpInputEvent, RdpSessionState,
-};
+use super::runtime::{run_rdp_loop, RdpInputEvent, RdpSessionState};
 use super::transport::{connect_status_message, route_kind, route_label};
 use super::{RdpClient, RdpSessionInfo, DEFAULT_RDP_TARGET_FPS, DESKTOP_CONNECT_TIMEOUT};
 
@@ -31,6 +30,8 @@ impl RdpClient {
             username: Some(options.username.clone()),
             password: options.password.clone(),
             proxy: options.proxy.clone(),
+            strict_remote_identity: options.strict_remote_identity,
+            tls_server_name: options.tls_server_name.clone(),
             width: options.display.width,
             height: options.display.height,
             fullscreen: options.fullscreen,
@@ -94,6 +95,9 @@ impl RdpClient {
                 route_kind: Some(route_kind(&request).to_string()),
                 ..DesktopTransportStats::default()
             },
+            negotiated_security: None,
+            channel_states: vec![],
+            surface_generation: 0,
             last_frame_seq: 0,
             last_frame_at: 0,
             last_error: None,
@@ -223,6 +227,12 @@ impl RdpClient {
             Ok(probe) => {
                 self.probes.insert(session_id.to_string(), probe.clone());
                 session
+                    .update_security(Some(build_rdp_security_metadata(&request, &probe)))
+                    .await;
+                session
+                    .update_channel_states(build_rdp_channel_states(&request))
+                    .await;
+                session
                     .update_network_quality(probe.round_trip_ms, 0.0, 0.0)
                     .await;
                 session.mark_connected().await;
@@ -317,14 +327,6 @@ impl RdpClient {
                 let _ = self
                     .push_viewer_status(session_id, Some(message.clone()))
                     .await;
-                emit_runtime_frame(
-                    &self.viewers,
-                    &session,
-                    &request,
-                    &self.probes,
-                    Some(message.clone()),
-                )
-                .await?;
                 publisher.emit(
                     session_id,
                     DesktopProtocol::Rdp,
@@ -350,6 +352,59 @@ impl RdpClient {
     }
 }
 
+fn build_rdp_security_metadata(
+    request: &DesktopConnectionRequest,
+    probe: &super::probe::RdpProbeResult,
+) -> DesktopSecurityMetadata {
+    DesktopSecurityMetadata {
+        transport: "tcp".to_string(),
+        security_label: probe.security_protocol.clone(),
+        tls_mode: Some(if request.strict_remote_identity {
+            "systemOrTrustStore".to_string()
+        } else if probe.supports_tls {
+            "autoSecure".to_string()
+        } else {
+            "legacyDisabled".to_string()
+        }),
+        tls_active: probe.supports_tls,
+        tls_server_name: request.tls_server_name.clone(),
+        tls_protocol_version: None,
+        tls_cipher_suite: None,
+        tls_validation: Some(if request.strict_remote_identity {
+            "probe-pending-native-validation".to_string()
+        } else {
+            "probeOnly".to_string()
+        }),
+        peer_certificate_count: 0,
+        peer_certificate_fingerprint_sha256: None,
+    }
+}
+
+fn build_rdp_channel_states(request: &DesktopConnectionRequest) -> Vec<DesktopChannelState> {
+    vec![
+        DesktopChannelState {
+            name: "cliprdr".to_string(),
+            enabled: request.clipboard,
+            ready: request.clipboard,
+        },
+        DesktopChannelState {
+            name: "displaycontrol".to_string(),
+            enabled: true,
+            ready: true,
+        },
+        DesktopChannelState {
+            name: "rdpdr".to_string(),
+            enabled: request.local_drive_mapping,
+            ready: request.local_drive_mapping,
+        },
+        DesktopChannelState {
+            name: "rdpsnd".to_string(),
+            enabled: false,
+            ready: false,
+        },
+    ]
+}
+
 fn build_capabilities(
     clipboard: bool,
     local_drive_mapping: bool,
@@ -363,5 +418,73 @@ fn build_capabilities(
         keyboard_input: true,
         local_drive_mapping,
         smart_acceleration,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{build_rdp_channel_states, build_rdp_security_metadata};
+    use crate::protocols::shared::desktop::{
+        DesktopBandwidthMode, DesktopConnectionRequest, DesktopPerformanceProfile,
+    };
+    use crate::services::rdp::probe::RdpProbeResult;
+
+    fn sample_request(strict_remote_identity: bool) -> DesktopConnectionRequest {
+        DesktopConnectionRequest {
+            host: "rdp.example.test".to_string(),
+            port: 3389,
+            username: Some("demo".to_string()),
+            password: Some("secret".to_string()),
+            proxy: None,
+            strict_remote_identity,
+            tls_server_name: Some("rdp.example.test".to_string()),
+            width: 1280,
+            height: 720,
+            fullscreen: false,
+            target_fps: 30,
+            bandwidth_mode: DesktopBandwidthMode::Unlimited,
+            bandwidth_limit_kib: 0,
+            profile: DesktopPerformanceProfile::WanBalanced,
+            clipboard: true,
+            local_drive_mapping: true,
+            smart_acceleration: true,
+            transport_priority: vec!["tcp".to_string()],
+            quic_enabled: false,
+            nat_mode: "off".to_string(),
+            stun_servers: vec![],
+            turn_servers: vec![],
+            relay_endpoint: None,
+            relay_token: None,
+        }
+    }
+
+    #[test]
+    fn strict_rdp_probe_security_marks_native_validation_pending() {
+        let metadata = build_rdp_security_metadata(
+            &sample_request(true),
+            &RdpProbeResult {
+                security_protocol: "CredSSP / NLA".to_string(),
+                supports_tls: true,
+                supports_nla: true,
+                round_trip_ms: 12.0,
+            },
+        );
+
+        assert_eq!(metadata.tls_mode.as_deref(), Some("systemOrTrustStore"));
+        assert_eq!(
+            metadata.tls_validation.as_deref(),
+            Some("probe-pending-native-validation")
+        );
+        assert_eq!(metadata.tls_server_name.as_deref(), Some("rdp.example.test"));
+    }
+
+    #[test]
+    fn rdp_channel_state_matrix_follows_requested_capabilities() {
+        let channels = build_rdp_channel_states(&sample_request(false));
+
+        assert!(channels.iter().any(|channel| channel.name == "cliprdr" && channel.ready));
+        assert!(channels.iter().any(|channel| channel.name == "rdpdr" && channel.ready));
+        assert!(channels.iter().any(|channel| channel.name == "displaycontrol" && channel.ready));
+        assert!(channels.iter().any(|channel| channel.name == "rdpsnd" && !channel.ready));
     }
 }

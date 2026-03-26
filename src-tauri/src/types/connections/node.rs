@@ -16,6 +16,26 @@ fn default_vnc_config() -> VncConfigDto {
     create_default_vnc_config()
 }
 
+fn default_webrtc_display_server() -> String {
+    "GNOME (Wayland)".to_string()
+}
+
+fn default_webrtc_capture_source() -> String {
+    "PipeWire".to_string()
+}
+
+fn default_webrtc_video_codec() -> String {
+    "H264".to_string()
+}
+
+fn default_webrtc_transport() -> String {
+    "WebSocket".to_string()
+}
+
+fn default_webrtc_ws_path() -> String {
+    "/ws/desktop".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConnectionFolderNodeDto {
@@ -93,6 +113,18 @@ pub struct ConnectionConfigDraftDto {
     pub relay_endpoint: String,
     #[serde(default)]
     pub relay_token: String,
+    #[serde(default = "default_webrtc_display_server")]
+    pub webrtc_display_server: String,
+    #[serde(default = "default_webrtc_capture_source")]
+    pub webrtc_capture_source: String,
+    #[serde(default = "default_webrtc_video_codec")]
+    pub webrtc_video_codec: String,
+    #[serde(default = "default_webrtc_transport")]
+    pub webrtc_transport: String,
+    #[serde(default = "default_webrtc_ws_path")]
+    pub webrtc_ws_path: String,
+    #[serde(default)]
+    pub webrtc_access_token: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -166,6 +198,18 @@ pub struct ConnectionConfigNodeDto {
     pub relay_endpoint: String,
     #[serde(default)]
     pub relay_token: String,
+    #[serde(default = "default_webrtc_display_server")]
+    pub webrtc_display_server: String,
+    #[serde(default = "default_webrtc_capture_source")]
+    pub webrtc_capture_source: String,
+    #[serde(default = "default_webrtc_video_codec")]
+    pub webrtc_video_codec: String,
+    #[serde(default = "default_webrtc_transport")]
+    pub webrtc_transport: String,
+    #[serde(default = "default_webrtc_ws_path")]
+    pub webrtc_ws_path: String,
+    #[serde(default)]
+    pub webrtc_access_token: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

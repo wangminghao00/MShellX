@@ -319,7 +319,8 @@ export function ConnectionDetailsPanel({
               <DetailField
                 label={text.username}
                 value={
-                  selectedNode.protocol === "serial"
+                  selectedNode.protocol === "serial" ||
+                  selectedNode.protocol === "webrtc"
                     ? text.none
                     : selectedNode.username || text.none
                 }
@@ -440,6 +441,35 @@ export function ConnectionDetailsPanel({
                     label={isEnglish ? "TLS Name" : "TLS 名称"}
                     value={String(selectedNode.vnc.params["AuthCertificate"] ?? text.none)}
                     mono
+                  />
+                </>
+              ) : null}
+              {selectedNode.protocol === "webrtc" ? (
+                <>
+                  <DetailField
+                    label={isEnglish ? "Display Server" : "显示服务"}
+                    value={selectedNode.webrtcDisplayServer || text.none}
+                  />
+                  <DetailField
+                    label={isEnglish ? "Capture Source" : "采集源"}
+                    value={selectedNode.webrtcCaptureSource || text.none}
+                  />
+                  <DetailField
+                    label={isEnglish ? "Video Codec" : "视频编码"}
+                    value={selectedNode.webrtcVideoCodec || text.none}
+                  />
+                  <DetailField
+                    label={isEnglish ? "Transport" : "传输方式"}
+                    value={selectedNode.webrtcTransport || text.none}
+                  />
+                  <DetailField
+                    label={isEnglish ? "WebSocket Path" : "WebSocket 路径"}
+                    value={selectedNode.webrtcWsPath || text.none}
+                    mono
+                  />
+                  <DetailField
+                    label={isEnglish ? "Token" : "令牌"}
+                    value={selectedNode.webrtcAccessToken ? text.enabled : text.disabled}
                   />
                 </>
               ) : null}

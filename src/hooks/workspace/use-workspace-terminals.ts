@@ -201,7 +201,15 @@ export function useWorkspaceTerminals({
       options: { duplicate?: boolean } = {},
     ) => {
       let errorContext: {
-        protocol?: "ssh" | "mosh" | "telnet" | "rlogin" | "serial" | "rdp" | "vnc";
+        protocol?:
+          | "ssh"
+          | "mosh"
+          | "telnet"
+          | "rlogin"
+          | "serial"
+          | "rdp"
+          | "vnc"
+          | "webrtc";
         host?: string;
         port?: number;
       } | null = null;
@@ -240,7 +248,11 @@ export function useWorkspaceTerminals({
           port: connection.port,
         };
 
-        if (connection.protocol === "rdp" || connection.protocol === "vnc") {
+        if (
+          connection.protocol === "rdp" ||
+          connection.protocol === "vnc" ||
+          connection.protocol === "webrtc"
+        ) {
           await openDesktopProcess({
             connectionId: nodeId,
             protocol: connection.protocol,

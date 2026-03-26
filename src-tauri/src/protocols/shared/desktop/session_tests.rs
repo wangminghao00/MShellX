@@ -54,6 +54,9 @@ fn sample_session() -> DesktopSessionHandle {
             viewer_attached: true,
             ..DesktopTransportStats::default()
         },
+        negotiated_security: None,
+        channel_states: vec![],
+        surface_generation: 0,
         last_frame_seq: 0,
         last_frame_at: 0,
         last_error: None,

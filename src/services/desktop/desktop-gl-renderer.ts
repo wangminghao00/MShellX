@@ -2,7 +2,7 @@
 
 import type { DesktopFrameRecordV2 } from "@services/api/desktop-sessions";
 
-const DESKTOP_FRAME_RECORD_VERSION = 2;
+const DESKTOP_FRAME_RECORD_VERSION = 3;
 const MAX_PENDING_RECORDS = 12;
 const FALLBACK_KEEP_RECORDS = 4;
 
@@ -19,6 +19,10 @@ function readU32(view: DataView, offset: number) {
   return view.getUint32(offset, true);
 }
 
+function readU64(view: DataView, offset: number) {
+  return Number(view.getBigUint64(offset, true));
+}
+
 export function parseDesktopFrameRecordV2(buffer: ArrayBuffer): DesktopFrameRecordV2 {
   const view = new DataView(buffer);
   const version = view.getUint8(0);
@@ -26,34 +30,41 @@ export function parseDesktopFrameRecordV2(buffer: ArrayBuffer): DesktopFrameReco
     throw new Error(`Unsupported desktop frame record version: ${version}`);
   }
 
-  const kind = view.getUint8(1);
+  const sequence = readU64(view, 1);
+  const surfaceGeneration = readU64(view, 9);
+  const kind = view.getUint8(17);
+  const payloadLength = readU32(view, 18);
   if (kind === 1) {
     return {
-      version: 2,
+      version: 3,
+      sequence,
+      surfaceGeneration,
       kind: "surface-reset",
-      width: readU16(view, 2),
-      height: readU16(view, 4),
+      width: readU16(view, 22),
+      height: readU16(view, 24),
     };
   }
 
   if (kind === 2) {
-    const width = readU16(view, 2);
-    const height = readU16(view, 4);
-    const byteLength = readU32(view, 6);
+    const width = readU16(view, 22);
+    const height = readU16(view, 24);
+    const byteLength = readU32(view, 26);
     return {
-      version: 2,
+      version: 3,
+      sequence,
+      surfaceGeneration,
       kind: "full-frame",
       width,
       height,
-      rgba: new Uint8Array(buffer, 10, byteLength),
+      rgba: new Uint8Array(buffer, 30, byteLength),
     };
   }
 
   if (kind === 3) {
-    const surfaceWidth = readU16(view, 2);
-    const surfaceHeight = readU16(view, 4);
-    const patchCount = readU16(view, 6);
-    let offset = 8;
+    const surfaceWidth = readU16(view, 22);
+    const surfaceHeight = readU16(view, 24);
+    const patchCount = readU16(view, 26);
+    let offset = 28;
     const patches: Array<{
       x: number;
       y: number;
@@ -77,8 +88,13 @@ export function parseDesktopFrameRecordV2(buffer: ArrayBuffer): DesktopFrameReco
       });
       offset += byteLength;
     }
+    if (offset !== 22 + payloadLength) {
+      throw new Error(`Desktop patch record payload length mismatch: ${offset - 22} !== ${payloadLength}`);
+    }
     return {
-      version: 2,
+      version: 3,
+      sequence,
+      surfaceGeneration,
       kind: "patch-batch",
       surfaceWidth,
       surfaceHeight,
@@ -87,16 +103,18 @@ export function parseDesktopFrameRecordV2(buffer: ArrayBuffer): DesktopFrameReco
   }
 
   if (kind === 4) {
-    const x = readU16(view, 2);
-    const y = readU16(view, 4);
-    const hotspotX = readU16(view, 6);
-    const hotspotY = readU16(view, 8);
-    const width = readU16(view, 10);
-    const height = readU16(view, 12);
-    const visible = view.getUint8(14) === 1;
-    const byteLength = readU32(view, 15);
+    const x = readU16(view, 22);
+    const y = readU16(view, 24);
+    const hotspotX = readU16(view, 26);
+    const hotspotY = readU16(view, 28);
+    const width = readU16(view, 30);
+    const height = readU16(view, 32);
+    const visible = view.getUint8(34) === 1;
+    const byteLength = readU32(view, 35);
     return {
-      version: 2,
+      version: 3,
+      sequence,
+      surfaceGeneration,
       kind: "cursor-shape",
       x,
       y,
@@ -105,7 +123,7 @@ export function parseDesktopFrameRecordV2(buffer: ArrayBuffer): DesktopFrameReco
       width,
       height,
       visible,
-      rgba: new Uint8Array(buffer, 19, byteLength),
+      rgba: new Uint8Array(buffer, 39, byteLength),
     };
   }
 
@@ -390,16 +408,49 @@ export class DesktopRenderCoordinator {
   private animationFrame: number | null = null;
   private droppedRecords = 0;
   private cursorListener: ((cursor: DesktopCursorShapeRecordV2) => void) | null = null;
+  private lastSequence = 0;
+  private lastSurfaceGeneration = 0;
+  private awaitingRecoveryAnchor = false;
 
   constructor(private readonly renderer: DesktopGlRenderer) {}
 
   enqueueBytes(buffer: ArrayBuffer) {
     const record = parseDesktopFrameRecordV2(buffer);
+    if (record.surfaceGeneration < this.lastSurfaceGeneration) {
+      this.droppedRecords += 1;
+      return;
+    }
+    if (record.surfaceGeneration > this.lastSurfaceGeneration) {
+      this.queue = this.queue.filter((queued) => queued.kind === "cursor-shape");
+      this.awaitingRecoveryAnchor = false;
+      this.lastSurfaceGeneration = record.surfaceGeneration;
+      this.lastSequence = 0;
+    }
+    const isAnchor =
+      record.kind === "surface-reset" || record.kind === "full-frame";
+    const hasGap =
+      record.kind !== "cursor-shape" &&
+      this.lastSequence > 0 &&
+      record.sequence > this.lastSequence + 1;
+    if (hasGap && !isAnchor) {
+      this.droppedRecords += 1;
+      this.awaitingRecoveryAnchor = true;
+      return;
+    }
     if (record.kind === "cursor-shape") {
       this.queue = this.queue.filter((queued) => queued.kind !== "cursor-shape");
       this.queue.push(record);
     } else {
+      if (this.awaitingRecoveryAnchor && isAnchor) {
+        this.queue = this.queue.filter((queued) => queued.kind === "cursor-shape");
+        this.awaitingRecoveryAnchor = false;
+      }
+      if (this.awaitingRecoveryAnchor && !isAnchor) {
+        this.droppedRecords += 1;
+        return;
+      }
       this.queue.push(record);
+      this.lastSequence = Math.max(this.lastSequence, record.sequence);
       this.trimQueue();
     }
     if (this.animationFrame === null) {

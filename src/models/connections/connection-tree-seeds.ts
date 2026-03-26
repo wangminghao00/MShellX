@@ -91,6 +91,12 @@ export function createSeedNodes(isEnglish: boolean): ConnectionNode[] {
     rdpColorDepth: "32" as const,
     rdpAudioMode: "redirect" as const,
     rdpAdminMode: false,
+    webrtcDisplayServer: "GNOME (Wayland)",
+    webrtcCaptureSource: "PipeWire",
+    webrtcVideoCodec: "H264",
+    webrtcTransport: "WebSocket",
+    webrtcWsPath: "/ws/desktop",
+    webrtcAccessToken: "",
     vnc: createDefaultVncConfig(),
   };
 
