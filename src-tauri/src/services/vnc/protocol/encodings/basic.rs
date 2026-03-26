@@ -68,6 +68,7 @@ pub(super) async fn read_rre_rectangle(
         y,
         width,
         height,
+        decoded_rgba: false,
         pixels,
     })
 }
@@ -132,6 +133,7 @@ pub(super) async fn read_corre_rectangle(
         y,
         width,
         height,
+        decoded_rgba: false,
         pixels,
     })
 }

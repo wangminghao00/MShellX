@@ -1,14 +1,14 @@
-import type { WorkspaceRuntimeProtocol } from "@models/workspace/workspace-session";
+import type { ConnectionProtocol } from "@models/connections/connection-types";
 
 type ConnectionErrorContext = {
   isEnglish: boolean;
-  protocol?: WorkspaceRuntimeProtocol;
+  protocol?: ConnectionProtocol;
   host?: string;
   port?: number;
 };
 
 function protocolLabel(
-  protocol: WorkspaceRuntimeProtocol | undefined,
+  protocol: ConnectionProtocol | undefined,
   isEnglish: boolean,
 ) {
   if (protocol === "rdp") {
@@ -34,7 +34,7 @@ function endpointLabel(host?: string, port?: number) {
 }
 
 function portHint(
-  protocol: WorkspaceRuntimeProtocol | undefined,
+  protocol: ConnectionProtocol | undefined,
   isEnglish: boolean,
 ) {
   if (protocol === "rdp") {

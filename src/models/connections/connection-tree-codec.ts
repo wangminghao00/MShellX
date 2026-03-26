@@ -1,8 +1,6 @@
 import type {
   ConnectionNode,
   ConnectionTreeExportPayload,
-  VncAdvancedOptionEntry,
-  VncAdvancedOptions,
 } from "@models/connections/connection-types";
 import {
   isFolderNode,
@@ -25,30 +23,6 @@ function parseVncLabels(raw: unknown): string[] {
   return raw
     .map((value) => (typeof value === "string" ? normalizeText(value) : ""))
     .filter((value) => value.length > 0);
-}
-
-function parseVncAdvancedOptions(raw: unknown): VncAdvancedOptions {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    return {};
-  }
-  const next: VncAdvancedOptions = {};
-  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
-    if (!key.trim() || !value || typeof value !== "object" || Array.isArray(value)) {
-      continue;
-    }
-    const item = value as Record<string, unknown>;
-    const rawValue = item.value;
-    if (typeof rawValue !== "string" && typeof rawValue !== "number" && typeof rawValue !== "boolean") {
-      continue;
-    }
-    const entry: VncAdvancedOptionEntry = {
-      value: rawValue,
-      useAppPreference:
-        typeof item.useAppPreference === "boolean" ? item.useAppPreference : false,
-    };
-    next[key] = entry;
-  }
-  return next;
 }
 
 function parseNode(raw: unknown): ConnectionNode | null {
@@ -183,27 +157,62 @@ function parseNode(raw: unknown): ConnectionNode | null {
         ? source.rdpAudioMode
         : "redirect",
     rdpAdminMode: normalizeBoolean(source.rdpAdminMode, false),
-    vncSchemaVersion: 2,
     vncLabels: parseVncLabels(source.vncLabels),
-    vncViewOnly: normalizeBoolean(source.vncViewOnly, false),
-    vncSharedSession: normalizeBoolean(source.vncSharedSession, true),
-    vncFullscreen: normalizeBoolean(source.vncFullscreen, false),
-    vncMapClipboard: normalizeBoolean(source.vncMapClipboard, true),
-    vncPictureQuality:
-      source.vncPictureQuality === "lossless" ||
-      source.vncPictureQuality === "high" ||
-      source.vncPictureQuality === "balanced" ||
-      source.vncPictureQuality === "low"
-        ? source.vncPictureQuality
+    vncAuthMode:
+      source.vncAuthMode === "none" ||
+      source.vncAuthMode === "vncPassword" ||
+      source.vncAuthMode === "userPass" ||
+      source.vncAuthMode === "realvncRa2" ||
+      source.vncAuthMode === "realvncRa2ne" ||
+      source.vncAuthMode === "ultraMsLogonII" ||
+      source.vncAuthMode === "appleArd"
+        ? source.vncAuthMode
         : "auto",
+    vncSecurityPolicy:
+      source.vncSecurityPolicy === "preferEncrypted" ||
+      source.vncSecurityPolicy === "requireEncrypted" ||
+      source.vncSecurityPolicy === "requireX509" ||
+      source.vncSecurityPolicy === "preferUnencrypted"
+        ? source.vncSecurityPolicy
+        : "serverChoice",
+    vncLaunchWindowMode:
+      source.vncLaunchWindowMode === "maximized"
+        ? source.vncLaunchWindowMode
+        : "normal",
     vncScalingMode:
       source.vncScalingMode === "fill" ||
       source.vncScalingMode === "actual" ||
       source.vncScalingMode === "custom"
         ? source.vncScalingMode
         : "fit",
+    vncScalePercent: Math.max(
+      25,
+      Math.min(300, Math.round(Number(source.vncScalePercent) || 125)),
+    ),
     vncPreserveAspectRatio: normalizeBoolean(source.vncPreserveAspectRatio, true),
     vncKeyPassthrough: normalizeBoolean(source.vncKeyPassthrough, true),
+    vncCursorMode:
+      source.vncCursorMode === "local" || source.vncCursorMode === "dot"
+        ? source.vncCursorMode
+        : "remote",
+    vncSessionPreset:
+      source.vncSessionPreset === "lan1080p60" ||
+      source.vncSessionPreset === "qhd60" ||
+      source.vncSessionPreset === "custom"
+        ? source.vncSessionPreset
+        : "wanBalanced",
+    vncTargetFps: Math.max(
+      1,
+      Math.min(60, Math.round(Number(source.vncTargetFps) || 30)),
+    ),
+    vncBandwidthMode:
+      source.vncBandwidthMode === "manual" || source.vncBandwidthMode === "unlimited"
+        ? source.vncBandwidthMode
+        : "auto",
+    vncBandwidthLimitKib: Math.max(
+      0,
+      Math.round(Number(source.vncBandwidthLimitKib) || 0),
+    ),
     vncPreferredEncoding:
       source.vncPreferredEncoding === "tight" ||
       source.vncPreferredEncoding === "zrle" ||
@@ -225,32 +234,11 @@ function parseNode(raw: unknown): ConnectionNode | null {
       0,
       Math.min(9, Math.round(Number(source.vncQualityLevel) || 6)),
     ),
-    vncCursorMode:
-      source.vncCursorMode === "local" || source.vncCursorMode === "dot"
-        ? source.vncCursorMode
-        : "remote",
-    vncTlsMode:
-      source.vncTlsMode === "off" || source.vncTlsMode === "require"
-        ? source.vncTlsMode
-        : "auto",
+    vncViewOnly: normalizeBoolean(source.vncViewOnly, false),
+    vncSharedSession: normalizeBoolean(source.vncSharedSession, true),
+    vncMapClipboard: normalizeBoolean(source.vncMapClipboard, true),
     vncTlsServerName:
       typeof source.vncTlsServerName === "string" ? source.vncTlsServerName.trim() : "",
-    vncAuthMode:
-      source.vncAuthMode === "vncPassword" ||
-      source.vncAuthMode === "userPass" ||
-      source.vncAuthMode === "none" ||
-      source.vncAuthMode === "sso" ||
-      source.vncAuthMode === "smartcard"
-        ? source.vncAuthMode
-        : "auto",
-    vncEncryptionPolicy:
-      source.vncEncryptionPolicy === "alwaysMaximum" ||
-      source.vncEncryptionPolicy === "alwaysOn" ||
-      source.vncEncryptionPolicy === "preferOn" ||
-      source.vncEncryptionPolicy === "preferOff"
-        ? source.vncEncryptionPolicy
-        : "serverChoice",
-    vncAdvancedOptions: parseVncAdvancedOptions(source.vncAdvancedOptions),
   };
 }
 

@@ -14,7 +14,6 @@ pub mod config;
 pub mod core;
 pub mod daemon;
 pub mod db;
-mod desktop_worker;
 pub mod errors;
 pub mod host;
 pub mod infrastructure;
@@ -25,7 +24,6 @@ pub mod types;
 pub mod utils;
 
 pub use daemon::maybe_run_backend_daemon_from_env;
-pub use desktop_worker::maybe_run_desktop_worker_from_env;
 pub use errors::{AppError, Result};
 use host::supports_tray;
 pub use types::*;
@@ -33,7 +31,7 @@ pub use utils::*;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 struct AppTray {
     _tray: tauri::tray::TrayIcon<tauri::Wry>,
@@ -100,6 +98,24 @@ fn should_debug_window(label: &str) -> bool {
     cfg!(debug_assertions) && (label == "main" || label.starts_with("workspace-intent-"))
 }
 
+fn emit_desktop_debug(
+    app_handle: &tauri::AppHandle<tauri::Wry>,
+    source: &str,
+    message: &str,
+    label: Option<String>,
+    data: serde_json::Value,
+) {
+    let _ = app_handle.emit(
+        "mshellx://desktop-window-debug",
+        serde_json::json!({
+            "source": source,
+            "message": message,
+            "label": label,
+            "data": data,
+        }),
+    );
+}
+
 fn smoke_ready_file() -> Option<std::path::PathBuf> {
     std::env::var_os("MSHELLX_SMOKE_READY_FILE").map(std::path::PathBuf::from)
 }
@@ -148,12 +164,29 @@ pub fn run() {
                 eprintln!("Failed to create shell application context: {}", error);
                 Box::<dyn std::error::Error>::from(error)
             })?;
+            context.desktop_realtime().bind_app_handle(app.handle().clone());
             app.manage(context);
             setup_app_tray(app)?;
             Ok(())
         })
         .on_page_load(|webview, payload| {
             if should_debug_window(webview.label()) {
+                eprintln!(
+                    "[window-lifecycle] page-load label={} event={:?} url={}",
+                    webview.label(),
+                    payload.event(),
+                    payload.url()
+                );
+                emit_desktop_debug(
+                    &webview.app_handle(),
+                    "window-lifecycle",
+                    "page-load",
+                    Some(webview.label().to_string()),
+                    serde_json::json!({
+                        "event": format!("{:?}", payload.event()),
+                        "url": payload.url().to_string(),
+                    }),
+                );
                 log::info!(
                     "[window-lifecycle] page-load label={} event={:?} url={}",
                     webview.label(),
@@ -169,6 +202,13 @@ pub fn run() {
                 {
                     log::warn!("Register shell window lease failed: {}", error);
                 } else if should_debug_window(webview.label()) {
+                    emit_desktop_debug(
+                        &webview.app_handle(),
+                        "window-lifecycle",
+                        "lease-registered",
+                        Some(webview.label().to_string()),
+                        serde_json::json!({}),
+                    );
                     log::info!(
                         "[window-lifecycle] lease-registered label={}",
                         webview.label()
@@ -183,15 +223,46 @@ pub fn run() {
             if should_debug_window(window.label()) {
                 match event {
                     tauri::WindowEvent::CloseRequested { .. } => {
+                        eprintln!(
+                            "[window-lifecycle] close-requested label={}",
+                            window.label()
+                        );
+                        emit_desktop_debug(
+                            &window.app_handle(),
+                            "window-lifecycle",
+                            "close-requested",
+                            Some(window.label().to_string()),
+                            serde_json::json!({}),
+                        );
                         log::warn!(
                             "[window-lifecycle] close-requested label={}",
                             window.label()
                         );
                     }
                     tauri::WindowEvent::Destroyed => {
+                        eprintln!("[window-lifecycle] destroyed label={}", window.label());
+                        emit_desktop_debug(
+                            &window.app_handle(),
+                            "window-lifecycle",
+                            "destroyed",
+                            Some(window.label().to_string()),
+                            serde_json::json!({}),
+                        );
                         log::warn!("[window-lifecycle] destroyed label={}", window.label());
                     }
                     tauri::WindowEvent::Focused(focused) => {
+                        eprintln!(
+                            "[window-lifecycle] focus-changed label={} focused={}",
+                            window.label(),
+                            focused
+                        );
+                        emit_desktop_debug(
+                            &window.app_handle(),
+                            "window-lifecycle",
+                            "focus-changed",
+                            Some(window.label().to_string()),
+                            serde_json::json!({ "focused": focused }),
+                        );
                         log::info!(
                             "[window-lifecycle] focus-changed label={} focused={}",
                             window.label(),
@@ -206,8 +277,24 @@ pub fn run() {
                 if let Err(error) = context.window_leases().release_window_label(window.label()) {
                     log::warn!("Release shell window lease failed: {}", error);
                 } else if should_debug_window(window.label()) {
+                    eprintln!("[window-lifecycle] lease-released label={}", window.label());
+                    emit_desktop_debug(
+                        &window.app_handle(),
+                        "window-lifecycle",
+                        "lease-released",
+                        Some(window.label().to_string()),
+                        serde_json::json!({}),
+                    );
                     log::info!("[window-lifecycle] lease-released label={}", window.label());
                 }
+                let desktop_sessions = context.desktop_sessions().clone();
+                let app_handle = window.app_handle().clone();
+                let window_label = window.label().to_string();
+                tauri::async_runtime::spawn(async move {
+                    let _ = desktop_sessions
+                        .close_window_sessions(&app_handle, &window_label)
+                        .await;
+                });
             }
         })
         .invoke_handler(api::tauri::command_handler!())

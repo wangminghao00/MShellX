@@ -42,14 +42,17 @@ SELECT
     me.ssh_port, me.predict_mode, me.server_command, me.udp_port_range,
     sre.data_bits, sre.stop_bits, sre.parity, sre.flow_control, sre.local_echo, sre.rts_on_connect, sre.dtr_on_connect,
     re.resolution, re.fullscreen, re.map_clipboard, re.local_drives, re.smart_acceleration, re.domain, re.color_depth, re.audio_mode, re.admin_mode,
-    COALESCE(ve.schema_version, 2), COALESCE(ve.labels_json, '[]'), COALESCE(ve.view_only, 0),
-    COALESCE(ve.shared_session, 1), COALESCE(ve.fullscreen, 0), COALESCE(ve.map_clipboard, 1),
-    COALESCE(ve.picture_quality, 'auto'), COALESCE(ve.scaling_mode, 'fit'),
+    COALESCE(ve.labels_json, '[]'), COALESCE(ve.auth_mode, 'auto'),
+    COALESCE(ve.security_policy, 'serverChoice'), COALESCE(ve.launch_window_mode, 'normal'),
+    COALESCE(ve.scaling_mode, 'fit'), COALESCE(ve.scale_percent, 125),
     COALESCE(ve.preserve_aspect_ratio, 1), COALESCE(ve.key_passthrough, 1),
-    COALESCE(ve.preferred_encoding, 'auto'), COALESCE(ve.color_level, 'full'),
-    COALESCE(ve.compression_level, 6), COALESCE(ve.quality_level, 6), COALESCE(ve.cursor_mode, 'remote'),
-    COALESCE(ve.auth_mode, 'auto'), COALESCE(ve.encryption_policy, 'serverChoice'),
-    COALESCE(ve.tls_server_name, ''), COALESCE(ve.advanced_options_json, '{}')
+    COALESCE(ve.cursor_mode, 'remote'), COALESCE(ve.session_preset, 'wanBalanced'),
+    COALESCE(ve.target_fps, 30), COALESCE(ve.bandwidth_mode, 'auto'),
+    COALESCE(ve.bandwidth_limit_kib, 0), COALESCE(ve.preferred_encoding, 'auto'),
+    COALESCE(ve.color_level, 'full'), COALESCE(ve.compression_level, 6),
+    COALESCE(ve.quality_level, 6), COALESCE(ve.view_only, 0),
+    COALESCE(ve.shared_session, 1), COALESCE(ve.map_clipboard, 1),
+    COALESCE(ve.tls_server_name, '')
 FROM connection_profiles p
 INNER JOIN connection_nodes n ON n.id = p.node_id
 LEFT JOIN profile_common pc ON pc.profile_id = p.profile_id
@@ -319,26 +322,27 @@ impl ConnectionService {
             rdp_color_depth: "32".to_string(),
             rdp_audio_mode: "redirect".to_string(),
             rdp_admin_mode: false,
-            vnc_schema_version: 2,
             vnc_labels: Vec::new(),
-            vnc_view_only: false,
-            vnc_shared_session: true,
-            vnc_fullscreen: false,
-            vnc_map_clipboard: true,
-            vnc_picture_quality: "auto".to_string(),
+            vnc_auth_mode: "auto".to_string(),
+            vnc_security_policy: "serverChoice".to_string(),
+            vnc_launch_window_mode: "normal".to_string(),
             vnc_scaling_mode: "fit".to_string(),
+            vnc_scale_percent: 125,
             vnc_preserve_aspect_ratio: true,
             vnc_key_passthrough: true,
+            vnc_cursor_mode: "remote".to_string(),
+            vnc_session_preset: "wanBalanced".to_string(),
+            vnc_target_fps: 30,
+            vnc_bandwidth_mode: "auto".to_string(),
+            vnc_bandwidth_limit_kib: 0,
             vnc_preferred_encoding: "auto".to_string(),
             vnc_color_level: "full".to_string(),
             vnc_compression_level: 6,
             vnc_quality_level: 6,
-            vnc_cursor_mode: "remote".to_string(),
-            vnc_tls_mode: profile.security.tls_mode.clone(),
+            vnc_view_only: false,
+            vnc_shared_session: true,
+            vnc_map_clipboard: true,
             vnc_tls_server_name: profile.security.tls_server_name.clone(),
-            vnc_auth_mode: "auto".to_string(),
-            vnc_encryption_policy: "serverChoice".to_string(),
-            vnc_advanced_options: std::collections::BTreeMap::new(),
             transport_priority: profile.transport.transport_priority.clone(),
             quic_enabled: profile.transport.quic_enabled,
             nat_mode: profile.transport.nat_mode.clone(),
@@ -382,25 +386,27 @@ impl ConnectionService {
                 draft.rdp_admin_mode = ext.admin_mode;
             }
             ProtocolExtension::Vnc(ext) => {
-                draft.vnc_schema_version = ext.schema_version;
                 draft.vnc_labels = ext.labels.clone();
-                draft.vnc_view_only = ext.view_only;
-                draft.vnc_shared_session = ext.shared_session;
-                draft.vnc_fullscreen = ext.fullscreen;
-                draft.vnc_map_clipboard = ext.map_clipboard;
-                draft.vnc_picture_quality = ext.picture_quality.clone();
+                draft.vnc_auth_mode = ext.auth_mode.clone();
+                draft.vnc_security_policy = ext.security_policy.clone();
+                draft.vnc_launch_window_mode = ext.launch_window_mode.clone();
                 draft.vnc_scaling_mode = ext.scaling_mode.clone();
+                draft.vnc_scale_percent = ext.scale_percent;
                 draft.vnc_preserve_aspect_ratio = ext.preserve_aspect_ratio;
                 draft.vnc_key_passthrough = ext.key_passthrough;
+                draft.vnc_cursor_mode = ext.cursor_mode.clone();
+                draft.vnc_session_preset = ext.session_preset.clone();
+                draft.vnc_target_fps = ext.target_fps;
+                draft.vnc_bandwidth_mode = ext.bandwidth_mode.clone();
+                draft.vnc_bandwidth_limit_kib = ext.bandwidth_limit_kib;
                 draft.vnc_preferred_encoding = ext.preferred_encoding.clone();
                 draft.vnc_color_level = ext.color_level.clone();
                 draft.vnc_compression_level = ext.compression_level;
                 draft.vnc_quality_level = ext.quality_level;
-                draft.vnc_cursor_mode = ext.cursor_mode.clone();
-                draft.vnc_auth_mode = ext.auth_mode.clone();
-                draft.vnc_encryption_policy = ext.encryption_policy.clone();
+                draft.vnc_view_only = ext.view_only;
+                draft.vnc_shared_session = ext.shared_session;
+                draft.vnc_map_clipboard = ext.map_clipboard;
                 draft.vnc_tls_server_name = ext.tls_server_name.clone();
-                draft.vnc_advanced_options = ext.advanced_options.clone();
             }
         }
 

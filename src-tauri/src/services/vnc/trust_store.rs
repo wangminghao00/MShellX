@@ -34,7 +34,7 @@ pub struct VncTrustObservation {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct VncTrustApprovalRecord {
+pub struct VncTrustedFingerprintRecord {
     pub host: String,
     pub port: u16,
     pub server_name: Option<String>,
@@ -140,7 +140,7 @@ impl VncTrustStore {
         Ok(())
     }
 
-    pub fn list_for_target(&self, target: &VncTrustTarget) -> Result<Vec<VncTrustApprovalRecord>> {
+    pub fn list_for_target(&self, target: &VncTrustTarget) -> Result<Vec<VncTrustedFingerprintRecord>> {
         db::query_list(
             "SELECT host, port, server_name, fingerprint_sha256, approved_at, last_used_at
              FROM vnc_trust_store
@@ -152,7 +152,7 @@ impl VncTrustStore {
                 target.server_name.clone().unwrap_or_default(),
             ],
             |row| {
-                Ok(VncTrustApprovalRecord {
+                Ok(VncTrustedFingerprintRecord {
                     host: row.get::<_, String>(0)?,
                     port: row.get::<_, u16>(1)?,
                     server_name: normalize_optional(Some(row.get::<_, String>(2)?.as_str())),
@@ -282,7 +282,7 @@ impl VncTrustStore {
             .filter(|value| !value.is_empty())
             .ok_or_else(|| {
                 AppError::Other(format!(
-                    "No VNC certificate fingerprint is available for {}:{}",
+                    "No VNC security fingerprint is available for {}:{}",
                     target.host, target.port
                 ))
             })
@@ -348,4 +348,71 @@ fn certificate_fingerprint(bytes: &[u8]) -> String {
         .map(|byte| format!("{byte:02X}"))
         .collect::<Vec<_>>()
         .join(":")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        normalize_fingerprint, normalize_optional, VncTrustStore, VncTrustTarget,
+    };
+
+    #[test]
+    fn trust_target_normalizes_host_and_server_name() {
+        let target = VncTrustTarget::new(" Example.TEST ", 5900, Some(" VNC.EXAMPLE "));
+
+        assert_eq!(target.host, "example.test");
+        assert_eq!(target.server_name.as_deref(), Some("vnc.example"));
+        assert_eq!(target.key(), "example.test:5900:vnc.example");
+    }
+
+    #[test]
+    fn normalize_fingerprint_uppercases_and_trims() {
+        assert_eq!(normalize_fingerprint(" aa:bb:cc "), "AA:BB:CC");
+        assert_eq!(normalize_optional(Some(" Host.Name ")).as_deref(), Some("host.name"));
+    }
+
+    #[test]
+    fn trust_store_records_and_takes_observation() {
+        let store = VncTrustStore::new();
+        let target = VncTrustTarget::new("host", 5901, None);
+
+        store.record_observation(
+            &target,
+            "aa:bb",
+            1,
+            "rsa-aes-server-key-unapproved",
+            Some("needs trust".to_string()),
+        );
+
+        let observation = store.take_observation(&target).expect("observation should exist");
+        assert_eq!(observation.fingerprint_sha256, "AA:BB");
+        assert_eq!(observation.validation, "rsa-aes-server-key-unapproved");
+        assert_eq!(observation.message.as_deref(), Some("needs trust"));
+
+        assert!(store.take_observation(&target).is_none());
+    }
+
+    #[test]
+    fn require_fingerprint_rejects_missing_value() {
+        let store = VncTrustStore::new();
+        let target = VncTrustTarget::new("host", 5901, None);
+
+        let error = store
+            .require_fingerprint(&target, None)
+            .expect_err("missing fingerprint should fail");
+
+        assert!(error.to_string().contains("No VNC security fingerprint"));
+    }
+
+    #[test]
+    fn require_fingerprint_normalizes_value() {
+        let store = VncTrustStore::new();
+        let target = VncTrustTarget::new("host", 5901, None);
+
+        let fingerprint = store
+            .require_fingerprint(&target, Some(" aa:bb "))
+            .expect("fingerprint should normalize");
+
+        assert_eq!(fingerprint, "AA:BB");
+    }
 }

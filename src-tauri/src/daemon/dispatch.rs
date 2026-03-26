@@ -1,6 +1,5 @@
 mod dispatch_common;
 mod dispatch_connections;
-mod dispatch_desktop;
 mod dispatch_realtime;
 mod dispatch_remote;
 mod dispatch_runtime;
@@ -25,9 +24,6 @@ pub async fn handle_invoke(
         return result;
     }
     if let Some(result) = dispatch_runtime::handle_runtime(context, command, &payload).await? {
-        return result;
-    }
-    if let Some(result) = dispatch_desktop::handle_desktop(context, command, &payload).await? {
         return result;
     }
     if let Some(result) = dispatch_remote::handle_remote(context, command, &payload).await? {

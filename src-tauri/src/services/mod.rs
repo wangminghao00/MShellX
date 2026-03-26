@@ -19,4 +19,4 @@ pub use scheduler::SchedulerService;
 pub use serial::SerialClient;
 pub use ssh::SshClient;
 pub use telnet::TelnetClient;
-pub use vnc::{VncClient, VncCustomCaCertificateRecord, VncTrustApprovalRecord, VncTrustStore};
+pub use vnc::{VncClient, VncTrustStore};

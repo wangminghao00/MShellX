@@ -647,6 +647,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmac"
+version = "0.7.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8543454e3c3f5126effff9cd44d562af4e31fb8ce1cc0d3dcd8f084515dbc1aa"
+dependencies = [
+ "cipher 0.4.4",
+ "dbl",
+ "digest 0.10.7",
+]
+
+[[package]]
 name = "cmake"
 version = "0.1.57"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1100,6 +1111,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d7a1e2f27636f116493b8b860f5546edb47c8d8f8ea73e1d2a20be88e28d1fea"
 
 [[package]]
+name = "dbl"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bd2735a791158376708f9347fe8faba9667589d82427ef3aed6794a8981de3d9"
+dependencies = [
+ "generic-array 0.14.7",
+]
+
+[[package]]
 name = "delegate"
 version = "0.13.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1397,6 +1417,19 @@ name = "dyn-clone"
 version = "1.0.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
+
+[[package]]
+name = "eax"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9954fabd903b82b9d7a68f65f97dc96dd9ad368e40ccc907a7c19d53e6bfac28"
+dependencies = [
+ "aead",
+ "cipher 0.4.4",
+ "cmac",
+ "ctr",
+ "subtle",
+]
 
 [[package]]
 name = "ecdsa"
@@ -3289,6 +3322,7 @@ dependencies = [
 name = "mshellx"
 version = "0.1.0"
 dependencies = [
+ "aes",
  "anyhow",
  "async-trait",
  "base64 0.22.1",
@@ -3296,6 +3330,7 @@ dependencies = [
  "dashmap",
  "des 0.9.0-rc.3",
  "dirs",
+ "eax",
  "encoding_rs",
  "flate2",
  "futures-util",
@@ -3303,8 +3338,13 @@ dependencies = [
  "ironrdp-blocking",
  "jpeg-decoder",
  "log",
+ "md-5",
+ "num-bigint",
  "pin-project-lite",
+ "png",
  "portable-pty",
+ "rand 0.8.5",
+ "rsa 0.9.10",
  "rusqlite",
  "russh",
  "russh-sftp",
@@ -3314,6 +3354,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serialport",
+ "sha1 0.10.6",
  "sha2 0.10.9",
  "sspi",
  "sysinfo",

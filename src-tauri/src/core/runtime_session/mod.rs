@@ -6,13 +6,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::core::terminal::TerminalEventSnapshot;
 use crate::errors::{AppError, Result};
-use crate::protocols::shared::desktop::{
-    DesktopBandwidthMode, DesktopControlChannel, DesktopFrameChannel, DesktopPerformanceProfile,
-    DesktopProxyOptions, DesktopSessionSnapshot,
-};
+use crate::protocols::shared::desktop::DesktopProxyOptions;
 use crate::protocols::shared::sftp::{SftpFileInfo, TransferTaskStatus};
 use crate::services::ssh::PortForwardInfo;
-use crate::services::vnc::{VncCustomCaCertificateRecord, VncTrustApprovalRecord};
 use crate::types::SshAuthMode;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -23,8 +19,6 @@ pub enum RuntimeSessionType {
     Telnet,
     Rlogin,
     Serial,
-    Rdp,
-    Vnc,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -35,8 +29,6 @@ pub enum RuntimeSessionCapability {
     RemoteExec,
     RemoteFs,
     PortForward,
-    DesktopControl,
-    DesktopSecurity,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -141,46 +133,6 @@ pub trait PortForwardPort: Send + Sync {
 }
 
 #[async_trait]
-pub trait DesktopSessionPort: Send + Sync {
-    async fn attach_viewer(
-        &self,
-        control_channel: DesktopControlChannel,
-        frame_channel: DesktopFrameChannel,
-    ) -> Result<()>;
-    async fn detach_viewer(&self) -> Result<()>;
-    async fn send_pointer(&self, x: u16, y: u16, buttons: u8) -> Result<()>;
-    async fn send_key(&self, key: &str, down: bool) -> Result<()>;
-    async fn set_clipboard(&self, text: Option<String>) -> Result<()>;
-    async fn resize(&self, width: u16, height: u16) -> Result<()>;
-    async fn refresh(&self, full: bool) -> Result<()>;
-    async fn set_fullscreen(&self, fullscreen: bool) -> Result<()>;
-    async fn set_display_paused(&self, paused: bool) -> Result<()>;
-    async fn set_profile(&self, profile: DesktopPerformanceProfile) -> Result<()>;
-    async fn set_target_fps(&self, target_fps: u16) -> Result<()>;
-    async fn configure_bandwidth(
-        &self,
-        bandwidth_mode: DesktopBandwidthMode,
-        bandwidth_limit_kib: u32,
-    ) -> Result<()>;
-    async fn report_viewer_stats(&self, queue_depth: u32, dropped_frames: u64) -> Result<()>;
-    async fn snapshot(&self) -> Result<DesktopSessionSnapshot>;
-}
-
-#[async_trait]
-pub trait DesktopSecurityPort: Send + Sync {
-    async fn approve_certificate(&self) -> Result<()>;
-    async fn list_certificates(&self) -> Result<Vec<VncTrustApprovalRecord>>;
-    async fn revoke_certificate(&self, fingerprint_sha256: &str) -> Result<()>;
-    async fn import_custom_ca(
-        &self,
-        display_name: &str,
-        certificate_bytes: &[u8],
-    ) -> Result<Vec<VncCustomCaCertificateRecord>>;
-    async fn list_custom_cas(&self) -> Result<Vec<VncCustomCaCertificateRecord>>;
-    async fn revoke_custom_ca(&self, fingerprint_sha256: &str) -> Result<()>;
-}
-
-#[async_trait]
 pub trait EphemeralRemoteExecSession: Send + Sync {
     async fn exec_with_status(&self, command: &str) -> Result<RemoteExecResult>;
     async fn close(&self) -> Result<()>;
@@ -202,8 +154,6 @@ pub struct RuntimeSessionRegistration {
     pub remote_exec: Option<Arc<dyn RemoteExecPort>>,
     pub remote_fs: Option<Arc<dyn RemoteFileSystemPort>>,
     pub port_forward: Option<Arc<dyn PortForwardPort>>,
-    pub desktop: Option<Arc<dyn DesktopSessionPort>>,
-    pub desktop_security: Option<Arc<dyn DesktopSecurityPort>>,
 }
 
 #[derive(Clone)]
@@ -214,8 +164,6 @@ struct RuntimeSessionRecord {
     remote_exec: Option<Arc<dyn RemoteExecPort>>,
     remote_fs: Option<Arc<dyn RemoteFileSystemPort>>,
     port_forward: Option<Arc<dyn PortForwardPort>>,
-    desktop: Option<Arc<dyn DesktopSessionPort>>,
-    desktop_security: Option<Arc<dyn DesktopSecurityPort>>,
 }
 
 #[derive(Clone, Default)]
@@ -246,8 +194,6 @@ impl RuntimeSessionRegistry {
                 remote_exec: registration.remote_exec,
                 remote_fs: registration.remote_fs,
                 port_forward: registration.port_forward,
-                desktop: registration.desktop,
-                desktop_security: registration.desktop_security,
             }),
         );
         Ok(())
@@ -295,21 +241,6 @@ impl RuntimeSessionRegistry {
             .clone()
             .ok_or_else(|| {
                 unsupported_capability(session_id, RuntimeSessionCapability::PortForward)
-            })
-    }
-
-    pub fn desktop(&self, session_id: &str) -> Result<Arc<dyn DesktopSessionPort>> {
-        self.record(session_id)?.desktop.clone().ok_or_else(|| {
-            unsupported_capability(session_id, RuntimeSessionCapability::DesktopControl)
-        })
-    }
-
-    pub fn desktop_security(&self, session_id: &str) -> Result<Arc<dyn DesktopSecurityPort>> {
-        self.record(session_id)?
-            .desktop_security
-            .clone()
-            .ok_or_else(|| {
-                unsupported_capability(session_id, RuntimeSessionCapability::DesktopSecurity)
             })
     }
 

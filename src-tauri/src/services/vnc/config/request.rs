@@ -1,5 +1,5 @@
 use crate::protocols::shared::desktop::{
-    DesktopBandwidthMode, DesktopCapabilities, DesktopConnectionRequest, DesktopPerformanceProfile,
+    DesktopBandwidthMode, DesktopCapabilities, DesktopConnectionRequest,
     DesktopProxyOptions, VncAuthMode, VncColorLevel, VncConnectOptions, VncCursorMode,
     VncEncryptionPolicy, VncPreferredEncoding,
 };
@@ -31,7 +31,7 @@ pub struct VncSessionRequest {
 
 impl VncSessionRequest {
     pub fn from_options(options: VncConnectOptions) -> Self {
-        let mut request = Self {
+        Self {
             connection: DesktopConnectionRequest {
                 host: options.host,
                 port: options.port,
@@ -40,11 +40,15 @@ impl VncSessionRequest {
                 proxy: options.proxy.clone(),
                 width: options.display.width,
                 height: options.display.height,
-                fullscreen: options.fullscreen,
-                target_fps: VncRuntimePolicy::default_target_fps(),
-                bandwidth_mode: VncRuntimePolicy::default_bandwidth_mode(),
-                bandwidth_limit_kib: VncRuntimePolicy::default_bandwidth_limit_kib(),
-                profile: DesktopPerformanceProfile::default(),
+                fullscreen: matches!(options.launch_window_mode, crate::protocols::shared::desktop::VncLaunchWindowMode::Maximized),
+                target_fps: options.target_fps,
+                bandwidth_mode: options.bandwidth_mode,
+                bandwidth_limit_kib: if matches!(options.bandwidth_mode, DesktopBandwidthMode::Manual) {
+                    options.bandwidth_limit_kib
+                } else {
+                    0
+                },
+                profile: options.session_preset,
                 clipboard: options.clipboard,
                 local_drive_mapping: false,
                 smart_acceleration: false,
@@ -67,16 +71,24 @@ impl VncSessionRequest {
             encryption_policy: options.encryption_policy,
             tls_server_name: options.tls_server_name,
             proxy: options.proxy,
-            policy: VncRuntimePolicy::default(),
-        };
-        apply_profile_defaults(&mut request, DesktopPerformanceProfile::default());
-        request
+            policy: VncRuntimePolicy {
+                target_fps: options.target_fps,
+                bandwidth_mode: options.bandwidth_mode,
+                bandwidth_limit_kib: if matches!(options.bandwidth_mode, DesktopBandwidthMode::Manual) {
+                    options.bandwidth_limit_kib
+                } else {
+                    0
+                },
+                ..VncRuntimePolicy::default()
+            },
+        }
     }
 
     pub fn desktop_capabilities(&self) -> DesktopCapabilities {
         DesktopCapabilities {
             clipboard: self.connection.clipboard,
-            resize: false,
+            remote_resize: false,
+            viewer_scale: true,
             pointer_input: !self.view_only,
             keyboard_input: !self.view_only,
             local_drive_mapping: false,
@@ -118,7 +130,11 @@ impl VncSessionRequest {
                 encodings.push(VNC_ENCODING_QUALITY_LEVEL_0 + i32::from(quality_level));
             }
             VncPreferredEncoding::Zrle => encodings.push(VNC_ENCODING_ZRLE),
-            VncPreferredEncoding::Auto => encodings.push(VNC_ENCODING_ZRLE),
+            VncPreferredEncoding::Auto => {
+                encodings.push(VNC_ENCODING_TIGHT);
+                encodings.push(VNC_ENCODING_COMPRESS_LEVEL_0 + i32::from(compression_level));
+                encodings.push(VNC_ENCODING_QUALITY_LEVEL_0 + i32::from(quality_level));
+            }
             VncPreferredEncoding::Hextile => encodings.push(VNC_ENCODING_HEXTILE),
             VncPreferredEncoding::Raw => encodings.push(VNC_ENCODING_RAW),
         }
@@ -192,39 +208,6 @@ impl VncSessionRequest {
                 green_shift: 2,
                 blue_shift: 0,
             },
-        }
-    }
-}
-
-fn apply_profile_defaults(request: &mut VncSessionRequest, profile: DesktopPerformanceProfile) {
-    request.connection.profile = profile;
-    match profile {
-        DesktopPerformanceProfile::Lan1080p60 => {
-            request.connection.target_fps = 60;
-            request.policy.target_fps = 60;
-            request.connection.bandwidth_mode = DesktopBandwidthMode::Unlimited;
-            request.policy.bandwidth_mode = DesktopBandwidthMode::Unlimited;
-            request.preferred_encoding = VncPreferredEncoding::Hextile;
-            request.compression_level = 2;
-            request.quality_level = 8;
-        }
-        DesktopPerformanceProfile::Qhd60 => {
-            request.connection.target_fps = 60;
-            request.policy.target_fps = 60;
-            request.connection.bandwidth_mode = DesktopBandwidthMode::Unlimited;
-            request.policy.bandwidth_mode = DesktopBandwidthMode::Unlimited;
-            request.preferred_encoding = VncPreferredEncoding::Zrle;
-            request.compression_level = 4;
-            request.quality_level = 8;
-        }
-        DesktopPerformanceProfile::WanBalanced => {
-            request.connection.target_fps = 30;
-            request.policy.target_fps = 30;
-            request.connection.bandwidth_mode = DesktopBandwidthMode::Auto;
-            request.policy.bandwidth_mode = DesktopBandwidthMode::Auto;
-            request.preferred_encoding = VncPreferredEncoding::Tight;
-            request.compression_level = 7;
-            request.quality_level = 6;
         }
     }
 }

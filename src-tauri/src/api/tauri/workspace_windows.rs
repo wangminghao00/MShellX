@@ -6,6 +6,7 @@ use crate::api::response::ApiResponse;
 use crate::api::tauri::support::{ok_local, ok_proxy, resolve_api_locale};
 use crate::bootstrap::AppContext;
 use crate::errors::{AppError, Result};
+use crate::host::configure_background_command;
 use crate::types::{
     WorkspaceWindowIntentAbortRequest, WorkspaceWindowIntentCreateRequest,
     WorkspaceWindowIntentCreateResultDto, WorkspaceWindowIntentLookupRequest,
@@ -124,6 +125,7 @@ fn spawn_workspace_shell_process(
         .map_err(|error| AppError::Other(format!("Resolve current executable failed: {error}")))?;
 
     let mut command = std::process::Command::new(&exe);
+    configure_background_command(&mut command);
     command.stdin(Stdio::null());
     if cfg!(debug_assertions) {
         command.stdout(Stdio::inherit());

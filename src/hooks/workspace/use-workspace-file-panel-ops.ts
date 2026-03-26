@@ -339,6 +339,9 @@ export function createWorkspaceFilePanelHandlers(ctx: WorkspaceFilePanelHandlers
     await ctx.rename(path, joinRemotePath(basePath, nextName));
   };
 
+  const formatErrorMessage = (error: unknown) =>
+    error instanceof Error ? error.message : String(error);
+
   const deletePath = async (path: string, isDir: boolean) => {
     const confirmed = await ctx.confirm({
       title: ctx.labels.deleteTitle,
@@ -348,7 +351,12 @@ export function createWorkspaceFilePanelHandlers(ctx: WorkspaceFilePanelHandlers
       destructive: true,
     });
     if (!confirmed) return;
-    await ctx.deleteFile(path, isDir);
+    try {
+      await ctx.deleteFile(path, isDir);
+      toast.success(ctx.labels.deletedSuccess);
+    } catch (error) {
+      toast.error(formatErrorMessage(error));
+    }
   };
 
   const deleteSelectedPaths = async () => {
@@ -361,10 +369,15 @@ export function createWorkspaceFilePanelHandlers(ctx: WorkspaceFilePanelHandlers
       destructive: true,
     });
     if (!confirmed) return;
-    for (const file of ctx.selectedFiles) {
-      await ctx.deleteFile(file.path, file.isDir);
+    try {
+      for (const file of ctx.selectedFiles) {
+        await ctx.deleteFile(file.path, file.isDir);
+      }
+      ctx.setSelectedPaths([]);
+      toast.success(ctx.labels.selectedDeleted);
+    } catch (error) {
+      toast.error(formatErrorMessage(error));
     }
-    ctx.setSelectedPaths([]);
   };
 
   const createDirectoryAtCurrentPath = async () => {

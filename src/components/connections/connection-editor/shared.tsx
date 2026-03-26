@@ -15,8 +15,9 @@ export type SectionId =
   | "rdp"
   | "vnc"
   | "vncGeneral"
-  | "vncOptions"
-  | "vncExpert";
+  | "vncSecurity"
+  | "vncViewer"
+  | "vncPerformance";
 
 export type DraftSetter = Dispatch<SetStateAction<ConnectionConfigDraft>>;
 
@@ -96,6 +97,8 @@ export interface ConnectionEditorLabels {
   general: string;
   options: string;
   expert: string;
+  viewer: string;
+  performance: string;
   proxyHost: string;
   proxyPassword: string;
   proxyPort: string;
@@ -143,7 +146,6 @@ export interface ConnectionEditorLabels {
   vncPreferredEncoding: string;
   vncQualityLevel: string;
   vncSharedSession: string;
-  vncTlsMode: string;
   vncTlsServerName: string;
   vncViewOnly: string;
   required: string;

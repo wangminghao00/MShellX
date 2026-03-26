@@ -1,11 +1,10 @@
 import type { ConnectionProtocol } from "@models/connections/connection-types";
 import type {
-  WorkspaceDesktopProtocol,
   WorkspaceRuntimeProtocol,
   WorkspaceTerminalProtocol,
 } from "@models/workspace/workspace-session";
 
-export type WorkspaceSessionType = "terminal" | "desktop";
+export type WorkspaceSessionType = "terminal";
 
 export type WorkspaceProtocolCapability =
   | "sshConnect"
@@ -42,14 +41,6 @@ const WORKSPACE_PROTOCOL_PROFILES: Record<
     sessionType: "terminal",
     capabilities: [],
   },
-  rdp: {
-    sessionType: "desktop",
-    capabilities: [],
-  },
-  vnc: {
-    sessionType: "desktop",
-    capabilities: [],
-  },
 };
 
 export const WORKSPACE_TERMINAL_PROTOCOLS = [
@@ -60,12 +51,7 @@ export const WORKSPACE_TERMINAL_PROTOCOLS = [
   "serial",
 ] as const;
 
-export const WORKSPACE_DESKTOP_PROTOCOLS = ["rdp", "vnc"] as const;
-
-export const WORKSPACE_SUPPORTED_PROTOCOLS = [
-  ...WORKSPACE_TERMINAL_PROTOCOLS,
-  ...WORKSPACE_DESKTOP_PROTOCOLS,
-] as const;
+export const WORKSPACE_SUPPORTED_PROTOCOLS = [...WORKSPACE_TERMINAL_PROTOCOLS] as const;
 
 export function getWorkspaceProtocolProfile(
   protocol?: ConnectionProtocol | WorkspaceRuntimeProtocol | null,
@@ -87,10 +73,4 @@ export function isTerminalProtocol(
   protocol?: ConnectionProtocol | WorkspaceRuntimeProtocol | null,
 ): protocol is WorkspaceTerminalProtocol {
   return getWorkspaceProtocolProfile(protocol)?.sessionType === "terminal";
-}
-
-export function isDesktopProtocol(
-  protocol?: ConnectionProtocol | WorkspaceRuntimeProtocol | null,
-): protocol is WorkspaceDesktopProtocol {
-  return getWorkspaceProtocolProfile(protocol)?.sessionType === "desktop";
 }

@@ -3,7 +3,7 @@ use serde_json::Value;
 
 use crate::api::tauri::ssh_known_hosts::SshKnownHostApproveRequest;
 use crate::api::tauri::support::{normalize_required_string, require_positive_dimension};
-use crate::application::{OpenSessionRequest, RuntimeDesktopPreferences, TerminalConnectRequest};
+use crate::application::{OpenSessionRequest, TerminalConnectRequest};
 use crate::bootstrap::DaemonContext;
 use crate::errors::{AppError, Result};
 use crate::services::ssh::{SshKnownHostTarget, SshKnownHosts};
@@ -14,7 +14,6 @@ use super::dispatch_common::{field, request, to_value};
 #[serde(rename_all = "camelCase")]
 struct ConnectionIdArgs {
     connection_id: String,
-    desktop_preferences: Option<RuntimeDesktopPreferences>,
 }
 
 pub(super) async fn handle_runtime(
@@ -34,7 +33,7 @@ pub(super) async fn handle_runtime(
             to_value(
                 context
                     .runtime_sessions()
-                    .open_connection(&connection_id, args.desktop_preferences)
+                    .open_connection(&connection_id)
                     .await?,
             )
         }),
@@ -59,15 +58,6 @@ pub(super) async fn handle_runtime(
             to_value(context.runtime_sessions().get(&session_id)?)
         }),
         "runtime_sessions_list" => Some(to_value(context.runtime_sessions().list())),
-        "runtime_sessions_peek_startup_vnc_cli_request" => Some(to_value(
-            context.runtime_sessions().peek_startup_vnc_cli_request()?,
-        )),
-        "runtime_sessions_launch_startup_vnc_cli_request" => Some(to_value(
-            context
-                .runtime_sessions()
-                .launch_startup_vnc_cli_request()
-                .await?,
-        )),
         "ssh_known_hosts_approve" => Some({
             let request: SshKnownHostApproveRequest = request(payload)?;
             let host = normalize_required_string(request.host, "host")?;

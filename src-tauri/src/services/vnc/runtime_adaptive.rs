@@ -37,8 +37,8 @@ pub(super) fn select_adaptive_encoding(
         DesktopPerformanceProfile::WanBalanced => {
             if upload_ms_avg > 12.0 || decode_ms_avg > 10.0 {
                 VncPreferredEncoding::Tight
-            } else if matches!(current, VncPreferredEncoding::Tight) {
-                VncPreferredEncoding::Zrle
+            } else if matches!(current, VncPreferredEncoding::Tight | VncPreferredEncoding::Auto) {
+                VncPreferredEncoding::Tight
             } else {
                 current
             }
@@ -103,7 +103,7 @@ mod tests {
                 5.0,
                 128 * 1024,
             ),
-            VncPreferredEncoding::Zrle
+            VncPreferredEncoding::Tight
         );
     }
 }

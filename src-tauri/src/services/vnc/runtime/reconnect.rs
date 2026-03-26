@@ -38,7 +38,7 @@ pub(super) fn schedule_auto_reconnect(
                 delay.as_secs()
             );
             let _ = client
-                .push_viewer_worker_state(&session_id, Some(reconnect_message.clone()))
+                .push_viewer_runtime_state(&session_id, Some(reconnect_message.clone()))
                 .await;
             let _ = client
                 .push_viewer_status(&session_id, Some(reconnect_message.clone()))
@@ -75,7 +75,7 @@ pub(super) fn schedule_auto_reconnect(
                         .update_state(DesktopConnectionState::Reconnecting, Some(message.clone()))
                         .await;
                     let _ = client
-                        .push_viewer_worker_state(
+                        .push_viewer_runtime_state(
                             &session_id,
                             Some(format!("Reconnect attempt failed: {message}")),
                         )
@@ -113,7 +113,7 @@ pub(super) fn schedule_auto_reconnect(
             .update_state(DesktopConnectionState::Error, Some(message.clone()))
             .await;
         let _ = client
-            .push_viewer_worker_state(&session_id, Some(message.clone()))
+            .push_viewer_runtime_state(&session_id, Some(message.clone()))
             .await;
         let _ = client
             .push_viewer_status(&session_id, Some(message.clone()))

@@ -4,6 +4,7 @@ pub struct RawRectangle {
     pub y: u16,
     pub width: u16,
     pub height: u16,
+    pub decoded_rgba: bool,
     pub pixels: Vec<u8>,
 }
 

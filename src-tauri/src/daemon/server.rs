@@ -3,13 +3,11 @@ use std::net::TcpListener;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use base64::Engine as _;
 use serde_json::json;
 
-use crate::api::response::{from_result, ApiLocale, ApiResponse};
+use crate::api::response::{from_result, ApiResponse};
 use crate::bootstrap::DaemonContext;
 use crate::errors::{AppError, Result};
-use crate::protocols::shared::desktop::{DesktopControlChannel, DesktopFrameChannel};
 
 use super::dispatch::handle_invoke;
 use super::{
@@ -215,125 +213,8 @@ fn handle_connection(
 
             send_server_message(&mut stream, &DaemonServerMessage::InvokeResult { response })?;
         }
-        DaemonClientMessage::AttachDesktopViewer {
-            token,
-            locale,
-            session_id,
-        } => {
-            let request_id = crate::utils::generate_id();
-            let peer = describe_peer_addr(&stream);
-            let started_at = Instant::now();
-            log::info!(
-                "[daemon-viewer] start request_id={} peer={} locale={} session_id={}",
-                request_id,
-                peer,
-                locale.as_str(),
-                session_id
-            );
-            if token != auth_token {
-                let reason = AppError::Auth("Backend daemon auth failed".to_string())
-                    .localized_message(locale);
-                log::warn!(
-                    "[daemon-viewer] finish request_id={} session_id={} duration_ms={} outcome=rejected reason={}",
-                    request_id,
-                    session_id,
-                    started_at.elapsed().as_millis(),
-                    truncate_log_value(&reason)
-                );
-                send_server_message(
-                    &mut stream,
-                    &DaemonServerMessage::ViewerClosed {
-                        reason: Some(reason),
-                    },
-                )?;
-                return Err(AppError::Auth("Backend daemon auth failed".to_string()));
-            }
-            let session_id_for_log = session_id.clone();
-            let result = handle_viewer_attach(stream, context, runtime_handle, locale, session_id);
-            match &result {
-                Ok(()) => log::info!(
-                    "[daemon-viewer] finish request_id={} session_id={} duration_ms={} outcome=attached",
-                    request_id,
-                    session_id_for_log,
-                    started_at.elapsed().as_millis()
-                ),
-                Err(error) => log::warn!(
-                    "[daemon-viewer] finish request_id={} session_id={} duration_ms={} outcome=error code={} message={}",
-                    request_id,
-                    session_id_for_log,
-                    started_at.elapsed().as_millis(),
-                    error.code().value(),
-                    truncate_log_value(&error.to_string())
-                ),
-            }
-            result?;
-        }
     }
 
-    Ok(())
-}
-
-fn handle_viewer_attach(
-    mut stream: std::net::TcpStream,
-    context: Arc<DaemonContext>,
-    runtime_handle: &tokio::runtime::Handle,
-    locale: ApiLocale,
-    session_id: String,
-) -> Result<()> {
-    let attach_started = Instant::now();
-    let (tx, rx) = std::sync::mpsc::channel::<DaemonServerMessage>();
-    let control_tx = tx.clone();
-    let frame_tx = tx.clone();
-    let mut stats = ViewerStreamStats::default();
-
-    let control_channel = DesktopControlChannel::new(move |event| {
-        control_tx
-            .send(DaemonServerMessage::ViewerControl { event })
-            .map_err(|_| AppError::Other("Desktop viewer control pipe closed".to_string()))
-    });
-    let frame_channel = DesktopFrameChannel::new(move |bytes| {
-        frame_tx
-            .send(DaemonServerMessage::ViewerFrame {
-                payload_base64: base64::engine::general_purpose::STANDARD.encode(bytes),
-            })
-            .map_err(|_| AppError::Other("Desktop viewer frame pipe closed".to_string()))
-    });
-
-    match runtime_handle.block_on(async {
-        context
-            .desktop_sessions()
-            .attach_viewer(&session_id, control_channel, frame_channel)
-            .await
-    }) {
-        Ok(()) => send_server_message(&mut stream, &DaemonServerMessage::ViewerReady)?,
-        Err(error) => {
-            send_server_message(
-                &mut stream,
-                &DaemonServerMessage::ViewerClosed {
-                    reason: Some(error.localized_message(locale)),
-                },
-            )?;
-            return Err(error);
-        }
-    }
-
-    while let Ok(message) = rx.recv() {
-        stats.record(&message);
-        if send_server_message(&mut stream, &message).is_err() {
-            break;
-        }
-    }
-
-    let _ = runtime_handle
-        .block_on(async { context.desktop_sessions().detach_viewer(&session_id).await });
-    log::info!(
-        "[daemon-viewer] stream-summary session_id={} duration_ms={} control_events={} frame_events={} frame_payload_chars={}",
-        session_id,
-        attach_started.elapsed().as_millis(),
-        stats.control_events,
-        stats.frame_events,
-        stats.frame_payload_chars
-    );
     Ok(())
 }
 
@@ -398,30 +279,6 @@ fn truncate_log_value(value: &str) -> String {
         format!("{shortened}...")
     } else {
         shortened
-    }
-}
-
-#[derive(Default)]
-struct ViewerStreamStats {
-    control_events: usize,
-    frame_events: usize,
-    frame_payload_chars: usize,
-}
-
-impl ViewerStreamStats {
-    fn record(&mut self, message: &DaemonServerMessage) {
-        match message {
-            DaemonServerMessage::ViewerControl { .. } => {
-                self.control_events += 1;
-            }
-            DaemonServerMessage::ViewerFrame { payload_base64 } => {
-                self.frame_events += 1;
-                self.frame_payload_chars += payload_base64.len();
-            }
-            DaemonServerMessage::InvokeResult { .. }
-            | DaemonServerMessage::ViewerReady
-            | DaemonServerMessage::ViewerClosed { .. } => {}
-        }
     }
 }
 

@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { Copy, Cpu, RefreshCw, Search, Trash2 } from "lucide-react";
 import { Button } from "@components/ui/button";
 import { Input } from "@components/ui/input";
@@ -64,12 +63,16 @@ type ProcessManagerPanelProps = {
   onKill: (pid: number) => Promise<boolean>;
 };
 
+type ProcessRow = ProcessInfo & {
+  displayName: string;
+};
+
 type ProcessRowContextMenu = {
   x: number;
   y: number;
   anchorX: number;
   anchorY: number;
-  process: ProcessInfo & { displayName: string };
+  process: ProcessRow;
 } | null;
 
 function statusBadgeClass(status: string) {
@@ -128,9 +131,11 @@ export function WorkspaceProcessManagerPanel({
   const [queryInput, setQueryInput] = useState(query);
   const [busyPid, setBusyPid] = useState<number | null>(null);
   const [contextMenu, setContextMenu] = useState<ProcessRowContextMenu>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
   const contextMenuRef = useRef<HTMLDivElement | null>(null);
   const pageSize = detailPage?.pageSize ?? 20;
   const totalPages = Math.max(1, Math.ceil((detailPage?.total ?? 0) / pageSize));
+  const activeContextPid = contextMenu?.process.pid ?? null;
 
   useEffect(() => {
     setQueryInput(query);
@@ -157,22 +162,26 @@ export function WorkspaceProcessManagerPanel({
       }
     };
 
-    window.addEventListener("mousedown", closeMenu);
     window.addEventListener("blur", closeMenu);
     window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("resize", closeMenu);
+    window.addEventListener("scroll", closeMenu, true);
     return () => {
-      window.removeEventListener("mousedown", closeMenu);
       window.removeEventListener("blur", closeMenu);
       window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("resize", closeMenu);
+      window.removeEventListener("scroll", closeMenu, true);
     };
   }, [contextMenu]);
 
   useLayoutEffect(() => {
-    if (!contextMenu || !contextMenuRef.current) {
+    if (!contextMenu || !contextMenuRef.current || !panelRef.current) {
       return;
     }
 
     const rect = contextMenuRef.current.getBoundingClientRect();
+    const containerWidth = panelRef.current.clientWidth;
+    const containerHeight = panelRef.current.clientHeight;
     const margin = 12;
     const rightPreferred = contextMenu.anchorX + 6;
     const leftFallback = contextMenu.anchorX - rect.width - 6;
@@ -180,23 +189,23 @@ export function WorkspaceProcessManagerPanel({
     const topFallback = contextMenu.anchorY - rect.height - 6;
 
     const nextX =
-      rightPreferred + rect.width + margin <= window.innerWidth
+      rightPreferred + rect.width + margin <= containerWidth
         ? rightPreferred
         : leftFallback >= margin
           ? leftFallback
           : Math.max(
               margin,
-              Math.min(rightPreferred, window.innerWidth - rect.width - margin),
+              Math.min(rightPreferred, containerWidth - rect.width - margin),
             );
 
     const nextY =
-      bottomPreferred + rect.height + margin <= window.innerHeight
+      bottomPreferred + rect.height + margin <= containerHeight
         ? bottomPreferred
         : topFallback >= margin
           ? topFallback
           : Math.max(
               margin,
-              Math.min(bottomPreferred, window.innerHeight - rect.height - margin),
+              Math.min(bottomPreferred, containerHeight - rect.height - margin),
             );
 
     if (nextX !== contextMenu.x || nextY !== contextMenu.y) {
@@ -253,7 +262,7 @@ export function WorkspaceProcessManagerPanel({
     [onKill],
   );
 
-  const rows = useMemo(
+  const rows = useMemo<ProcessRow[]>(
     () =>
       processes.map((process) => ({
         ...process,
@@ -261,6 +270,16 @@ export function WorkspaceProcessManagerPanel({
       })),
     [isEnglish, processes],
   );
+
+  useEffect(() => {
+    if (!contextMenu) {
+      return;
+    }
+    if (rows.some((row) => row.pid === contextMenu.process.pid)) {
+      return;
+    }
+    setContextMenu(null);
+  }, [contextMenu, rows]);
 
   const statusOptions: Array<{ value: StatusFilter; label: string }> = [
     { value: "all", label: t("workspace.statusAll") },
@@ -270,7 +289,7 @@ export function WorkspaceProcessManagerPanel({
   ];
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="relative flex h-full min-h-0 flex-col">
       <div className="shrink-0 border-b border-[color:var(--theme-border-primary)] pb-3">
         <div className="flex flex-wrap items-center gap-2">
           <label className="relative min-w-[16rem] flex-1">
@@ -324,7 +343,10 @@ export function WorkspaceProcessManagerPanel({
         </div>
       </div>
 
-      <div className="relative mt-3 min-h-0 flex-1 overflow-hidden rounded-xl border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_52%,transparent)]">
+      <div
+        ref={panelRef}
+        className="relative mt-3 min-h-0 flex-1 overflow-hidden rounded-xl border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_52%,transparent)]"
+      >
         <div className="grid grid-cols-[minmax(0,3.3fr)_88px_92px_110px_38px] items-center gap-3 border-b border-[color:var(--theme-border-primary)] px-4 py-2 text-[11px] font-medium uppercase tracking-[0.12em] text-[color:var(--theme-text-secondary)]">
           <button type="button" onClick={() => handleSort("name")} className="text-left">
             {isEnglish ? "Process" : "进程"}{renderSortHint("name")}
@@ -349,15 +371,26 @@ export function WorkspaceProcessManagerPanel({
                 onContextMenu={(event) => {
                   event.preventDefault();
                   event.stopPropagation();
+                  const panelRect = panelRef.current?.getBoundingClientRect();
+                  const localX = panelRect ? event.clientX - panelRect.left : event.clientX;
+                  const localY = panelRect ? event.clientY - panelRect.top : event.clientY;
                   setContextMenu({
-                    x: event.clientX,
-                    y: event.clientY,
-                    anchorX: event.clientX,
-                    anchorY: event.clientY,
+                    x: localX,
+                    y: localY,
+                    anchorX: localX,
+                    anchorY: localY,
                     process,
                   });
                 }}
-                className="grid grid-cols-[minmax(0,3.3fr)_88px_92px_110px_38px] items-center gap-3 border-b border-[color:color-mix(in_srgb,var(--theme-border-primary)_72%,transparent)] px-4 py-2.5 text-xs transition-colors hover:bg-[color:var(--theme-bg-hover)]"
+                aria-selected={activeContextPid === process.pid}
+                className={cn(
+                  "grid select-none grid-cols-[minmax(0,3.3fr)_88px_92px_110px_38px] items-center gap-3 border-b border-[color:color-mix(in_srgb,var(--theme-border-primary)_72%,transparent)] px-4 py-2.5 text-xs transition-colors",
+                  activeContextPid === process.pid
+                    ? "bg-[color:color-mix(in_srgb,var(--theme-accent-primary)_14%,var(--theme-bg-secondary))]"
+                    : contextMenu
+                      ? "hover:bg-transparent"
+                      : "hover:bg-[color:var(--theme-bg-hover)]",
+                )}
               >
                 <div className="min-w-0">
                   <div className="flex min-w-0 items-center gap-2">
@@ -446,41 +479,49 @@ export function WorkspaceProcessManagerPanel({
           </Button>
         </div>
 
-        {contextMenu && typeof document !== "undefined"
-          ? createPortal(
-              <div
-                ref={contextMenuRef}
-                className="fixed z-[180] min-w-40 rounded-xl border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_92%,var(--theme-bg-secondary)_8%)] p-1.5 shadow-[var(--app-panel-shadow)]"
-                style={{ left: contextMenu.x, top: contextMenu.y }}
-                onMouseDown={(event) => event.stopPropagation()}
+        {contextMenu ? (
+          <>
+            <div
+              className="absolute inset-0 z-[175] bg-transparent"
+              onMouseDown={() => setContextMenu(null)}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                setContextMenu(null);
+              }}
+            />
+            <div
+              ref={contextMenuRef}
+              className="absolute z-[180] min-w-40 select-none rounded-xl border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_92%,var(--theme-bg-secondary)_8%)] p-1.5 shadow-[var(--app-panel-shadow)]"
+              style={{ left: contextMenu.x, top: contextMenu.y }}
+              onMouseDown={(event) => event.stopPropagation()}
+              onContextMenu={(event) => event.preventDefault()}
+            >
+              <button
+                type="button"
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-[color:var(--theme-text-primary)] hover:bg-[color:var(--theme-bg-hover)]"
+                onClick={() => {
+                  void navigator.clipboard.writeText(String(contextMenu.process.pid)).catch(() => undefined);
+                  setContextMenu(null);
+                }}
               >
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-[color:var(--theme-text-primary)] hover:bg-[color:var(--theme-bg-hover)]"
-                  onClick={() => {
-                    void navigator.clipboard.writeText(String(contextMenu.process.pid)).catch(() => undefined);
-                    setContextMenu(null);
-                  }}
-                >
-                  <Copy className="h-3.5 w-3.5 text-[color:var(--theme-text-secondary)]" />
-                  <span>{isEnglish ? "Copy PID" : "复制 PID"}</span>
-                </button>
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-[color:var(--theme-error)] hover:bg-[color:color-mix(in_srgb,var(--theme-error)_12%,transparent)]"
-                  onClick={() => {
-                    void handleKill(contextMenu.process.pid);
-                    setContextMenu(null);
-                  }}
-                  disabled={busyPid === contextMenu.process.pid}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span>{t("workspace.killProcess")}</span>
-                </button>
-              </div>,
-              document.body,
-            )
-          : null}
+                <Copy className="h-3.5 w-3.5 text-[color:var(--theme-text-secondary)]" />
+                <span>{isEnglish ? "Copy PID" : "复制 PID"}</span>
+              </button>
+              <button
+                type="button"
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-[color:var(--theme-error)] hover:bg-[color:color-mix(in_srgb,var(--theme-error)_12%,transparent)]"
+                onClick={() => {
+                  void handleKill(contextMenu.process.pid);
+                  setContextMenu(null);
+                }}
+                disabled={busyPid === contextMenu.process.pid}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>{t("workspace.killProcess")}</span>
+              </button>
+            </div>
+          </>
+        ) : null}
       </div>
     </div>
   );

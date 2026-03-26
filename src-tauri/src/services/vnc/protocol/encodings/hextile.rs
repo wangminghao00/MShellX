@@ -84,6 +84,7 @@ pub(super) async fn read_hextile_rectangles(
                 y: y + tile_y as u16,
                 width: tile_width as u16,
                 height: tile_height as u16,
+                decoded_rgba: false,
                 pixels,
             });
         }

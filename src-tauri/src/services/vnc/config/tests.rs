@@ -1,11 +1,14 @@
 use crate::protocols::shared::desktop::{
-    DesktopBandwidthMode, DesktopDisplaySize, VncAuthMode, VncColorLevel, VncConnectOptions,
-    VncCursorMode, VncEncryptionPolicy, VncPreferredEncoding, VncTlsMode,
+    DesktopBandwidthMode, DesktopDisplaySize, DesktopPerformanceProfile, VncAuthMode,
+    VncColorLevel, VncConnectOptions, VncCursorMode, VncEncryptionPolicy,
+    VncLaunchWindowMode, VncPreferredEncoding, VncScalingMode, VncTlsMode,
 };
+use flate2::{write::ZlibEncoder, Compression};
+use std::io::Write;
 
 use super::{VncRuntimePolicy, VncSessionRequest};
 use crate::services::vnc::protocol::{
-    PixelFormat, VNC_ENCODING_COMPRESS_LEVEL_0, VNC_ENCODING_COPY_RECT, VNC_ENCODING_CORRE,
+    PixelFormat, TightDecoder, VNC_ENCODING_COMPRESS_LEVEL_0, VNC_ENCODING_COPY_RECT, VNC_ENCODING_CORRE,
     VNC_ENCODING_CURSOR, VNC_ENCODING_DESKTOP_SIZE, VNC_ENCODING_HEXTILE, VNC_ENCODING_LAST_RECT,
     VNC_ENCODING_POINTER_POS, VNC_ENCODING_QUALITY_LEVEL_0, VNC_ENCODING_RAW, VNC_ENCODING_RRE,
     VNC_ENCODING_TIGHT, VNC_ENCODING_ZLIB, VNC_ENCODING_ZRLE,
@@ -19,7 +22,15 @@ fn sample_request() -> VncSessionRequest {
         password: None,
         proxy: None,
         display: DesktopDisplaySize::new(1280, 720),
-        fullscreen: false,
+        launch_window_mode: VncLaunchWindowMode::Normal,
+        scaling_mode: VncScalingMode::Fit,
+        scale_percent: 125,
+        preserve_aspect_ratio: true,
+        key_passthrough: true,
+        session_preset: DesktopPerformanceProfile::WanBalanced,
+        target_fps: 30,
+        bandwidth_mode: DesktopBandwidthMode::Auto,
+        bandwidth_limit_kib: 0,
         clipboard: true,
         view_only: true,
         shared_session: false,
@@ -56,11 +67,41 @@ fn view_only_sessions_disable_input_capabilities() {
 #[test]
 fn requested_encodings_keep_local_cursor_runtime_compatible() {
     let mut request = sample_request();
-    request.preferred_encoding = VncPreferredEncoding::Zrle;
+    request.preferred_encoding = VncPreferredEncoding::Auto;
 
     assert_eq!(
         request.requested_encodings(),
         vec![
+            VNC_ENCODING_TIGHT,
+            VNC_ENCODING_COMPRESS_LEVEL_0 + 7,
+            VNC_ENCODING_QUALITY_LEVEL_0 + 5,
+            VNC_ENCODING_ZRLE,
+            VNC_ENCODING_ZLIB,
+            VNC_ENCODING_HEXTILE,
+            VNC_ENCODING_CORRE,
+            VNC_ENCODING_RRE,
+            VNC_ENCODING_RAW,
+            VNC_ENCODING_COPY_RECT,
+            VNC_ENCODING_CURSOR,
+            VNC_ENCODING_POINTER_POS,
+            VNC_ENCODING_DESKTOP_SIZE,
+            VNC_ENCODING_LAST_RECT,
+        ]
+    );
+}
+
+#[test]
+fn requested_encodings_auto_prioritize_tight_for_compatibility() {
+    let mut request = sample_request();
+    request.preferred_encoding = VncPreferredEncoding::Auto;
+    request.cursor_mode = VncCursorMode::Remote;
+
+    assert_eq!(
+        request.requested_encodings(),
+        vec![
+            VNC_ENCODING_TIGHT,
+            VNC_ENCODING_COMPRESS_LEVEL_0 + 7,
+            VNC_ENCODING_QUALITY_LEVEL_0 + 5,
             VNC_ENCODING_ZRLE,
             VNC_ENCODING_ZLIB,
             VNC_ENCODING_HEXTILE,
@@ -184,4 +225,22 @@ fn requested_pixel_format_tracks_color_level() {
     request.color_level = VncColorLevel::Low;
     assert_eq!(request.requested_pixel_format().depth, 6);
     assert_eq!(request.requested_pixel_format().blue_max, 3);
+}
+
+#[test]
+fn tight_decoder_flushes_remaining_output_after_input_is_consumed() {
+    let input = vec![0x5A; 9120];
+    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::fast());
+    encoder
+        .write_all(&input)
+        .expect("test zlib payload should encode");
+    let compressed = encoder.finish().expect("zlib payload should finish");
+
+    let mut decoder = TightDecoder::new();
+    let output = decoder
+        .decompress_into(0, &compressed, input.len())
+        .expect("tight decoder should flush full output");
+
+    assert_eq!(output.len(), input.len());
+    assert_eq!(output, input);
 }

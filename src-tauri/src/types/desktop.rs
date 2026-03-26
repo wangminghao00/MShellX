@@ -1,8 +1,9 @@
 use serde::{Deserialize, Serialize};
 
-use tauri::ipc::JavaScriptChannelId;
+use crate::protocols::shared::desktop::DesktopPerformanceProfile;
+use crate::types::ConnectionProtocol;
 
-use crate::protocols::shared::desktop::{DesktopConnectionState, DesktopPerformanceProfile};
+pub const DESKTOP_LAUNCH_CONTEXT_ENV: &str = "MSHELLX_DESKTOP_LAUNCH_CONTEXT_B64";
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -60,7 +61,7 @@ pub struct DesktopRefreshRequest {
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct DesktopVncCertificateRequest {
+pub struct DesktopVncFingerprintRequest {
     pub session_id: String,
     pub fingerprint_sha256: String,
 }
@@ -103,20 +104,6 @@ pub struct DesktopViewerStatsRequest {
     pub dropped_records: u64,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DesktopViewerAttachRequest {
-    pub session_id: String,
-    pub control_channel: JavaScriptChannelId,
-    pub frame_channel: JavaScriptChannelId,
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DesktopViewerDetachRequest {
-    pub session_id: String,
-}
-
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopProfileRequest {
@@ -126,54 +113,62 @@ pub struct DesktopProfileRequest {
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct DesktopProcessLaunchContextDto {
+    pub connection_id: String,
+    pub protocol: ConnectionProtocol,
+    pub preferred_title: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopProcessSpawnRequest {
+    pub launch_context: DesktopProcessLaunchContextDto,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopProcessSpawnResultDto {
+    pub pid: Option<u32>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopSessionOpenConnectionRequest {
+    pub connection_id: String,
+    pub protocol: ConnectionProtocol,
+    pub password_override: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopSessionViewerConfigDto {
+    pub launch_window_mode: String,
+    pub scaling_mode: String,
+    pub scale_percent: u16,
+    pub preserve_aspect_ratio: bool,
+    pub key_passthrough: bool,
+    pub view_only: bool,
+    pub map_clipboard: bool,
+    pub shared_session: bool,
+    pub cursor_mode: String,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopSessionDescriptorDto {
+    pub session_id: String,
+    pub protocol: ConnectionProtocol,
+    pub connection_id: String,
+    pub host: String,
+    pub port: u16,
+    pub display_name: String,
+    pub viewer: Option<DesktopSessionViewerConfigDto>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DesktopReconnectRequest {
     pub session_id: String,
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DesktopRouteProbeRequest {
-    pub session_id: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DesktopRouteProbeResult {
-    pub session_id: String,
-    pub state: DesktopConnectionState,
-    pub route_label: Option<String>,
-    pub route_kind: Option<String>,
-    pub route_switch_count: u32,
-    pub rtt_ms: f64,
-    pub jitter_ms: f64,
-    pub loss_pct: f64,
-    pub fec_recover_count: u64,
-}
-
-#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum DesktopTransferDirection {
-    Upload,
-    Download,
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DesktopTransferFileRequest {
-    pub session_id: String,
-    pub side_channel_session_id: Option<String>,
-    pub direction: DesktopTransferDirection,
-    pub local_path: String,
-    pub remote_path: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DesktopTransferFileResult {
-    pub session_id: String,
-    pub transfer_session_id: String,
-    pub direction: DesktopTransferDirection,
-    pub route: String,
 }
 
 #[cfg(test)]
@@ -182,8 +177,9 @@ mod tests {
 
     use super::{
         DesktopBandwidthMode, DesktopBandwidthModeRequest, DesktopRefreshRequest,
-        DesktopTransferDirection, DesktopTransferFileResult,
+        DesktopSessionDescriptorDto, DesktopSessionViewerConfigDto,
     };
+    use crate::types::ConnectionProtocol;
 
     #[test]
     fn contract_desktop_bandwidth_request_serializes_stably() {
@@ -214,19 +210,32 @@ mod tests {
     }
 
     #[test]
-    fn contract_desktop_transfer_result_serializes_direction_and_route() {
-        let result = DesktopTransferFileResult {
+    fn contract_desktop_session_descriptor_serializes_viewer_config() {
+        let descriptor = DesktopSessionDescriptorDto {
             session_id: "desktop-3".to_string(),
-            transfer_session_id: "transfer-3".to_string(),
-            direction: DesktopTransferDirection::Upload,
-            route: "side-channel".to_string(),
+            protocol: ConnectionProtocol::Vnc,
+            connection_id: "conn-3".to_string(),
+            host: "10.0.0.9".to_string(),
+            port: 5901,
+            display_name: "VNC".to_string(),
+            viewer: Some(DesktopSessionViewerConfigDto {
+                launch_window_mode: "maximized".to_string(),
+                scaling_mode: "custom".to_string(),
+                scale_percent: 150,
+                preserve_aspect_ratio: true,
+                key_passthrough: false,
+                view_only: true,
+                map_clipboard: true,
+                shared_session: false,
+                cursor_mode: "remote".to_string(),
+            }),
         };
 
-        let encoded = serde_json::to_value(result).expect("desktop transfer result should encode");
+        let encoded = serde_json::to_value(descriptor).expect("descriptor should encode");
 
         assert_eq!(encoded["sessionId"], json!("desktop-3"));
-        assert_eq!(encoded["transferSessionId"], json!("transfer-3"));
-        assert_eq!(encoded["direction"], json!("upload"));
-        assert_eq!(encoded["route"], json!("side-channel"));
+        assert_eq!(encoded["viewer"]["launchWindowMode"], json!("maximized"));
+        assert_eq!(encoded["viewer"]["scalePercent"], json!(150));
+        assert_eq!(encoded["viewer"]["viewOnly"], json!(true));
     }
 }

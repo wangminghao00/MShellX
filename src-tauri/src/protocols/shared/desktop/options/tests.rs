@@ -1,4 +1,5 @@
 use crate::types::{ConnectionConfigNodeDto, ConnectionNodeKind, ConnectionProtocol, SshAuthMode};
+use crate::protocols::shared::desktop::{DesktopBandwidthMode, DesktopPerformanceProfile};
 
 use super::*;
 
@@ -19,6 +20,7 @@ fn vnc_options_trim_empty_password_to_none() {
     config.password = "   ".to_string();
     let options = VncConnectOptions::from_connection(&config);
 
+    assert_eq!(options.username, None);
     assert_eq!(options.password, None);
     assert_eq!(options.proxy, None);
     assert!(options.clipboard);
@@ -33,23 +35,36 @@ fn vnc_options_trim_empty_password_to_none() {
 }
 
 #[test]
+fn vnc_options_auto_auth_does_not_forward_username() {
+    let config = sample_config("1600x900");
+
+    let options = VncConnectOptions::from_connection(&config);
+
+    assert_eq!(options.auth_mode, VncAuthMode::Auto);
+    assert_eq!(options.username, None);
+}
+
+#[test]
 fn vnc_options_apply_vnc_specific_preferences() {
     let mut config = sample_config("1600x900");
     config.rdp_fullscreen = false;
     config.rdp_map_clipboard = false;
     config.vnc_view_only = true;
     config.vnc_shared_session = false;
-    config.vnc_fullscreen = true;
+    config.vnc_launch_window_mode = "maximized".to_string();
     config.vnc_map_clipboard = true;
     config.vnc_preferred_encoding = "zrle".to_string();
     config.vnc_color_level = "medium".to_string();
     config.vnc_compression_level = 12;
     config.vnc_quality_level = -2;
     config.vnc_cursor_mode = "local".to_string();
-    config.vnc_tls_mode = "require".to_string();
     config.vnc_tls_server_name = "vnc.internal.example".to_string();
     config.vnc_auth_mode = "userPass".to_string();
-    config.vnc_encryption_policy = "alwaysMaximum".to_string();
+    config.vnc_security_policy = "requireEncrypted".to_string();
+    config.vnc_session_preset = "qhd60".to_string();
+    config.vnc_target_fps = 45;
+    config.vnc_bandwidth_mode = "manual".to_string();
+    config.vnc_bandwidth_limit_kib = 2048;
     config.proxy_type = "socks5".to_string();
     config.proxy_host = "127.0.0.2".to_string();
     config.proxy_port = 1081;
@@ -61,8 +76,12 @@ fn vnc_options_apply_vnc_specific_preferences() {
     assert_eq!(options.username.as_deref(), Some("admin"));
     assert!(options.view_only);
     assert!(!options.shared_session);
-    assert!(options.fullscreen);
+    assert_eq!(options.launch_window_mode, VncLaunchWindowMode::Maximized);
     assert!(options.clipboard);
+    assert_eq!(options.session_preset, DesktopPerformanceProfile::Qhd60);
+    assert_eq!(options.target_fps, 45);
+    assert_eq!(options.bandwidth_mode, DesktopBandwidthMode::Manual);
+    assert_eq!(options.bandwidth_limit_kib, 2048);
     assert_eq!(options.preferred_encoding, VncPreferredEncoding::Zrle);
     assert_eq!(options.color_level, VncColorLevel::Medium);
     assert_eq!(options.compression_level, 9);
@@ -71,7 +90,7 @@ fn vnc_options_apply_vnc_specific_preferences() {
     assert_eq!(options.auth_mode, VncAuthMode::UserPass);
     assert_eq!(
         options.encryption_policy,
-        VncEncryptionPolicy::AlwaysMaximum
+        VncEncryptionPolicy::RequireEncrypted
     );
     assert_eq!(options.tls_mode, VncTlsMode::Require);
     assert_eq!(
@@ -93,8 +112,7 @@ fn vnc_options_apply_vnc_specific_preferences() {
 #[test]
 fn vnc_options_default_to_server_choice_when_policy_is_missing() {
     let mut config = sample_config("1600x900");
-    config.vnc_tls_mode = "off".to_string();
-    config.vnc_encryption_policy.clear();
+    config.vnc_security_policy.clear();
 
     let options = VncConnectOptions::from_connection(&config);
 
@@ -193,26 +211,27 @@ fn sample_config(rdp_resolution: &str) -> ConnectionConfigNodeDto {
         rdp_color_depth: "32".to_string(),
         rdp_audio_mode: "redirect".to_string(),
         rdp_admin_mode: false,
-        vnc_schema_version: 2,
         vnc_labels: Vec::new(),
-        vnc_view_only: false,
-        vnc_shared_session: true,
-        vnc_fullscreen: false,
-        vnc_map_clipboard: true,
-        vnc_picture_quality: "auto".to_string(),
+        vnc_auth_mode: "auto".to_string(),
+        vnc_security_policy: "serverChoice".to_string(),
+        vnc_launch_window_mode: "normal".to_string(),
         vnc_scaling_mode: "fit".to_string(),
+        vnc_scale_percent: 125,
         vnc_preserve_aspect_ratio: true,
         vnc_key_passthrough: true,
+        vnc_cursor_mode: "remote".to_string(),
+        vnc_session_preset: "wanBalanced".to_string(),
+        vnc_target_fps: 30,
+        vnc_bandwidth_mode: "auto".to_string(),
+        vnc_bandwidth_limit_kib: 0,
         vnc_preferred_encoding: "auto".to_string(),
         vnc_color_level: "full".to_string(),
         vnc_compression_level: 6,
         vnc_quality_level: 6,
-        vnc_cursor_mode: "remote".to_string(),
-        vnc_tls_mode: "auto".to_string(),
+        vnc_view_only: false,
+        vnc_shared_session: true,
+        vnc_map_clipboard: true,
         vnc_tls_server_name: String::new(),
-        vnc_auth_mode: "auto".to_string(),
-        vnc_encryption_policy: "serverChoice".to_string(),
-        vnc_advanced_options: std::collections::BTreeMap::new(),
         transport_priority: "tcp,quic,relay".to_string(),
         quic_enabled: false,
         nat_mode: "off".to_string(),

@@ -8,16 +8,28 @@ export type ConnectionProtocol =
   | "vnc";
 
 export type SshAuthMode = "password" | "privateKey" | "keyboardInteractive";
-export type VncPictureQuality = "auto" | "lossless" | "high" | "balanced" | "low";
 export type VncScalingMode = "fit" | "fill" | "actual" | "custom";
-export type VncAdvancedOptionValue = string | number | boolean;
-
-export interface VncAdvancedOptionEntry {
-  value: VncAdvancedOptionValue;
-  useAppPreference: boolean;
-}
-
-export type VncAdvancedOptions = Record<string, VncAdvancedOptionEntry>;
+export type VncAuthMode =
+  | "auto"
+  | "none"
+  | "vncPassword"
+  | "userPass"
+  | "realvncRa2"
+  | "realvncRa2ne"
+  | "ultraMsLogonII"
+  | "appleArd";
+export type VncSecurityPolicy =
+  | "serverChoice"
+  | "preferEncrypted"
+  | "requireEncrypted"
+  | "requireX509"
+  | "preferUnencrypted";
+export type VncLaunchWindowMode = "normal" | "maximized";
+export type VncSessionPreset = "lan1080p60" | "qhd60" | "wanBalanced" | "custom";
+export type VncBandwidthMode = "auto" | "manual" | "unlimited";
+export type VncPreferredEncoding = "auto" | "tight" | "zrle" | "hextile" | "raw";
+export type VncColorLevel = "full" | "high" | "medium" | "low";
+export type VncCursorMode = "remote" | "local" | "dot";
 
 export type ConnectionNodeKind = "folder" | "config";
 
@@ -81,37 +93,27 @@ export interface ConnectionConfigNode extends ConnectionNodeBase {
   rdpColorDepth: "16" | "24" | "32";
   rdpAudioMode: "redirect" | "local" | "mute";
   rdpAdminMode: boolean;
-  vncSchemaVersion: 2;
   vncLabels: string[];
-  vncViewOnly: boolean;
-  vncSharedSession: boolean;
-  vncFullscreen: boolean;
-  vncMapClipboard: boolean;
-  vncPictureQuality: VncPictureQuality;
+  vncAuthMode: VncAuthMode;
+  vncSecurityPolicy: VncSecurityPolicy;
+  vncLaunchWindowMode: VncLaunchWindowMode;
   vncScalingMode: VncScalingMode;
+  vncScalePercent: number;
   vncPreserveAspectRatio: boolean;
   vncKeyPassthrough: boolean;
-  vncPreferredEncoding: "auto" | "tight" | "zrle" | "hextile" | "raw";
-  vncColorLevel: "full" | "high" | "medium" | "low";
+  vncCursorMode: VncCursorMode;
+  vncSessionPreset: VncSessionPreset;
+  vncTargetFps: number;
+  vncBandwidthMode: VncBandwidthMode;
+  vncBandwidthLimitKib: number;
+  vncPreferredEncoding: VncPreferredEncoding;
+  vncColorLevel: VncColorLevel;
   vncCompressionLevel: number;
   vncQualityLevel: number;
-  vncCursorMode: "remote" | "local" | "dot";
-  vncTlsMode: "auto" | "off" | "require";
+  vncViewOnly: boolean;
+  vncSharedSession: boolean;
+  vncMapClipboard: boolean;
   vncTlsServerName: string;
-  vncAuthMode:
-    | "auto"
-    | "vncPassword"
-    | "userPass"
-    | "none"
-    | "sso"
-    | "smartcard";
-  vncEncryptionPolicy:
-    | "serverChoice"
-    | "alwaysMaximum"
-    | "alwaysOn"
-    | "preferOn"
-    | "preferOff";
-  vncAdvancedOptions: VncAdvancedOptions;
 }
 
 export type ConnectionNode = ConnectionFolderNode | ConnectionConfigNode;
@@ -163,37 +165,27 @@ export interface ConnectionConfigDraft {
   rdpColorDepth: "16" | "24" | "32";
   rdpAudioMode: "redirect" | "local" | "mute";
   rdpAdminMode: boolean;
-  vncSchemaVersion: 2;
   vncLabels: string[];
-  vncViewOnly: boolean;
-  vncSharedSession: boolean;
-  vncFullscreen: boolean;
-  vncMapClipboard: boolean;
-  vncPictureQuality: VncPictureQuality;
+  vncAuthMode: VncAuthMode;
+  vncSecurityPolicy: VncSecurityPolicy;
+  vncLaunchWindowMode: VncLaunchWindowMode;
   vncScalingMode: VncScalingMode;
+  vncScalePercent: number;
   vncPreserveAspectRatio: boolean;
   vncKeyPassthrough: boolean;
-  vncPreferredEncoding: "auto" | "tight" | "zrle" | "hextile" | "raw";
-  vncColorLevel: "full" | "high" | "medium" | "low";
+  vncCursorMode: VncCursorMode;
+  vncSessionPreset: VncSessionPreset;
+  vncTargetFps: number;
+  vncBandwidthMode: VncBandwidthMode;
+  vncBandwidthLimitKib: number;
+  vncPreferredEncoding: VncPreferredEncoding;
+  vncColorLevel: VncColorLevel;
   vncCompressionLevel: number;
   vncQualityLevel: number;
-  vncCursorMode: "remote" | "local" | "dot";
-  vncTlsMode: "auto" | "off" | "require";
+  vncViewOnly: boolean;
+  vncSharedSession: boolean;
+  vncMapClipboard: boolean;
   vncTlsServerName: string;
-  vncAuthMode:
-    | "auto"
-    | "vncPassword"
-    | "userPass"
-    | "none"
-    | "sso"
-    | "smartcard";
-  vncEncryptionPolicy:
-    | "serverChoice"
-    | "alwaysMaximum"
-    | "alwaysOn"
-    | "preferOn"
-    | "preferOff";
-  vncAdvancedOptions: VncAdvancedOptions;
 }
 
 export interface ConnectionTreeExportPayload {

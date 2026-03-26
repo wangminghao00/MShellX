@@ -34,7 +34,6 @@ pub struct DesktopFrameRingEntry {
 
 #[derive(Debug)]
 pub enum DesktopFrameData {
-    Owned(Vec<u8>),
     Slot {
         pool: DesktopFrameSlotPool,
         lease: Option<DesktopFrameSlotLease>,
@@ -153,7 +152,7 @@ impl DesktopFrameRing {
         self.dropped_frames += before.saturating_sub(self.entries.len()) as u64;
     }
 
-    fn drop_one_for_budget(&mut self) -> bool {
+    pub fn drop_one_for_budget(&mut self) -> bool {
         for kind in [
             DesktopFrameRecordKindV2::CursorShape,
             DesktopFrameRecordKindV2::PatchBatch,
@@ -178,21 +177,18 @@ impl DesktopFrameRing {
 impl DesktopFrameData {
     pub fn len(&self) -> usize {
         match self {
-            Self::Owned(bytes) => bytes.len(),
             Self::Slot { descriptor, .. } => descriptor.len,
         }
     }
 
     pub fn slot_descriptor(&self) -> Option<DesktopFrameSlotDescriptor> {
         match self {
-            Self::Owned(_) => None,
             Self::Slot { descriptor, .. } => Some(*descriptor),
         }
     }
 
     pub fn into_bytes(mut self) -> Result<Vec<u8>> {
         match &mut self {
-            Self::Owned(bytes) => Ok(std::mem::take(bytes)),
             Self::Slot {
                 pool,
                 lease,
@@ -220,10 +216,9 @@ impl DesktopFrameData {
 
 impl Drop for DesktopFrameData {
     fn drop(&mut self) {
-        if let Self::Slot { pool, lease, .. } = self {
-            if let Some(lease) = lease.take() {
-                let _ = pool.release(lease);
-            }
+        let Self::Slot { pool, lease, .. } = self;
+        if let Some(lease) = lease.take() {
+            let _ = pool.release(lease);
         }
     }
 }
@@ -249,23 +244,24 @@ mod tests {
 
     #[test]
     fn full_frame_replaces_pending_full_frames_and_patches() {
+        let pool = DesktopFrameSlotPool::new(4, 16).unwrap();
         let mut ring = DesktopFrameRing::new(8);
         ring.push(
             DesktopFrameRecordKindV2::PatchBatch,
-            DesktopFrameData::Owned(vec![1]),
+            slot_frame(&pool, &[1]),
         );
         ring.push(
             DesktopFrameRecordKindV2::FullFrame,
-            DesktopFrameData::Owned(vec![2]),
+            slot_frame(&pool, &[2]),
         );
         ring.push(
             DesktopFrameRecordKindV2::PatchBatch,
-            DesktopFrameData::Owned(vec![3]),
+            slot_frame(&pool, &[3]),
         );
 
         ring.push(
             DesktopFrameRecordKindV2::FullFrame,
-            DesktopFrameData::Owned(vec![4]),
+            slot_frame(&pool, &[4]),
         );
 
         let queued_kinds = ring
@@ -279,18 +275,19 @@ mod tests {
 
     #[test]
     fn cursor_shape_keeps_only_latest_pending_record() {
+        let pool = DesktopFrameSlotPool::new(3, 16).unwrap();
         let mut ring = DesktopFrameRing::new(8);
         ring.push(
             DesktopFrameRecordKindV2::CursorShape,
-            DesktopFrameData::Owned(vec![1]),
+            slot_frame(&pool, &[1]),
         );
         ring.push(
             DesktopFrameRecordKindV2::CursorShape,
-            DesktopFrameData::Owned(vec![2]),
+            slot_frame(&pool, &[2]),
         );
         ring.push(
             DesktopFrameRecordKindV2::CursorShape,
-            DesktopFrameData::Owned(vec![3]),
+            slot_frame(&pool, &[3]),
         );
 
         let queued = ring.descriptors();
@@ -301,15 +298,16 @@ mod tests {
 
     #[test]
     fn queue_budget_drops_oldest_replaceable_records_first() {
+        let pool = DesktopFrameSlotPool::new(9, 16).unwrap();
         let mut ring = DesktopFrameRing::new(8);
         ring.push(
             DesktopFrameRecordKindV2::SurfaceReset,
-            DesktopFrameData::Owned(vec![0]),
+            slot_frame(&pool, &[0]),
         );
         for index in 0..8 {
             ring.push(
                 DesktopFrameRecordKindV2::PatchBatch,
-                DesktopFrameData::Owned(vec![index as u8 + 1]),
+                slot_frame(&pool, &[index as u8 + 1]),
             );
         }
 
@@ -333,7 +331,7 @@ mod tests {
 
         ring.push(
             DesktopFrameRecordKindV2::CursorShape,
-            DesktopFrameData::Owned(vec![2]),
+            slot_frame(&pool, b"b"),
         );
 
         assert_eq!(pool.available_slots(), 1);

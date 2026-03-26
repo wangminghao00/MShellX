@@ -10,5 +10,5 @@ pub use self::proxy::{DesktopProxyOptions, DesktopProxyType};
 pub use self::rdp::RdpConnectOptions;
 pub use self::vnc::{
     VncAuthMode, VncColorLevel, VncConnectOptions, VncCursorMode, VncEncryptionPolicy,
-    VncPreferredEncoding, VncTlsMode,
+    VncLaunchWindowMode, VncPreferredEncoding, VncScalingMode, VncTlsMode,
 };

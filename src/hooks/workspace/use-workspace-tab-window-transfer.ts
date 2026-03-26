@@ -54,7 +54,6 @@ function buildTransferPayload(terminal: TerminalTab, wasActive: boolean) {
     uiPaused: false,
     transferState: "idle",
     transferIntentId: null,
-    viewerAttached: false,
   };
 
   return {

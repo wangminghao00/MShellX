@@ -2,19 +2,9 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import type { ReadonlyURLSearchParams } from "next/navigation";
-import { toast } from "sonner";
-import { ensureApiSuccess, ensureApiValue } from "@services/client/tauri-client";
-import {
-  getDesktopSessionSnapshot,
-  type DesktopSessionSnapshot,
-} from "@services/api/desktop-sessions";
 import { appWebSocketClient } from "@services/client/app-websocket-client";
-import { launchStartupVncCliRequest } from "@services/api/runtime-sessions";
 import type { WorkspaceTerminalTab } from "@models/workspace/workspace-model";
-import {
-  isDesktopProtocol,
-  isTerminalProtocol,
-} from "@models/workspace/workspace-protocols";
+import { isTerminalProtocol } from "@models/workspace/workspace-protocols";
 import { getWorkspaceTerminalSessionId } from "@models/workspace/workspace-session";
 import type { ConnectionTreeNode } from "@models/workspace/workspace-page-model";
 import type { TranslateFn } from "@i18n/messages";
@@ -42,55 +32,7 @@ type UseWorkspaceRuntimeEffectsArgs = {
     updater: TerminalTab[] | ((prev: TerminalTab[]) => TerminalTab[]),
   ) => void;
   terminals: TerminalTab[];
-  openStandaloneVncWindow: (payload: {
-    sessionId: string;
-    connectionId: string;
-    title: string;
-  }) => Promise<void>;
 };
-
-const DESKTOP_STATUS_POLL_INTERVAL_MS = 3000;
-
-function mapDesktopSnapshotStatus(
-  snapshot: DesktopSessionSnapshot,
-): NonNullable<TerminalTab["status"]> {
-  if (snapshot.state === "connected" || snapshot.state === "ready") {
-    return snapshot.workerState === "degraded" ? "degraded" : "connected";
-  }
-  if (snapshot.state === "degraded") {
-    return snapshot.workerState === "degraded" ? "degraded" : "connected";
-  }
-  if (snapshot.state === "connecting") {
-    return "connecting";
-  }
-  if (snapshot.state === "reconnecting") {
-    return "reconnecting";
-  }
-  if (snapshot.state === "disconnected") {
-    return "disconnected";
-  }
-  return "error";
-}
-
-function getDesktopStatusMessage(
-  snapshot: DesktopSessionSnapshot,
-  t: TranslateFn,
-) {
-  const mappedStatus = mapDesktopSnapshotStatus(snapshot);
-  if (mappedStatus === "connected" || mappedStatus === "connecting" || mappedStatus === "reconnecting") {
-    return null;
-  }
-  if (snapshot.lastError) {
-    return snapshot.lastError;
-  }
-  if (mappedStatus === "degraded") {
-    return t("workspaceRuntime.desktopWorkerDegraded");
-  }
-  if (mappedStatus === "disconnected") {
-    return t("workspaceRuntime.desktopDisconnected");
-  }
-  return t("workspaceRuntime.desktopErrored");
-}
 
 export function useWorkspaceRuntimeEffects({
   active,
@@ -103,11 +45,8 @@ export function useWorkspaceRuntimeEffects({
   selectedNodeIp,
   setTerminals,
   terminals,
-  openStandaloneVncWindow,
 }: UseWorkspaceRuntimeEffectsArgs) {
   const autoOpenedConnectionRef = useRef<string | null>(null);
-  const startupCliLaunchHandledRef = useRef(false);
-  const desktopStatusPollInFlightRef = useRef(false);
   const terminalsRef = useRef(terminals);
   const reconnectingTerminalIdsRef = useRef<Set<number>>(new Set());
   const reconnectTimersRef = useRef<Map<number, ReturnType<typeof setTimeout>>>(
@@ -142,121 +81,6 @@ export function useWorkspaceRuntimeEffects({
       );
     });
   }, [active, setTerminals]);
-
-  useEffect(() => {
-    if (!active) {
-      return;
-    }
-    let cancelled = false;
-
-    const syncDesktopStatuses = () => {
-      const desktopTargets = terminalsRef.current.filter(
-        (terminal) =>
-          terminal.runtimeSessionId &&
-          isDesktopProtocol(terminal.protocol) &&
-          terminal.kind === "desktop",
-      );
-      if (desktopTargets.length === 0 || desktopStatusPollInFlightRef.current) {
-        return;
-      }
-
-      desktopStatusPollInFlightRef.current = true;
-      void Promise.all(
-        desktopTargets.map(async (terminal) => {
-          try {
-            const snapshot = ensureApiValue(await getDesktopSessionSnapshot(terminal.runtimeSessionId!));
-            return { terminalId: terminal.id, snapshot };
-          } catch (error) {
-            return {
-              terminalId: terminal.id,
-              error:
-                error instanceof Error
-                  ? error.message
-                  : t("workspaceRuntime.desktopSnapshotUnavailable"),
-            };
-          }
-        }),
-      )
-        .then((results) => {
-          if (cancelled) {
-            return;
-          }
-          const resultMap = new Map(results.map((result) => [result.terminalId, result]));
-          setTerminals((prev) =>
-            prev.map((terminal) => {
-              const result = resultMap.get(terminal.id);
-              if (!result) {
-                return terminal;
-              }
-
-              if ("error" in result) {
-                return {
-                  ...terminal,
-                  status:
-                    terminal.status === "idle" ? terminal.status : "disconnected",
-                  errorMessage: result.error,
-                };
-              }
-
-              const nextStatus = mapDesktopSnapshotStatus(result.snapshot);
-              return {
-                ...terminal,
-                status: nextStatus,
-                errorMessage: getDesktopStatusMessage(result.snapshot, t),
-                lastConnectedAt:
-                  result.snapshot.metrics.connectedAt ?? terminal.lastConnectedAt,
-                lastHealthCheckAt: Date.now(),
-              };
-            }),
-          );
-        })
-        .finally(() => {
-          desktopStatusPollInFlightRef.current = false;
-        });
-    };
-
-    syncDesktopStatuses();
-    const interval = window.setInterval(
-      syncDesktopStatuses,
-      DESKTOP_STATUS_POLL_INTERVAL_MS,
-    );
-    return () => {
-      cancelled = true;
-      window.clearInterval(interval);
-    };
-  }, [active, setTerminals, t]);
-
-  useEffect(() => {
-    if (!active) {
-      return;
-    }
-    if (startupCliLaunchHandledRef.current) {
-      return;
-    }
-    startupCliLaunchHandledRef.current = true;
-
-    void launchStartupVncCliRequest()
-       .then(async (response) => {
-        const launch = ensureApiSuccess(response);
-        if (!launch) {
-          return;
-        }
-
-        await openStandaloneVncWindow({
-          sessionId: launch.runtimeSessionId,
-          connectionId: launch.connectionId,
-          title: launch.displayName,
-        });
-        toast.success(launch.message);
-      })
-      .catch((error) => {
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : t("workspaceRuntime.startupVncLaunchFailed"),
-        );
-      });
-  }, [active, openStandaloneVncWindow, t]);
 
   useEffect(() => {
     if (!active) return;
@@ -300,43 +124,6 @@ export function useWorkspaceRuntimeEffects({
 
       const targetSessionId = getWorkspaceTerminalSessionId(target);
       if (!targetSessionId || !isTerminalProtocol(target.protocol)) {
-        if (target.runtimeSessionId && isDesktopProtocol(target.protocol)) {
-          reconnectingTerminalIdsRef.current.add(terminalId);
-          try {
-            await reconnectWorkspaceSession(target);
-            setTerminals((prev) =>
-              prev.map((terminal) =>
-                terminal.id === terminalId
-                  ? {
-                      ...terminal,
-                      status: "connected",
-                      errorMessage: null,
-                      lastConnectedAt: Date.now(),
-                      lastHealthCheckAt: Date.now(),
-                    }
-                  : terminal,
-              ),
-            );
-          } catch (error) {
-            const message =
-              error instanceof Error
-                ? error.message
-                : t("workspaceRuntime.autoReconnectFailed");
-            setTerminals((prev) =>
-              prev.map((terminal) =>
-                terminal.id === terminalId
-                  ? {
-                      ...terminal,
-                      status: "error",
-                      errorMessage: message,
-                    }
-                  : terminal,
-              ),
-            );
-          } finally {
-            reconnectingTerminalIdsRef.current.delete(terminalId);
-          }
-        }
         return;
       }
 
@@ -442,5 +229,3 @@ export function useWorkspaceRuntimeEffects({
     };
   }, [active, performAutoReconnect]);
 }
-
-

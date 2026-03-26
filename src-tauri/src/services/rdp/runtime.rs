@@ -1,7 +1,5 @@
 #[path = "runtime_placeholder.rs"]
 mod runtime_placeholder;
-#[path = "runtime_worker.rs"]
-mod runtime_worker;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -11,15 +9,15 @@ use tauri::AppHandle;
 use tokio::sync::mpsc;
 use tokio::time::{interval, sleep, MissedTickBehavior};
 
+use crate::infrastructure::desktop_realtime::DesktopRealtimeSessionHub;
 use crate::protocols::shared::desktop::{
     DesktopConnectionRequest, DesktopConnectionState, DesktopEventData, DesktopEventPublisher,
     DesktopProtocol, DesktopSessionHandle, DesktopSupervisor, DesktopSupervisorLease,
-    DesktopViewerControlEventV2, DesktopViewerRegistry, DesktopWorkerClipboardPayload,
-    DesktopWorkerEnvelope, DesktopWorkerEnvelopeKind,
+    DesktopViewerControlEventV2,
 };
 
 pub(crate) use self::runtime_placeholder::emit_runtime_frame;
-pub(crate) use self::runtime_worker::spawn_rdp_worker_bridge;
+use super::local_runtime::{RdpLocalRuntimeCommand, RdpLocalRuntimeEvent, RdpLocalRuntimeSender};
 use super::probe::{probe_rdp, RdpProbeResult};
 use super::RdpClient;
 
@@ -45,7 +43,7 @@ pub enum RdpInputEvent {
 pub struct RdpSessionState {
     pub run_id: String,
     pub input_tx: mpsc::UnboundedSender<RdpInputEvent>,
-    pub worker_tx: mpsc::UnboundedSender<DesktopWorkerEnvelope>,
+    pub runtime_tx: RdpLocalRuntimeSender,
 }
 
 pub async fn run_rdp_loop(
@@ -57,9 +55,10 @@ pub async fn run_rdp_loop(
     request: DesktopConnectionRequest,
     runtime: Arc<DashMap<String, RdpSessionState>>,
     probes: Arc<DashMap<String, RdpProbeResult>>,
-    viewers: DesktopViewerRegistry,
+    viewers: DesktopRealtimeSessionHub,
     supervisor: DesktopSupervisor,
     mut input_rx: mpsc::UnboundedReceiver<RdpInputEvent>,
+    mut runtime_event_rx: mpsc::UnboundedReceiver<RdpLocalRuntimeEvent>,
 ) {
     let publisher = DesktopEventPublisher::new(app.clone());
     let mut health_interval = interval(HEALTH_CHECK_INTERVAL);
@@ -112,15 +111,9 @@ pub async fn run_rdp_loop(
                             continue;
                         }
                         let _ = supervisor.heartbeat(&lease, &session).await;
-                        let _ = client.send_worker_envelope(
+                        let _ = client.send_runtime_command(
                             &session_id,
-                            DesktopWorkerEnvelope::new(
-                                DesktopWorkerEnvelopeKind::Input,
-                                session_id.clone(),
-                            )
-                            .with_message(format!(
-                                "pointer:{x}:{y}:buttons={buttons}"
-                            )),
+                            RdpLocalRuntimeCommand::Pointer { x, y, buttons },
                         );
                     }
                     RdpInputEvent::Key { key, down } => {
@@ -128,41 +121,17 @@ pub async fn run_rdp_loop(
                             continue;
                         }
                         let _ = supervisor.heartbeat(&lease, &session).await;
-                        let _ = client.send_worker_envelope(
+                        let _ = client.send_runtime_command(
                             &session_id,
-                            DesktopWorkerEnvelope::new(
-                                DesktopWorkerEnvelopeKind::Input,
-                                session_id.clone(),
-                            )
-                            .with_message(format!(
-                                "key:{}:{key}",
-                                if down { "down" } else { "up" }
-                            )),
+                            RdpLocalRuntimeCommand::Key { key, down },
                         );
                     }
                     RdpInputEvent::Clipboard { text } => {
                         session.update_clipboard(text.clone()).await;
                         let _ = supervisor.heartbeat(&lease, &session).await;
-                        let _ = client.send_worker_envelope(
+                        let _ = client.send_runtime_command(
                             &session_id,
-                            DesktopWorkerEnvelope::new(
-                                DesktopWorkerEnvelopeKind::Input,
-                                session_id.clone(),
-                            )
-                            .with_message("clipboard sync")
-                            .with_payload(&DesktopWorkerClipboardPayload { text: text.clone() })
-                            .map_err(|error| {
-                                crate::errors::AppError::Other(format!(
-                                    "RDP worker clipboard encode failed: {error:?}"
-                                ))
-                            })
-                            .unwrap_or_else(|_| {
-                                DesktopWorkerEnvelope::new(
-                                    DesktopWorkerEnvelopeKind::Input,
-                                    session_id.clone(),
-                                )
-                                .with_message("clipboard sync")
-                            }),
+                            RdpLocalRuntimeCommand::Clipboard { text: text.clone() },
                         );
                         let _ = viewers.send_control(
                             &session_id,
@@ -197,35 +166,58 @@ pub async fn run_rdp_loop(
                             continue;
                         }
                         let _ = supervisor.heartbeat(&lease, &session).await;
-                        let _ = client.send_worker_envelope(
+                        let _ = client.send_runtime_command(
                             &session_id,
-                            DesktopWorkerEnvelope::new(
-                                DesktopWorkerEnvelopeKind::Refresh,
-                                session_id.clone(),
-                            )
-                            .with_message("refresh"),
+                            RdpLocalRuntimeCommand::Refresh,
                         );
                     }
                     RdpInputEvent::Pause { paused } => {
                         display_paused = paused;
                         session.update_display_paused(paused).await;
-                        let _ = client.send_worker_envelope(
+                        let _ = client.send_runtime_command(
                             &session_id,
-                            DesktopWorkerEnvelope::new(
-                                DesktopWorkerEnvelopeKind::Pause,
-                                session_id.clone(),
-                            )
-                            .with_message(if paused {
-                                "paused"
-                            } else {
-                                "resumed"
-                            }),
+                            RdpLocalRuntimeCommand::Pause(paused),
                         );
                         if !paused {
                             let _ = supervisor.heartbeat(&lease, &session).await;
                         }
                     }
-                    RdpInputEvent::Close => break,
+                    RdpInputEvent::Close => {
+                        let _ = client.send_runtime_command(
+                            &session_id,
+                            RdpLocalRuntimeCommand::Close,
+                        );
+                        break;
+                    }
+                }
+            }
+            maybe_runtime_event = runtime_event_rx.recv() => {
+                let Some(event) = maybe_runtime_event else { break; };
+                match event {
+                    RdpLocalRuntimeEvent::Stopped { requested, message } => {
+                        if requested {
+                            break;
+                        }
+                        if !is_active_runtime(&runtime, &session_id, &lease.worker_id) {
+                            break;
+                        }
+                        let message =
+                            message.unwrap_or_else(|| "RDP in-process runtime stopped unexpectedly".to_string());
+                        handle_runtime_error(
+                            &client,
+                            &supervisor,
+                            &lease,
+                            &publisher,
+                            &session,
+                            &session_id,
+                            &runtime,
+                            &lease.worker_id,
+                            message,
+                        )
+                        .await;
+                        ended_with_error = true;
+                        break;
+                    }
                 }
             }
         }
@@ -346,7 +338,7 @@ fn schedule_auto_reconnect(
             );
             let capabilities = session.snapshot().await.capabilities;
             let _ = client
-                .push_viewer_worker_state(&session_id, Some(reconnect_message.clone()))
+                .push_viewer_runtime_state(&session_id, Some(reconnect_message.clone()))
                 .await;
             let _ = client
                 .push_viewer_status(&session_id, Some(reconnect_message.clone()))
@@ -393,7 +385,7 @@ fn schedule_auto_reconnect(
             .update_state(DesktopConnectionState::Error, Some(message.clone()))
             .await;
         let _ = client
-            .push_viewer_worker_state(&session_id, Some(message.clone()))
+            .push_viewer_runtime_state(&session_id, Some(message.clone()))
             .await;
         let _ = client
             .push_viewer_status(&session_id, Some(message.clone()))

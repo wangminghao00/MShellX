@@ -8,8 +8,8 @@ use crate::core::runtime_session::{
 };
 use crate::errors::Result;
 use crate::protocols::adapters::{
-    MoshSessionAdapter, RdpSessionAdapter, RloginSessionAdapter, SerialSessionAdapter,
-    SshSessionAdapter, TelnetSessionAdapter, VncSessionAdapter,
+    MoshSessionAdapter, RloginSessionAdapter, SerialSessionAdapter, SshSessionAdapter,
+    TelnetSessionAdapter,
 };
 
 impl RuntimeSessionsApplicationService {
@@ -48,8 +48,6 @@ impl RuntimeSessionsApplicationService {
             remote_exec: Some(adapter.clone()),
             remote_fs: Some(adapter.clone()),
             port_forward: Some(adapter),
-            desktop: None,
-            desktop_security: None,
         })?;
         let _ = runtime_state::upsert_runtime_snapshot(&descriptor, "open", None);
         Ok(descriptor)
@@ -88,8 +86,6 @@ impl RuntimeSessionsApplicationService {
             remote_exec: None,
             remote_fs: None,
             port_forward: None,
-            desktop: None,
-            desktop_security: None,
         })?;
         let _ = runtime_state::upsert_runtime_snapshot(&descriptor, "open", None);
         Ok(descriptor)
@@ -124,8 +120,6 @@ impl RuntimeSessionsApplicationService {
             remote_exec: None,
             remote_fs: None,
             port_forward: None,
-            desktop: None,
-            desktop_security: None,
         })?;
         let _ = runtime_state::upsert_runtime_snapshot(&descriptor, "open", None);
         Ok(descriptor)
@@ -160,8 +154,6 @@ impl RuntimeSessionsApplicationService {
             remote_exec: None,
             remote_fs: None,
             port_forward: None,
-            desktop: None,
-            desktop_security: None,
         })?;
         let _ = runtime_state::upsert_runtime_snapshot(&descriptor, "open", None);
         Ok(descriptor)
@@ -196,83 +188,6 @@ impl RuntimeSessionsApplicationService {
             remote_exec: None,
             remote_fs: None,
             port_forward: None,
-            desktop: None,
-            desktop_security: None,
-        })?;
-        let _ = runtime_state::upsert_runtime_snapshot(&descriptor, "open", None);
-        Ok(descriptor)
-    }
-
-    pub(super) fn register_rdp(
-        &self,
-        connection_id: Option<&str>,
-        display_name: &str,
-        host: String,
-        port: u16,
-        session_id: String,
-    ) -> Result<RuntimeSessionDescriptor> {
-        let adapter = Arc::new(RdpSessionAdapter::new(
-            session_id.clone(),
-            self.rdp.clone(),
-            self.realtime.clone(),
-        ));
-        let descriptor = descriptor(
-            session_id,
-            RuntimeSessionType::Rdp,
-            vec![RuntimeSessionCapability::DesktopControl],
-            connection_id,
-            display_name,
-            Some(host),
-            Some(port),
-        );
-        self.registry.register(RuntimeSessionRegistration {
-            descriptor: descriptor.clone(),
-            control: adapter.clone(),
-            terminal: None,
-            remote_exec: None,
-            remote_fs: None,
-            port_forward: None,
-            desktop: Some(adapter),
-            desktop_security: None,
-        })?;
-        let _ = runtime_state::upsert_runtime_snapshot(&descriptor, "open", None);
-        Ok(descriptor)
-    }
-
-    pub(super) fn register_vnc(
-        &self,
-        connection_id: Option<String>,
-        display_name: &str,
-        host: String,
-        port: u16,
-        session_id: String,
-    ) -> Result<RuntimeSessionDescriptor> {
-        let adapter = Arc::new(VncSessionAdapter::new(
-            session_id.clone(),
-            self.vnc.clone(),
-            self.realtime.clone(),
-        ));
-        let descriptor = descriptor_owned(
-            session_id,
-            RuntimeSessionType::Vnc,
-            vec![
-                RuntimeSessionCapability::DesktopControl,
-                RuntimeSessionCapability::DesktopSecurity,
-            ],
-            connection_id,
-            display_name.to_string(),
-            Some(host),
-            Some(port),
-        );
-        self.registry.register(RuntimeSessionRegistration {
-            descriptor: descriptor.clone(),
-            control: adapter.clone(),
-            terminal: None,
-            remote_exec: None,
-            remote_fs: None,
-            port_forward: None,
-            desktop: Some(adapter.clone()),
-            desktop_security: Some(adapter),
         })?;
         let _ = runtime_state::upsert_runtime_snapshot(&descriptor, "open", None);
         Ok(descriptor)

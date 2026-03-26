@@ -1,6 +1,8 @@
 pub mod app_config;
 pub mod assistant_drafts;
 pub mod connections;
+pub mod desktop_process;
+pub mod desktop_realtime;
 pub mod desktop_sessions;
 pub mod monitoring;
 pub mod port_forwards;
@@ -45,14 +47,13 @@ macro_rules! command_handler {
             $crate::api::tauri::runtime_sessions::runtime_sessions_reconnect,
             $crate::api::tauri::runtime_sessions::runtime_sessions_get,
             $crate::api::tauri::runtime_sessions::runtime_sessions_list,
-            $crate::api::tauri::runtime_sessions::runtime_sessions_peek_startup_vnc_cli_request,
-            $crate::api::tauri::runtime_sessions::runtime_sessions_launch_startup_vnc_cli_request,
             $crate::api::tauri::ssh_known_hosts::ssh_known_hosts_approve,
             $crate::api::tauri::terminal_sessions::terminal_sessions_open,
             $crate::api::tauri::terminal_sessions::terminal_sessions_snapshot,
-            $crate::api::tauri::desktop_sessions::desktop_sessions_open,
-            $crate::api::tauri::desktop_sessions::desktop_sessions_attach_viewer,
-            $crate::api::tauri::desktop_sessions::desktop_sessions_detach_viewer,
+            $crate::api::tauri::desktop_process::desktop_process_spawn,
+            $crate::api::tauri::desktop_process::desktop_process_get_launch_context,
+            $crate::api::tauri::desktop_realtime::desktop_realtime_get_config,
+            $crate::api::tauri::desktop_sessions::desktop_sessions_open_connection,
             $crate::api::tauri::desktop_sessions::desktop_sessions_send_pointer,
             $crate::api::tauri::desktop_sessions::desktop_sessions_send_key,
             $crate::api::tauri::desktop_sessions::desktop_sessions_set_clipboard,
@@ -65,15 +66,14 @@ macro_rules! command_handler {
             $crate::api::tauri::desktop_sessions::desktop_sessions_configure_bandwidth,
             $crate::api::tauri::desktop_sessions::desktop_sessions_report_viewer_stats,
             $crate::api::tauri::desktop_sessions::desktop_sessions_snapshot,
-            $crate::api::tauri::desktop_sessions::desktop_sessions_approve_vnc_certificate,
-            $crate::api::tauri::desktop_sessions::desktop_sessions_list_vnc_certificates,
-            $crate::api::tauri::desktop_sessions::desktop_sessions_revoke_vnc_certificate,
+            $crate::api::tauri::desktop_sessions::desktop_sessions_reconnect,
+            $crate::api::tauri::desktop_sessions::desktop_sessions_close,
+            $crate::api::tauri::desktop_sessions::desktop_sessions_trust_vnc_fingerprint,
+            $crate::api::tauri::desktop_sessions::desktop_sessions_list_vnc_fingerprints,
+            $crate::api::tauri::desktop_sessions::desktop_sessions_revoke_vnc_fingerprint,
             $crate::api::tauri::desktop_sessions::desktop_sessions_import_vnc_custom_ca,
             $crate::api::tauri::desktop_sessions::desktop_sessions_list_vnc_custom_cas,
             $crate::api::tauri::desktop_sessions::desktop_sessions_revoke_vnc_custom_ca,
-            $crate::api::tauri::desktop_sessions::desktop_sessions_reconnect_now,
-            $crate::api::tauri::desktop_sessions::desktop_sessions_route_probe,
-            $crate::api::tauri::desktop_sessions::desktop_sessions_transfer_file,
             $crate::api::tauri::remote_exec::remote_exec_run,
             $crate::api::tauri::remote_fs::remote_fs_list_dir,
             $crate::api::tauri::remote_fs::remote_fs_stat,

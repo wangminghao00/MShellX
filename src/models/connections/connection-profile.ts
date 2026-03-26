@@ -92,36 +92,40 @@ export type RdpProtocolExtension = {
 };
 
 export type VncProtocolExtension = {
-  schemaVersion: number;
   labels: string[];
-  viewOnly: boolean;
-  sharedSession: boolean;
-  fullscreen: boolean;
-  mapClipboard: boolean;
-  pictureQuality: "auto" | "lossless" | "high" | "balanced" | "low";
+  authMode:
+    | "auto"
+    | "none"
+    | "vncPassword"
+    | "userPass"
+    | "realvncRa2"
+    | "realvncRa2ne"
+    | "ultraMsLogonII"
+    | "appleArd";
+  securityPolicy:
+    | "serverChoice"
+    | "preferEncrypted"
+    | "requireEncrypted"
+    | "requireX509"
+    | "preferUnencrypted";
+  launchWindowMode: "normal" | "maximized";
   scalingMode: "fit" | "fill" | "actual" | "custom";
+  scalePercent: number;
   preserveAspectRatio: boolean;
   keyPassthrough: boolean;
+  cursorMode: "remote" | "local" | "dot";
+  sessionPreset: "lan1080p60" | "qhd60" | "wanBalanced" | "custom";
+  targetFps: number;
+  bandwidthMode: "auto" | "manual" | "unlimited";
+  bandwidthLimitKib: number;
   preferredEncoding: "auto" | "tight" | "zrle" | "hextile" | "raw";
   colorLevel: "full" | "high" | "medium" | "low";
   compressionLevel: number;
   qualityLevel: number;
-  cursorMode: "remote" | "local" | "dot";
-  authMode:
-    | "auto"
-    | "vncPassword"
-    | "userPass"
-    | "none"
-    | "sso"
-    | "smartcard";
-  encryptionPolicy:
-    | "serverChoice"
-    | "alwaysMaximum"
-    | "alwaysOn"
-    | "preferOn"
-    | "preferOff";
+  viewOnly: boolean;
+  sharedSession: boolean;
+  mapClipboard: boolean;
   tlsServerName: string;
-  advancedOptions: Record<string, { value: string | number | boolean; useAppPreference: boolean }>;
 };
 
 export type ProtocolExtension =

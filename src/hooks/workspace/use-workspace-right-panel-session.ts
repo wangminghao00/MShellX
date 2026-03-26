@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { hasWorkspaceProtocolCapability } from "@models/workspace/workspace-protocols";
 import { getWorkspaceTerminalSessionId } from "@models/workspace/workspace-session";
 import { useSftpTransferStore } from "@stores/transfer/use-sftp-transfer-store";
@@ -293,26 +293,6 @@ export function useWorkspaceRightPanelSession({
     },
     [activeTerminal?.id, getTerminalHandle],
   );
-
-  useEffect(() => {
-    setTerminals((prev) => {
-      let changed = false;
-      const next = prev.map((terminal) => {
-        const isActiveTab = active && terminal.id === activeTerminalId;
-        const nextViewerAttached = terminal.kind === "desktop" && isActiveTab;
-        if (terminal.viewerAttached === nextViewerAttached) {
-          return terminal;
-        }
-        changed = true;
-        return {
-          ...terminal,
-          viewerAttached: nextViewerAttached,
-        };
-      });
-      return changed ? next : prev;
-    });
-  }, [active, activeTerminalId, setTerminals]);
-
   return {
     activeTerminal,
     activeTabIsLauncher,

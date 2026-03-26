@@ -27,7 +27,8 @@ fn sample_session() -> DesktopSessionHandle {
         state: DesktopConnectionState::Connected,
         capabilities: DesktopCapabilities {
             clipboard: true,
-            resize: true,
+            remote_resize: true,
+            viewer_scale: true,
             pointer_input: true,
             keyboard_input: true,
             local_drive_mapping: false,
@@ -186,4 +187,45 @@ async fn ignored_and_deferred_control_counters_are_tracked() {
     let snapshot = session.snapshot().await;
     assert_eq!(snapshot.transport.ignored_input_count, 2);
     assert_eq!(snapshot.transport.deferred_control_count, 1);
+}
+
+#[tokio::test]
+async fn reconnecting_state_keeps_last_runtime_error_visible() {
+    let session = sample_session();
+
+    session
+        .update_state(
+            DesktopConnectionState::Error,
+            Some("VNC runtime stream closed unexpectedly".to_string()),
+        )
+        .await;
+    session
+        .update_state(DesktopConnectionState::Reconnecting, None)
+        .await;
+
+    let snapshot = session.snapshot().await;
+    assert_eq!(snapshot.state, DesktopConnectionState::Reconnecting);
+    assert_eq!(
+        snapshot.last_error.as_deref(),
+        Some("VNC runtime stream closed unexpectedly")
+    );
+}
+
+#[tokio::test]
+async fn mark_connected_resets_connection_scoped_frame_metrics() {
+    let session = sample_session();
+    session.mark_frame(4096, 4.0, 2.0, Some("zrle".to_string())).await;
+    session.mark_reconnect_attempt().await;
+
+    session.mark_connected().await;
+
+    let snapshot = session.snapshot().await;
+    assert_eq!(snapshot.metrics.frame_count, 0);
+    assert_eq!(snapshot.metrics.render_bytes, 0);
+    assert_eq!(snapshot.metrics.average_frame_bytes, 0);
+    assert_eq!(snapshot.metrics.average_fps, 0.0);
+    assert_eq!(snapshot.transport.effective_fps, 0.0);
+    assert_eq!(snapshot.last_error, None);
+    assert_eq!(snapshot.transport.restart_count, 1);
+    assert_eq!(snapshot.metrics.reconnect_count, 1);
 }

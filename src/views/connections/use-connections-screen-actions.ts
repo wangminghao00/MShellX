@@ -24,13 +24,8 @@ import {
   exportConnections,
   importConnections,
 } from "@services/api/connections";
-import { openRuntimeConnection } from "@services/api/runtime-sessions";
 import { ensureApiSuccess, ensureApiValue } from "@services/client/tauri-client";
-import { openStandaloneDesktopSessionWithRollback } from "@services/runtime/open-standalone-desktop-session";
-import {
-  resolveDesktopPerformanceProfile,
-  resolveEffectiveDesktopFps,
-} from "@models/config";
+import { openDesktopProcess } from "@services/desktop/open-desktop-process";
 
 type ConnectionsScreenActionArgs = {
   nodes: ConnectionNode[];
@@ -42,11 +37,6 @@ type ConnectionsScreenActionArgs = {
   clipboardDraft: ConnectionConfigDraft | null;
   labels: ConnectionPageText;
   t: (key: string, params?: Record<string, string | number>) => string;
-  isEnglish: boolean;
-  lowPerfMode: boolean;
-  desktopFPS: "auto" | 15 | 24 | 30 | 45 | 60;
-  desktopQuality: "low" | "balanced" | "high";
-  desktopColorDepth: "auto" | "low" | "medium" | "high" | "full";
   routerPush: (href: string) => void;
   confirm: (options: {
     title: string;
@@ -80,11 +70,6 @@ export function useConnectionsScreenActions({
   clipboardDraft,
   labels,
   t,
-  isEnglish,
-  lowPerfMode,
-  desktopFPS,
-  desktopQuality,
-  desktopColorDepth,
   routerPush,
   confirm,
   importInputRef,
@@ -396,26 +381,16 @@ export function useConnectionsScreenActions({
       const nodeName = targetNode?.name ?? fallbackName;
 
       try {
-        if (isConfigNode(targetNode) && targetNode.protocol === "vnc") {
-          const launch = ensureApiValue(await openRuntimeConnection(nodeId, {
-            profile: resolveDesktopPerformanceProfile({
-              desktopQuality,
-              desktopColorDepth,
-              lowPerfMode,
-            }),
-            targetFps: resolveEffectiveDesktopFps({
-              desktopFPS,
-              lowPerfMode,
-            }),
-          }));
-          await openStandaloneDesktopSessionWithRollback({
-            sessionId: launch.sessionId,
-            protocol: "vnc",
+        if (
+          isConfigNode(targetNode) &&
+          (targetNode.protocol === "vnc" || targetNode.protocol === "rdp")
+        ) {
+          await openDesktopProcess({
             connectionId: nodeId,
-            title: launch.displayName,
-            isEnglish,
+            protocol: targetNode.protocol,
+            preferredTitle: targetNode.name,
           });
-          toast.success(labels.standaloneVncOpenSuccess(launch.displayName));
+          toast.success(labels.standaloneVncOpenSuccess(targetNode.name));
           return;
         }
 
@@ -428,12 +403,7 @@ export function useConnectionsScreenActions({
       }
     })();
   }, [
-    desktopColorDepth,
-    desktopFPS,
-    desktopQuality,
-    isEnglish,
     labels,
-    lowPerfMode,
     nodeMap,
     routerPush,
   ]);

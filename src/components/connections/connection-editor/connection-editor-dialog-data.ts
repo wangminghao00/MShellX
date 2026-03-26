@@ -43,7 +43,7 @@ const SECTION_ORDER_BY_PROTOCOL: Record<ConnectionProtocol, SectionId[]> = {
   rlogin: ["rlogin", "proxy"],
   serial: ["serial"],
   rdp: ["rdp", "proxy"],
-  vnc: ["vncGeneral", "vncOptions", "vncExpert"],
+  vnc: ["vncGeneral", "vncSecurity", "vncViewer", "vncPerformance"],
 };
 
 const SECTION_ICON: Record<SectionId, LucideIcon> = {
@@ -57,8 +57,9 @@ const SECTION_ICON: Record<SectionId, LucideIcon> = {
   rdp: Monitor,
   vnc: Monitor,
   vncGeneral: Monitor,
-  vncOptions: Monitor,
-  vncExpert: Monitor,
+  vncSecurity: Monitor,
+  vncViewer: Monitor,
+  vncPerformance: Monitor,
 };
 
 const SECTION_LABEL: Record<SectionId, (labels: ConnectionEditorLabels) => string> = {
@@ -72,8 +73,9 @@ const SECTION_LABEL: Record<SectionId, (labels: ConnectionEditorLabels) => strin
   rdp: (labels) => labels.rdp,
   vnc: (labels) => labels.vnc,
   vncGeneral: (labels) => labels.general,
-  vncOptions: (labels) => labels.options,
-  vncExpert: (labels) => labels.expert,
+  vncSecurity: (labels) => labels.authentication,
+  vncViewer: (labels) => labels.viewer,
+  vncPerformance: (labels) => labels.performance,
 };
 
 export function createDefaultDraft(): ConnectionConfigDraft {
@@ -124,26 +126,27 @@ export function createDefaultDraft(): ConnectionConfigDraft {
     rdpColorDepth: "32",
     rdpAudioMode: "redirect",
     rdpAdminMode: false,
-    vncSchemaVersion: 2,
     vncLabels: [],
-    vncViewOnly: false,
-    vncSharedSession: true,
-    vncFullscreen: false,
-    vncMapClipboard: true,
-    vncPictureQuality: "auto",
+    vncAuthMode: "auto",
+    vncSecurityPolicy: "serverChoice",
+    vncLaunchWindowMode: "normal",
     vncScalingMode: "fit",
+    vncScalePercent: 125,
     vncPreserveAspectRatio: true,
     vncKeyPassthrough: true,
+    vncCursorMode: "remote",
+    vncSessionPreset: "wanBalanced",
+    vncTargetFps: 30,
+    vncBandwidthMode: "auto",
+    vncBandwidthLimitKib: 0,
     vncPreferredEncoding: "auto",
     vncColorLevel: "full",
     vncCompressionLevel: 6,
     vncQualityLevel: 6,
-    vncCursorMode: "remote",
-    vncTlsMode: "auto",
+    vncViewOnly: false,
+    vncSharedSession: true,
+    vncMapClipboard: true,
     vncTlsServerName: "",
-    vncAuthMode: "auto",
-    vncEncryptionPolicy: "serverChoice",
-    vncAdvancedOptions: {},
   };
 }
 
@@ -199,26 +202,27 @@ export function createDraftFromNode(node: ConnectionNode | null): ConnectionConf
     rdpColorDepth: node.rdpColorDepth,
     rdpAudioMode: node.rdpAudioMode,
     rdpAdminMode: node.rdpAdminMode,
-    vncSchemaVersion: node.vncSchemaVersion,
     vncLabels: node.vncLabels,
-    vncViewOnly: node.vncViewOnly,
-    vncSharedSession: node.vncSharedSession,
-    vncFullscreen: node.vncFullscreen,
-    vncMapClipboard: node.vncMapClipboard,
-    vncPictureQuality: node.vncPictureQuality,
+    vncAuthMode: node.vncAuthMode,
+    vncSecurityPolicy: node.vncSecurityPolicy,
+    vncLaunchWindowMode: node.vncLaunchWindowMode,
     vncScalingMode: node.vncScalingMode,
+    vncScalePercent: node.vncScalePercent,
     vncPreserveAspectRatio: node.vncPreserveAspectRatio,
     vncKeyPassthrough: node.vncKeyPassthrough,
+    vncCursorMode: node.vncCursorMode,
+    vncSessionPreset: node.vncSessionPreset,
+    vncTargetFps: node.vncTargetFps,
+    vncBandwidthMode: node.vncBandwidthMode,
+    vncBandwidthLimitKib: node.vncBandwidthLimitKib,
     vncPreferredEncoding: node.vncPreferredEncoding,
     vncColorLevel: node.vncColorLevel,
     vncCompressionLevel: node.vncCompressionLevel,
     vncQualityLevel: node.vncQualityLevel,
-    vncCursorMode: node.vncCursorMode,
-    vncTlsMode: node.vncTlsMode,
+    vncViewOnly: node.vncViewOnly,
+    vncSharedSession: node.vncSharedSession,
+    vncMapClipboard: node.vncMapClipboard,
     vncTlsServerName: node.vncTlsServerName,
-    vncAuthMode: node.vncAuthMode,
-    vncEncryptionPolicy: node.vncEncryptionPolicy,
-    vncAdvancedOptions: node.vncAdvancedOptions,
   };
 }
 
@@ -261,6 +265,8 @@ export function createConnectionEditorLabels(isEnglish: boolean): ConnectionEdit
     general: isEnglish ? "General" : "常规",
     options: isEnglish ? "Options" : "选项",
     expert: "Expert",
+    viewer: isEnglish ? "Viewer" : "查看器",
+    performance: isEnglish ? "Performance" : "性能",
     common: isEnglish ? "Common" : "通用",
     ssh: "SSH",
     mosh: "MOSH",
@@ -329,7 +335,6 @@ export function createConnectionEditorLabels(isEnglish: boolean): ConnectionEdit
     vncCompressionLevel: isEnglish ? "Compression" : "压缩级别",
     vncQualityLevel: isEnglish ? "Quality" : "质量级别",
     vncCursorMode: isEnglish ? "Cursor Mode" : "光标模式",
-    vncTlsMode: isEnglish ? "TLS Mode" : "TLS 模式",
     vncTlsServerName: isEnglish ? "TLS Server Name" : "TLS 服务器名",
     cancel: isEnglish ? "Cancel" : "取消",
     save: isEnglish ? "Save" : "保存",
@@ -434,8 +439,9 @@ export function resolveSectionHint(
     rdp: labels.sectionHintRDP,
     vnc: labels.sectionHintVNC,
     vncGeneral: labels.sectionHintVNC,
-    vncOptions: labels.sectionHintVNC,
-    vncExpert: labels.sectionHintVNC,
+    vncSecurity: labels.sectionHintVNC,
+    vncViewer: labels.sectionHintVNC,
+    vncPerformance: labels.sectionHintVNC,
   };
   return map[section];
 }
@@ -464,10 +470,6 @@ export function normalizeSubmitDraft(
   }
 
   void labels;
-  const normalizedVncAuthMode =
-    draft.vncAuthMode === "sso" || draft.vncAuthMode === "smartcard"
-      ? "auto"
-      : draft.vncAuthMode;
   return {
     ...draft,
     name,
@@ -564,17 +566,33 @@ export function normalizeSubmitDraft(
     rdpColorDepth: draft.protocol === "rdp" ? draft.rdpColorDepth : "32",
     rdpAudioMode: draft.protocol === "rdp" ? draft.rdpAudioMode : "redirect",
     rdpAdminMode: draft.protocol === "rdp" ? draft.rdpAdminMode : false,
-    vncSchemaVersion: 2,
     vncLabels: draft.protocol === "vnc" ? draft.vncLabels : [],
-    vncViewOnly: draft.protocol === "vnc" ? draft.vncViewOnly : false,
-    vncSharedSession: draft.protocol === "vnc" ? draft.vncSharedSession : true,
-    vncFullscreen: draft.protocol === "vnc" ? draft.vncFullscreen : false,
-    vncMapClipboard: draft.protocol === "vnc" ? draft.vncMapClipboard : true,
-    vncPictureQuality: draft.protocol === "vnc" ? draft.vncPictureQuality : "auto",
+    vncAuthMode: draft.protocol === "vnc" ? draft.vncAuthMode : "auto",
+    vncSecurityPolicy:
+      draft.protocol === "vnc" ? draft.vncSecurityPolicy : "serverChoice",
+    vncLaunchWindowMode:
+      draft.protocol === "vnc" ? draft.vncLaunchWindowMode : "normal",
     vncScalingMode: draft.protocol === "vnc" ? draft.vncScalingMode : "fit",
+    vncScalePercent:
+      draft.protocol === "vnc"
+        ? Math.max(25, Math.min(300, Math.round(Number(draft.vncScalePercent) || 125)))
+        : 125,
     vncPreserveAspectRatio:
       draft.protocol === "vnc" ? draft.vncPreserveAspectRatio : true,
     vncKeyPassthrough: draft.protocol === "vnc" ? draft.vncKeyPassthrough : true,
+    vncCursorMode: draft.protocol === "vnc" ? draft.vncCursorMode : "remote",
+    vncSessionPreset:
+      draft.protocol === "vnc" ? draft.vncSessionPreset : "wanBalanced",
+    vncTargetFps:
+      draft.protocol === "vnc"
+        ? Math.max(1, Math.min(60, Math.round(Number(draft.vncTargetFps) || 30)))
+        : 30,
+    vncBandwidthMode:
+      draft.protocol === "vnc" ? draft.vncBandwidthMode : "auto",
+    vncBandwidthLimitKib:
+      draft.protocol === "vnc"
+        ? Math.max(0, Math.round(Number(draft.vncBandwidthLimitKib) || 0))
+        : 0,
     vncPreferredEncoding:
       draft.protocol === "vnc" ? draft.vncPreferredEncoding : "auto",
     vncColorLevel: draft.protocol === "vnc" ? draft.vncColorLevel : "full",
@@ -586,13 +604,10 @@ export function normalizeSubmitDraft(
       draft.protocol === "vnc"
         ? Math.max(0, Math.min(9, Math.round(Number(draft.vncQualityLevel) || 6)))
         : 6,
-    vncCursorMode: draft.protocol === "vnc" ? draft.vncCursorMode : "remote",
-    vncTlsMode: draft.protocol === "vnc" ? draft.vncTlsMode : "auto",
+    vncViewOnly: draft.protocol === "vnc" ? draft.vncViewOnly : false,
+    vncSharedSession: draft.protocol === "vnc" ? draft.vncSharedSession : true,
+    vncMapClipboard: draft.protocol === "vnc" ? draft.vncMapClipboard : true,
     vncTlsServerName:
       draft.protocol === "vnc" ? draft.vncTlsServerName.trim() : "",
-    vncAuthMode: draft.protocol === "vnc" ? normalizedVncAuthMode : "auto",
-    vncEncryptionPolicy:
-      draft.protocol === "vnc" ? draft.vncEncryptionPolicy : "serverChoice",
-    vncAdvancedOptions: draft.protocol === "vnc" ? draft.vncAdvancedOptions : {},
   };
 }

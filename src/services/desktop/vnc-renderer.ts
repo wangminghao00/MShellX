@@ -1,0 +1,369 @@
+"use client";
+
+import {
+  DesktopGlRenderer,
+  parseDesktopFrameRecordV2,
+  type DesktopCursorShapeRecordV2,
+} from "@services/desktop/desktop-gl-renderer";
+import type { DesktopFrameRecordV2 } from "@services/api/desktop-sessions";
+
+const MAX_PENDING_RECORDS = 16;
+const CANVAS_2D_CONTEXT_OPTIONS: CanvasRenderingContext2DSettings = {
+  alpha: false,
+  desynchronized: true,
+};
+
+export type VncRendererBackendPreference = "auto" | "canvas2d";
+
+type RenderBackend =
+  | {
+      kind: "webgl";
+      renderer: DesktopGlRenderer;
+    }
+  | {
+      kind: "canvas2d";
+      context: CanvasRenderingContext2D;
+      width: number;
+      height: number;
+      imageSmoothing: boolean;
+    };
+
+export class VncRendererInitializationError extends Error {
+  readonly preferredBackend: VncRendererBackendPreference;
+  readonly retryWithFreshCanvas: boolean;
+
+  constructor(
+    message: string,
+    options?: {
+      preferredBackend?: VncRendererBackendPreference;
+      retryWithFreshCanvas?: boolean;
+    },
+  ) {
+    super(message);
+    this.name = "VncRendererInitializationError";
+    this.preferredBackend = options?.preferredBackend ?? "auto";
+    this.retryWithFreshCanvas = options?.retryWithFreshCanvas ?? false;
+  }
+}
+
+function getRendererErrorMessage(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function getCanvas2dContext(canvas: HTMLCanvasElement) {
+  return canvas.getContext("2d", CANVAS_2D_CONTEXT_OPTIONS);
+}
+
+function createCanvas2dBackend(canvas: HTMLCanvasElement): Extract<RenderBackend, { kind: "canvas2d" }> | null {
+  const context = getCanvas2dContext(canvas);
+  if (!context) {
+    return null;
+  }
+  return {
+    kind: "canvas2d",
+    context,
+    width: 0,
+    height: 0,
+    imageSmoothing: true,
+  };
+}
+
+function probeWebglRendererSupport() {
+  if (typeof document === "undefined") {
+    return {
+      supported: false as const,
+      error: new Error("Document is unavailable for WebGL probing."),
+    };
+  }
+
+  const probeCanvas = document.createElement("canvas");
+  try {
+    const renderer = new DesktopGlRenderer(probeCanvas);
+    renderer.destroy();
+    return { supported: true as const };
+  } catch (error) {
+    return { supported: false as const, error };
+  }
+}
+
+export class VncStandaloneRenderer {
+  private backend: RenderBackend;
+
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    options?: { backendPreference?: VncRendererBackendPreference },
+  ) {
+    const backendPreference = options?.backendPreference ?? "auto";
+    if (backendPreference === "canvas2d") {
+      const canvas2dBackend = createCanvas2dBackend(canvas);
+      if (!canvas2dBackend) {
+        throw new VncRendererInitializationError(
+          "Canvas2D initialization failed for VNC viewer.",
+          { preferredBackend: "canvas2d" },
+        );
+      }
+      this.backend = canvas2dBackend;
+      this.clearCanvas2d();
+      return;
+    }
+
+    const webglProbe = probeWebglRendererSupport();
+    if (webglProbe.supported) {
+      try {
+        this.backend = {
+          kind: "webgl",
+          renderer: new DesktopGlRenderer(canvas),
+        };
+        return;
+      } catch (error) {
+        const canvas2dBackend = createCanvas2dBackend(canvas);
+        if (canvas2dBackend) {
+          this.backend = canvas2dBackend;
+          this.clearCanvas2d();
+          return;
+        }
+
+        throw new VncRendererInitializationError(
+          `WebGL2 initialization failed for VNC viewer: ${getRendererErrorMessage(error)}`,
+          {
+            preferredBackend: "canvas2d",
+            retryWithFreshCanvas: true,
+          },
+        );
+      }
+    }
+
+    const canvas2dBackend = createCanvas2dBackend(canvas);
+    if (!canvas2dBackend) {
+      const reason = "error" in webglProbe
+        ? ` WebGL probe failed: ${getRendererErrorMessage(webglProbe.error)}`
+        : "";
+      throw new VncRendererInitializationError(
+        `Neither WebGL2 nor Canvas2D is available for VNC viewer.${reason}`,
+      );
+    }
+
+    this.backend = canvas2dBackend;
+    this.clearCanvas2d();
+  }
+
+  setImageSmoothing(enabled: boolean) {
+    if (this.backend.kind === "webgl") {
+      this.backend.renderer.setImageSmoothing(enabled);
+      return;
+    }
+    this.backend.imageSmoothing = enabled;
+    this.backend.context.imageSmoothingEnabled = enabled;
+  }
+
+  getSurfaceSize() {
+    if (this.backend.kind === "webgl") {
+      return this.backend.renderer.getSurfaceSize();
+    }
+    return {
+      width: this.backend.width,
+      height: this.backend.height,
+    };
+  }
+
+  applyRecord(record: DesktopFrameRecordV2, shouldDraw = true) {
+    if (this.backend.kind === "webgl") {
+      this.backend.renderer.applyRecord(record, shouldDraw);
+      return;
+    }
+
+    if (record.kind === "surface-reset") {
+      this.ensureCanvas2dSurface(record.width, record.height);
+      this.clearCanvas2d();
+      return;
+    }
+
+    if (record.kind === "full-frame") {
+      this.ensureCanvas2dSurface(record.width, record.height);
+      const imageData = new ImageData(
+        new Uint8ClampedArray(record.rgba),
+        record.width,
+        record.height,
+      );
+      this.backend.context.putImageData(imageData, 0, 0);
+      return;
+    }
+
+    if (record.kind === "patch-batch") {
+      this.ensureCanvas2dSurface(record.surfaceWidth, record.surfaceHeight);
+      for (const patch of record.patches) {
+        const patchData = new ImageData(
+          new Uint8ClampedArray(patch.rgba),
+          patch.width,
+          patch.height,
+        );
+        this.backend.context.putImageData(patchData, patch.x, patch.y);
+      }
+      return;
+    }
+  }
+
+  draw() {
+    if (this.backend.kind === "webgl") {
+      this.backend.renderer.draw();
+    }
+  }
+
+  destroy() {
+    if (this.backend.kind === "webgl") {
+      this.backend.renderer.destroy();
+      return;
+    }
+    this.backend.context.clearRect(0, 0, this.canvas.width, this.canvas.height);
+  }
+
+  private ensureCanvas2dSurface(width: number, height: number) {
+    if (this.backend.kind !== "canvas2d") {
+      return;
+    }
+    const safeWidth = Math.max(1, width);
+    const safeHeight = Math.max(1, height);
+    if (this.backend.width === safeWidth && this.backend.height === safeHeight) {
+      return;
+    }
+    this.backend.width = safeWidth;
+    this.backend.height = safeHeight;
+    this.canvas.width = safeWidth;
+    this.canvas.height = safeHeight;
+    this.backend.context.imageSmoothingEnabled = this.backend.imageSmoothing;
+  }
+
+  private clearCanvas2d() {
+    if (this.backend.kind !== "canvas2d") {
+      return;
+    }
+    this.backend.context.save();
+    this.backend.context.fillStyle = "#101421";
+    this.backend.context.fillRect(0, 0, this.canvas.width || 1, this.canvas.height || 1);
+    this.backend.context.restore();
+  }
+}
+
+export class VncStandaloneRenderCoordinator {
+  private queue: DesktopFrameRecordV2[] = [];
+  private animationFrame: number | null = null;
+  private droppedRecords = 0;
+  private cursorListener: ((cursor: DesktopCursorShapeRecordV2) => void) | null = null;
+  private awaitingRecoveryAnchor = false;
+  private recoveryNoticeEmitted = false;
+
+  constructor(
+    private readonly renderer: VncStandaloneRenderer,
+    private readonly onRecoveryNeeded?: () => void,
+  ) {}
+
+  enqueueBytes(buffer: ArrayBuffer) {
+    const record = parseDesktopFrameRecordV2(buffer);
+    if (record.kind === "cursor-shape") {
+      this.queue = this.queue.filter((queued) => queued.kind !== "cursor-shape");
+      this.queue.push(record);
+    } else {
+      if (this.awaitingRecoveryAnchor) {
+        if (record.kind === "surface-reset" || record.kind === "full-frame") {
+          this.awaitingRecoveryAnchor = false;
+          this.recoveryNoticeEmitted = false;
+          this.queue = this.queue.filter((queued) => queued.kind === "cursor-shape");
+          this.queue.push(record);
+        } else {
+          this.droppedRecords += 1;
+          return;
+        }
+      } else {
+        this.queue.push(record);
+      }
+      this.trimQueue();
+    }
+
+    if (this.animationFrame === null) {
+      this.animationFrame = window.requestAnimationFrame(() => {
+        this.animationFrame = null;
+        this.flush();
+      });
+    }
+  }
+
+  setCursorListener(listener: ((cursor: DesktopCursorShapeRecordV2) => void) | null) {
+    this.cursorListener = listener;
+  }
+
+  setImageSmoothing(enabled: boolean) {
+    this.renderer.setImageSmoothing(enabled);
+  }
+
+  getStats() {
+    return {
+      droppedRecords: this.droppedRecords,
+      queuedRecords: this.queue.length,
+      surface: this.renderer.getSurfaceSize(),
+    };
+  }
+
+  destroy() {
+    if (this.animationFrame !== null) {
+      window.cancelAnimationFrame(this.animationFrame);
+      this.animationFrame = null;
+    }
+    this.queue = [];
+    this.renderer.destroy();
+  }
+
+  private trimQueue() {
+    if (this.queue.length < MAX_PENDING_RECORDS) {
+      return;
+    }
+
+    let keepFrom = 0;
+    for (let index = this.queue.length - 1; index >= 0; index -= 1) {
+      const kind = this.queue[index]?.kind;
+      if (kind === "full-frame" || kind === "surface-reset") {
+        keepFrom = index;
+        break;
+      }
+    }
+    if (keepFrom > 0) {
+      this.droppedRecords += keepFrom;
+      this.queue = this.queue.slice(keepFrom);
+      return;
+    }
+
+    const renderRecords = this.queue.filter((record) => record.kind !== "cursor-shape");
+    if (renderRecords.every((record) => record.kind === "patch-batch")) {
+      this.droppedRecords += renderRecords.length;
+      this.queue = this.queue.filter((record) => record.kind === "cursor-shape");
+      this.awaitingRecoveryAnchor = true;
+      if (!this.recoveryNoticeEmitted) {
+        this.recoveryNoticeEmitted = true;
+        this.onRecoveryNeeded?.();
+      }
+      return;
+    }
+  }
+
+  private flush() {
+    const records = this.queue.splice(0, this.queue.length);
+    let hasRenderableRecord = false;
+    for (const record of records) {
+      if (record.kind === "cursor-shape") {
+        this.cursorListener?.(record);
+        continue;
+      }
+      hasRenderableRecord = true;
+      this.renderer.applyRecord(record, false);
+    }
+    if (hasRenderableRecord) {
+      this.renderer.draw();
+    }
+
+    if (this.queue.length > 0 && this.animationFrame === null) {
+      this.animationFrame = window.requestAnimationFrame(() => {
+        this.animationFrame = null;
+        this.flush();
+      });
+    }
+  }
+}

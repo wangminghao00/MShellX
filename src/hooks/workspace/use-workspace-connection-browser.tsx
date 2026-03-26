@@ -17,6 +17,7 @@ import {
 } from "@models/workspace/workspace-page-model";
 import { WorkspaceConnectionTree } from "@components/workspace/workspace-connection-tree";
 import type { Locale } from "@i18n/messages";
+import { openDesktopProcess } from "@services/desktop/open-desktop-process";
 
 function dedupeRecentConnections(
   recent: RecentConnectionItem[],
@@ -159,8 +160,21 @@ export function useWorkspaceConnectionBrowser({
   }, []);
 
   const openDetachedConnectionWindow = useCallback(
-    async (connection: { id: string; name: string; ip?: string }) => {
+    async (connection: {
+      id: string;
+      name: string;
+      ip?: string;
+      protocol?: ConnectionTreeNode["protocol"];
+    }) => {
       try {
+        if (connection.protocol === "rdp" || connection.protocol === "vnc") {
+          await openDesktopProcess({
+            connectionId: connection.id,
+            protocol: connection.protocol,
+            preferredTitle: connection.name,
+          });
+          return true;
+        }
         await spawnWorkspaceProcessForConnection({
           connectionId: connection.id,
           nodeName: connection.name,
@@ -207,6 +221,7 @@ export function useWorkspaceConnectionBrowser({
               id: target.id,
               name: target.name,
               ip: target.ip ?? selectedNodeIp,
+              protocol: target.protocol,
             })
           }
         />

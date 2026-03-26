@@ -1,16 +1,16 @@
 use std::time::Instant;
 
 use crate::errors::Result;
+use crate::infrastructure::desktop_realtime::DesktopRealtimeSessionHub;
 use crate::protocols::shared::desktop::{
-    DesktopFramePatchRecordV2, DesktopFrameRecordV2, DesktopSessionHandle, DesktopViewerRegistry,
-    VncCursorMode,
+    DesktopFramePatchRecordV2, DesktopFrameRecordV2, DesktopSessionHandle, VncCursorMode,
 };
 
 use super::config::VncSessionRequest;
 use super::framebuffer::{union_region, FramebufferRegion, FramebufferUpdate, VncFramebuffer};
 
 pub(super) async fn emit_frame_update(
-    viewers: &DesktopViewerRegistry,
+    viewers: &DesktopRealtimeSessionHub,
     session: &DesktopSessionHandle,
     framebuffer: &VncFramebuffer,
     update: &FramebufferUpdate,
@@ -98,7 +98,7 @@ pub(super) async fn emit_frame_update(
 }
 
 pub(super) async fn emit_placeholder_frame(
-    viewers: &DesktopViewerRegistry,
+    viewers: &DesktopRealtimeSessionHub,
     session: &DesktopSessionHandle,
     request: &VncSessionRequest,
     _subtitle: &str,

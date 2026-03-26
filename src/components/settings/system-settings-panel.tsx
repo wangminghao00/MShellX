@@ -1,6 +1,6 @@
 "use client";
 
-import { Bot, Download, Gauge, Globe2, Monitor, type LucideIcon } from "lucide-react";
+import { Bot, Download, Gauge, Globe2, type LucideIcon } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 import { useI18n } from "@hooks/app/use-i18n";
 import { useConfigStore } from "@stores/config/use-config-store";
@@ -19,21 +19,6 @@ type LanguageOption = {
   value: AppConfig["language"];
   label: string;
   accent: string;
-};
-
-type DesktopFpsOption = {
-  value: AppConfig["desktopFPS"];
-  label: string;
-};
-
-type DesktopQualityOption = {
-  value: AppConfig["desktopQuality"];
-  label: string;
-};
-
-type DesktopColorDepthOption = {
-  value: AppConfig["desktopColorDepth"];
-  label: string;
 };
 
 function SystemSideCard({
@@ -98,47 +83,11 @@ export function SystemSettingsPanel() {
     [t],
   );
 
-  const desktopFpsOptions = useMemo<DesktopFpsOption[]>(
-    () => [
-      { value: "auto", label: t("systemSettings.auto") },
-      { value: 15, label: "15 FPS" },
-      { value: 24, label: "24 FPS" },
-      { value: 30, label: "30 FPS" },
-      { value: 45, label: "45 FPS" },
-      { value: 60, label: "60 FPS" },
-    ],
-    [t],
-  );
-
-  const desktopQualityOptions = useMemo<DesktopQualityOption[]>(
-    () => [
-      { value: "low", label: t("systemSettings.low") },
-      { value: "balanced", label: t("systemSettings.balanced") },
-      { value: "high", label: t("systemSettings.high") },
-    ],
-    [t],
-  );
-
-  const desktopColorDepthOptions = useMemo<DesktopColorDepthOption[]>(
-    () => [
-      { value: "auto", label: t("systemSettings.auto") },
-      { value: "low", label: t("systemSettings.low") },
-      { value: "medium", label: t("systemSettings.medium") },
-      { value: "high", label: t("systemSettings.high") },
-      { value: "full", label: t("systemSettings.full") },
-    ],
-    [t],
-  );
-
   const currentLanguageLabel =
     languageOptions.find((option) => option.value === config.language)?.label ?? config.language;
   const currentAiEntryLabel = config.aiAssistantEnabled
     ? t("aiSettings.on")
     : t("aiSettings.off");
-  const currentDesktopFpsLabel =
-    config.desktopFPS === "auto" ? t("systemSettings.auto") : `${config.desktopFPS} FPS`;
-  const currentDesktopQualityLabel = t(`systemSettings.${config.desktopQuality}`);
-  const currentDesktopColorDepthLabel = t(`systemSettings.${config.desktopColorDepth}`);
   const currentDownloadPathLabel =
     config.defaultDownloadPath || t("systemSettings.defaultDownloadEmpty");
 
@@ -202,97 +151,38 @@ export function SystemSettingsPanel() {
           </SettingsGroup>
         </SettingsPane>
 
-        <div className="grid gap-3 xl:grid-cols-[0.96fr_1.04fr]">
-          <SettingsPane>
-            <SettingsGroup
-              title={t("systemSettings.runtimeConfig")}
-              subtitle={t("systemSettings.runtimeConfigDesc")}
-            >
-              <div className="space-y-3">
-                <SettingsToggle
-                  label={t("systemSettings.lowPerformanceMode")}
-                  description={t("systemSettings.lowPerformanceModeDesc")}
-                  value={performanceModeEnabled}
-                  onToggle={() => updateConfig({ lowPerfMode: !config.lowPerfMode })}
-                />
+        <SettingsPane>
+          <SettingsGroup
+            title={t("systemSettings.runtimeConfig")}
+            subtitle={t("systemSettings.runtimeConfigDesc")}
+          >
+            <div className="space-y-3">
+              <SettingsToggle
+                label={t("systemSettings.lowPerformanceMode")}
+                description={t("systemSettings.lowPerformanceModeDesc")}
+                value={performanceModeEnabled}
+                onToggle={() => updateConfig({ lowPerfMode: !config.lowPerfMode })}
+              />
 
-                <SettingsGroup title={t("systemSettings.monitorInterval")}>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {monitorIntervalOptions.map((option) => (
-                      <SettingsChoice
-                        key={option.value}
-                        active={config.monitorRefreshInterval === option.value}
-                        label={option.label}
-                        description={option.description}
-                        onClick={() =>
-                          updateConfig({ monitorRefreshInterval: option.value })
-                        }
-                        accent="var(--theme-accent-primary)"
-                      />
-                    ))}
-                  </div>
-                </SettingsGroup>
-              </div>
-            </SettingsGroup>
-          </SettingsPane>
-
-          <SettingsPane>
-            <SettingsGroup
-              title={t("systemSettings.desktopFps")}
-              subtitle={t("systemSettings.runtimeConfigDesc")}
-            >
-              <div className="space-y-3">
-                <SettingsGroup title={t("systemSettings.desktopFps")}>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {desktopFpsOptions.map((option) => (
-                      <SettingsChoice
-                        key={String(option.value)}
-                        active={config.desktopFPS === option.value}
-                        label={option.label}
-                        onClick={() => updateConfig({ desktopFPS: option.value })}
-                        accent="var(--theme-info)"
-                      />
-                    ))}
-                  </div>
-                </SettingsGroup>
-
-                <div className="grid gap-3 sm:grid-cols-[0.92fr_1.08fr]">
-                  <SettingsGroup title={t("systemSettings.desktopQuality")}>
-                    <div className="grid gap-2 sm:grid-cols-3">
-                      {desktopQualityOptions.map((option) => (
-                        <SettingsChoice
-                          key={option.value}
-                          active={config.desktopQuality === option.value}
-                          label={option.label}
-                          onClick={() =>
-                            updateConfig({ desktopQuality: option.value })
-                          }
-                          accent="var(--theme-warning)"
-                        />
-                      ))}
-                    </div>
-                  </SettingsGroup>
-
-                  <SettingsGroup title={t("systemSettings.desktopColorDepth")}>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      {desktopColorDepthOptions.map((option) => (
-                        <SettingsChoice
-                          key={option.value}
-                          active={config.desktopColorDepth === option.value}
-                          label={option.label}
-                          onClick={() =>
-                            updateConfig({ desktopColorDepth: option.value })
-                          }
-                          accent="var(--theme-success)"
-                        />
-                      ))}
-                    </div>
-                  </SettingsGroup>
+              <SettingsGroup title={t("systemSettings.monitorInterval")}>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {monitorIntervalOptions.map((option) => (
+                    <SettingsChoice
+                      key={option.value}
+                      active={config.monitorRefreshInterval === option.value}
+                      label={option.label}
+                      description={option.description}
+                      onClick={() =>
+                        updateConfig({ monitorRefreshInterval: option.value })
+                      }
+                      accent="var(--theme-accent-primary)"
+                    />
+                  ))}
                 </div>
-              </div>
-            </SettingsGroup>
-          </SettingsPane>
-        </div>
+              </SettingsGroup>
+            </div>
+          </SettingsGroup>
+        </SettingsPane>
       </div>
 
       <aside className="app-surface-card rounded-[18px] p-3 xl:min-h-0 xl:overflow-y-auto">
@@ -314,7 +204,7 @@ export function SystemSettingsPanel() {
                 <Download className="h-3.5 w-3.5" />
                 <span>{t("systemSettings.defaultDownloadPath")}</span>
               </div>
-              <div className="mt-1 text-[12px] leading-5 text-[color:var(--theme-text-primary)] break-all">
+              <div className="mt-1 break-all text-[12px] leading-5 text-[color:var(--theme-text-primary)]">
                 {currentDownloadPathLabel}
               </div>
             </div>
@@ -346,26 +236,6 @@ export function SystemSettingsPanel() {
                 </div>
               </div>
             </div>
-          </SystemSideCard>
-
-          <SystemSideCard
-            title={t("systemSettings.desktopFps")}
-            subtitle={t("systemSettings.desktopColorDepth")}
-            icon={Monitor}
-          >
-            <SettingsInfoList
-              items={[
-                { label: t("systemSettings.desktopFps"), value: currentDesktopFpsLabel },
-                {
-                  label: t("systemSettings.desktopQuality"),
-                  value: currentDesktopQualityLabel,
-                },
-                {
-                  label: t("systemSettings.desktopColorDepth"),
-                  value: currentDesktopColorDepthLabel,
-                },
-              ]}
-            />
           </SystemSideCard>
         </div>
       </aside>

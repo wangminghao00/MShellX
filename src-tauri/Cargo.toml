@@ -39,17 +39,25 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 
 # Cryptography and TLS
+aes = "0.8"
 chacha20poly1305 = "0.10"
 des = "0.9.0-pre.2"
+eax = "0.5"
+md-5 = "0.10"
+num-bigint = "0.4"
+rand = "0.8"
+rsa = "0.9"
 rustls = "0.23"
 rustls-native-certs = "0.8"
 rustls-pemfile = "2.2"
+sha1 = "0.10"
 sha2 = "0.10"
 x509-cert = "0.2"
 
 # Compression and image codecs
 flate2 = "1.1"
 jpeg-decoder = "0.3"
+png = "0.17"
 dirs = "6.0"
 
 # Remote access and networking

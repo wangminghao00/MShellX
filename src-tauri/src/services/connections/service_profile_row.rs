@@ -4,7 +4,7 @@ use crate::types::{
     SerialProtocolExtension, SshProtocolExtension, TerminalPolicy, TransportPolicy,
     VncProtocolExtension,
 };
-use crate::types::{ProtocolExtension, VncAdvancedOptionsDto};
+use crate::types::ProtocolExtension;
 
 pub(super) fn map_profile_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ConnectionProfileDto> {
     let protocol = protocol_from_str(row.get::<_, String>(4)?.as_str())?;
@@ -43,25 +43,27 @@ pub(super) fn map_profile_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Conne
             admin_mode: int_to_bool(row.get::<_, i64>(59)?),
         }),
         ConnectionProtocol::Vnc => ProtocolExtension::Vnc(VncProtocolExtension {
-            schema_version: row.get(60)?,
-            labels: parse_labels_json(row.get(61)?),
-            view_only: int_to_bool(row.get::<_, i64>(62)?),
-            shared_session: int_to_bool(row.get::<_, i64>(63)?),
-            fullscreen: int_to_bool(row.get::<_, i64>(64)?),
-            map_clipboard: int_to_bool(row.get::<_, i64>(65)?),
-            picture_quality: row.get(66)?,
-            scaling_mode: row.get(67)?,
-            preserve_aspect_ratio: int_to_bool(row.get::<_, i64>(68)?),
-            key_passthrough: int_to_bool(row.get::<_, i64>(69)?),
-            preferred_encoding: row.get(70)?,
-            color_level: row.get(71)?,
-            compression_level: row.get(72)?,
-            quality_level: row.get(73)?,
-            cursor_mode: row.get(74)?,
-            auth_mode: row.get(75)?,
-            encryption_policy: row.get(76)?,
-            tls_server_name: row.get(77)?,
-            advanced_options: parse_advanced_options_json(row.get(78)?),
+            labels: parse_labels_json(row.get(60)?),
+            auth_mode: row.get(61)?,
+            security_policy: row.get(62)?,
+            launch_window_mode: row.get(63)?,
+            scaling_mode: row.get(64)?,
+            scale_percent: row.get(65)?,
+            preserve_aspect_ratio: int_to_bool(row.get::<_, i64>(66)?),
+            key_passthrough: int_to_bool(row.get::<_, i64>(67)?),
+            cursor_mode: row.get(68)?,
+            session_preset: row.get(69)?,
+            target_fps: row.get(70)?,
+            bandwidth_mode: row.get(71)?,
+            bandwidth_limit_kib: row.get(72)?,
+            preferred_encoding: row.get(73)?,
+            color_level: row.get(74)?,
+            compression_level: row.get(75)?,
+            quality_level: row.get(76)?,
+            view_only: int_to_bool(row.get::<_, i64>(77)?),
+            shared_session: int_to_bool(row.get::<_, i64>(78)?),
+            map_clipboard: int_to_bool(row.get::<_, i64>(79)?),
+            tls_server_name: row.get(80)?,
         }),
     };
 
@@ -139,10 +141,6 @@ fn parse_labels_json(raw: String) -> Vec<String> {
         .map(|label| label.trim().to_string())
         .filter(|label| !label.is_empty())
         .collect()
-}
-
-fn parse_advanced_options_json(raw: String) -> VncAdvancedOptionsDto {
-    serde_json::from_str::<VncAdvancedOptionsDto>(&raw).unwrap_or_default()
 }
 
 fn protocol_from_str(value: &str) -> rusqlite::Result<ConnectionProtocol> {

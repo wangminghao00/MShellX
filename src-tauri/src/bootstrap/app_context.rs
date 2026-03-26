@@ -4,15 +4,25 @@ use std::time::Duration;
 use base64::Engine as _;
 use dashmap::DashMap;
 
+use crate::application::DesktopSessionsApplicationService;
+use crate::config;
 use crate::daemon::DaemonClient;
+use crate::db;
 use crate::errors::Result;
-use crate::types::{WorkspaceWindowLaunchContextDto, WORKSPACE_LAUNCH_CONTEXT_ENV};
+use crate::infrastructure::desktop_realtime::{
+    DesktopRealtimeSessionHub, DesktopWebSocketService,
+};
+use crate::services::{ConnectionService, RdpClient, VncClient, VncTrustStore};
+use crate::types::{
+    DesktopProcessLaunchContextDto, WorkspaceWindowLaunchContextDto, DESKTOP_LAUNCH_CONTEXT_ENV,
+    WORKSPACE_LAUNCH_CONTEXT_ENV,
+};
 
 use super::proxy::{
-    ConnectionsProxyService, DesktopSessionsProxyService, MonitoringProxyService,
-    PortForwardsProxyService, RealtimeProxyService, RemoteExecProxyService,
-    RemoteFileSystemProxyService, RuntimeSessionsProxyService, SchedulerProxyService,
-    TerminalSessionsProxyService, WorkspaceWindowsProxyService,
+    ConnectionsProxyService, MonitoringProxyService, PortForwardsProxyService,
+    RealtimeProxyService, RemoteExecProxyService, RemoteFileSystemProxyService,
+    RuntimeSessionsProxyService, SchedulerProxyService, TerminalSessionsProxyService,
+    WorkspaceWindowsProxyService,
 };
 
 const WINDOW_HEARTBEAT_PERIOD: Duration = Duration::from_secs(5);
@@ -82,10 +92,10 @@ impl WindowLeaseManager {
 pub struct AppContext {
     window_leases: WindowLeaseManager,
     launch_context: Arc<Mutex<Option<WorkspaceWindowLaunchContextDto>>>,
+    desktop_launch_context: Arc<Mutex<Option<DesktopProcessLaunchContextDto>>>,
     connections: ConnectionsProxyService,
     runtime_sessions: RuntimeSessionsProxyService,
     terminal_sessions: TerminalSessionsProxyService,
-    desktop_sessions: DesktopSessionsProxyService,
     remote_exec: RemoteExecProxyService,
     remote_fs: RemoteFileSystemProxyService,
     port_forwards: PortForwardsProxyService,
@@ -93,21 +103,34 @@ pub struct AppContext {
     scheduler: SchedulerProxyService,
     realtime: RealtimeProxyService,
     workspace_windows: WorkspaceWindowsProxyService,
+    desktop_sessions: DesktopSessionsApplicationService,
+    desktop_realtime: DesktopWebSocketService,
 }
 
 impl AppContext {
     pub fn new() -> Result<Self> {
+        let _config = config::load()?;
+        db::init()?;
+
         let client = Arc::new(DaemonClient::new()?);
         let window_leases = WindowLeaseManager::new(client.clone());
         let launch_context = Arc::new(Mutex::new(parse_launch_context_from_env()));
+        let desktop_launch_context = Arc::new(Mutex::new(parse_desktop_launch_context_from_env()));
+        let desktop_realtime_hub = DesktopRealtimeSessionHub::default();
+        let desktop_sessions = DesktopSessionsApplicationService::new(
+            ConnectionService::new(),
+            RdpClient::new(desktop_realtime_hub.clone()),
+            VncClient::new(VncTrustStore::new(), desktop_realtime_hub.clone()),
+        );
+        let desktop_realtime = DesktopWebSocketService::new(desktop_sessions.clone());
 
         Ok(Self {
             window_leases,
             launch_context,
+            desktop_launch_context,
             connections: ConnectionsProxyService::new(client.clone()),
             runtime_sessions: RuntimeSessionsProxyService::new(client.clone()),
             terminal_sessions: TerminalSessionsProxyService::new(client.clone()),
-            desktop_sessions: DesktopSessionsProxyService::new(client.clone()),
             remote_exec: RemoteExecProxyService::new(client.clone()),
             remote_fs: RemoteFileSystemProxyService::new(client.clone()),
             port_forwards: PortForwardsProxyService::new(client.clone()),
@@ -115,6 +138,8 @@ impl AppContext {
             scheduler: SchedulerProxyService::new(client.clone()),
             realtime: RealtimeProxyService::new(client.clone()),
             workspace_windows: WorkspaceWindowsProxyService::new(client),
+            desktop_sessions,
+            desktop_realtime,
         })
     }
 
@@ -124,6 +149,13 @@ impl AppContext {
 
     pub fn take_launch_context(&self) -> Option<WorkspaceWindowLaunchContextDto> {
         self.launch_context
+            .lock()
+            .ok()
+            .and_then(|mut guard| guard.take())
+    }
+
+    pub fn take_desktop_launch_context(&self) -> Option<DesktopProcessLaunchContextDto> {
+        self.desktop_launch_context
             .lock()
             .ok()
             .and_then(|mut guard| guard.take())
@@ -139,10 +171,6 @@ impl AppContext {
 
     pub fn terminal_sessions(&self) -> &TerminalSessionsProxyService {
         &self.terminal_sessions
-    }
-
-    pub fn desktop_sessions(&self) -> &DesktopSessionsProxyService {
-        &self.desktop_sessions
     }
 
     pub fn remote_exec(&self) -> &RemoteExecProxyService {
@@ -172,6 +200,14 @@ impl AppContext {
     pub fn workspace_windows(&self) -> &WorkspaceWindowsProxyService {
         &self.workspace_windows
     }
+
+    pub fn desktop_sessions(&self) -> &DesktopSessionsApplicationService {
+        &self.desktop_sessions
+    }
+
+    pub fn desktop_realtime(&self) -> &DesktopWebSocketService {
+        &self.desktop_realtime
+    }
 }
 
 fn parse_launch_context_from_env() -> Option<WorkspaceWindowLaunchContextDto> {
@@ -180,4 +216,12 @@ fn parse_launch_context_from_env() -> Option<WorkspaceWindowLaunchContextDto> {
         .decode(encoded.as_bytes())
         .ok()?;
     serde_json::from_slice::<WorkspaceWindowLaunchContextDto>(&decoded).ok()
+}
+
+fn parse_desktop_launch_context_from_env() -> Option<DesktopProcessLaunchContextDto> {
+    let encoded = std::env::var(DESKTOP_LAUNCH_CONTEXT_ENV).ok()?;
+    let decoded = base64::engine::general_purpose::STANDARD
+        .decode(encoded.as_bytes())
+        .ok()?;
+    serde_json::from_slice::<DesktopProcessLaunchContextDto>(&decoded).ok()
 }

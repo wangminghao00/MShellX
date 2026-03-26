@@ -18,6 +18,8 @@ export type AppPromptOptions = {
   message?: string;
   placeholder?: string;
   defaultValue?: string;
+  inputType?: "text" | "password";
+  trim?: boolean;
   confirmText?: string;
   cancelText?: string;
   destructive?: boolean;
@@ -121,7 +123,9 @@ export function AppDialogProvider({ children }: { children: React.ReactNode }) {
       closeActive();
       return;
     }
-    active.resolve(promptValue.trim());
+    active.resolve(
+      active.options.trim === false ? promptValue : promptValue.trim(),
+    );
     closeActive();
   };
 
@@ -168,6 +172,7 @@ export function AppDialogProvider({ children }: { children: React.ReactNode }) {
             {active?.kind === "prompt" ? (
               <div className="mt-4">
                 <Input
+                  type={active.options.inputType ?? "text"}
                   value={promptValue}
                   onChange={(event) =>
                     setDialogState((prev) => ({

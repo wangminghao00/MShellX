@@ -16,7 +16,7 @@ use crate::utils;
 use super::config::VncSessionRequest;
 use super::protocol::{handshake_vnc, VncSessionInit};
 use super::render::emit_placeholder_frame;
-use super::runtime::{run_vnc_loop, security_from_observation, spawn_vnc_worker_bridge};
+use super::runtime::{run_vnc_loop, security_from_observation};
 use super::transport::{connect_status_message, connect_vnc_transport, route_kind, route_label};
 use super::{VncClient, VncInputEvent, VncSessionInfo, VncSessionState};
 
@@ -102,7 +102,7 @@ impl VncClient {
             .update_state(DesktopConnectionState::Reconnecting, None)
             .await;
         let _ = self
-            .push_viewer_worker_state(
+            .push_viewer_runtime_state(
                 session_id,
                 Some("Manual VNC reconnect requested".to_string()),
             )
@@ -116,13 +116,6 @@ impl VncClient {
 
         if let Some((_, state)) = self.runtime.remove(session_id) {
             let _ = state.input_tx.send(VncInputEvent::Close);
-            let _ = state.worker_tx.send(
-                crate::protocols::shared::desktop::DesktopWorkerEnvelope::new(
-                    crate::protocols::shared::desktop::DesktopWorkerEnvelopeKind::CloseSession,
-                    session_id,
-                )
-                .with_message("manual reconnect requested"),
-            );
         }
 
         self.start_session(app, session_id.to_string(), session, request)
@@ -132,13 +125,6 @@ impl VncClient {
     pub async fn close_session(&self, app: &AppHandle, session_id: &str) -> Result<()> {
         if let Some((_, state)) = self.runtime.remove(session_id) {
             let _ = state.input_tx.send(VncInputEvent::Close);
-            let _ = state.worker_tx.send(
-                crate::protocols::shared::desktop::DesktopWorkerEnvelope::new(
-                    crate::protocols::shared::desktop::DesktopWorkerEnvelopeKind::CloseSession,
-                    session_id,
-                )
-                .with_message("session closed"),
-            );
         }
         if let Ok(session) = self.sessions.get(session_id) {
             session
@@ -219,7 +205,7 @@ impl VncClient {
                     session
                         .update_security(Some(security_from_observation(
                             &request,
-                            "TLS handshake failed",
+                            "VNC security handshake failed",
                             &observation,
                         )))
                         .await;
@@ -296,17 +282,9 @@ impl VncClient {
             .activate(
                 &session_id,
                 &session,
-                DesktopWorkerRuntimeKind::ChildProcess,
+                DesktopWorkerRuntimeKind::InProcess,
             )
             .await;
-        let worker_tx = spawn_vnc_worker_bridge(
-            self.clone(),
-            self.supervisor.clone(),
-            lease.clone(),
-            session.clone(),
-            &request,
-        )
-        .await?;
         let cursor_metadata = Arc::new(StdRwLock::new(None));
         let cursor_shape_record = Arc::new(StdRwLock::new(None));
         self.runtime.insert(
@@ -314,15 +292,14 @@ impl VncClient {
             VncSessionState {
                 run_id: lease.worker_id.clone(),
                 input_tx,
-                worker_tx,
                 cursor_metadata: cursor_metadata.clone(),
                 cursor_shape_record: cursor_shape_record.clone(),
             },
         );
         let _ = self
-            .push_viewer_worker_state(
+            .push_viewer_runtime_state(
                 &session_id,
-                Some(format!("VNC worker {} activated", lease.generation)),
+                Some(format!("VNC runtime {} activated", lease.generation)),
             )
             .await;
 

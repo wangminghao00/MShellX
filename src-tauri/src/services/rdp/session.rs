@@ -11,8 +11,9 @@ use crate::protocols::shared::desktop::{
 use crate::utils;
 
 use super::probe::probe_rdp;
+use super::local_runtime::spawn_rdp_local_runtime;
 use super::runtime::{
-    emit_runtime_frame, run_rdp_loop, spawn_rdp_worker_bridge, RdpInputEvent, RdpSessionState,
+    emit_runtime_frame, run_rdp_loop, RdpInputEvent, RdpSessionState,
 };
 use super::transport::{connect_status_message, route_kind, route_label};
 use super::{RdpClient, RdpSessionInfo, DEFAULT_RDP_TARGET_FPS, DESKTOP_CONNECT_TIMEOUT};
@@ -112,7 +113,7 @@ impl RdpClient {
             .update_state(DesktopConnectionState::Reconnecting, None)
             .await;
         let _ = self
-            .push_viewer_worker_state(
+            .push_viewer_runtime_state(
                 session_id,
                 Some("Manual RDP reconnect requested".to_string()),
             )
@@ -125,13 +126,9 @@ impl RdpClient {
             .await;
         if let Some((_, state)) = self.runtime.remove(session_id) {
             let _ = state.input_tx.send(RdpInputEvent::Close);
-            let _ = state.worker_tx.send(
-                crate::protocols::shared::desktop::DesktopWorkerEnvelope::new(
-                    crate::protocols::shared::desktop::DesktopWorkerEnvelopeKind::CloseSession,
-                    session_id,
-                )
-                .with_message("manual reconnect requested"),
-            );
+            let _ = state
+                .runtime_tx
+                .send(super::local_runtime::RdpLocalRuntimeCommand::Close);
         }
         self.run_probe(app, session_id, session, request).await
     }
@@ -139,13 +136,9 @@ impl RdpClient {
     pub async fn close_session(&self, app: &AppHandle, session_id: &str) -> Result<()> {
         if let Some((_, state)) = self.runtime.remove(session_id) {
             let _ = state.input_tx.send(RdpInputEvent::Close);
-            let _ = state.worker_tx.send(
-                crate::protocols::shared::desktop::DesktopWorkerEnvelope::new(
-                    crate::protocols::shared::desktop::DesktopWorkerEnvelopeKind::CloseSession,
-                    session_id,
-                )
-                .with_message("session closed"),
-            );
+            let _ = state
+                .runtime_tx
+                .send(super::local_runtime::RdpLocalRuntimeCommand::Close);
         }
         if let Ok(session) = self.sessions.get(session_id) {
             session
@@ -245,29 +238,31 @@ impl RdpClient {
                     .await;
                 let lease = self
                     .supervisor
-                    .activate(session_id, &session, DesktopWorkerRuntimeKind::ChildProcess)
+                    .activate(session_id, &session, DesktopWorkerRuntimeKind::InProcess)
                     .await;
-                let worker_tx = spawn_rdp_worker_bridge(
-                    self.clone(),
-                    self.supervisor.clone(),
+                let (runtime_event_tx, runtime_event_rx) = mpsc::unbounded_channel();
+                let runtime_tx = spawn_rdp_local_runtime(
+                    tokio::runtime::Handle::current(),
                     lease.clone(),
                     session.clone(),
-                    &request,
-                )
-                .await?;
+                    request.clone(),
+                    self.viewers.clone(),
+                    self.supervisor.clone(),
+                    runtime_event_tx,
+                )?;
                 let (input_tx, input_rx) = mpsc::unbounded_channel();
                 self.runtime.insert(
                     session_id.to_string(),
                     RdpSessionState {
                         run_id: lease.worker_id.clone(),
                         input_tx,
-                        worker_tx,
+                        runtime_tx,
                     },
                 );
                 let _ = self
-                    .push_viewer_worker_state(
+                    .push_viewer_runtime_state(
                         session_id,
-                        Some(format!("RDP worker {} activated", lease.generation)),
+                        Some(format!("RDP runtime {} activated", lease.generation)),
                     )
                     .await;
                 let runtime = self.runtime.clone();
@@ -292,6 +287,7 @@ impl RdpClient {
                         viewers,
                         supervisor,
                         input_rx,
+                        runtime_event_rx,
                     )
                     .await;
                 });
@@ -359,7 +355,8 @@ fn build_capabilities(
 ) -> DesktopCapabilities {
     DesktopCapabilities {
         clipboard,
-        resize: true,
+        remote_resize: true,
+        viewer_scale: true,
         pointer_input: true,
         keyboard_input: true,
         local_drive_mapping,

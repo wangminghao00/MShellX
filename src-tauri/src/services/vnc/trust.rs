@@ -7,16 +7,16 @@ use crate::protocols::shared::desktop::{
 
 use super::config::VncSessionRequest;
 use super::{
-    VncClient, VncCustomCaCertificateRecord, VncTrustApprovalRecord, VncTrustObservation,
-    VncTrustTarget,
+    VncClient, VncCustomCaCertificateRecord, VncTrustObservation, VncTrustTarget,
+    VncTrustedFingerprintRecord,
 };
 
 impl VncClient {
-    pub async fn list_certificate_approvals(
+    pub async fn list_trusted_fingerprints(
         &self,
         session_id: &str,
-    ) -> Result<Vec<VncTrustApprovalRecord>> {
-        let target = self.resolve_certificate_target(session_id).await?;
+    ) -> Result<Vec<VncTrustedFingerprintRecord>> {
+        let target = self.resolve_fingerprint_target(session_id).await?;
         self.trust.list_for_target(&target)
     }
 
@@ -48,7 +48,7 @@ impl VncClient {
             Some(snapshot.state),
             DesktopEventData {
                 message: Some(format!(
-                    "Imported VNC custom CA bundle {}; reconnect to apply new trust roots",
+                    "Imported VNC custom CA bundle {}; reconnect to apply the new trust roots",
                     display_name.trim()
                 )),
                 ..DesktopEventData::default()
@@ -95,7 +95,7 @@ impl VncClient {
         Ok(())
     }
 
-    pub async fn approve_certificate(&self, app: &AppHandle, session_id: &str) -> Result<()> {
+    pub async fn trust_fingerprint(&self, app: &AppHandle, session_id: &str) -> Result<()> {
         let session = self.sessions.get(session_id)?;
         let snapshot = session.snapshot().await;
         let security =
@@ -113,6 +113,11 @@ impl VncClient {
         )?;
         self.trust.approve(&target, &fingerprint)?;
 
+        let fingerprint_label = if security.transport.contains("rsa-aes") {
+            "server key fingerprint"
+        } else {
+            "certificate fingerprint"
+        };
         let mut next_security = security;
         next_security.tls_validation = Some("approved-fingerprint-store".to_string());
         session.update_security(Some(next_security)).await;
@@ -124,7 +129,9 @@ impl VncClient {
             "status",
             Some(DesktopConnectionState::Reconnecting),
             DesktopEventData {
-                message: Some("Approved VNC certificate fingerprint; reconnecting".to_string()),
+                message: Some(format!(
+                    "Approved VNC {fingerprint_label}; reconnecting"
+                )),
                 ..DesktopEventData::default()
             },
         );
@@ -132,20 +139,20 @@ impl VncClient {
         self.reconnect(app, session_id).await
     }
 
-    pub async fn revoke_certificate(
+    pub async fn revoke_fingerprint_trust(
         &self,
         app: &AppHandle,
         session_id: &str,
         fingerprint_sha256: &str,
     ) -> Result<()> {
         let session = self.sessions.get(session_id)?;
-        let target = self.resolve_certificate_target(session_id).await?;
+        let target = self.resolve_fingerprint_target(session_id).await?;
         let fingerprint = self
             .trust
             .require_fingerprint(&target, Some(fingerprint_sha256))?;
         if !self.trust.revoke(&target, &fingerprint)? {
             return Err(AppError::Other(format!(
-                "No VNC certificate approval exists for {}:{}",
+                "No approved VNC security fingerprint exists for {}:{}",
                 target.host, target.port
             )));
         }
@@ -159,6 +166,17 @@ impl VncClient {
                 session.update_security(Some(security)).await;
             }
         }
+        let fingerprint_label = if snapshot
+            .metadata
+            .security
+            .as_ref()
+            .map(|value| value.transport.contains("rsa-aes"))
+            .unwrap_or(false)
+        {
+            "server key fingerprint"
+        } else {
+            "security fingerprint"
+        };
 
         let publisher = DesktopEventPublisher::new(app.clone());
         publisher.emit(
@@ -168,8 +186,9 @@ impl VncClient {
             Some(snapshot.state),
             DesktopEventData {
                 message: Some(
-                    "Revoked approved VNC certificate fingerprint; future reconnects will require trust review"
-                        .to_string(),
+                    format!(
+                        "Revoked approved VNC {fingerprint_label}; future reconnects will require trust review"
+                    ),
                 ),
                 ..DesktopEventData::default()
             },
@@ -178,7 +197,7 @@ impl VncClient {
         Ok(())
     }
 
-    async fn resolve_certificate_target(&self, session_id: &str) -> Result<VncTrustTarget> {
+    async fn resolve_fingerprint_target(&self, session_id: &str) -> Result<VncTrustTarget> {
         let request = self
             .requests
             .get(session_id)
@@ -203,7 +222,7 @@ impl VncClient {
         &self,
         request: &VncSessionRequest,
     ) -> Option<VncTrustObservation> {
-        let target = VncTrustTarget::from_parts(
+        let primary = VncTrustTarget::from_parts(
             request.connection.host.clone(),
             request.connection.port,
             request
@@ -211,6 +230,91 @@ impl VncClient {
                 .clone()
                 .or_else(|| Some(request.connection.host.clone())),
         );
-        self.trust.take_observation(&target)
+        if let Some(observation) = self.trust.take_observation(&primary) {
+            return Some(observation);
+        }
+        let fallback = VncTrustTarget::from_parts(
+            request.connection.host.clone(),
+            request.connection.port,
+            None,
+        );
+        self.trust.take_observation(&fallback)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::protocols::shared::desktop::{
+        DesktopBandwidthMode, DesktopConnectionRequest, DesktopPerformanceProfile, VncAuthMode,
+        VncColorLevel, VncCursorMode, VncEncryptionPolicy, VncPreferredEncoding,
+    };
+    use crate::services::vnc::config::VncRuntimePolicy;
+    use crate::services::VncTrustStore;
+
+    fn sample_request() -> VncSessionRequest {
+        VncSessionRequest {
+            connection: DesktopConnectionRequest {
+                host: "10.0.0.9".to_string(),
+                port: 5901,
+                username: Some("demo".to_string()),
+                password: Some("secret".to_string()),
+                proxy: None,
+                width: 1280,
+                height: 720,
+                fullscreen: false,
+                target_fps: 30,
+                bandwidth_mode: DesktopBandwidthMode::Auto,
+                bandwidth_limit_kib: 0,
+                profile: DesktopPerformanceProfile::WanBalanced,
+                clipboard: true,
+                local_drive_mapping: false,
+                smart_acceleration: false,
+                transport_priority: vec!["tcp".to_string()],
+                quic_enabled: false,
+                nat_mode: "off".to_string(),
+                stun_servers: Vec::new(),
+                turn_servers: Vec::new(),
+                relay_endpoint: None,
+                relay_token: None,
+            },
+            view_only: false,
+            shared_session: true,
+            preferred_encoding: VncPreferredEncoding::Auto,
+            color_level: VncColorLevel::Full,
+            compression_level: 6,
+            quality_level: 6,
+            cursor_mode: VncCursorMode::Remote,
+            auth_mode: VncAuthMode::Auto,
+            encryption_policy: VncEncryptionPolicy::ServerChoice,
+            tls_server_name: Some("vnc.example".to_string()),
+            proxy: None,
+            policy: VncRuntimePolicy::default(),
+        }
+    }
+
+    #[test]
+    fn take_trust_observation_falls_back_to_host_without_server_name() {
+        let client = VncClient::new(
+            VncTrustStore::new(),
+            crate::infrastructure::desktop_realtime::DesktopRealtimeSessionHub::default(),
+        );
+        let request = sample_request();
+        let host_only_target = VncTrustTarget::new("10.0.0.9", 5901, None);
+
+        client.trust.record_observation(
+            &host_only_target,
+            "AA:BB",
+            1,
+            "rsa-aes-server-key-unapproved",
+            Some("trust required".to_string()),
+        );
+
+        let observation = client
+            .take_trust_observation(&request)
+            .expect("fallback observation should be returned");
+
+        assert_eq!(observation.fingerprint_sha256, "AA:BB");
+        assert_eq!(observation.message.as_deref(), Some("trust required"));
     }
 }

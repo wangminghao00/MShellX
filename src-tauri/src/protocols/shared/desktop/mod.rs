@@ -6,9 +6,6 @@ mod ring;
 mod session;
 mod slots;
 mod supervisor;
-mod viewer;
-mod worker;
-mod worker_process;
 
 pub use self::events::{DesktopEventData, DesktopEventPublisher};
 pub use self::frame::{
@@ -24,8 +21,9 @@ pub use self::models::{
 };
 pub use self::options::{
     DesktopDisplaySize, DesktopProxyOptions, DesktopProxyType, RdpConnectOptions, VncAuthMode,
-    VncColorLevel, VncConnectOptions, VncCursorMode, VncEncryptionPolicy, VncPreferredEncoding,
-    VncTlsMode, DEFAULT_DESKTOP_HEIGHT, DEFAULT_DESKTOP_WIDTH,
+    VncColorLevel, VncConnectOptions, VncCursorMode, VncEncryptionPolicy,
+    VncLaunchWindowMode, VncPreferredEncoding, VncScalingMode, VncTlsMode,
+    DEFAULT_DESKTOP_HEIGHT, DEFAULT_DESKTOP_WIDTH,
 };
 pub use self::ring::{
     DesktopFrameData, DesktopFrameRing, DesktopFrameRingEntry, DesktopFrameRingEntryDescriptor,
@@ -38,13 +36,4 @@ pub use self::slots::{
 pub use self::supervisor::{
     DesktopSupervisor, DesktopSupervisorLease, DesktopSupervisorSnapshot, DesktopWorkerRuntimeKind,
 };
-pub use self::viewer::{DesktopControlChannel, DesktopFrameChannel, DesktopViewerRegistry};
-pub use self::worker::{
-    decode_worker_envelope, encode_worker_envelope, DesktopWorkerClipboardPayload,
-    DesktopWorkerEnvelope, DesktopWorkerEnvelopeDecoder, DesktopWorkerEnvelopeKind,
-    DesktopWorkerFrameNotice, DesktopWorkerFramePayload, DesktopWorkerHealthSnapshot,
-    DesktopWorkerHello, DesktopWorkerProtocolError, DesktopWorkerSessionConfig,
-    DESKTOP_WORKER_MAX_ENVELOPE_LEN, DESKTOP_WORKER_PROTOCOL_VERSION,
-};
-pub use self::worker_process::{DesktopWorkerChild, DesktopWorkerLaunchRequest};
 pub use crate::types::DesktopBandwidthMode;

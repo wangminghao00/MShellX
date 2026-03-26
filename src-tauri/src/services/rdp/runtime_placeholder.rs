@@ -3,14 +3,15 @@ use std::sync::Arc;
 use dashmap::DashMap;
 
 use crate::errors::Result;
+use crate::infrastructure::desktop_realtime::DesktopRealtimeSessionHub;
 use crate::protocols::shared::desktop::{
     DesktopConnectionRequest, DesktopConnectionState, DesktopFrameRecordV2,
-    DesktopViewerControlEventV2, DesktopViewerRegistry, DesktopWorkerState,
+    DesktopViewerControlEventV2, DesktopWorkerState,
 };
 use crate::services::rdp::probe::RdpProbeResult;
 
 pub(crate) async fn emit_runtime_frame(
-    viewers: &DesktopViewerRegistry,
+    viewers: &DesktopRealtimeSessionHub,
     session: &crate::protocols::shared::desktop::DesktopSessionHandle,
     request: &DesktopConnectionRequest,
     probes: &Arc<DashMap<String, RdpProbeResult>>,
