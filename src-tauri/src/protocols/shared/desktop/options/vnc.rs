@@ -5,6 +5,7 @@ use super::common::{
     DesktopDisplaySize, DEFAULT_DESKTOP_HEIGHT, DEFAULT_DESKTOP_WIDTH,
 };
 use super::proxy::{DesktopProxyOptions, DesktopProxyType};
+use crate::protocols::shared::desktop::{DesktopBandwidthMode, DesktopPerformanceProfile};
 
 #[derive(Debug, Clone)]
 pub struct VncConnectOptions {
@@ -14,7 +15,15 @@ pub struct VncConnectOptions {
     pub password: Option<String>,
     pub proxy: Option<DesktopProxyOptions>,
     pub display: DesktopDisplaySize,
-    pub fullscreen: bool,
+    pub launch_window_mode: VncLaunchWindowMode,
+    pub scaling_mode: VncScalingMode,
+    pub scale_percent: u16,
+    pub preserve_aspect_ratio: bool,
+    pub key_passthrough: bool,
+    pub session_preset: DesktopPerformanceProfile,
+    pub target_fps: u16,
+    pub bandwidth_mode: DesktopBandwidthMode,
+    pub bandwidth_limit_kib: u32,
     pub clipboard: bool,
     pub view_only: bool,
     pub shared_session: bool,
@@ -61,6 +70,20 @@ pub enum VncCursorMode {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VncLaunchWindowMode {
+    Normal,
+    Maximized,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VncScalingMode {
+    Fit,
+    Fill,
+    Actual,
+    Custom,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VncTlsMode {
     Auto,
     Off,
@@ -70,20 +93,22 @@ pub enum VncTlsMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VncAuthMode {
     Auto,
+    None,
     VncPassword,
     UserPass,
-    None,
-    Sso,
-    Smartcard,
+    RealVncRa2,
+    RealVncRa2ne,
+    UltraMsLogonIi,
+    AppleArd,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VncEncryptionPolicy {
     ServerChoice,
-    AlwaysMaximum,
-    AlwaysOn,
-    PreferOn,
-    PreferOff,
+    PreferEncrypted,
+    RequireEncrypted,
+    RequireX509,
+    PreferUnencrypted,
 }
 
 impl VncPreferredEncoding {
@@ -146,6 +171,42 @@ impl VncCursorMode {
     }
 }
 
+impl VncLaunchWindowMode {
+    pub fn from_config(value: &str) -> Self {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "maximized" => Self::Maximized,
+            _ => Self::Normal,
+        }
+    }
+
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::Normal => "normal",
+            Self::Maximized => "maximized",
+        }
+    }
+}
+
+impl VncScalingMode {
+    pub fn from_config(value: &str) -> Self {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "fill" => Self::Fill,
+            "actual" => Self::Actual,
+            "custom" => Self::Custom,
+            _ => Self::Fit,
+        }
+    }
+
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::Fit => "fit",
+            Self::Fill => "fill",
+            Self::Actual => "actual",
+            Self::Custom => "custom",
+        }
+    }
+}
+
 impl VncTlsMode {
     pub fn from_config(value: &str) -> Self {
         match value.trim().to_ascii_lowercase().as_str() {
@@ -167,11 +228,13 @@ impl VncTlsMode {
 impl VncAuthMode {
     pub fn from_config(value: &str) -> Self {
         match value.trim().to_ascii_lowercase().as_str() {
+            "none" => Self::None,
             "vncpassword" => Self::VncPassword,
             "userpass" => Self::UserPass,
-            "none" => Self::None,
-            "sso" => Self::Sso,
-            "smartcard" => Self::Smartcard,
+            "realvncra2" => Self::RealVncRa2,
+            "realvncra2ne" => Self::RealVncRa2ne,
+            "ultramslogonii" => Self::UltraMsLogonIi,
+            "appleard" => Self::AppleArd,
             _ => Self::Auto,
         }
     }
@@ -179,11 +242,13 @@ impl VncAuthMode {
     pub fn label(&self) -> &'static str {
         match self {
             Self::Auto => "auto",
+            Self::None => "none",
             Self::VncPassword => "vncPassword",
             Self::UserPass => "userPass",
-            Self::None => "none",
-            Self::Sso => "sso",
-            Self::Smartcard => "smartcard",
+            Self::RealVncRa2 => "realvncRa2",
+            Self::RealVncRa2ne => "realvncRa2ne",
+            Self::UltraMsLogonIi => "ultraMsLogonII",
+            Self::AppleArd => "appleArd",
         }
     }
 }
@@ -191,10 +256,10 @@ impl VncAuthMode {
 impl VncEncryptionPolicy {
     pub fn from_config(value: &str) -> Self {
         match value.trim().to_ascii_lowercase().as_str() {
-            "alwaysmaximum" => Self::AlwaysMaximum,
-            "alwayson" => Self::AlwaysOn,
-            "preferon" => Self::PreferOn,
-            "preferoff" => Self::PreferOff,
+            "preferencrypted" => Self::PreferEncrypted,
+            "requireencrypted" => Self::RequireEncrypted,
+            "requirex509" => Self::RequireX509,
+            "preferunencrypted" => Self::PreferUnencrypted,
             _ => Self::ServerChoice,
         }
     }
@@ -202,18 +267,18 @@ impl VncEncryptionPolicy {
     pub fn label(&self) -> &'static str {
         match self {
             Self::ServerChoice => "serverChoice",
-            Self::AlwaysMaximum => "alwaysMaximum",
-            Self::AlwaysOn => "alwaysOn",
-            Self::PreferOn => "preferOn",
-            Self::PreferOff => "preferOff",
+            Self::PreferEncrypted => "preferEncrypted",
+            Self::RequireEncrypted => "requireEncrypted",
+            Self::RequireX509 => "requireX509",
+            Self::PreferUnencrypted => "preferUnencrypted",
         }
     }
 
     pub fn legacy_tls_mode(&self) -> VncTlsMode {
         match self {
-            Self::AlwaysMaximum | Self::AlwaysOn => VncTlsMode::Require,
-            Self::PreferOff => VncTlsMode::Off,
-            Self::ServerChoice | Self::PreferOn => VncTlsMode::Auto,
+            Self::RequireEncrypted | Self::RequireX509 => VncTlsMode::Require,
+            Self::PreferUnencrypted => VncTlsMode::Off,
+            Self::ServerChoice | Self::PreferEncrypted => VncTlsMode::Auto,
         }
     }
 }
@@ -221,20 +286,24 @@ impl VncEncryptionPolicy {
 impl VncConnectOptions {
     pub fn from_connection(config: &ConnectionConfigNodeDto) -> Self {
         let auth_mode = VncAuthMode::from_config(&config.vnc_auth_mode);
-        let encryption_policy = VncEncryptionPolicy::from_config(&config.vnc_encryption_policy);
-        let tls_mode = if config.vnc_tls_mode.trim().is_empty() {
-            encryption_policy.legacy_tls_mode()
-        } else {
-            VncTlsMode::from_config(&config.vnc_tls_mode)
-        };
+        let encryption_policy = VncEncryptionPolicy::from_config(&config.vnc_security_policy);
+        let tls_mode = encryption_policy.legacy_tls_mode();
         Self {
             host: config.host.clone(),
             port: config.port as u16,
-            username: non_empty_secret(&config.username),
+            username: username_for_vnc_auth_mode(auth_mode, &config.username),
             password: non_empty_secret(&config.password),
             proxy: proxy_from_connection(config),
             display: DesktopDisplaySize::new(DEFAULT_DESKTOP_WIDTH, DEFAULT_DESKTOP_HEIGHT),
-            fullscreen: config.vnc_fullscreen,
+            launch_window_mode: VncLaunchWindowMode::from_config(&config.vnc_launch_window_mode),
+            scaling_mode: VncScalingMode::from_config(&config.vnc_scaling_mode),
+            scale_percent: config.vnc_scale_percent.clamp(25, 300) as u16,
+            preserve_aspect_ratio: config.vnc_preserve_aspect_ratio,
+            key_passthrough: config.vnc_key_passthrough,
+            session_preset: session_preset_from_config(&config.vnc_session_preset),
+            target_fps: config.vnc_target_fps.clamp(1, 60) as u16,
+            bandwidth_mode: bandwidth_mode_from_config(&config.vnc_bandwidth_mode),
+            bandwidth_limit_kib: config.vnc_bandwidth_limit_kib.max(0) as u32,
             clipboard: config.vnc_map_clipboard,
             view_only: config.vnc_view_only,
             shared_session: config.vnc_shared_session,
@@ -271,4 +340,31 @@ fn proxy_from_connection(config: &ConnectionConfigNodeDto) -> Option<DesktopProx
         username: non_empty_secret(&config.proxy_username),
         password: non_empty_secret(&config.proxy_password),
     })
+}
+
+fn bandwidth_mode_from_config(value: &str) -> DesktopBandwidthMode {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "manual" => DesktopBandwidthMode::Manual,
+        "unlimited" => DesktopBandwidthMode::Unlimited,
+        _ => DesktopBandwidthMode::Auto,
+    }
+}
+
+fn username_for_vnc_auth_mode(auth_mode: VncAuthMode, username: &str) -> Option<String> {
+    match auth_mode {
+        VncAuthMode::UserPass
+        | VncAuthMode::RealVncRa2
+        | VncAuthMode::RealVncRa2ne
+        | VncAuthMode::UltraMsLogonIi
+        | VncAuthMode::AppleArd => non_empty_secret(username),
+        VncAuthMode::Auto | VncAuthMode::None | VncAuthMode::VncPassword => None,
+    }
+}
+
+fn session_preset_from_config(value: &str) -> DesktopPerformanceProfile {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "lan1080p60" => DesktopPerformanceProfile::Lan1080p60,
+        "qhd60" => DesktopPerformanceProfile::Qhd60,
+        _ => DesktopPerformanceProfile::WanBalanced,
+    }
 }

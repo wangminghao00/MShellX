@@ -60,7 +60,8 @@ pub enum DesktopWorkerState {
 #[serde(rename_all = "camelCase")]
 pub struct DesktopCapabilities {
     pub clipboard: bool,
-    pub resize: bool,
+    pub remote_resize: bool,
+    pub viewer_scale: bool,
     pub pointer_input: bool,
     pub keyboard_input: bool,
     pub local_drive_mapping: bool,
@@ -117,10 +118,10 @@ impl Default for DesktopRendererInfo {
         Self {
             engine: "desktop-engine-v2".to_string(),
             renderer: "webgl2".to_string(),
-            transport: "tauri-channel-binary".to_string(),
+            transport: "desktop-websocket-binary".to_string(),
             pixel_format: "rgba8888".to_string(),
             gpu_accelerated: true,
-            rust_zero_copy_pipeline: false,
+            rust_zero_copy_pipeline: true,
         }
     }
 }

@@ -89,14 +89,12 @@ pub(super) async fn perform_tight_security(
                 "Tight security does not support username/password authentication".to_string(),
             ));
         }
-        VncAuthMode::Sso => {
+        VncAuthMode::RealVncRa2
+        | VncAuthMode::RealVncRa2ne
+        | VncAuthMode::UltraMsLogonIi
+        | VncAuthMode::AppleArd => {
             return Err(AppError::Other(
-                "VNC single sign-on authentication is not implemented yet".to_string(),
-            ));
-        }
-        VncAuthMode::Smartcard => {
-            return Err(AppError::Other(
-                "VNC smartcard / certificate store authentication is not implemented yet"
+                "Tight security does not support the selected proprietary VNC authentication"
                     .to_string(),
             ));
         }

@@ -9,24 +9,13 @@ export const systemSettingsLocaleOverrides = {
       "defaultDownloadPlaceholder": "e.g. {path}",
       "defaultDownloadEmpty": "When empty, the app asks for a path at download time.",
       "runtimeConfig": "Runtime Config",
-      "runtimeConfigDesc": "Quickly tune monitoring and remote desktop defaults.",
-      "currentMonitor": "Current Monitor",
-      "currentFps": "Current FPS",
+      "runtimeConfigDesc": "Quickly tune monitoring refresh and runtime load behavior.",
       "lowPerformanceMode": "Performance Mode",
-      "lowPerformanceModeDesc": "Keep full effects and standard monitoring and remote desktop performance. Turn it off to enter a reduced-load mode.",
+      "lowPerformanceModeDesc": "Keep full effects and standard monitoring cadence. Turn it off to enter a reduced-load mode.",
       "monitorInterval": "Monitor Interval",
-      "desktopFps": "Desktop FPS",
-      "desktopQuality": "Desktop Quality",
-      "desktopColorDepth": "Desktop Color Depth",
       "higherRefreshCost": "Higher refresh cost",
       "recommendedBaseline": "Recommended baseline",
-      "lowestMonitoringCost": "Lowest monitoring cost",
-      "auto": "Auto",
-      "low": "Low",
-      "balanced": "Balanced",
-      "medium": "Medium",
-      "high": "High",
-      "full": "Full"
+      "lowestMonitoringCost": "Lowest monitoring cost"
     }
   },
   "zh-CN": {
@@ -39,24 +28,13 @@ export const systemSettingsLocaleOverrides = {
       "defaultDownloadPlaceholder": "例如：{path}",
       "defaultDownloadEmpty": "留空时，下载文件会在下载时询问路径。",
       "runtimeConfig": "运行配置",
-      "runtimeConfigDesc": "快速调整监控与远控的高频参数。",
-      "currentMonitor": "当前监控",
-      "currentFps": "当前 FPS",
+      "runtimeConfigDesc": "快速调整监控刷新与运行负载行为。",
       "lowPerformanceMode": "性能模式",
-      "lowPerformanceModeDesc": "保持完整特效与标准监控、远控性能；关闭后进入低负载模式。",
+      "lowPerformanceModeDesc": "保持完整特效与标准监控节奏；关闭后进入低负载模式。",
       "monitorInterval": "监控刷新",
-      "desktopFps": "远控 FPS",
-      "desktopQuality": "远控画质",
-      "desktopColorDepth": "远控色深",
       "higherRefreshCost": "刷新更快，负载更高",
       "recommendedBaseline": "推荐基线",
-      "lowestMonitoringCost": "监控成本最低",
-      "auto": "自动",
-      "low": "低",
-      "balanced": "均衡",
-      "medium": "中",
-      "high": "高",
-      "full": "全彩"
+      "lowestMonitoringCost": "监控成本最低"
     }
   },
   "zh-TW": {
@@ -69,24 +47,13 @@ export const systemSettingsLocaleOverrides = {
       "defaultDownloadPlaceholder": "例如：{path}",
       "defaultDownloadEmpty": "留空時，下載檔案會在下載時詢問路徑。",
       "runtimeConfig": "執行配置",
-      "runtimeConfigDesc": "快速調整監控與遠控的高頻參數。",
-      "currentMonitor": "目前監控",
-      "currentFps": "目前 FPS",
+      "runtimeConfigDesc": "快速調整監控刷新與執行負載行為。",
       "lowPerformanceMode": "效能模式",
-      "lowPerformanceModeDesc": "保持完整特效與標準監控、遠控效能；關閉後進入低負載模式。",
+      "lowPerformanceModeDesc": "保持完整特效與標準監控節奏；關閉後進入低負載模式。",
       "monitorInterval": "監控刷新",
-      "desktopFps": "遠控 FPS",
-      "desktopQuality": "遠控畫質",
-      "desktopColorDepth": "遠控色深",
       "higherRefreshCost": "刷新更快，負載更高",
       "recommendedBaseline": "建議基線",
-      "lowestMonitoringCost": "監控成本最低",
-      "auto": "自動",
-      "low": "低",
-      "balanced": "均衡",
-      "medium": "中",
-      "high": "高",
-      "full": "全彩"
+      "lowestMonitoringCost": "監控成本最低"
     }
   }
 } as const;

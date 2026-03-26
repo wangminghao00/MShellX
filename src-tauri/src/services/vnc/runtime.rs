@@ -16,7 +16,7 @@ use tokio::time::{interval, Instant, MissedTickBehavior};
 use crate::errors::AppError;
 use crate::protocols::shared::desktop::{
     DesktopConnectionState, DesktopEventData, DesktopEventPublisher, DesktopProtocol,
-    DesktopSessionHandle, DesktopSupervisor, DesktopSupervisorLease, DesktopWorkerEnvelopeKind,
+    DesktopSessionHandle, DesktopSupervisor, DesktopSupervisorLease,
 };
 
 pub(super) use self::helpers::security_from_observation;
@@ -25,8 +25,7 @@ use self::helpers::{handle_runtime_error, is_active_runtime};
 pub(crate) use self::helpers::{is_session_stalled, stall_check_period, stalled_session_message};
 use self::reconnect::schedule_auto_reconnect;
 use self::runtime_adaptive::{ewma, select_adaptive_encoding};
-pub(super) use self::runtime_worker::spawn_vnc_worker_bridge;
-use self::runtime_worker::{emit_local_cursor_update, emit_vnc_worker_command};
+use self::runtime_worker::emit_local_cursor_update;
 use super::bandwidth::BandwidthLimiter;
 use super::config::VncSessionRequest;
 use super::framebuffer::VncFramebuffer;
@@ -148,43 +147,15 @@ pub(super) async fn run_vnc_loop(
                 let Some(input) = maybe_input else { break; };
                 let result = match input {
                     VncInputEvent::Pointer { x, y, buttons } => {
-                        let _ = emit_vnc_worker_command(
-                            &client,
-                            &session_id,
-                            DesktopWorkerEnvelopeKind::Input,
-                            format!("pointer:{x}:{y}:buttons={buttons}"),
-                        );
                         write_pointer_event(&mut stream, x, y, buttons).await
                     }
                     VncInputEvent::Key { key, down } => {
-                        let _ = emit_vnc_worker_command(
-                            &client,
-                            &session_id,
-                            DesktopWorkerEnvelopeKind::Input,
-                            format!("key:{}:{key}", if down { "down" } else { "up" }),
-                        );
                         write_key_event(&mut stream, &key, down).await
                     }
                     VncInputEvent::Clipboard { text } => {
-                        let _ = emit_vnc_worker_command(
-                            &client,
-                            &session_id,
-                            DesktopWorkerEnvelopeKind::Input,
-                            "clipboard sync".to_string(),
-                        );
                         write_client_cut_text(&mut stream, text.as_deref().unwrap_or("")).await
                     }
                     VncInputEvent::Refresh { full } => {
-                        let _ = emit_vnc_worker_command(
-                            &client,
-                            &session_id,
-                            DesktopWorkerEnvelopeKind::Refresh,
-                            if full {
-                                "full refresh"
-                            } else {
-                                "incremental refresh"
-                            },
-                        );
                         if display_paused {
                             Ok(())
                         } else {
@@ -195,12 +166,6 @@ pub(super) async fn run_vnc_loop(
                         }
                     }
                     VncInputEvent::Pause { paused } => {
-                        let _ = emit_vnc_worker_command(
-                            &client,
-                            &session_id,
-                            DesktopWorkerEnvelopeKind::Pause,
-                            if paused { "paused" } else { "resumed" },
-                        );
                         display_paused = paused;
                         session.update_display_paused(paused).await;
                         if paused {
@@ -213,12 +178,6 @@ pub(super) async fn run_vnc_loop(
                         }
                     }
                     VncInputEvent::SetTargetFps { fps } => {
-                        let _ = emit_vnc_worker_command(
-                            &client,
-                            &session_id,
-                            DesktopWorkerEnvelopeKind::ConfigureSession,
-                            format!("target-fps={fps}"),
-                        );
                         frame_request_interval = interval(frame_request_period(fps));
                         frame_request_interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
                         request_pending = true;
@@ -226,12 +185,6 @@ pub(super) async fn run_vnc_loop(
                         Ok(())
                     }
                     VncInputEvent::ConfigureBandwidth { mode, kib_per_sec } => {
-                        let _ = emit_vnc_worker_command(
-                            &client,
-                            &session_id,
-                            DesktopWorkerEnvelopeKind::ConfigureSession,
-                            format!("bandwidth-mode={mode:?};kib-per-sec={kib_per_sec}"),
-                        );
                         bandwidth_limiter.configure(mode, kib_per_sec);
                         session.update_bandwidth_mode(mode).await;
                         session
@@ -251,16 +204,6 @@ pub(super) async fn run_vnc_loop(
                         compression_level,
                         quality_level,
                     } => {
-                        let _ = emit_vnc_worker_command(
-                            &client,
-                            &session_id,
-                            DesktopWorkerEnvelopeKind::SetProfile,
-                            format!(
-                                "profile={};encoding={};compression={compression_level};quality={quality_level}",
-                                profile.label(),
-                                preferred_encoding.label(),
-                            ),
-                        );
                         runtime_profile = profile;
                         runtime_preferred_encoding = preferred_encoding;
                         runtime_compression_level = compression_level;

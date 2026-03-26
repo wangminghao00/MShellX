@@ -56,8 +56,14 @@ pub const VNC_ENCODING_LAST_RECT: i32 = -224;
 
 const VNC_SECURITY_NONE: u8 = 1;
 const VNC_SECURITY_VNC_AUTH: u8 = 2;
+const VNC_SECURITY_RA2: u8 = 5;
+const VNC_SECURITY_RA2NE: u8 = 6;
+const VNC_SECURITY_RA256: u8 = 129;
+const VNC_SECURITY_RANE256: u8 = 130;
 const VNC_SECURITY_TIGHT: u8 = 16;
 const VNC_SECURITY_VENCRYPT: u8 = 19;
+const VNC_SECURITY_ARD: u8 = 30;
+const VNC_SECURITY_MSLOGON_II: u8 = 113;
 const VENCRYPT_VERSION_MAJOR: u8 = 0;
 const VENCRYPT_VERSION_MINOR: u8 = 2;
 const VENCRYPT_AUTH_PLAIN: u32 = 256;
@@ -67,6 +73,12 @@ const VENCRYPT_AUTH_TLS_PLAIN: u32 = 259;
 const VENCRYPT_AUTH_X509_NONE: u32 = 260;
 const VENCRYPT_AUTH_X509_VNC: u32 = 261;
 const VENCRYPT_AUTH_X509_PLAIN: u32 = 262;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum VncRfbVersion {
+    Rfb33,
+    Rfb38,
+}
 
 pub async fn handshake_vnc(
     stream: TcpStream,
@@ -88,7 +100,8 @@ pub async fn handshake_vnc(
         )));
     }
 
-    let negotiated = if version_text.contains("003.003") {
+    let negotiated_version = parse_rfb_version(&version_text)?;
+    let negotiated = if negotiated_version == VncRfbVersion::Rfb33 {
         b"RFB 003.003\n".to_vec()
     } else {
         b"RFB 003.008\n".to_vec()
@@ -98,11 +111,19 @@ pub async fn handshake_vnc(
         .await
         .map_err(|error| AppError::Other(format!("Write VNC version failed: {error}")))?;
 
-    let security = if version_text.contains("003.003") {
+    let security = if negotiated_version == VncRfbVersion::Rfb33 {
         let security_type = stream
             .read_u32()
             .await
             .map_err(|error| AppError::Other(format!("Read VNC security type failed: {error}")))?;
+        if security_type == 0 {
+            let reason = read_vnc_reason(&mut stream)
+                .await
+                .unwrap_or_else(|_| "server reported no supported security types".to_string());
+            return Err(AppError::Other(format!(
+                "VNC server rejected connection: {reason}"
+            )));
+        }
         perform_vnc_auth_33(&mut stream, request, security_type, trust_store).await?
     } else {
         let count = stream
@@ -229,4 +250,33 @@ pub async fn handshake_vnc(
         server_pixel_format,
         security: security_metadata,
     })
+}
+
+#[cfg(test)]
+fn map_vnc_33_security_type_for_test(
+    security_type: u32,
+    reason: Option<&str>,
+) -> Result<u32> {
+    if security_type == 0 {
+        return Err(AppError::Other(format!(
+            "VNC server rejected connection: {}",
+            reason.unwrap_or("server reported no supported security types")
+        )));
+    }
+    Ok(security_type)
+}
+
+fn parse_rfb_version(version_text: &str) -> Result<VncRfbVersion> {
+    match version_text.trim_end() {
+        "RFB 003.003" => Ok(VncRfbVersion::Rfb33),
+        text if text.starts_with("RFB 003.") => Ok(VncRfbVersion::Rfb38),
+        other => Err(AppError::Other(format!(
+            "Unsupported VNC version banner: {other}"
+        ))),
+    }
+}
+
+#[cfg(test)]
+fn parse_rfb_version_for_test(version_text: &str) -> Result<VncRfbVersion> {
+    parse_rfb_version(version_text)
 }

@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
@@ -95,6 +96,21 @@ pub fn supports_rdp_cred_ssp() -> bool {
     cfg!(target_os = "windows")
 }
 
+pub fn configure_background_command(command: &mut std::process::Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    #[cfg(not(windows))]
+    {
+        let _ = command;
+    }
+}
+
 pub fn host_capabilities() -> HostCapabilitiesDto {
     HostCapabilitiesDto {
         tray: supports_tray(),
@@ -138,11 +154,36 @@ pub fn resolve_host_environment() -> HostEnvironmentDto {
 }
 
 pub fn resolve_app_data_dir() -> PathBuf {
-    std::env::var_os("MSHELLX_DATA_DIR")
-        .map(PathBuf::from)
-        .or_else(|| dirs::data_local_dir().map(|path| path.join(APP_DIR_NAME)))
-        .or_else(|| dirs::data_dir().map(|path| path.join(APP_DIR_NAME)))
-        .or_else(|| dirs::home_dir().map(|path| path.join(format!(".{APP_DIR_NAME}"))))
+    if let Some(explicit) = std::env::var_os("MSHELLX_DATA_DIR").map(PathBuf::from) {
+        return explicit;
+    }
+
+    let mut candidates = vec![];
+    if let Some(path) = dirs::data_local_dir() {
+        candidates.push(path.join(APP_DIR_NAME));
+    }
+    if let Some(path) = dirs::data_dir() {
+        candidates.push(path.join(APP_DIR_NAME));
+    }
+    if let Some(path) = dirs::home_dir() {
+        candidates.push(path.join(format!(".{APP_DIR_NAME}")));
+    }
+    if cfg!(debug_assertions) {
+        if let Ok(path) = std::env::current_dir() {
+            candidates.push(path.join(format!(".{APP_DIR_NAME}-dev-data")));
+        }
+    }
+    candidates.push(std::env::temp_dir().join(APP_DIR_NAME));
+
+    for candidate in &candidates {
+        if is_writable_directory(candidate) {
+            return candidate.clone();
+        }
+    }
+
+    candidates
+        .into_iter()
+        .next()
         .unwrap_or_else(|| std::env::temp_dir().join(APP_DIR_NAME))
 }
 
@@ -201,6 +242,30 @@ fn resolve_mosh_client_path() -> Option<PathBuf> {
     }
 
     None
+}
+
+fn is_writable_directory(path: &PathBuf) -> bool {
+    if std::fs::create_dir_all(path).is_err() {
+        return false;
+    }
+
+    let probe_name = format!(
+        ".write-test-{}-{}.tmp",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or_default()
+    );
+    let probe_path = path.join(probe_name);
+
+    match std::fs::write(&probe_path, b"ok") {
+        Ok(()) => {
+            let _ = std::fs::remove_file(&probe_path);
+            true
+        }
+        Err(_) => false,
+    }
 }
 
 fn platform_mosh_candidates() -> Vec<PathBuf> {

@@ -15,7 +15,6 @@ export function buildLauncherTab(id: number, title: string): TerminalTab {
     search: createTerminalSearchState(),
     commandHistory: [],
     uiPaused: false,
-    viewerAttached: false,
   };
 }
 
@@ -58,7 +57,6 @@ export function ensureTerminalState(
               protocol: undefined,
               kind: "terminal" as const,
               terminalSessionId: undefined,
-              runtimeSessionId: undefined,
               status: "idle" as const,
               errorMessage: null,
               cwdPath: undefined,
@@ -69,7 +67,6 @@ export function ensureTerminalState(
               search: item.search ?? createTerminalSearchState(),
               commandHistory: item.commandHistory ?? [],
               uiPaused: false,
-              viewerAttached: false,
             }
           : item,
       ),
@@ -95,7 +92,6 @@ export function ensureTerminalState(
               search: item.search ?? createTerminalSearchState(),
               commandHistory: item.commandHistory ?? [],
               uiPaused: item.uiPaused ?? false,
-              viewerAttached: item.viewerAttached ?? false,
             }
           : item,
       ),
@@ -119,7 +115,6 @@ export function ensureTerminalState(
         search: createTerminalSearchState(),
         commandHistory: [],
         uiPaused: false,
-        viewerAttached: false,
       },
     ],
   };

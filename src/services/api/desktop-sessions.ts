@@ -1,10 +1,10 @@
-import type { Channel } from "@tauri-apps/api/core";
 import { tauriInvoke } from "@services/client/tauri-client";
+import type { RuntimeSessionState } from "@models/runtime/runtime-types";
 import type {
-  RuntimeSessionDescriptor,
-  DesktopConnectRequest,
-  RuntimeSessionState,
-} from "@models/runtime/runtime-types";
+  VncCursorMode,
+  VncLaunchWindowMode,
+  VncScalingMode,
+} from "@models/connections/connection-types";
 
 export type DesktopProtocol = "rdp" | "vnc";
 export type DesktopPerformanceProfile = "lan1080p60" | "qhd60" | "wanBalanced";
@@ -50,25 +50,24 @@ export type DesktopTransportStats = {
   fecRecoverCount: number;
 };
 
-export type DesktopRouteProbeResult = {
+export type DesktopSessionDescriptor = {
   sessionId: string;
-  state: RuntimeSessionState;
-  routeLabel?: string | null;
-  routeKind?: string | null;
-  routeSwitchCount: number;
-  rttMs: number;
-  jitterMs: number;
-  lossPct: number;
-  fecRecoverCount: number;
-};
-
-export type DesktopTransferDirection = "upload" | "download";
-
-export type DesktopTransferFileResult = {
-  sessionId: string;
-  transferSessionId: string;
-  direction: DesktopTransferDirection;
-  route: string;
+  protocol: DesktopProtocol;
+  connectionId: string;
+  host: string;
+  port: number;
+  displayName: string;
+  viewer?: {
+    launchWindowMode: VncLaunchWindowMode;
+    scalingMode: VncScalingMode;
+    scalePercent: number;
+    preserveAspectRatio: boolean;
+    keyPassthrough: boolean;
+    viewOnly: boolean;
+    mapClipboard: boolean;
+    sharedSession: boolean;
+    cursorMode: VncCursorMode;
+  } | null;
 };
 
 export type DesktopCursorMetadata = {
@@ -112,7 +111,8 @@ export type DesktopSessionSnapshot = {
   state: RuntimeSessionState;
   capabilities: {
     clipboard: boolean;
-    resize: boolean;
+    remoteResize: boolean;
+    viewerScale: boolean;
     pointerInput: boolean;
     keyboardInput: boolean;
     localDriveMapping: boolean;
@@ -205,7 +205,7 @@ export type DesktopFrameRecordV2 =
       rgba: Uint8Array;
     };
 
-export type VncTrustedCertificate = {
+export type VncTrustedFingerprint = {
   host: string;
   port: number;
   serverName?: string | null;
@@ -220,23 +220,22 @@ export type VncCustomCaCertificate = {
   addedAt: number;
 };
 
-export function openDesktopSession(request: DesktopConnectRequest) {
-  return tauriInvoke<RuntimeSessionDescriptor>("runtime_sessions_open", {
-    request: { kind: "desktop", ...request },
-  });
-}
-
-export function attachDesktopViewer(request: {
-  sessionId: string;
-  controlChannel: Channel<DesktopViewerControlEventV2>;
-  frameChannel: Channel<ArrayBuffer>;
+export function openDesktopSession(request: {
+  connectionId: string;
+  protocol: DesktopProtocol;
+  passwordOverride?: string | null;
 }) {
-  return tauriInvoke("desktop_sessions_attach_viewer", { request });
+  return tauriInvoke<DesktopSessionDescriptor>(
+    "desktop_sessions_open_connection",
+    {
+      request,
+    },
+  );
 }
 
-export function detachDesktopViewer(sessionId: string) {
-  return tauriInvoke("desktop_sessions_detach_viewer", {
-    request: { sessionId },
+export function closeDesktopSession(sessionId: string) {
+  return tauriInvoke("desktop_sessions_close", {
+    sessionId,
   });
 }
 
@@ -308,22 +307,22 @@ export function getDesktopSessionSnapshot(sessionId: string) {
   return tauriInvoke<DesktopSessionSnapshot>("desktop_sessions_snapshot", { sessionId });
 }
 
-export function approveVncCertificate(sessionId: string) {
-  return tauriInvoke("desktop_sessions_approve_vnc_certificate", { sessionId });
+export function trustVncFingerprint(sessionId: string) {
+  return tauriInvoke("desktop_sessions_trust_vnc_fingerprint", { sessionId });
 }
 
-export function listVncCertificates(sessionId: string) {
-  return tauriInvoke<VncTrustedCertificate[]>(
-    "desktop_sessions_list_vnc_certificates",
+export function listVncFingerprints(sessionId: string) {
+  return tauriInvoke<VncTrustedFingerprint[]>(
+    "desktop_sessions_list_vnc_fingerprints",
     { sessionId }
   );
 }
 
-export function revokeVncCertificate(request: {
+export function revokeVncFingerprint(request: {
   sessionId: string;
   fingerprintSha256: string;
 }) {
-  return tauriInvoke("desktop_sessions_revoke_vnc_certificate", { request });
+  return tauriInvoke("desktop_sessions_revoke_vnc_fingerprint", { request });
 }
 
 export function importVncCustomCa(request: {
@@ -352,23 +351,7 @@ export function revokeVncCustomCa(request: {
 }
 
 export function reconnectDesktopSession(sessionId: string) {
-  return tauriInvoke<RuntimeSessionDescriptor>("desktop_sessions_reconnect_now", {
+  return tauriInvoke<DesktopSessionDescriptor>("desktop_sessions_reconnect", {
     request: { sessionId },
   });
-}
-
-export function probeDesktopRoute(sessionId: string) {
-  return tauriInvoke<DesktopRouteProbeResult>("desktop_sessions_route_probe", {
-    request: { sessionId },
-  });
-}
-
-export function transferDesktopFile(request: {
-  sessionId: string;
-  sideChannelSessionId?: string | null;
-  direction: DesktopTransferDirection;
-  localPath: string;
-  remotePath: string;
-}) {
-  return tauriInvoke<DesktopTransferFileResult>("desktop_sessions_transfer_file", { request });
 }

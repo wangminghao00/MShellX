@@ -1,21 +1,41 @@
 use serde::{Deserialize, Serialize};
 
-use super::{ConnectionProtocol, SshAuthMode, VncAdvancedOptionsDto};
+use super::{ConnectionProtocol, SshAuthMode};
 
-fn default_vnc_schema_version() -> i64 {
-    2
+fn default_true() -> bool {
+    true
 }
 
-fn default_vnc_picture_quality() -> String {
+fn default_vnc_auth_mode() -> String {
     "auto".to_string()
+}
+
+fn default_vnc_security_policy() -> String {
+    "serverChoice".to_string()
+}
+
+fn default_vnc_launch_window_mode() -> String {
+    "normal".to_string()
 }
 
 fn default_vnc_scaling_mode() -> String {
     "fit".to_string()
 }
 
-fn default_true() -> bool {
-    true
+fn default_vnc_scale_percent() -> i64 {
+    125
+}
+
+fn default_vnc_session_preset() -> String {
+    "wanBalanced".to_string()
+}
+
+fn default_vnc_target_fps() -> i64 {
+    30
+}
+
+fn default_vnc_bandwidth_mode() -> String {
+    "auto".to_string()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -136,35 +156,40 @@ pub struct RdpProtocolExtension {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct VncProtocolExtension {
-    #[serde(default = "default_vnc_schema_version")]
-    pub schema_version: i64,
     #[serde(default)]
     pub labels: Vec<String>,
-    pub view_only: bool,
-    pub shared_session: bool,
-    pub fullscreen: bool,
-    pub map_clipboard: bool,
-    #[serde(default = "default_vnc_picture_quality")]
-    pub picture_quality: String,
+    #[serde(default = "default_vnc_auth_mode")]
+    pub auth_mode: String,
+    #[serde(default = "default_vnc_security_policy")]
+    pub security_policy: String,
+    #[serde(default = "default_vnc_launch_window_mode")]
+    pub launch_window_mode: String,
     #[serde(default = "default_vnc_scaling_mode")]
     pub scaling_mode: String,
+    #[serde(default = "default_vnc_scale_percent")]
+    pub scale_percent: i64,
     #[serde(default = "default_true")]
     pub preserve_aspect_ratio: bool,
     #[serde(default = "default_true")]
     pub key_passthrough: bool,
+    pub cursor_mode: String,
+    #[serde(default = "default_vnc_session_preset")]
+    pub session_preset: String,
+    #[serde(default = "default_vnc_target_fps")]
+    pub target_fps: i64,
+    #[serde(default = "default_vnc_bandwidth_mode")]
+    pub bandwidth_mode: String,
+    #[serde(default)]
+    pub bandwidth_limit_kib: i64,
     pub preferred_encoding: String,
     pub color_level: String,
     pub compression_level: i64,
     pub quality_level: i64,
-    pub cursor_mode: String,
-    #[serde(default)]
-    pub auth_mode: String,
-    #[serde(default)]
-    pub encryption_policy: String,
+    pub view_only: bool,
+    pub shared_session: bool,
+    pub map_clipboard: bool,
     #[serde(default)]
     pub tls_server_name: String,
-    #[serde(default)]
-    pub advanced_options: VncAdvancedOptionsDto,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -211,19 +236,10 @@ mod tests {
         RetryPolicy, SecretRefs, SecurityPolicy, TerminalPolicy, TransportPolicy,
         VncProtocolExtension,
     };
-    use crate::types::{ConnectionProtocol, SshAuthMode, VncAdvancedOptionDto};
+    use crate::types::{ConnectionProtocol, SshAuthMode};
 
     #[test]
     fn contract_connection_profile_vnc_extension_serializes_stably() {
-        let mut advanced_options = std::collections::BTreeMap::new();
-        advanced_options.insert(
-            "compressLevel".to_string(),
-            VncAdvancedOptionDto {
-                value: json!(6),
-                use_app_preference: true,
-            },
-        );
-
         let profile = ConnectionProfileDto {
             profile_id: "profile-1".to_string(),
             node_id: "node-1".to_string(),
@@ -277,25 +293,27 @@ mod tests {
                 relay_token_secret_ref: None,
             },
             extension: ProtocolExtension::Vnc(VncProtocolExtension {
-                schema_version: 2,
                 labels: vec!["lab".to_string(), "shared".to_string()],
-                view_only: false,
-                shared_session: true,
-                fullscreen: false,
-                map_clipboard: true,
-                picture_quality: "auto".to_string(),
+                auth_mode: "auto".to_string(),
+                security_policy: "serverChoice".to_string(),
+                launch_window_mode: "normal".to_string(),
                 scaling_mode: "fit".to_string(),
+                scale_percent: 125,
                 preserve_aspect_ratio: true,
                 key_passthrough: true,
+                cursor_mode: "remote".to_string(),
+                session_preset: "wanBalanced".to_string(),
+                target_fps: 30,
+                bandwidth_mode: "auto".to_string(),
+                bandwidth_limit_kib: 0,
                 preferred_encoding: "tight".to_string(),
                 color_level: "full".to_string(),
                 compression_level: 6,
                 quality_level: 6,
-                cursor_mode: "remote".to_string(),
-                auth_mode: "auto".to_string(),
-                encryption_policy: "serverChoice".to_string(),
+                view_only: false,
+                shared_session: true,
+                map_clipboard: true,
                 tls_server_name: "vnc.example.test".to_string(),
-                advanced_options,
             }),
             created_at: 100,
             updated_at: 200,
@@ -312,11 +330,8 @@ mod tests {
             json!("secret-password")
         );
         assert_eq!(encoded["extension"]["protocol"], json!("vnc"));
-        assert_eq!(encoded["extension"]["schemaVersion"], json!(2));
-        assert_eq!(
-            encoded["extension"]["advancedOptions"]["compressLevel"]["useAppPreference"],
-            json!(true)
-        );
+        assert_eq!(encoded["extension"]["launchWindowMode"], json!("normal"));
+        assert_eq!(encoded["extension"]["bandwidthMode"], json!("auto"));
     }
 
     #[test]

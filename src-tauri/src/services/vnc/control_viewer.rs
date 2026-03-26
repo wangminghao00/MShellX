@@ -1,5 +1,5 @@
-use crate::errors::{AppError, Result};
-use crate::protocols::shared::desktop::{DesktopViewerControlEventV2, DesktopWorkerEnvelope};
+use crate::errors::Result;
+use crate::protocols::shared::desktop::DesktopViewerControlEventV2;
 
 use super::VncClient;
 
@@ -52,7 +52,7 @@ impl VncClient {
             .send_control(session_id, DesktopViewerControlEventV2::metrics(snapshot))
     }
 
-    pub(crate) async fn push_viewer_worker_state(
+    pub(crate) async fn push_viewer_runtime_state(
         &self,
         session_id: &str,
         message: Option<String>,
@@ -62,20 +62,5 @@ impl VncClient {
             session_id,
             DesktopViewerControlEventV2::worker_state(snapshot, message),
         )
-    }
-
-    pub(crate) fn send_worker_envelope(
-        &self,
-        session_id: &str,
-        envelope: DesktopWorkerEnvelope,
-    ) -> Result<()> {
-        let state = self
-            .runtime
-            .get(session_id)
-            .ok_or_else(|| AppError::SessionNotFound(session_id.to_string()))?;
-        state
-            .worker_tx
-            .send(envelope)
-            .map_err(|_| AppError::Other("VNC worker control channel closed".to_string()))
     }
 }

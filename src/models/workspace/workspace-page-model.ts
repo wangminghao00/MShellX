@@ -1,4 +1,5 @@
 import type { WorkspaceConnectionTreeNode } from "@models/connections/connection-types";
+import type { ConnectionProtocol } from "@models/connections/connection-types";
 import type { Locale } from "@i18n/messages";
 
 export type ConnectionTreeNode = {
@@ -9,6 +10,7 @@ export type ConnectionTreeNode = {
   ip?: string;
   port?: number;
   user?: string;
+  protocol?: ConnectionProtocol;
 };
 
 export type RecentConnection = {
@@ -151,6 +153,7 @@ export function mapWorkspaceTreeNode(
     ip: node.host,
     port: node.port,
     user: node.username,
+    protocol: node.protocol,
     children: node.children.map(mapWorkspaceTreeNode),
   };
 }

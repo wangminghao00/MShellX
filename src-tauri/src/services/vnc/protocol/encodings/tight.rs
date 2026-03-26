@@ -31,11 +31,7 @@ pub(super) async fn read_tight_rectangle(
     let pixels = match ctl {
         0x08 => read_tight_fill(stream, width, height, pixel_format).await?,
         0x09 => read_tight_jpeg(stream, width, height).await?,
-        0x0A => {
-            return Err(AppError::Other(
-                "VNC Tight PNG rectangles are not supported in standard Tight encoding".to_string(),
-            ))
-        }
+        0x0A => read_tight_png(stream, width, height).await?,
         _ if (ctl & 0x08) == 0 => {
             let filter = if (ctl & 0x04) != 0 {
                 stream.read_u8().await.map_err(|error| {
@@ -68,6 +64,7 @@ pub(super) async fn read_tight_rectangle(
         y,
         width,
         height,
+        decoded_rgba: true,
         pixels,
     })
 }
@@ -80,6 +77,16 @@ async fn read_tight_jpeg(stream: &mut VncStream, width: u16, height: u16) -> Res
         .await
         .map_err(|error| AppError::Other(format!("Read VNC Tight JPEG payload failed: {error}")))?;
     decode_jpeg_to_rgba(&jpeg, width, height)
+}
+
+async fn read_tight_png(stream: &mut VncStream, width: u16, height: u16) -> Result<Vec<u8>> {
+    let png_len = read_compact_length(stream).await?;
+    let mut data = vec![0_u8; png_len];
+    stream
+        .read_exact(&mut data)
+        .await
+        .map_err(|error| AppError::Other(format!("Read VNC Tight PNG payload failed: {error}")))?;
+    decode_png_to_rgba(&data, width, height)
 }
 
 async fn read_tight_fill(
@@ -420,10 +427,78 @@ pub(super) fn decode_jpeg_to_rgba(data: &[u8], width: u16, height: u16) -> Resul
     }
 }
 
+pub(super) fn decode_png_to_rgba(data: &[u8], width: u16, height: u16) -> Result<Vec<u8>> {
+    let decoder = png::Decoder::new(Cursor::new(data));
+    let mut reader = decoder
+        .read_info()
+        .map_err(|error| AppError::Other(format!("Decode VNC Tight PNG header failed: {error}")))?;
+    let mut buffer = vec![0; reader.output_buffer_size()];
+    let info = reader
+        .next_frame(&mut buffer)
+        .map_err(|error| AppError::Other(format!("Decode VNC Tight PNG payload failed: {error}")))?;
+    if info.width != u32::from(width) || info.height != u32::from(height) {
+        return Err(AppError::Other(format!(
+            "VNC Tight PNG size mismatch: expected {}x{}, got {}x{}",
+            width, height, info.width, info.height
+        )));
+    }
+
+    let bytes = &buffer[..info.buffer_size()];
+    match info.color_type {
+        png::ColorType::Rgb => {
+            let mut rgba = Vec::with_capacity((bytes.len() / 3) * 4);
+            for chunk in bytes.chunks(3) {
+                rgba.extend_from_slice(&[chunk[0], chunk[1], chunk[2], 0xFF]);
+            }
+            Ok(rgba)
+        }
+        png::ColorType::Rgba => Ok(bytes.to_vec()),
+        png::ColorType::Grayscale => {
+            let mut rgba = Vec::with_capacity(bytes.len() * 4);
+            for value in bytes {
+                rgba.extend_from_slice(&[*value, *value, *value, 0xFF]);
+            }
+            Ok(rgba)
+        }
+        png::ColorType::GrayscaleAlpha => {
+            let mut rgba = Vec::with_capacity((bytes.len() / 2) * 4);
+            for chunk in bytes.chunks(2) {
+                rgba.extend_from_slice(&[chunk[0], chunk[0], chunk[0], chunk[1]]);
+            }
+            Ok(rgba)
+        }
+        png::ColorType::Indexed => Err(AppError::Other(
+            "Indexed VNC Tight PNG payloads are not supported".to_string(),
+        )),
+    }
+}
+
 fn repeat_rgba(color: [u8; 4], count: usize) -> Vec<u8> {
     let mut rgba = Vec::with_capacity(count * 4);
     for _ in 0..count {
         rgba.extend_from_slice(&color);
     }
     rgba
+}
+
+#[cfg(test)]
+mod tests {
+    use super::decode_png_to_rgba;
+
+    #[test]
+    fn decode_png_to_rgba_reads_simple_rgba_frame() {
+        let mut bytes = Vec::new();
+        {
+            let mut encoder = png::Encoder::new(&mut bytes, 1, 1);
+            encoder.set_color(png::ColorType::Rgba);
+            encoder.set_depth(png::BitDepth::Eight);
+            let mut writer = encoder.write_header().expect("png header");
+            writer
+                .write_image_data(&[0x12, 0x34, 0x56, 0x78])
+                .expect("png data");
+        }
+
+        let rgba = decode_png_to_rgba(&bytes, 1, 1).expect("png should decode");
+        assert_eq!(rgba, vec![0x12, 0x34, 0x56, 0x78]);
+    }
 }

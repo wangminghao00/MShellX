@@ -104,7 +104,51 @@ pub(super) async fn perform_vnc_auth_33(
                 .await
             }
         }
+        5 => auth::perform_ra2_auth(stream, request, trust_store)
+            .await
+            .map(|label| VncSecurityOutcome {
+                label,
+                ..VncSecurityOutcome::default()
+            }),
+        6 => auth::perform_ra2ne_auth(stream, request, trust_store)
+            .await
+            .map(|label| VncSecurityOutcome {
+                label,
+                ..VncSecurityOutcome::default()
+            }),
+        129 => auth::perform_ra256_auth(stream, request, trust_store)
+            .await
+            .map(|label| VncSecurityOutcome {
+                label,
+                ..VncSecurityOutcome::default()
+            }),
+        130 => auth::perform_rane256_auth(stream, request, trust_store)
+            .await
+            .map(|label| VncSecurityOutcome {
+                label,
+                ..VncSecurityOutcome::default()
+            }),
         19 => vencrypt::perform_vencrypt_security(stream, request, trust_store).await,
+        30 => auth::perform_apple_ard_auth(
+            stream,
+            request.connection.username.as_deref(),
+            request.connection.password.as_deref(),
+        )
+        .await
+        .map(|label| VncSecurityOutcome {
+            label,
+            ..VncSecurityOutcome::default()
+        }),
+        113 => auth::perform_mslogonii_auth(
+            stream,
+            request.connection.username.as_deref(),
+            request.connection.password.as_deref(),
+        )
+        .await
+        .map(|label| VncSecurityOutcome {
+            label,
+            ..VncSecurityOutcome::default()
+        }),
         other => Err(AppError::Other(format!(
             "Unsupported VNC 3.3 security type: {other}"
         ))),
@@ -138,6 +182,50 @@ pub(super) async fn perform_vnc_security(
         super::VNC_SECURITY_VENCRYPT => {
             vencrypt::perform_vencrypt_security(stream, request, trust_store).await
         }
+        super::VNC_SECURITY_RA2 => auth::perform_ra2_auth(stream, request, trust_store)
+            .await
+            .map(|label| VncSecurityOutcome {
+                label,
+                ..VncSecurityOutcome::default()
+            }),
+        super::VNC_SECURITY_RA2NE => auth::perform_ra2ne_auth(stream, request, trust_store)
+            .await
+            .map(|label| VncSecurityOutcome {
+                label,
+                ..VncSecurityOutcome::default()
+            }),
+        super::VNC_SECURITY_RA256 => auth::perform_ra256_auth(stream, request, trust_store)
+            .await
+            .map(|label| VncSecurityOutcome {
+                label,
+                ..VncSecurityOutcome::default()
+            }),
+        super::VNC_SECURITY_RANE256 => auth::perform_rane256_auth(stream, request, trust_store)
+            .await
+            .map(|label| VncSecurityOutcome {
+                label,
+                ..VncSecurityOutcome::default()
+            }),
+        super::VNC_SECURITY_ARD => auth::perform_apple_ard_auth(
+            stream,
+            request.connection.username.as_deref(),
+            request.connection.password.as_deref(),
+        )
+        .await
+        .map(|label| VncSecurityOutcome {
+            label,
+            ..VncSecurityOutcome::default()
+        }),
+        super::VNC_SECURITY_MSLOGON_II => auth::perform_mslogonii_auth(
+            stream,
+            request.connection.username.as_deref(),
+            request.connection.password.as_deref(),
+        )
+        .await
+        .map(|label| VncSecurityOutcome {
+            label,
+            ..VncSecurityOutcome::default()
+        }),
         other => Err(AppError::Other(format!(
             "Unsupported VNC security type: {other}"
         ))),
@@ -172,18 +260,11 @@ pub(super) fn select_vencrypt_subtype(
 fn requires_encryption(policy: VncEncryptionPolicy) -> bool {
     matches!(
         policy,
-        VncEncryptionPolicy::AlwaysMaximum | VncEncryptionPolicy::AlwaysOn
+        VncEncryptionPolicy::RequireEncrypted | VncEncryptionPolicy::RequireX509
     )
 }
 
 fn ensure_vnc_auth_supported(auth_mode: VncAuthMode) -> Result<()> {
-    match auth_mode {
-        VncAuthMode::Sso => Err(AppError::Other(
-            "VNC single sign-on authentication is not implemented yet".to_string(),
-        )),
-        VncAuthMode::Smartcard => Err(AppError::Other(
-            "VNC smartcard / certificate store authentication is not implemented yet".to_string(),
-        )),
-        _ => Ok(()),
-    }
+    let _ = auth_mode;
+    Ok(())
 }

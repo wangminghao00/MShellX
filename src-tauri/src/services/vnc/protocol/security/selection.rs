@@ -3,8 +3,10 @@ use crate::protocols::shared::desktop::{VncAuthMode, VncEncryptionPolicy};
 
 use super::super::{
     VENCRYPT_AUTH_PLAIN, VENCRYPT_AUTH_TLS_NONE, VENCRYPT_AUTH_TLS_PLAIN, VENCRYPT_AUTH_TLS_VNC,
-    VENCRYPT_AUTH_X509_NONE, VENCRYPT_AUTH_X509_PLAIN, VENCRYPT_AUTH_X509_VNC, VNC_SECURITY_NONE,
-    VNC_SECURITY_TIGHT, VNC_SECURITY_VENCRYPT, VNC_SECURITY_VNC_AUTH,
+    VENCRYPT_AUTH_X509_NONE, VENCRYPT_AUTH_X509_PLAIN, VENCRYPT_AUTH_X509_VNC, VNC_SECURITY_ARD,
+    VNC_SECURITY_MSLOGON_II, VNC_SECURITY_NONE, VNC_SECURITY_RA2, VNC_SECURITY_RA2NE,
+    VNC_SECURITY_RA256, VNC_SECURITY_RANE256, VNC_SECURITY_TIGHT, VNC_SECURITY_VENCRYPT,
+    VNC_SECURITY_VNC_AUTH,
 };
 
 pub(super) fn select_security_type(
@@ -15,10 +17,20 @@ pub(super) fn select_security_type(
     has_password: bool,
 ) -> Result<u8> {
     ensure_supported_auth_mode(auth_mode)?;
+    if let Some(selected) = select_proprietary_security_type(security_types, auth_mode) {
+        return Ok(selected);
+    }
+    if is_proprietary_auth_mode(auth_mode) {
+        return Err(unsupported_security_type_error(
+            security_types,
+            auth_mode,
+            encryption_policy,
+        ));
+    }
     let has_vencrypt = security_types.contains(&VNC_SECURITY_VENCRYPT);
 
     match encryption_policy {
-        VncEncryptionPolicy::AlwaysMaximum | VncEncryptionPolicy::AlwaysOn => {
+        VncEncryptionPolicy::RequireX509 | VncEncryptionPolicy::RequireEncrypted => {
             if has_vencrypt {
                 Ok(VNC_SECURITY_VENCRYPT)
             } else {
@@ -29,7 +41,7 @@ pub(super) fn select_security_type(
                 )))
             }
         }
-        VncEncryptionPolicy::PreferOn | VncEncryptionPolicy::ServerChoice => {
+        VncEncryptionPolicy::PreferEncrypted => {
             if has_vencrypt {
                 Ok(VNC_SECURITY_VENCRYPT)
             } else {
@@ -43,7 +55,22 @@ pub(super) fn select_security_type(
                     })
             }
         }
-        VncEncryptionPolicy::PreferOff => {
+        VncEncryptionPolicy::ServerChoice => {
+            if let Some(selected) =
+                select_legacy_security_type(security_types, auth_mode, has_username, has_password)
+            {
+                Ok(selected)
+            } else if has_vencrypt {
+                Ok(VNC_SECURITY_VENCRYPT)
+            } else {
+                Err(unsupported_security_type_error(
+                    security_types,
+                    auth_mode,
+                    encryption_policy,
+                ))
+            }
+        }
+        VncEncryptionPolicy::PreferUnencrypted => {
             if prefers_unencrypted_plain(auth_mode, has_username) && has_vencrypt {
                 Ok(VNC_SECURITY_VENCRYPT)
             } else if let Some(selected) =
@@ -78,19 +105,25 @@ pub(super) fn select_vencrypt_subtype(
 
     let mut candidates = Vec::new();
     match encryption_policy {
-        VncEncryptionPolicy::AlwaysMaximum => {
+        VncEncryptionPolicy::RequireX509 => {
             push_x509_candidates(&mut candidates, plain_allowed, vnc_allowed, none_allowed);
         }
-        VncEncryptionPolicy::AlwaysOn => {
+        VncEncryptionPolicy::RequireEncrypted => {
             push_encrypted_candidates(&mut candidates, plain_allowed, vnc_allowed, none_allowed);
         }
-        VncEncryptionPolicy::PreferOn | VncEncryptionPolicy::ServerChoice => {
+        VncEncryptionPolicy::PreferEncrypted => {
             push_encrypted_candidates(&mut candidates, plain_allowed, vnc_allowed, none_allowed);
             if plain_allowed {
                 candidates.push(VENCRYPT_AUTH_PLAIN);
             }
         }
-        VncEncryptionPolicy::PreferOff => {
+        VncEncryptionPolicy::ServerChoice => {
+            if plain_allowed {
+                candidates.push(VENCRYPT_AUTH_PLAIN);
+            }
+            push_encrypted_candidates(&mut candidates, plain_allowed, vnc_allowed, none_allowed);
+        }
+        VncEncryptionPolicy::PreferUnencrypted => {
             if plain_allowed {
                 candidates.push(VENCRYPT_AUTH_PLAIN);
             }
@@ -159,7 +192,10 @@ fn select_legacy_security_type(
     let none_allowed = allows_none(auth_mode);
     let tight_allowed = match auth_mode {
         VncAuthMode::UserPass => false,
-        VncAuthMode::Sso | VncAuthMode::Smartcard => false,
+        VncAuthMode::RealVncRa2
+        | VncAuthMode::RealVncRa2ne
+        | VncAuthMode::UltraMsLogonIi
+        | VncAuthMode::AppleArd => false,
         VncAuthMode::VncPassword => true,
         VncAuthMode::None => true,
         VncAuthMode::Auto => vnc_allowed || none_allowed || has_username,
@@ -202,15 +238,35 @@ fn prefers_unencrypted_plain(auth_mode: VncAuthMode, has_username: bool) -> bool
 }
 
 fn ensure_supported_auth_mode(auth_mode: VncAuthMode) -> Result<()> {
-    match auth_mode {
-        VncAuthMode::Sso => Err(AppError::Other(
-            "VNC single sign-on authentication is not implemented yet".to_string(),
-        )),
-        VncAuthMode::Smartcard => Err(AppError::Other(
-            "VNC smartcard / certificate store authentication is not implemented yet".to_string(),
-        )),
-        _ => Ok(()),
-    }
+    let _ = auth_mode;
+    Ok(())
+}
+
+fn is_proprietary_auth_mode(auth_mode: VncAuthMode) -> bool {
+    matches!(
+        auth_mode,
+        VncAuthMode::RealVncRa2
+            | VncAuthMode::RealVncRa2ne
+            | VncAuthMode::UltraMsLogonIi
+            | VncAuthMode::AppleArd
+    )
+}
+
+fn select_proprietary_security_type(
+    security_types: &[u8],
+    auth_mode: VncAuthMode,
+) -> Option<u8> {
+    let wanted = match auth_mode {
+        VncAuthMode::RealVncRa2 => [VNC_SECURITY_RA256, VNC_SECURITY_RA2].as_slice(),
+        VncAuthMode::RealVncRa2ne => [VNC_SECURITY_RANE256, VNC_SECURITY_RA2NE].as_slice(),
+        VncAuthMode::UltraMsLogonIi => [VNC_SECURITY_MSLOGON_II].as_slice(),
+        VncAuthMode::AppleArd => [VNC_SECURITY_ARD].as_slice(),
+        _ => return None,
+    };
+    wanted
+        .iter()
+        .copied()
+        .find(|security_type| security_types.contains(security_type))
 }
 
 fn unsupported_security_type_error(
@@ -246,8 +302,14 @@ fn security_type_name(security_type: u8) -> &'static str {
     match security_type {
         VNC_SECURITY_NONE => "None",
         VNC_SECURITY_VNC_AUTH => "VNCAuth",
+        VNC_SECURITY_RA2 => "RA2",
+        VNC_SECURITY_RA2NE => "RA2ne",
+        VNC_SECURITY_RA256 => "RA256",
+        VNC_SECURITY_RANE256 => "RA2ne256",
         VNC_SECURITY_TIGHT => "Tight",
         VNC_SECURITY_VENCRYPT => "VeNCrypt",
+        VNC_SECURITY_ARD => "AppleARD",
+        VNC_SECURITY_MSLOGON_II => "MSLogonII",
         _ => "Unknown",
     }
 }

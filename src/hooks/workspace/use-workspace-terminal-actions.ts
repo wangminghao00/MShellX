@@ -156,12 +156,7 @@ export function useWorkspaceTerminalActions({
           terminal.id === active.id
             ? {
                 ...terminal,
-                terminalSessionId: activeSession.sessionType === "terminal"
-                  ? nextSessionId
-                  : undefined,
-                runtimeSessionId: activeSession.sessionType === "desktop"
-                  ? nextSessionId
-                  : undefined,
+                terminalSessionId: nextSessionId,
                 status: "connected",
                 errorMessage: null,
               }
@@ -221,7 +216,6 @@ export function useWorkspaceTerminalActions({
             ? {
                 ...terminal,
                 terminalSessionId: undefined,
-                runtimeSessionId: undefined,
                 status: "disconnected",
                 errorMessage: null,
               }

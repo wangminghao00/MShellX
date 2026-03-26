@@ -4,19 +4,17 @@ use dashmap::DashMap;
 
 use crate::utils;
 
-use super::{DesktopSessionHandle, DesktopWorkerHealthSnapshot, DesktopWorkerHello};
+use super::DesktopSessionHandle;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DesktopWorkerRuntimeKind {
     InProcess,
-    ChildProcess,
 }
 
 impl DesktopWorkerRuntimeKind {
     pub fn label(&self) -> &'static str {
         match self {
             Self::InProcess => "in-process",
-            Self::ChildProcess => "child-process",
         }
     }
 }
@@ -111,37 +109,6 @@ impl DesktopSupervisor {
         updated
     }
 
-    pub async fn observe_worker_hello(
-        &self,
-        lease: &DesktopSupervisorLease,
-        session: &DesktopSessionHandle,
-        hello: &DesktopWorkerHello,
-    ) -> bool {
-        if hello.worker_id != lease.worker_id {
-            return false;
-        }
-        self.heartbeat(lease, session).await
-    }
-
-    pub async fn observe_worker_health(
-        &self,
-        lease: &DesktopSupervisorLease,
-        session: &DesktopSessionHandle,
-        health: &DesktopWorkerHealthSnapshot,
-    ) -> bool {
-        let updated = self.heartbeat(lease, session).await;
-        if updated {
-            session
-                .sync_worker_transport_metrics(
-                    health.queue_depth,
-                    health.dropped_frames,
-                    health.restart_count,
-                )
-                .await;
-        }
-        updated
-    }
-
     pub fn mark_error(&self, lease: &DesktopSupervisorLease, message: Option<String>) -> bool {
         if let Some(mut entry) = self.sessions.get_mut(&lease.session_id) {
             if entry.current_worker_id.as_deref() == Some(lease.worker_id.as_str()) {
@@ -183,8 +150,7 @@ mod tests {
     use crate::protocols::shared::desktop::{
         DesktopCapabilities, DesktopConnectionState, DesktopPerformanceProfile,
         DesktopRendererInfo, DesktopSession, DesktopSessionHandle, DesktopSessionMetadata,
-        DesktopSessionMetrics, DesktopTransportStats, DesktopWorkerHealthSnapshot,
-        DesktopWorkerHello, DesktopWorkerState,
+        DesktopSessionMetrics, DesktopTransportStats, DesktopWorkerState,
     };
     use crate::types::DesktopBandwidthMode;
 
@@ -209,7 +175,8 @@ mod tests {
             state: DesktopConnectionState::Connected,
             capabilities: DesktopCapabilities {
                 clipboard: true,
-                resize: true,
+                remote_resize: true,
+                viewer_scale: true,
                 pointer_input: true,
                 keyboard_input: true,
                 local_drive_mapping: false,
@@ -249,11 +216,7 @@ mod tests {
             .activate("session-a", &session, DesktopWorkerRuntimeKind::InProcess)
             .await;
         let second = supervisor
-            .activate(
-                "session-a",
-                &session,
-                DesktopWorkerRuntimeKind::ChildProcess,
-            )
+            .activate("session-a", &session, DesktopWorkerRuntimeKind::InProcess)
             .await;
 
         assert_eq!(first.generation, 1);
@@ -262,10 +225,7 @@ mod tests {
 
         let snapshot = session.snapshot().await;
         assert_eq!(snapshot.transport.worker_generation, 2);
-        assert_eq!(
-            snapshot.transport.worker_runtime.as_deref(),
-            Some("child-process")
-        );
+        assert_eq!(snapshot.transport.worker_runtime.as_deref(), Some("in-process"));
     }
 
     #[tokio::test]
@@ -307,102 +267,4 @@ mod tests {
         assert_eq!(snapshot.runtime, None);
     }
 
-    #[tokio::test]
-    async fn hello_and_health_snapshots_update_live_transport_metrics() {
-        let supervisor = DesktopSupervisor::new();
-        let session = sample_session("session-d");
-        let lease = supervisor
-            .activate(
-                "session-d",
-                &session,
-                DesktopWorkerRuntimeKind::ChildProcess,
-            )
-            .await;
-
-        assert!(
-            supervisor
-                .observe_worker_hello(
-                    &lease,
-                    &session,
-                    &DesktopWorkerHello {
-                        worker_id: lease.worker_id.clone(),
-                        protocol: "vnc".to_string(),
-                        transport: "stdio-length-prefixed-json".to_string(),
-                    },
-                )
-                .await
-        );
-        assert!(
-            supervisor
-                .observe_worker_health(
-                    &lease,
-                    &session,
-                    &DesktopWorkerHealthSnapshot {
-                        queue_depth: 6,
-                        dropped_frames: 9,
-                        restart_count: 2,
-                    },
-                )
-                .await
-        );
-
-        let snapshot = session.snapshot().await;
-        assert_eq!(snapshot.transport.queue_depth, 6);
-        assert_eq!(snapshot.transport.backlog, 6);
-        assert_eq!(snapshot.transport.dropped_frames, 9);
-        assert_eq!(snapshot.transport.restart_count, 2);
-        assert!(snapshot.transport.worker_heartbeat_at.is_some());
-    }
-
-    #[tokio::test]
-    async fn stale_or_mismatched_worker_protocol_updates_are_rejected() {
-        let supervisor = DesktopSupervisor::new();
-        let session = sample_session("session-e");
-        let first = supervisor
-            .activate(
-                "session-e",
-                &session,
-                DesktopWorkerRuntimeKind::ChildProcess,
-            )
-            .await;
-        let _second = supervisor
-            .activate(
-                "session-e",
-                &session,
-                DesktopWorkerRuntimeKind::ChildProcess,
-            )
-            .await;
-
-        assert!(
-            !supervisor
-                .observe_worker_hello(
-                    &first,
-                    &session,
-                    &DesktopWorkerHello {
-                        worker_id: first.worker_id.clone(),
-                        protocol: "vnc".to_string(),
-                        transport: "stdio-length-prefixed-json".to_string(),
-                    },
-                )
-                .await
-        );
-        assert!(
-            !supervisor
-                .observe_worker_health(
-                    &first,
-                    &session,
-                    &DesktopWorkerHealthSnapshot {
-                        queue_depth: 4,
-                        dropped_frames: 7,
-                        restart_count: 1,
-                    },
-                )
-                .await
-        );
-
-        let snapshot = session.snapshot().await;
-        assert_eq!(snapshot.transport.queue_depth, 0);
-        assert_eq!(snapshot.transport.dropped_frames, 0);
-        assert_eq!(snapshot.transport.restart_count, 0);
-    }
 }

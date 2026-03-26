@@ -17,6 +17,7 @@ fn applies_little_endian_raw_rectangle() {
             y: 0,
             width: 2,
             height: 1,
+            decoded_rgba: false,
             pixels: vec![0x10, 0x20, 0x30, 0x00, 0x40, 0x50, 0x60, 0x00],
         }],
     };
@@ -109,6 +110,7 @@ fn applies_big_endian_raw_rectangle() {
             y: 0,
             width: 1,
             height: 1,
+            decoded_rgba: false,
             pixels: vec![0x00, 0x11, 0x22, 0x33],
         }],
         copy_rectangles: vec![],
@@ -189,6 +191,7 @@ fn update_damage_region_merges_raw_and_copy_rectangles() {
             y: 3,
             width: 4,
             height: 5,
+            decoded_rgba: false,
             pixels: vec![0; 4 * 5 * 4],
         }],
         copy_rectangles: vec![CopyRectangle {
@@ -291,4 +294,29 @@ fn local_cursor_record_preserves_rgba_shape() {
         }
         other => panic!("unexpected record: {other:?}"),
     }
+}
+
+#[test]
+fn applies_predecoded_rgba_rectangle_without_reinterpreting_pixel_format() {
+    let mut framebuffer = VncFramebuffer::new(1, 1);
+    let pixel_format = PixelFormat::rgba8888();
+    let update = FramebufferUpdate {
+        raw_bytes: 4,
+        desktop_size: None,
+        cursor_shape: None,
+        cursor_position: None,
+        raw_rectangles: vec![RawRectangle {
+            x: 0,
+            y: 0,
+            width: 1,
+            height: 1,
+            decoded_rgba: true,
+            pixels: vec![0x11, 0x22, 0x33, 0xFF],
+        }],
+        copy_rectangles: vec![],
+    };
+
+    framebuffer.apply_update(&update, &pixel_format).unwrap();
+
+    assert_eq!(framebuffer.rgba, vec![0x11, 0x22, 0x33, 0xFF]);
 }

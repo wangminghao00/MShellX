@@ -45,6 +45,8 @@ export type WorkspaceFilePanelHandlersContext = {
     deleteConfirmText: string;
     createText: string;
     cancelText: string;
+    deletedSuccess: string;
+    selectedDeleted: string;
   };
   panelMode: "files" | "scripts";
   connectionSessionId?: string;

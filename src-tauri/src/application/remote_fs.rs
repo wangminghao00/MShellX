@@ -28,10 +28,8 @@ impl RemoteFileSystemApplicationService {
     }
 
     pub async fn delete(&self, session_id: &str, path: &str, is_dir: bool) -> Result<()> {
-        self.registry
-            .remote_fs(session_id)?
-            .delete(path, is_dir)
-            .await
+        let remote_fs = self.registry.remote_fs(session_id)?;
+        delete_remote_entry_tree(remote_fs, path, is_dir).await
     }
 
     pub async fn rename(&self, session_id: &str, old_path: &str, new_path: &str) -> Result<()> {
@@ -320,5 +318,187 @@ fn join_remote_path(base: &str, name: &str) -> String {
         format!("/{name}")
     } else {
         format!("{}/{}", base.trim_end_matches('/'), name)
+    }
+}
+
+async fn delete_remote_entry_tree(
+    remote_fs: std::sync::Arc<dyn crate::core::runtime_session::RemoteFileSystemPort>,
+    remote_path: &str,
+    is_dir: bool,
+) -> Result<()> {
+    if !is_dir {
+        return remote_fs.delete(remote_path, false).await;
+    }
+
+    // Delete directories in post-order so non-empty folders are removed safely.
+    let mut stack = vec![(remote_path.to_string(), false)];
+
+    while let Some((current_path, children_loaded)) = stack.pop() {
+        if children_loaded {
+            remote_fs.delete(&current_path, true).await?;
+            continue;
+        }
+
+        stack.push((current_path.clone(), true));
+        let children = remote_fs.list_dir(&current_path).await?;
+        for child in children.into_iter().rev() {
+            if child.is_dir {
+                stack.push((child.path, false));
+            } else {
+                remote_fs.delete(&child.path, false).await?;
+            }
+        }
+    }
+
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex};
+
+    use async_trait::async_trait;
+
+    use super::delete_remote_entry_tree;
+    use crate::core::runtime_session::RemoteFileSystemPort;
+    use crate::errors::{AppError, Result};
+    use crate::protocols::shared::sftp::{SftpFileInfo, TransferTaskStatus};
+
+    #[derive(Clone)]
+    struct MockRemoteFs {
+        tree: Arc<HashMap<String, Vec<SftpFileInfo>>>,
+        deleted: Arc<Mutex<Vec<(String, bool)>>>,
+    }
+
+    impl MockRemoteFs {
+        fn new(tree: HashMap<String, Vec<SftpFileInfo>>) -> Self {
+            Self {
+                tree: Arc::new(tree),
+                deleted: Arc::new(Mutex::new(Vec::new())),
+            }
+        }
+    }
+
+    #[async_trait]
+    impl RemoteFileSystemPort for MockRemoteFs {
+        async fn list_dir(&self, path: &str) -> Result<Vec<SftpFileInfo>> {
+            self.tree
+                .get(path)
+                .cloned()
+                .ok_or_else(|| AppError::Other(format!("Missing mock directory: {path}")))
+        }
+
+        async fn stat(&self, path: &str) -> Result<SftpFileInfo> {
+            Err(AppError::Other(format!("Unexpected stat call for {path}")))
+        }
+
+        async fn create_dir(&self, path: &str) -> Result<()> {
+            Err(AppError::Other(format!(
+                "Unexpected create_dir call for {path}"
+            )))
+        }
+
+        async fn delete(&self, path: &str, is_dir: bool) -> Result<()> {
+            self.deleted
+                .lock()
+                .expect("mock delete log should lock")
+                .push((path.to_string(), is_dir));
+            Ok(())
+        }
+
+        async fn rename(&self, old_path: &str, new_path: &str) -> Result<()> {
+            Err(AppError::Other(format!(
+                "Unexpected rename call for {old_path} -> {new_path}"
+            )))
+        }
+
+        async fn upload(
+            &self,
+            local_path: &str,
+            remote_path: &str,
+            task_id: Option<&str>,
+        ) -> Result<()> {
+            Err(AppError::Other(format!(
+                "Unexpected upload call for {local_path} -> {remote_path} ({task_id:?})"
+            )))
+        }
+
+        async fn download(
+            &self,
+            remote_path: &str,
+            local_path: &str,
+            task_id: Option<&str>,
+        ) -> Result<()> {
+            Err(AppError::Other(format!(
+                "Unexpected download call for {remote_path} -> {local_path} ({task_id:?})"
+            )))
+        }
+
+        fn list_transfer_tasks(&self) -> Result<Vec<TransferTaskStatus>> {
+            Ok(Vec::new())
+        }
+
+        fn clear_finished_transfers(&self) -> Result<usize> {
+            Ok(0)
+        }
+    }
+
+    fn mock_file(path: &str) -> SftpFileInfo {
+        SftpFileInfo {
+            name: path.rsplit('/').next().unwrap_or(path).to_string(),
+            path: path.to_string(),
+            size: 1,
+            is_dir: false,
+            permissions: 0,
+            modified: 0,
+        }
+    }
+
+    fn mock_dir(path: &str) -> SftpFileInfo {
+        SftpFileInfo {
+            name: path.rsplit('/').next().unwrap_or(path).to_string(),
+            path: path.to_string(),
+            size: 0,
+            is_dir: true,
+            permissions: 0,
+            modified: 0,
+        }
+    }
+
+    #[tokio::test]
+    async fn delete_nested_remote_directory_recursively() {
+        let mock = MockRemoteFs::new(HashMap::from([
+            (
+                "/var".to_string(),
+                vec![mock_dir("/var/log"), mock_file("/var/readme.txt")],
+            ),
+            (
+                "/var/log".to_string(),
+                vec![mock_file("/var/log/app.log"), mock_dir("/var/log/archive")],
+            ),
+            (
+                "/var/log/archive".to_string(),
+                vec![mock_file("/var/log/archive/old.log")],
+            ),
+        ]));
+        let deleted = mock.deleted.clone();
+        let remote_fs: Arc<dyn RemoteFileSystemPort> = Arc::new(mock);
+
+        delete_remote_entry_tree(remote_fs, "/var", true)
+            .await
+            .expect("recursive delete should succeed");
+
+        assert_eq!(
+            deleted.lock().expect("mock delete log should lock").clone(),
+            vec![
+                ("/var/readme.txt".to_string(), false),
+                ("/var/log/app.log".to_string(), false),
+                ("/var/log/archive/old.log".to_string(), false),
+                ("/var/log/archive".to_string(), true),
+                ("/var/log".to_string(), true),
+                ("/var".to_string(), true),
+            ]
+        );
     }
 }

@@ -1,10 +1,10 @@
-# `trec_223296` Trace 分析操作文档
+# `trec_425734` Trace 分析操作文档
 
 ## 1. 文档说明
 
 本文档用于说明如何分析已有的 `trace` 数据，目标 `trace` 目录和工具目录如下：
 
-- Trace 目录：`/home/ubuntu/MMI/trec_traces/trec_223296`
+- Trace 目录：`/home/ubuntu/MMI/trec_traces/trec_425734`
 - 工具目录：`/home/ubuntu/TH`
 
 本文档对应的完整流程为：
@@ -28,7 +28,7 @@
 |   `-- SeqCheck_Java/bin/
 `-- MMI/
     `-- trec_traces/
-        `-- trec_223296/
+        `-- trec_425734/
 ```
 
 ## 3. 第一步：检查环境
@@ -45,7 +45,7 @@ ls -l /home/ubuntu/TH/Verification-3.x/bin/UFO-readable
 ls -l /home/ubuntu/TH/TsanTransformer/build/TsanTransformer
 ls -l /home/ubuntu/TH/SeqCheck_Java/bin
 
-ls -l /home/ubuntu/MMI/trec_traces/trec_223296
+ls -l /home/ubuntu/MMI/trec_traces/trec_425734
 ```
 
 如果执行文件没有可执行权限，先授权：
@@ -61,14 +61,14 @@ chmod +x /home/ubuntu/TH/TsanTransformer/build/TsanTransformer
 
 ```bash
 /home/ubuntu/TH/Verification-3.x/bin/UFO-readable \
-  --trace /home/ubuntu/MMI/trec_traces/trec_223296 \
-  > /home/ubuntu/MMI/trec_traces/trec_223296/instructions.txt
+  --trace /home/ubuntu/MMI/trec_traces/trec_425734 \
+  > /home/ubuntu/MMI/trec_traces/trec_425734/instructions.txt
 ```
 
 执行完成后，检查文件是否生成：
 
 ```bash
-ls -lh /home/ubuntu/MMI/trec_traces/trec_223296/instructions.txt
+ls -lh /home/ubuntu/MMI/trec_traces/trec_425734/instructions.txt
 ```
 
 ## 5. 第三步：生成 `meta.bin` 和 `trace.bin`
@@ -77,22 +77,22 @@ ls -lh /home/ubuntu/MMI/trec_traces/trec_223296/instructions.txt
 
 ```bash
 nohup /home/ubuntu/TH/TsanTransformer/build/TsanTransformer \
-  --trace /home/ubuntu/MMI/trec_traces/trec_223296 \
-  > /home/ubuntu/MMI/trec_traces/trec_223296/tsantransformer.log 2>&1 &
+  --trace /home/ubuntu/MMI/trec_traces/trec_425734 \
+  > /home/ubuntu/MMI/trec_traces/trec_425734/tsantransformer.log 2>&1 &
 ```
 
 查看转换进度：
 
 ```bash
-tail -f /home/ubuntu/MMI/trec_traces/trec_223296/tsantransformer.log
+tail -f /home/ubuntu/MMI/trec_traces/trec_425734/tsantransformer.log
 ```
 
 转换完成后，检查结果文件：
 
 ```bash
-ls -lh /home/ubuntu/MMI/trec_traces/trec_223296/instructions.txt
-ls -lh /home/ubuntu/MMI/trec_traces/trec_223296/meta.bin
-ls -lh /home/ubuntu/MMI/trec_traces/trec_223296/trace.bin
+ls -lh /home/ubuntu/MMI/trec_traces/trec_425734/instructions.txt
+ls -lh /home/ubuntu/MMI/trec_traces/trec_425734/meta.bin
+ls -lh /home/ubuntu/MMI/trec_traces/trec_425734/trace.bin
 ```
 
 ## 6. 第四步：执行数据竞争检测
@@ -102,21 +102,21 @@ ls -lh /home/ubuntu/MMI/trec_traces/trec_223296/trace.bin
 ```bash
 nohup java -Xmx80000m -Xms80000m \
   -cp /home/ubuntu/TH/SeqCheck_Java/bin \
-  Main datarace /home/ubuntu/MMI/trec_traces/trec_223296 \
-  > /home/ubuntu/MMI/trec_traces/trec_223296/datarace_result.txt 2>&1 &
+  Main datarace /home/ubuntu/MMI/trec_traces/trec_425734 \
+  > /home/ubuntu/MMI/trec_traces/trec_425734/datarace_result.txt 2>&1 &
 ```
 
 查看实时输出：
 
 ```bash
-tail -f /home/ubuntu/MMI/trec_traces/trec_223296/datarace_result.txt
+tail -f /home/ubuntu/MMI/trec_traces/trec_425734/datarace_result.txt
 ```
 
 查看摘要信息：
 
 ```bash
 grep -E "Total Bug|Passed Ratio|PassedRatio|Data Race Pair" \
-  /home/ubuntu/MMI/trec_traces/trec_223296/datarace_result.txt | head -20
+  /home/ubuntu/MMI/trec_traces/trec_425734/datarace_result.txt | head -20
 ```
 
 ## 7. 第五步：执行死锁检测
@@ -126,21 +126,21 @@ grep -E "Total Bug|Passed Ratio|PassedRatio|Data Race Pair" \
 ```bash
 nohup java -Xmx80000m -Xms80000m \
   -cp /home/ubuntu/TH/SeqCheck_Java/bin \
-  Main deadlock /home/ubuntu/MMI/trec_traces/trec_223296 \
-  > /home/ubuntu/MMI/trec_traces/trec_223296/deadlock_result.txt 2>&1 &
+  Main deadlock /home/ubuntu/MMI/trec_traces/trec_425734 \
+  > /home/ubuntu/MMI/trec_traces/trec_425734/deadlock_result.txt 2>&1 &
 ```
 
 查看实时输出：
 
 ```bash
-tail -f /home/ubuntu/MMI/trec_traces/trec_223296/deadlock_result.txt
+tail -f /home/ubuntu/MMI/trec_traces/trec_425734/deadlock_result.txt
 ```
 
 查看摘要信息：
 
 ```bash
 grep -E "Total Bug|Mean Distance|MeanDistance|Deadlock Pair" \
-  /home/ubuntu/MMI/trec_traces/trec_223296/deadlock_result.txt | head -20
+  /home/ubuntu/MMI/trec_traces/trec_425734/deadlock_result.txt | head -20
 ```
 
 ## 8. 第六步：结果判断
@@ -150,7 +150,7 @@ grep -E "Total Bug|Mean Distance|MeanDistance|Deadlock Pair" \
 结果文件：
 
 ```text
-/home/ubuntu/MMI/trec_traces/trec_223296/datarace_result.txt
+/home/ubuntu/MMI/trec_traces/trec_425734/datarace_result.txt
 ```
 
 重点关注：
@@ -163,7 +163,7 @@ grep -E "Total Bug|Mean Distance|MeanDistance|Deadlock Pair" \
 结果文件：
 
 ```text
-/home/ubuntu/MMI/trec_traces/trec_223296/deadlock_result.txt
+/home/ubuntu/MMI/trec_traces/trec_425734/deadlock_result.txt
 ```
 
 重点关注：
@@ -184,7 +184,7 @@ ps aux | grep TsanTransformer
 查看当前 trace 目录内容：
 
 ```bash
-ls -lh /home/ubuntu/MMI/trec_traces/trec_223296
+ls -lh /home/ubuntu/MMI/trec_traces/trec_425734
 ```
 
 ## 10. 预期输出文件
@@ -192,7 +192,7 @@ ls -lh /home/ubuntu/MMI/trec_traces/trec_223296
 完成全部分析后，目录中通常至少会包含以下文件：
 
 ```text
-/home/ubuntu/MMI/trec_traces/trec_223296/
+/home/ubuntu/MMI/trec_traces/trec_425734/
 |-- instructions.txt
 |-- meta.bin
 |-- trace.bin
@@ -223,20 +223,20 @@ chmod +x /home/ubuntu/TH/Verification-3.x/bin/UFO-readable
 chmod +x /home/ubuntu/TH/TsanTransformer/build/TsanTransformer
 
 /home/ubuntu/TH/Verification-3.x/bin/UFO-readable \
-  --trace /home/ubuntu/MMI/trec_traces/trec_223296 \
-  > /home/ubuntu/MMI/trec_traces/trec_223296/instructions.txt
+  --trace /home/ubuntu/MMI/trec_traces/trec_425734 \
+  > /home/ubuntu/MMI/trec_traces/trec_425734/instructions.txt
 
-nohup /home/ubuntu/TH/TsanTransformer/build/TsanTransformer \
-  --trace /home/ubuntu/MMI/trec_traces/trec_223296 \
-  > /home/ubuntu/MMI/trec_traces/trec_223296/tsantransformer.log 2>&1 &
-
-nohup java -Xmx80000m -Xms80000m \
-  -cp /home/ubuntu/TH/SeqCheck_Java/bin \
-  Main datarace /home/ubuntu/MMI/trec_traces/trec_223296 \
-  > /home/ubuntu/MMI/trec_traces/trec_223296/datarace_result.txt 2>&1 &
+nohup /home/ubuntu/TH/TsanTransformer/TsanTransformer \
+  --trace /home/ubuntu/MMI/trec_traces/trec_425734 \
+  > /home/ubuntu/MMI/trec_traces/trec_425734/tsantransformer.log 2>&1 &
 
 nohup java -Xmx80000m -Xms80000m \
   -cp /home/ubuntu/TH/SeqCheck_Java/bin \
-  Main deadlock /home/ubuntu/MMI/trec_traces/trec_223296 \
-  > /home/ubuntu/MMI/trec_traces/trec_223296/deadlock_result.txt 2>&1 &
+  Main datarace /home/ubuntu/MMI/trec_traces/trec_425734 \
+  > /home/ubuntu/MMI/trec_traces/trec_425734/datarace_result.txt 2>&1 &
+
+nohup java -Xmx80000m -Xms80000m \
+  -cp /home/ubuntu/TH/SeqCheck_Java/bin \
+  Main deadlock /home/ubuntu/MMI/trec_traces/trec_425734 \
+  > /home/ubuntu/MMI/trec_traces/trec_425734/deadlock_result.txt 2>&1 &
 ```

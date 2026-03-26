@@ -172,6 +172,7 @@ async fn read_raw_rectangle(
         y,
         width,
         height,
+        decoded_rgba: false,
         pixels: buffer,
     })
 }
@@ -202,6 +203,7 @@ async fn read_zlib_rectangle(
         y,
         width,
         height,
+        decoded_rgba: false,
         pixels,
     })
 }

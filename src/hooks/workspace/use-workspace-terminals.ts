@@ -12,26 +12,28 @@ import {
   buildWorkspaceLegacyTerminalRequest,
   buildWorkspaceSshConnectOptions,
 } from "@hooks/workspace/workspace-terminal-connect";
-import { resolveDesktopPerformanceProfile, resolveEffectiveDesktopFps } from "@models/config";
 import { humanizeConnectionError } from "@models/runtime/runtime-connect-errors";
 import { getConnection, recordConnectionHistory } from "@services/api/connections";
-import { closeRuntimeSession, openRuntimeConnection, reconnectRuntimeSession } from "@services/api/runtime-sessions";
 import { ensureApiSuccess, ensureApiValue } from "@services/client/tauri-client";
 import { approveSshKnownHost } from "@services/api/ssh-known-hosts";
 import { openTerminalSession } from "@services/api/terminal-sessions";
 import { parseUnknownSshHostKeyError } from "@models/runtime/ssh-host-key-errors";
 import type { WorkspaceTerminalTab } from "@models/workspace/workspace-model";
-import { estimateInitialTerminalSize, normalizeWorkspaceRemotePath } from "@models/workspace/workspace-page-model";
-import { hasWorkspaceProtocolCapability, isDesktopProtocol, isTerminalProtocol } from "@models/workspace/workspace-protocols";
+import {
+  estimateInitialTerminalSize,
+  normalizeWorkspaceRemotePath,
+} from "@models/workspace/workspace-page-model";
+import {
+  hasWorkspaceProtocolCapability,
+  isTerminalProtocol,
+} from "@models/workspace/workspace-protocols";
 import { useTerminal } from "@hooks/terminal/use-terminal";
 import { useWorkspaceStore } from "@stores/workspace/use-workspace-store";
 import { useWorkspaceLaunchStore } from "@stores/workspace/use-workspace-launch-store";
-import { useConfigStore } from "@stores/config/use-config-store";
 import { getWorkspaceTerminalSessionId } from "@models/workspace/workspace-session";
 import { useAppDialog } from "@hooks/app/use-app-dialog";
-import { openStandaloneDesktopSessionWithRollback } from "@services/runtime/open-standalone-desktop-session";
+import { openDesktopProcess } from "@services/desktop/open-desktop-process";
 import {
-  buildLauncherTab,
   createLauncherTabState,
   ensureTerminalState,
 } from "./workspace-terminal-tab-helpers";
@@ -56,10 +58,6 @@ export function useWorkspaceTerminals({
   const { connect, exec } = useSSH();
   const { disconnect, reconnect } = useTerminal();
   const { confirm } = useAppDialog();
-  const lowPerfMode = useConfigStore((state) => state.config.lowPerfMode);
-  const desktopFPS = useConfigStore((state) => state.config.desktopFPS);
-  const desktopQuality = useConfigStore((state) => state.config.desktopQuality);
-  const desktopColorDepth = useConfigStore((state) => state.config.desktopColorDepth);
   const terminals = useWorkspaceStore(
     (state) => state.terminals as TerminalTab[],
   );
@@ -99,6 +97,13 @@ export function useWorkspaceTerminals({
     (activate = true) => {
       let nextTabId = 1;
       setTerminals((prev) => {
+        const existingLauncher =
+          prev.find((terminal) => terminal.kind === "launcher") ?? null;
+        if (existingLauncher) {
+          nextTabId = existingLauncher.id;
+          return prev;
+        }
+
         const next = createLauncherTabState(prev, launcherTitle);
         nextTabId = next.nextTabId;
         return next.nextTabs;
@@ -133,33 +138,6 @@ export function useWorkspaceTerminals({
     setActiveTerminalId,
     terminals,
   ]);
-
-  useEffect(() => {
-    const hasLauncher = terminals.some((terminal) => terminal.kind === "launcher");
-    const hasSessionTab = terminals.some((terminal) => terminal.kind !== "launcher");
-    if (!hasLauncher || !hasSessionTab) {
-      return;
-    }
-
-    let nextActiveId = activeTerminalId;
-    setTerminals((prev) => {
-      const next = prev.filter((terminal) => terminal.kind !== "launcher");
-      if (next.length === prev.length) {
-        return prev;
-      }
-      if (
-        nextActiveId === null ||
-        !next.some((terminal) => terminal.id === nextActiveId)
-      ) {
-        nextActiveId = next[0]?.id ?? null;
-      }
-      return next;
-    });
-
-    if (nextActiveId !== activeTerminalId) {
-      setActiveTerminalId(nextActiveId);
-    }
-  }, [activeTerminalId, setActiveTerminalId, setTerminals, terminals]);
 
   const ensureTerminal = useCallback(
     (
@@ -215,19 +193,6 @@ export function useWorkspaceTerminals({
     [exec, setTerminals, terminals],
   );
 
-  const openStandaloneVncWindow = useCallback(
-    async (payload: { sessionId: string; connectionId: string; title: string }) => {
-      await openStandaloneDesktopSessionWithRollback({
-        sessionId: payload.sessionId,
-        protocol: "vnc",
-        connectionId: payload.connectionId,
-        title: payload.title,
-        isEnglish,
-      });
-    },
-    [isEnglish],
-  );
-
   const connectToTerminal = useCallback(
     async (
       nodeId: string,
@@ -240,6 +205,7 @@ export function useWorkspaceTerminals({
         host?: string;
         port?: number;
       } | null = null;
+      let terminalId: number | null = null;
       const duplicate = options.duplicate ?? false;
       const replaceLauncherId =
         !duplicate && activeTerminal?.kind === "launcher"
@@ -262,112 +228,55 @@ export function useWorkspaceTerminals({
         connectingNodeIdsRef.current.add(nodeId);
       }
 
-      const terminalId = ensureTerminal(nodeId, nodeName, nodeIp, {
-        reuseExisting: !duplicate && replaceLauncherId === null,
-        replaceTabId: replaceLauncherId,
-      });
-
-      setTerminals((prev) =>
-        prev.map((item) =>
-          item.id === terminalId
-            ? {
-                ...item,
-                status: "connecting",
-                errorMessage: null,
-                recoveryAttempts: duplicate ? (item.recoveryAttempts ?? 0) : 0,
-                uiPaused: false,
-                viewerAttached: false,
-              }
-            : item,
-        ),
-      );
-
       try {
         const connection = ensureApiValue(await getConnection(nodeId));
         if (connection.kind !== "config") {
-          const message = t("workspace.connectionManager");
-          setTerminals((prev) =>
-            prev.map((item) =>
-              item.id === terminalId
-                ? { ...item, status: "error", errorMessage: message }
-                : item,
-            ),
-          );
-          toast.info(message);
+          toast.info(t("workspace.connectionManager"));
           return;
         }
-        errorContext = { protocol: connection.protocol, host: connection.host, port: connection.port };
+        errorContext = {
+          protocol: connection.protocol,
+          host: connection.host,
+          port: connection.port,
+        };
+
+        if (connection.protocol === "rdp" || connection.protocol === "vnc") {
+          await openDesktopProcess({
+            connectionId: nodeId,
+            protocol: connection.protocol,
+            preferredTitle: connection.name,
+          });
+          toast.success(
+            isEnglish
+              ? `${connection.name} opened in a desktop window.`
+              : `${connection.name} 已在独立桌面窗口中打开。`,
+          );
+          return;
+        }
 
         if (!isTerminalProtocol(connection.protocol)) {
-          if (isDesktopProtocol(connection.protocol)) {
-            const launch = ensureApiValue(await openRuntimeConnection(nodeId, {
-              profile: resolveDesktopPerformanceProfile({
-                desktopQuality,
-                desktopColorDepth,
-                lowPerfMode,
-              }),
-              targetFps: resolveEffectiveDesktopFps({
-                desktopFPS,
-                lowPerfMode,
-              }),
-            }));
-
-            if (connection.protocol === "vnc") {
-              await openStandaloneVncWindow({
-                sessionId: launch.sessionId,
-                connectionId: nodeId,
-                title: launch.displayName,
-              });
-
-              setTerminals((prev) => {
-                const next = prev.filter((item) => item.id !== terminalId);
-                return next.length > 0 ? next : [buildLauncherTab(1, launcherTitle)];
-              });
-              setActiveTerminalId(null);
-              toast.success(
-                isEnglish
-                  ? `${launch.displayName} opened in standalone window.`
-                  : `${launch.displayName} 已在独立窗口中打开。`,
-              );
-              return;
-            }
-
-            setTerminals((prev) =>
-              prev.map((item) =>
-                item.id === terminalId
-                  ? {
-                      ...item,
-                      protocol: connection.protocol,
-                      kind: "desktop",
-                      runtimeSessionId: launch.sessionId,
-                      terminalSessionId: undefined,
-                      status: "connected",
-                      errorMessage: null,
-                      lastConnectedAt: Date.now(),
-                      lastHealthCheckAt: Date.now(),
-                      uiPaused: false,
-                      viewerAttached: true,
-                    }
-                  : item,
-              ),
-            );
-            toast.success(`${launch.displayName} opened.`);
-            return;
-          }
-
-          const message = isEnglish
-            ? t("workspaceTerminals.unsupportedWorkspaceProtocol")
-            : t("workspaceTerminals.unsupportedWorkspaceProtocol");
-          setTerminals((prev) =>
-            prev.map((item) =>
-              item.id === terminalId
-                ? { ...item, status: "error", errorMessage: message }
-                : item,
-            ),
-          );
-          toast.info(message);
+          toast.info(t("workspaceTerminals.unsupportedWorkspaceProtocol"));
           return;
         }
+
+        terminalId = ensureTerminal(nodeId, nodeName, nodeIp, {
+          reuseExisting: !duplicate && replaceLauncherId === null,
+          replaceTabId: replaceLauncherId,
+        });
+
+        setTerminals((prev) =>
+          prev.map((item) =>
+            item.id === terminalId
+              ? {
+                  ...item,
+                  status: "connecting",
+                  errorMessage: null,
+                  recoveryAttempts: duplicate ? (item.recoveryAttempts ?? 0) : 0,
+                  uiPaused: false,
+                }
+              : item,
+          ),
+        );
 
         const protocol = connection.protocol;
         const openWorkspaceTerminal = () =>
@@ -409,15 +318,14 @@ export function useWorkspaceTerminals({
             cancelText: t("common.cancel"),
           });
           if (!confirmed) {
-            throw new Error(
-              t("workspaceTerminals.trustCanceled"),
-            );
+            throw new Error(t("workspaceTerminals.trustCanceled"));
           }
 
           ensureApiSuccess(await approveSshKnownHost(unknownHostKey));
           toast.success(t("workspaceTerminals.trustedReconnect"));
           terminalSessionId = await openWorkspaceTerminal();
         }
+
         setTerminals((prev) =>
           prev.map((item) =>
             item.id === terminalId
@@ -426,14 +334,12 @@ export function useWorkspaceTerminals({
                   protocol,
                   kind: "terminal",
                   terminalSessionId,
-                  runtimeSessionId: undefined,
                   status: "connected",
                   errorMessage: null,
                   lastConnectedAt: Date.now(),
                   lastHealthCheckAt: Date.now(),
                   recoveryAttempts: 0,
                   uiPaused: false,
-                  viewerAttached: false,
                 }
               : item,
           ),
@@ -450,21 +356,27 @@ export function useWorkspaceTerminals({
           error instanceof Error
             ? error.message
             : t("workspaceTerminals.terminalConnectFailed");
-        const message = humanizeConnectionError(rawMessage, { isEnglish, protocol: errorContext?.protocol, host: errorContext?.host, port: errorContext?.port });
-        setTerminals((prev) =>
-          prev.map((item) =>
-            item.id === terminalId
-              ? {
-                  ...item,
-                  terminalSessionId: undefined,
-                  runtimeSessionId: undefined,
-                  status: "error",
-                  errorMessage: message,
-                  recoveryAttempts: (item.recoveryAttempts ?? 0) + 1,
-                }
-              : item,
-          ),
-        );
+        const message = humanizeConnectionError(rawMessage, {
+          isEnglish,
+          protocol: errorContext?.protocol,
+          host: errorContext?.host,
+          port: errorContext?.port,
+        });
+        if (terminalId !== null) {
+          setTerminals((prev) =>
+            prev.map((item) =>
+              item.id === terminalId
+                ? {
+                    ...item,
+                    terminalSessionId: undefined,
+                    status: "error",
+                    errorMessage: message,
+                    recoveryAttempts: (item.recoveryAttempts ?? 0) + 1,
+                  }
+                : item,
+            ),
+          );
+        }
         toast.error(message);
       } finally {
         if (!duplicate) {
@@ -475,10 +387,10 @@ export function useWorkspaceTerminals({
     [
       activeTerminal,
       connect,
+      confirm,
       ensureTerminal,
       fontSize,
       isEnglish,
-      lowPerfMode,
       outerContainerRef,
       outerLeftWidth,
       refreshTerminalWorkingDirectory,
@@ -486,24 +398,11 @@ export function useWorkspaceTerminals({
       setTerminals,
       t,
       terminals,
-      desktopFPS,
-      desktopQuality,
-      desktopColorDepth,
-      confirm,
-      openStandaloneVncWindow,
-      launcherTitle,
     ],
   );
 
   const disconnectWorkspaceSession = useCallback(
     async (terminal: TerminalTab) => {
-      if (isDesktopProtocol(terminal.protocol)) {
-        if (terminal.runtimeSessionId) {
-          ensureApiSuccess(await closeRuntimeSession(terminal.runtimeSessionId));
-        }
-        return;
-      }
-
       const terminalSessionId = getWorkspaceTerminalSessionId(terminal);
       if (terminalSessionId && isTerminalProtocol(terminal.protocol)) {
         await disconnect(terminalSessionId);
@@ -514,14 +413,6 @@ export function useWorkspaceTerminals({
 
   const reconnectWorkspaceSession = useCallback(
     async (terminal: TerminalTab) => {
-      if (isDesktopProtocol(terminal.protocol)) {
-        if (!terminal.runtimeSessionId) {
-        throw new Error(t("workspaceTerminals.desktopRuntimeNotReady"));
-        }
-        ensureApiSuccess(await reconnectRuntimeSession(terminal.runtimeSessionId));
-        return terminal.runtimeSessionId;
-      }
-
       const terminalSessionId = getWorkspaceTerminalSessionId(terminal);
       if (!terminalSessionId) {
         throw new Error(t("workspaceTerminals.shellSessionNotReady"));
@@ -544,12 +435,5 @@ export function useWorkspaceTerminals({
     setActiveTerminalId,
     setTerminals,
     terminals,
-    openStandaloneVncWindow,
   };
 }
-
-
-
-
-
-

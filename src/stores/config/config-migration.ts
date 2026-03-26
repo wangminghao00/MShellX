@@ -4,9 +4,6 @@ import {
   normalizeAIAssistantDefaultScope,
   normalizeAIAssistantSkills,
   normalizeAnimationPreset,
-  normalizeDesktopColorDepth,
-  normalizeDesktopFps,
-  normalizeDesktopQuality,
   normalizeFontSize,
   getThemeMatchedShellBackground,
   normalizeGridIntensityPreset,
@@ -52,24 +49,6 @@ const REMOVED_CONFIG_KEYS = new Set([
   "terminalHotkeyClear",
 ]);
 
-function normalizeVncAppPreferences(
-  value: unknown,
-): Record<string, string | number | boolean> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return {};
-  }
-  const next: Record<string, string | number | boolean> = {};
-  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
-    if (!key.trim()) {
-      continue;
-    }
-    if (typeof raw === "string" || typeof raw === "number" || typeof raw === "boolean") {
-      next[key] = raw;
-    }
-  }
-  return next;
-}
-
 export function migrateConfigState(persistedState: unknown, persistedVersion: number) {
   if (!persistedState || typeof persistedState !== "object") {
     return { config: DEFAULT_CONFIG };
@@ -77,7 +56,9 @@ export function migrateConfigState(persistedState: unknown, persistedVersion: nu
 
   const state = persistedState as PersistedConfigState;
   const restConfig = Object.fromEntries(
-    Object.entries(state.config ?? {}).filter(([key]) => !REMOVED_CONFIG_KEYS.has(key)),
+    Object.entries(state.config ?? {}).filter(
+      ([key]) => key in DEFAULT_CONFIG && !REMOVED_CONFIG_KEYS.has(key),
+    ),
   ) as Partial<AppConfig>;
   const rawTheme = state.config?.theme;
   const nextTheme = THEME_PRESETS.includes(rawTheme as ThemePreset)
@@ -132,10 +113,6 @@ export function migrateConfigState(persistedState: unknown, persistedVersion: nu
     typeof state.config?.lowPerfMode === "boolean"
       ? state.config.lowPerfMode
       : DEFAULT_CONFIG.lowPerfMode;
-  const nextDesktopFPS = normalizeDesktopFps(state.config?.desktopFPS);
-  const nextDesktopQuality = normalizeDesktopQuality(state.config?.desktopQuality);
-  const nextDesktopColorDepth = normalizeDesktopColorDepth(state.config?.desktopColorDepth);
-  const nextVncAppPreferences = normalizeVncAppPreferences(state.config?.vncAppPreferences);
   const nextAiAssistantEnabled =
     typeof state.config?.aiAssistantEnabled === "boolean"
       ? state.config.aiAssistantEnabled
@@ -183,10 +160,6 @@ export function migrateConfigState(persistedState: unknown, persistedVersion: nu
       defaultDownloadPath: nextDefaultDownloadPath,
       lowPerfMode: nextLowPerfMode,
       monitorRefreshInterval: nextMonitorRefreshInterval,
-      desktopFPS: nextDesktopFPS,
-      desktopQuality: nextDesktopQuality,
-      desktopColorDepth: nextDesktopColorDepth,
-      vncAppPreferences: nextVncAppPreferences,
       aiAssistantEnabled: nextAiAssistantEnabled,
       aiAssistantModel: nextAiAssistantModel,
       aiAssistantAgent: nextAiAssistantAgent,

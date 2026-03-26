@@ -1,6 +1,5 @@
 mod common;
 mod connections;
-mod desktop_sessions;
 mod monitoring;
 mod port_forwards;
 mod realtime;
@@ -12,7 +11,6 @@ mod terminal_sessions;
 mod workspace_windows;
 
 pub use self::connections::ConnectionsProxyService;
-pub use self::desktop_sessions::DesktopSessionsProxyService;
 pub use self::monitoring::MonitoringProxyService;
 pub use self::port_forwards::PortForwardsProxyService;
 pub use self::realtime::RealtimeProxyService;

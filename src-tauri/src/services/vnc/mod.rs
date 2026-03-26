@@ -18,9 +18,10 @@ use std::sync::RwLock as StdRwLock;
 use dashmap::DashMap;
 use tokio::sync::mpsc;
 
+use crate::infrastructure::desktop_realtime::DesktopRealtimeSessionHub;
 use crate::protocols::shared::desktop::{
     DesktopBandwidthMode, DesktopCursorMetadata, DesktopFrameRecordV2, DesktopSessionRegistry,
-    DesktopSupervisor, DesktopViewerRegistry, DesktopWorkerEnvelope,
+    DesktopSupervisor,
 };
 
 #[cfg(test)]
@@ -37,8 +38,8 @@ use self::transport::{connect_status_message, route_label};
 #[cfg(test)]
 use self::transport::{format_proxy_authority, socks5_reply_message};
 pub use self::trust_store::{
-    VncCustomCaCertificateRecord, VncTrustApprovalRecord, VncTrustObservation, VncTrustStore,
-    VncTrustTarget,
+    VncCustomCaCertificateRecord, VncTrustObservation, VncTrustStore, VncTrustTarget,
+    VncTrustedFingerprintRecord,
 };
 use crate::protocols::shared::desktop::DesktopPerformanceProfile;
 use crate::protocols::shared::desktop::VncPreferredEncoding;
@@ -88,7 +89,6 @@ enum VncInputEvent {
 struct VncSessionState {
     run_id: String,
     input_tx: mpsc::UnboundedSender<VncInputEvent>,
-    worker_tx: mpsc::UnboundedSender<DesktopWorkerEnvelope>,
     cursor_metadata: Arc<StdRwLock<Option<DesktopCursorMetadata>>>,
     cursor_shape_record: Arc<StdRwLock<Option<DesktopFrameRecordV2>>>,
 }
@@ -100,18 +100,18 @@ pub struct VncClient {
     runtime: Arc<DashMap<String, VncSessionState>>,
     trust: VncTrustStore,
     supervisor: DesktopSupervisor,
-    viewers: DesktopViewerRegistry,
+    viewers: DesktopRealtimeSessionHub,
 }
 
 impl VncClient {
-    pub fn new(trust: VncTrustStore) -> Self {
+    pub fn new(trust: VncTrustStore, viewers: DesktopRealtimeSessionHub) -> Self {
         Self {
             sessions: DesktopSessionRegistry::default(),
             requests: Arc::new(DashMap::new()),
             runtime: Arc::new(DashMap::new()),
             trust,
             supervisor: DesktopSupervisor::default(),
-            viewers: DesktopViewerRegistry::default(),
+            viewers,
         }
     }
 }

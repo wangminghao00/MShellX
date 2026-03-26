@@ -4,14 +4,13 @@ use std::net::{TcpStream, ToSocketAddrs};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
-use base64::Engine as _;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::json;
 
 use crate::api::response::{ApiData, ApiLocale, ApiResponse};
 use crate::errors::{AppError, Result};
-use crate::protocols::shared::desktop::{DesktopControlChannel, DesktopFrameChannel};
+use crate::host::configure_background_command;
 use crate::utils;
 
 use super::{read_manifest, DaemonClientMessage, DaemonManifest, DaemonPaths, DaemonServerMessage};
@@ -90,121 +89,6 @@ impl DaemonClient {
             json!({ "windowId": window_id }),
         )?;
         ensure_success(response)
-    }
-
-    pub fn attach_desktop_viewer(
-        &self,
-        locale: ApiLocale,
-        session_id: &str,
-        control_channel: DesktopControlChannel,
-        frame_channel: DesktopFrameChannel,
-    ) -> Result<()> {
-        let request_id = utils::generate_id();
-        let manifest = self.ensure_ready()?;
-        let started_at = Instant::now();
-        log::info!(
-            "[daemon-client-viewer] start request_id={} session_id={} locale={} addr={}",
-            request_id,
-            session_id,
-            locale.as_str(),
-            manifest.rpc_addr
-        );
-        let mut stream = connect_stream(&manifest.rpc_addr)?;
-        send_message(
-            &mut stream,
-            &DaemonClientMessage::AttachDesktopViewer {
-                token: manifest.auth_token.clone(),
-                locale,
-                session_id: session_id.to_string(),
-            },
-        )?;
-
-        let mut reader = BufReader::new(stream);
-        let mut line = String::new();
-        if reader.read_line(&mut line)? == 0 {
-            return Err(AppError::RpcTransport(
-                "Daemon closed desktop viewer stream before ready ack".to_string(),
-            ));
-        }
-        match serde_json::from_str::<DaemonServerMessage>(line.trim_end())
-            .map_err(|error| AppError::InvalidPayload(format!("desktop viewer ack: {error}")))? 
-        {
-            DaemonServerMessage::ViewerReady => log::info!("[daemon-client-viewer] finish request_id={} session_id={} duration_ms={} outcome=attached", request_id, session_id, started_at.elapsed().as_millis()),
-            DaemonServerMessage::ViewerClosed { reason } => {
-                let reason_text = reason.unwrap_or_else(|| "Desktop viewer attach rejected".to_string());
-                log::warn!("[daemon-client-viewer] finish request_id={} session_id={} duration_ms={} outcome=rejected message={}", request_id, session_id, started_at.elapsed().as_millis(), truncate_log_value(&reason_text));
-                return Err(AppError::RpcTransport(reason_text));
-            }
-            other => {
-                log::warn!("[daemon-client-viewer] finish request_id={} session_id={} duration_ms={} outcome=invalid-ack message={}", request_id, session_id, started_at.elapsed().as_millis(), truncate_log_value(&format!("{other:?}")));
-                return Err(AppError::InvalidPayload(format!("Unexpected desktop viewer ack: {other:?}")))
-            }
-        }
-
-        let client = self.clone();
-        let session_id = session_id.to_string();
-        std::thread::spawn(move || {
-            let mut reader = reader;
-            loop {
-                let mut line = String::new();
-                match reader.read_line(&mut line) {
-                    Ok(0) => {
-                        log::debug!(
-                            "[daemon-client-viewer] stream-closed request_id={} session_id={}",
-                            request_id,
-                            session_id
-                        );
-                        break;
-                    }
-                    Ok(_) => {
-                        let message =
-                            match serde_json::from_str::<DaemonServerMessage>(line.trim_end()) {
-                                Ok(message) => message,
-                                Err(error) => {
-                                    log::warn!(
-                                        "Parse desktop viewer stream message failed: {}",
-                                        error
-                                    );
-                                    break;
-                                }
-                            };
-                        let forward_result = match message {
-                            DaemonServerMessage::ViewerControl { event } => {
-                                control_channel.send(event)
-                            }
-                            DaemonServerMessage::ViewerFrame { payload_base64 } => {
-                                base64::engine::general_purpose::STANDARD
-                                    .decode(payload_base64.as_bytes())
-                                    .map_err(|error| {
-                                        AppError::InvalidPayload(format!(
-                                            "desktop frame payload: {error}"
-                                        ))
-                                    })
-                                    .and_then(|bytes| frame_channel.send(bytes))
-                            }
-                            DaemonServerMessage::ViewerClosed { .. } => break,
-                            DaemonServerMessage::ViewerReady
-                            | DaemonServerMessage::InvokeResult { .. } => Ok(()),
-                        };
-                        if let Err(error) = forward_result {
-                            log::warn!("Forward desktop viewer payload failed: {}", error);
-                            break;
-                        }
-                    }
-                    Err(error) => {
-                        log::warn!("Read desktop viewer stream failed: {}", error);
-                        break;
-                    }
-                }
-            }
-            let _ = client.invoke::<(), _>(
-                locale,
-                "desktop_sessions_detach_viewer",
-                json!({ "request": { "sessionId": session_id } }),
-            );
-        });
-
-        Ok(())
     }
 
     fn ensure_ready(&self) -> Result<DaemonManifest> {
@@ -303,15 +187,13 @@ impl DaemonClient {
                 );
                 map_response(response)
             }
-            other => Err(AppError::InvalidPayload(format!(
-                "Unexpected daemon RPC response: {other:?}"
-            ))),
         }
     }
 
     fn spawn_or_wait_for_daemon(&self) -> Result<DaemonManifest> {
         let start = Instant::now();
         let mut lock_guard = None;
+        let mut spawned_child = None;
         let my_pid = std::process::id();
 
         log::debug!(
@@ -324,7 +206,7 @@ impl DaemonClient {
                 log::debug!("[daemon-client] found manifest pid={}", manifest.pid);
                 if self.ping_manifest(&manifest).is_ok() {
                     log::info!("[daemon-client] ping succeeded, daemon is ready");
-                    drop(lock_guard.take());
+                    release_startup_lock(&self.paths, &mut lock_guard);
                     return Ok(manifest);
                 }
                 // Only remove the stale manifest if the process is confirmed dead.
@@ -351,21 +233,44 @@ impl DaemonClient {
                         log::debug!("[daemon-client] double-check manifest after lock");
                         if self.ping_manifest(&manifest).is_ok() {
                             log::info!("[daemon-client] double-check ping succeeded, using existing daemon");
-                            drop(lock_guard.take());
+                            release_startup_lock(&self.paths, &mut lock_guard);
                             return Ok(manifest);
                         }
                     }
                     log::info!("[daemon-client] spawning backend daemon");
-                    self.spawn_daemon_process()?;
+                    spawned_child = Some(self.spawn_daemon_process()?);
                     log::info!("[daemon-client] backend daemon spawn requested");
                 } else {
                     log::debug!("[daemon-client] waiting for startup lock");
                 }
             }
 
+            if let Some(child) = spawned_child.as_mut() {
+                match child.try_wait() {
+                    Ok(Some(status)) => {
+                        log::warn!(
+                            "[daemon-client] backend daemon exited during startup status={}",
+                            status
+                        );
+                        release_startup_lock(&self.paths, &mut lock_guard);
+                        let _ = std::fs::remove_file(&self.paths.manifest_path);
+                        return Err(AppError::RpcTransport(format!(
+                            "Backend daemon exited during startup: {status}"
+                        )));
+                    }
+                    Ok(None) => {}
+                    Err(error) => {
+                        log::warn!(
+                            "[daemon-client] failed to query backend daemon status: {}",
+                            error
+                        );
+                    }
+                }
+            }
+
             if start.elapsed() >= STARTUP_TIMEOUT {
                 log::warn!("[daemon-client] timeout waiting for backend daemon startup");
-                let _ = std::fs::remove_file(&self.paths.lock_path);
+                release_startup_lock(&self.paths, &mut lock_guard);
                 return Err(AppError::RpcTransport(
                     "Timed out waiting for backend daemon to start".to_string(),
                 ));
@@ -375,7 +280,7 @@ impl DaemonClient {
         }
     }
 
-    fn spawn_daemon_process(&self) -> Result<()> {
+    fn spawn_daemon_process(&self) -> Result<std::process::Child> {
         let exe = std::env::current_exe()?;
         let my_pid = std::process::id();
         log::info!(
@@ -384,6 +289,7 @@ impl DaemonClient {
             exe.display()
         );
         let mut command = std::process::Command::new(exe);
+        configure_background_command(&mut command);
         command.arg("--backend-daemon");
         command.stdin(Stdio::null());
         if cfg!(debug_assertions) {
@@ -398,8 +304,13 @@ impl DaemonClient {
             AppError::RpcTransport(format!("Spawn backend daemon failed: {error}"))
         })?;
         log::info!("[daemon-client] spawned backend daemon pid={}", child.id());
-        Ok(())
+        Ok(child)
     }
+}
+
+fn release_startup_lock(paths: &DaemonPaths, lock_guard: &mut Option<std::fs::File>) {
+    drop(lock_guard.take());
+    let _ = std::fs::remove_file(&paths.lock_path);
 }
 
 fn ensure_success<T>(response: ApiResponse<T>) -> Result<()> {

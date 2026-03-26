@@ -3,11 +3,10 @@ use std::sync::Arc;
 use serde_json::json;
 
 use crate::api::response::{ApiLocale, ApiResponse};
-use crate::application::{OpenSessionRequest, RuntimeDesktopPreferences};
+use crate::application::OpenSessionRequest;
 use crate::core::runtime_session::RuntimeSessionDescriptor;
 use crate::daemon::DaemonClient;
 use crate::errors::Result;
-use crate::types::{StartupVncViewerCliLaunchResultDto, StartupVncViewerCliRequestDto};
 
 use super::common::invoke;
 
@@ -25,7 +24,6 @@ impl RuntimeSessionsProxyService {
         &self,
         locale: ApiLocale,
         connection_id: &str,
-        desktop_preferences: Option<RuntimeDesktopPreferences>,
     ) -> Result<ApiResponse<RuntimeSessionDescriptor>> {
         invoke(
             &self.client,
@@ -33,7 +31,6 @@ impl RuntimeSessionsProxyService {
             "runtime_sessions_open_connection",
             json!({
                 "connectionId": connection_id,
-                "desktopPreferences": desktop_preferences,
             }),
         )
     }
@@ -88,29 +85,5 @@ impl RuntimeSessionsProxyService {
 
     pub fn list(&self, locale: ApiLocale) -> Result<ApiResponse<Vec<RuntimeSessionDescriptor>>> {
         invoke(&self.client, locale, "runtime_sessions_list", json!({}))
-    }
-
-    pub fn peek_startup_vnc_cli_request(
-        &self,
-        locale: ApiLocale,
-    ) -> Result<ApiResponse<Option<StartupVncViewerCliRequestDto>>> {
-        invoke(
-            &self.client,
-            locale,
-            "runtime_sessions_peek_startup_vnc_cli_request",
-            json!({}),
-        )
-    }
-
-    pub async fn launch_startup_vnc_cli_request(
-        &self,
-        locale: ApiLocale,
-    ) -> Result<ApiResponse<Option<StartupVncViewerCliLaunchResultDto>>> {
-        invoke(
-            &self.client,
-            locale,
-            "runtime_sessions_launch_startup_vnc_cli_request",
-            json!({}),
-        )
     }
 }

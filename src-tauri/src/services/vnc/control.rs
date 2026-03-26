@@ -6,10 +6,10 @@ mod control_viewer;
 use tauri::AppHandle;
 
 use crate::errors::{AppError, Result};
+use crate::infrastructure::desktop_realtime::DesktopRealtimeSender;
 use crate::protocols::shared::desktop::{
-    DesktopBandwidthMode, DesktopControlChannel, DesktopEventData, DesktopEventPublisher,
-    DesktopFrameChannel, DesktopPerformanceProfile, DesktopProtocol, DesktopViewerControlEventV2,
-    DesktopWorkerEnvelope, DesktopWorkerEnvelopeKind,
+    DesktopBandwidthMode, DesktopEventData, DesktopEventPublisher, DesktopPerformanceProfile,
+    DesktopProtocol, DesktopViewerControlEventV2,
 };
 
 use self::control_profile::apply_profile_to_vnc_request;
@@ -19,15 +19,13 @@ impl VncClient {
     pub async fn attach_viewer(
         &self,
         session_id: &str,
-        control_channel: DesktopControlChannel,
-        frame_channel: DesktopFrameChannel,
+        sender: DesktopRealtimeSender,
     ) -> Result<()> {
         let session = self.sessions.get(session_id)?;
         self.viewers.attach(
             session_id.to_string(),
             session.clone(),
-            control_channel,
-            frame_channel,
+            sender,
         );
         session.update_viewer_attached(true).await;
         let snapshot = session.snapshot().await;
@@ -35,11 +33,6 @@ impl VncClient {
             session_id,
             DesktopViewerControlEventV2::snapshot(snapshot.clone()),
         )?;
-        let _ = self.send_worker_envelope(
-            session_id,
-            DesktopWorkerEnvelope::new(DesktopWorkerEnvelopeKind::AttachViewer, session_id)
-                .with_message("viewer attached"),
-        );
         if let Some(state) = self.runtime.get(session_id) {
             let _ = state.input_tx.send(VncInputEvent::Refresh { full: true });
             if let Some(cursor) = state
@@ -68,11 +61,6 @@ impl VncClient {
     pub async fn detach_viewer(&self, session_id: &str) -> Result<()> {
         let session = self.sessions.get(session_id)?;
         session.update_viewer_attached(false).await;
-        let _ = self.send_worker_envelope(
-            session_id,
-            DesktopWorkerEnvelope::new(DesktopWorkerEnvelopeKind::DetachViewer, session_id)
-                .with_message("viewer detached"),
-        );
         self.viewers.detach(session_id);
         Ok(())
     }
@@ -124,11 +112,6 @@ impl VncClient {
                 Some(format!("Desktop profile set to {}", profile.label())),
             )
             .await;
-        let _ = self.send_worker_envelope(
-            session_id,
-            DesktopWorkerEnvelope::new(DesktopWorkerEnvelopeKind::SetProfile, session_id)
-                .with_message(format!("profile={}", profile.label())),
-        );
         Ok(())
     }
 

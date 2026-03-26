@@ -4,13 +4,13 @@ import { taskPageLocaleOverrides } from "./overrides/taskPage";
 import { taskDetailsLocaleOverrides } from "./overrides/taskDetails";
 import { connectionPageLocaleOverrides } from "./overrides/connectionPage";
 import { workspaceLocaleOverrides } from "./overrides/workspace";
-import { workspaceDesktopLocaleOverrides } from "./overrides/workspaceDesktop";
+import { desktopSessionLocaleOverrides } from "./overrides/desktopSession";
 import { workspaceFilesLocaleOverrides } from "./overrides/workspaceFiles";
 import { workspaceForwardLocaleOverrides } from "./overrides/workspaceForward";
 import { workspaceSessionToolsLocaleOverrides } from "./overrides/workspaceSessionTools";
 import { workspaceSpeedTestLocaleOverrides } from "./overrides/workspaceSpeedTest";
-import { workspaceDesktopViewLocaleOverrides } from "./overrides/workspaceDesktopView";
-import { workspaceDesktopSidebarLocaleOverrides } from "./overrides/workspaceDesktopSidebar";
+import { desktopSessionViewLocaleOverrides } from "./overrides/desktopSessionView";
+import { desktopSessionSidebarLocaleOverrides } from "./overrides/desktopSessionSidebar";
 import { workspaceRightPanelLocaleOverrides } from "./overrides/workspaceRightPanel";
 import { workspaceScriptsLocaleOverrides } from "./overrides/workspaceScripts";
 import { workspaceTerminalsLocaleOverrides } from "./overrides/workspaceTerminals";
@@ -35,13 +35,13 @@ export const localeOverrides = {
     ...taskDetailsLocaleOverrides["en-US"],
     ...connectionPageLocaleOverrides["en-US"],
     ...workspaceLocaleOverrides["en-US"],
-    ...workspaceDesktopLocaleOverrides["en-US"],
+    ...desktopSessionLocaleOverrides["en-US"],
     ...workspaceFilesLocaleOverrides["en-US"],
     ...workspaceForwardLocaleOverrides["en-US"],
     ...workspaceSessionToolsLocaleOverrides["en-US"],
     ...workspaceSpeedTestLocaleOverrides["en-US"],
-    ...workspaceDesktopViewLocaleOverrides["en-US"],
-    ...workspaceDesktopSidebarLocaleOverrides["en-US"],
+    ...desktopSessionViewLocaleOverrides["en-US"],
+    ...desktopSessionSidebarLocaleOverrides["en-US"],
     ...workspaceRightPanelLocaleOverrides["en-US"],
     ...workspaceScriptsLocaleOverrides["en-US"],
     ...workspaceTerminalsLocaleOverrides["en-US"],
@@ -65,13 +65,13 @@ export const localeOverrides = {
     ...taskDetailsLocaleOverrides["zh-CN"],
     ...connectionPageLocaleOverrides["zh-CN"],
     ...workspaceLocaleOverrides["zh-CN"],
-    ...workspaceDesktopLocaleOverrides["zh-CN"],
+    ...desktopSessionLocaleOverrides["zh-CN"],
     ...workspaceFilesLocaleOverrides["zh-CN"],
     ...workspaceForwardLocaleOverrides["zh-CN"],
     ...workspaceSessionToolsLocaleOverrides["zh-CN"],
     ...workspaceSpeedTestLocaleOverrides["zh-CN"],
-    ...workspaceDesktopViewLocaleOverrides["zh-CN"],
-    ...workspaceDesktopSidebarLocaleOverrides["zh-CN"],
+    ...desktopSessionViewLocaleOverrides["zh-CN"],
+    ...desktopSessionSidebarLocaleOverrides["zh-CN"],
     ...workspaceRightPanelLocaleOverrides["zh-CN"],
     ...workspaceScriptsLocaleOverrides["zh-CN"],
     ...workspaceTerminalsLocaleOverrides["zh-CN"],
@@ -95,13 +95,13 @@ export const localeOverrides = {
     ...taskDetailsLocaleOverrides["zh-TW"],
     ...connectionPageLocaleOverrides["zh-TW"],
     ...workspaceLocaleOverrides["zh-TW"],
-    ...workspaceDesktopLocaleOverrides["zh-TW"],
+    ...desktopSessionLocaleOverrides["zh-TW"],
     ...workspaceFilesLocaleOverrides["zh-TW"],
     ...workspaceForwardLocaleOverrides["zh-TW"],
     ...workspaceSessionToolsLocaleOverrides["zh-TW"],
     ...workspaceSpeedTestLocaleOverrides["zh-TW"],
-    ...workspaceDesktopViewLocaleOverrides["zh-TW"],
-    ...workspaceDesktopSidebarLocaleOverrides["zh-TW"],
+    ...desktopSessionViewLocaleOverrides["zh-TW"],
+    ...desktopSessionSidebarLocaleOverrides["zh-TW"],
     ...workspaceRightPanelLocaleOverrides["zh-TW"],
     ...workspaceScriptsLocaleOverrides["zh-TW"],
     ...workspaceTerminalsLocaleOverrides["zh-TW"],

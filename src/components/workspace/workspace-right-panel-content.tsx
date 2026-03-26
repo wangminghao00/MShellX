@@ -7,15 +7,8 @@ import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
 import { Button } from "@components/ui/button";
 import { TerminalView, type TerminalHandle } from "@components/terminal/terminal-view";
 import { cn } from "@utils/cn";
-import {
-  isDesktopProtocol,
-  isTerminalProtocol,
-} from "@models/workspace/workspace-protocols";
-import {
-  getWorkspaceRuntimeSessionId,
-  getWorkspaceTerminalSessionId,
-} from "@models/workspace/workspace-session";
-import { WorkspaceDesktopView } from "./workspace-desktop-view";
+import { isTerminalProtocol } from "@models/workspace/workspace-protocols";
+import { getWorkspaceTerminalSessionId } from "@models/workspace/workspace-session";
 import { WorkspaceFilePanel } from "./workspace-file-panel";
 import { WorkspaceHomeCard } from "./workspace-home-card";
 import type {
@@ -165,7 +158,6 @@ export function WorkspaceRightPanelContent({
     isOpen: false,
   };
   const activeTerminalSessionId = getWorkspaceTerminalSessionId(activeTerminal);
-  const activeRuntimeSessionId = getWorkspaceRuntimeSessionId(activeTerminal);
 
   return (
     <div
@@ -313,21 +305,6 @@ export function WorkspaceRightPanelContent({
                     </div>
                   ) : null}
 
-                  {active &&
-                  activeTerminal &&
-                  isDesktopProtocol(activeTerminal.protocol) &&
-                  activeRuntimeSessionId ? (
-                    <div className="absolute inset-0 z-10">
-                      <WorkspaceDesktopView
-                        sessionId={activeRuntimeSessionId}
-                        protocol={activeTerminal.protocol}
-                        isEnglish={isEnglish}
-                        onReconnect={onReconnectActive}
-                        onDisconnect={onDisconnectActive}
-                      />
-                    </div>
-                  ) : null}
-
                   {activeTerminal?.transferState === "transferring" ? (
                     <div className="flex h-full items-center justify-center px-4 py-3">
                       <div className="ws-card-surface flex max-w-md flex-col gap-3 rounded-none px-6 py-6 text-center">
@@ -344,12 +321,8 @@ export function WorkspaceRightPanelContent({
                   {activeTerminal &&
                   activeTerminal.transferState !== "transferring" &&
                   !activeTabIsLauncher &&
-                  !(
-                    (isTerminalProtocol(activeTerminal.protocol) &&
-                      getWorkspaceTerminalSessionId(activeTerminal)) ||
-                    (isDesktopProtocol(activeTerminal.protocol) &&
-                      getWorkspaceRuntimeSessionId(activeTerminal))
-                  ) ? (
+                  !(isTerminalProtocol(activeTerminal.protocol) &&
+                    getWorkspaceTerminalSessionId(activeTerminal)) ? (
                     <div className="flex h-full items-center justify-center px-4 py-3">
                       <div className="ws-card-surface flex max-w-md flex-col gap-3 rounded-none px-6 py-6 text-center">
                         <div className="text-sm font-medium text-[var(--theme-text-primary)]">

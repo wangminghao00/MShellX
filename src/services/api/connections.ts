@@ -115,25 +115,27 @@ function draftToProfile(draft: ConnectionConfigDraft, nodeId = ""): ConnectionPr
       case "vnc":
         return {
           protocol: "vnc",
-          schemaVersion: draft.vncSchemaVersion,
           labels: draft.vncLabels,
-          viewOnly: draft.vncViewOnly,
-          sharedSession: draft.vncSharedSession,
-          fullscreen: draft.vncFullscreen,
-          mapClipboard: draft.vncMapClipboard,
-          pictureQuality: draft.vncPictureQuality,
+          authMode: draft.vncAuthMode,
+          securityPolicy: draft.vncSecurityPolicy,
+          launchWindowMode: draft.vncLaunchWindowMode,
           scalingMode: draft.vncScalingMode,
+          scalePercent: draft.vncScalePercent,
           preserveAspectRatio: draft.vncPreserveAspectRatio,
           keyPassthrough: draft.vncKeyPassthrough,
+          cursorMode: draft.vncCursorMode,
+          sessionPreset: draft.vncSessionPreset,
+          targetFps: draft.vncTargetFps,
+          bandwidthMode: draft.vncBandwidthMode,
+          bandwidthLimitKib: draft.vncBandwidthLimitKib,
           preferredEncoding: draft.vncPreferredEncoding,
           colorLevel: draft.vncColorLevel,
           compressionLevel: draft.vncCompressionLevel,
           qualityLevel: draft.vncQualityLevel,
-          cursorMode: draft.vncCursorMode,
-          authMode: draft.vncAuthMode,
-          encryptionPolicy: draft.vncEncryptionPolicy,
+          viewOnly: draft.vncViewOnly,
+          sharedSession: draft.vncSharedSession,
+          mapClipboard: draft.vncMapClipboard,
           tlsServerName: draft.vncTlsServerName,
-          advancedOptions: draft.vncAdvancedOptions,
         };
       case "telnet":
         return { protocol: "telnet" };
@@ -179,7 +181,14 @@ function draftToProfile(draft: ConnectionConfigDraft, nodeId = ""): ConnectionPr
     },
     security: {
       strictRemoteIdentity: draft.sshStrictHostKey,
-      tlsMode: draft.vncTlsMode,
+      tlsMode:
+        draft.protocol === "vnc"
+          ? draft.vncSecurityPolicy === "requireX509"
+            ? "require"
+            : draft.vncSecurityPolicy === "preferUnencrypted"
+              ? "off"
+              : "auto"
+          : "auto",
       tlsServerName: draft.vncTlsServerName,
     },
     terminal: {

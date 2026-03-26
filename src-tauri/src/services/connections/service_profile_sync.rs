@@ -113,7 +113,11 @@ impl ConnectionService {
                 params![
                     profile_id,
                     bool_to_int(config.ssh_strict_host_key),
-                    config.vnc_tls_mode,
+                    if matches!(config.protocol, ConnectionProtocol::Vnc) {
+                        vnc_tls_mode_from_security_policy(&config.vnc_security_policy)
+                    } else {
+                        "auto"
+                    },
                     config.vnc_tls_server_name
                 ],
             )?;
@@ -260,38 +264,39 @@ impl ConnectionService {
                 ConnectionProtocol::Vnc => {
                     let vnc_labels_json = serde_json::to_string(&config.vnc_labels)
                         .unwrap_or_else(|_| "[]".to_string());
-                    let vnc_advanced_options_json =
-                        serde_json::to_string(&config.vnc_advanced_options)
-                            .unwrap_or_else(|_| "{}".to_string());
                     db::tx_execute(
                         tx,
                         "INSERT INTO profile_vnc_ext (
-                            profile_id, schema_version, labels_json, view_only, shared_session, fullscreen,
-                            map_clipboard, picture_quality, scaling_mode, preserve_aspect_ratio, key_passthrough,
-                            preferred_encoding, color_level, compression_level, quality_level, cursor_mode,
-                            auth_mode, encryption_policy, tls_server_name, advanced_options_json
-                         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)",
+                            profile_id, labels_json, auth_mode, security_policy, launch_window_mode,
+                            scaling_mode, scale_percent, preserve_aspect_ratio, key_passthrough,
+                            cursor_mode, session_preset, target_fps, bandwidth_mode,
+                            bandwidth_limit_kib, preferred_encoding, color_level,
+                            compression_level, quality_level, view_only, shared_session,
+                            map_clipboard, tls_server_name
+                         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)",
                         params![
                             profile_id,
-                            config.vnc_schema_version,
                             vnc_labels_json,
-                            bool_to_int(config.vnc_view_only),
-                            bool_to_int(config.vnc_shared_session),
-                            bool_to_int(config.vnc_fullscreen),
-                            bool_to_int(config.vnc_map_clipboard),
-                            config.vnc_picture_quality,
+                            config.vnc_auth_mode,
+                            config.vnc_security_policy,
+                            config.vnc_launch_window_mode,
                             config.vnc_scaling_mode,
+                            config.vnc_scale_percent,
                             bool_to_int(config.vnc_preserve_aspect_ratio),
                             bool_to_int(config.vnc_key_passthrough),
+                            config.vnc_cursor_mode,
+                            config.vnc_session_preset,
+                            config.vnc_target_fps,
+                            config.vnc_bandwidth_mode,
+                            config.vnc_bandwidth_limit_kib,
                             config.vnc_preferred_encoding,
                             config.vnc_color_level,
                             config.vnc_compression_level,
                             config.vnc_quality_level,
-                            config.vnc_cursor_mode,
-                            config.vnc_auth_mode,
-                            config.vnc_encryption_policy,
+                            bool_to_int(config.vnc_view_only),
+                            bool_to_int(config.vnc_shared_session),
+                            bool_to_int(config.vnc_map_clipboard),
                             config.vnc_tls_server_name,
-                            vnc_advanced_options_json
                         ],
                     )?;
                 }
@@ -339,5 +344,13 @@ fn protocol_to_str(protocol: ConnectionProtocol) -> &'static str {
         ConnectionProtocol::Serial => "serial",
         ConnectionProtocol::Rdp => "rdp",
         ConnectionProtocol::Vnc => "vnc",
+    }
+}
+
+fn vnc_tls_mode_from_security_policy(policy: &str) -> &'static str {
+    match policy {
+        "requireEncrypted" | "requireX509" => "require",
+        "preferUnencrypted" => "off",
+        _ => "auto",
     }
 }

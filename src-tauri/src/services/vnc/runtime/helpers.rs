@@ -2,10 +2,11 @@ use std::sync::Arc;
 
 use dashmap::DashMap;
 
+use crate::infrastructure::desktop_realtime::DesktopRealtimeSessionHub;
 use crate::protocols::shared::desktop::{
     DesktopConnectionState, DesktopEventData, DesktopEventPublisher, DesktopProtocol,
     DesktopSecurityMetadata, DesktopSessionHandle, DesktopSupervisor, DesktopSupervisorLease,
-    DesktopViewerControlEventV2, DesktopViewerRegistry,
+    DesktopViewerControlEventV2,
 };
 use crate::services::vnc::VncTrustObservation;
 
@@ -17,8 +18,13 @@ pub(crate) fn security_from_observation(
     security_label: &str,
     observation: &VncTrustObservation,
 ) -> DesktopSecurityMetadata {
+    let rsa_aes = observation.validation.starts_with("rsa-aes");
     DesktopSecurityMetadata {
-        transport: "tls-handshake".to_string(),
+        transport: if rsa_aes {
+            "rsa-aes-handshake".to_string()
+        } else {
+            "tls-handshake".to_string()
+        },
         security_label: security_label.to_string(),
         tls_mode: Some(request.encryption_policy.label().to_string()),
         tls_active: false,
@@ -54,7 +60,7 @@ pub(crate) fn stalled_session_message(stall_timeout: std::time::Duration) -> Str
 
 pub(super) async fn handle_runtime_error(
     publisher: &DesktopEventPublisher,
-    viewers: &DesktopViewerRegistry,
+    viewers: &DesktopRealtimeSessionHub,
     supervisor: &DesktopSupervisor,
     lease: &DesktopSupervisorLease,
     session: &DesktopSessionHandle,
@@ -101,4 +107,80 @@ pub(super) fn is_active_runtime(
         .get(session_id)
         .map(|entry| entry.run_id == run_id)
         .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::security_from_observation;
+    use crate::protocols::shared::desktop::{
+        DesktopBandwidthMode, DesktopConnectionRequest, DesktopPerformanceProfile,
+        VncAuthMode, VncColorLevel, VncCursorMode, VncEncryptionPolicy, VncPreferredEncoding,
+    };
+    use crate::services::vnc::{VncSessionRequest, VncTrustObservation};
+    use crate::services::vnc::config::VncRuntimePolicy;
+
+    fn sample_request() -> VncSessionRequest {
+        VncSessionRequest {
+            connection: DesktopConnectionRequest {
+                host: "10.0.0.9".to_string(),
+                port: 5901,
+                username: Some("demo".to_string()),
+                password: Some("secret".to_string()),
+                proxy: None,
+                width: 1280,
+                height: 720,
+                fullscreen: false,
+                target_fps: 30,
+                bandwidth_mode: DesktopBandwidthMode::Auto,
+                bandwidth_limit_kib: 0,
+                profile: DesktopPerformanceProfile::WanBalanced,
+                clipboard: true,
+                local_drive_mapping: false,
+                smart_acceleration: false,
+                transport_priority: vec!["tcp".to_string()],
+                quic_enabled: false,
+                nat_mode: "off".to_string(),
+                stun_servers: Vec::new(),
+                turn_servers: Vec::new(),
+                relay_endpoint: None,
+                relay_token: None,
+            },
+            view_only: false,
+            shared_session: true,
+            preferred_encoding: VncPreferredEncoding::Auto,
+            color_level: VncColorLevel::Full,
+            compression_level: 6,
+            quality_level: 6,
+            cursor_mode: VncCursorMode::Remote,
+            auth_mode: VncAuthMode::Auto,
+            encryption_policy: VncEncryptionPolicy::ServerChoice,
+            tls_server_name: None,
+            proxy: None,
+            policy: VncRuntimePolicy::default(),
+        }
+    }
+
+    #[test]
+    fn security_from_observation_marks_rsa_aes_transport() {
+        let metadata = security_from_observation(
+            &sample_request(),
+            "VNC security handshake failed",
+            &VncTrustObservation {
+                host: "10.0.0.9".to_string(),
+                port: 5901,
+                server_name: None,
+                fingerprint_sha256: "AA:BB".to_string(),
+                peer_certificate_count: 1,
+                validation: "rsa-aes-server-key-unapproved".to_string(),
+                message: Some("approve required".to_string()),
+                observed_at: 1,
+            },
+        );
+
+        assert_eq!(metadata.transport, "rsa-aes-handshake");
+        assert_eq!(
+            metadata.peer_certificate_fingerprint_sha256.as_deref(),
+            Some("AA:BB")
+        );
+    }
 }

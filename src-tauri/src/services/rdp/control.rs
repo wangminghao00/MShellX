@@ -1,12 +1,13 @@
 use tauri::AppHandle;
 
 use crate::errors::{AppError, Result};
+use crate::infrastructure::desktop_realtime::DesktopRealtimeSender;
 use crate::protocols::shared::desktop::{
-    DesktopBandwidthMode, DesktopControlChannel, DesktopEventData, DesktopEventPublisher,
-    DesktopFrameChannel, DesktopPerformanceProfile, DesktopProtocol, DesktopViewerControlEventV2,
-    DesktopWorkerEnvelope, DesktopWorkerEnvelopeKind, DesktopWorkerSessionConfig,
+    DesktopBandwidthMode, DesktopEventData, DesktopEventPublisher, DesktopPerformanceProfile,
+    DesktopProtocol, DesktopViewerControlEventV2,
 };
 
+use super::local_runtime::RdpLocalRuntimeCommand;
 use super::runtime::RdpInputEvent;
 use super::RdpClient;
 
@@ -14,31 +15,20 @@ impl RdpClient {
     pub async fn attach_viewer(
         &self,
         session_id: &str,
-        control_channel: DesktopControlChannel,
-        frame_channel: DesktopFrameChannel,
+        sender: DesktopRealtimeSender,
     ) -> Result<()> {
         let session = self.sessions.get(session_id)?;
         self.viewers.attach(
             session_id.to_string(),
             session.clone(),
-            control_channel,
-            frame_channel,
+            sender,
         );
         session.update_viewer_attached(true).await;
         let snapshot = session.snapshot().await;
         self.viewers
             .send_control(session_id, DesktopViewerControlEventV2::snapshot(snapshot))?;
-        let _ = self.send_worker_envelope(
-            session_id,
-            DesktopWorkerEnvelope::new(DesktopWorkerEnvelopeKind::AttachViewer, session_id)
-                .with_message("viewer attached"),
-        );
         if self.runtime.get(session_id).is_some() {
-            let _ = self.send_worker_envelope(
-                session_id,
-                DesktopWorkerEnvelope::new(DesktopWorkerEnvelopeKind::Refresh, session_id)
-                    .with_message("viewer refresh"),
-            );
+            let _ = self.send_runtime_command(session_id, RdpLocalRuntimeCommand::Refresh);
         }
         Ok(())
     }
@@ -46,11 +36,6 @@ impl RdpClient {
     pub async fn detach_viewer(&self, session_id: &str) -> Result<()> {
         let session = self.sessions.get(session_id)?;
         session.update_viewer_attached(false).await;
-        let _ = self.send_worker_envelope(
-            session_id,
-            DesktopWorkerEnvelope::new(DesktopWorkerEnvelopeKind::DetachViewer, session_id)
-                .with_message("viewer detached"),
-        );
         self.viewers.detach(session_id);
         Ok(())
     }
@@ -78,18 +63,12 @@ impl RdpClient {
                 Some(format!("Desktop profile set to {}", profile.label())),
             )
             .await;
-        let _ = self.send_worker_envelope(
-            session_id,
-            DesktopWorkerEnvelope::new(DesktopWorkerEnvelopeKind::SetProfile, session_id)
-                .with_message(format!("profile={}", profile.label())),
-        );
         if self.runtime.get(session_id).is_some() {
-            let _ = self.send_worker_session_config(session_id, &request);
-            let _ = self.send_worker_envelope(
+            let _ = self.send_runtime_command(
                 session_id,
-                DesktopWorkerEnvelope::new(DesktopWorkerEnvelopeKind::Refresh, session_id)
-                    .with_message("profile refresh"),
+                RdpLocalRuntimeCommand::UpdateRequest(request.clone()),
             );
+            let _ = self.send_runtime_command(session_id, RdpLocalRuntimeCommand::Refresh);
         }
         Ok(())
     }
@@ -140,7 +119,7 @@ impl RdpClient {
             .send_control(session_id, DesktopViewerControlEventV2::metrics(snapshot))
     }
 
-    pub(crate) async fn push_viewer_worker_state(
+    pub(crate) async fn push_viewer_runtime_state(
         &self,
         session_id: &str,
         message: Option<String>,
@@ -152,48 +131,19 @@ impl RdpClient {
         )
     }
 
-    pub(crate) fn send_worker_envelope(
+    pub(crate) fn send_runtime_command(
         &self,
         session_id: &str,
-        envelope: DesktopWorkerEnvelope,
+        command: RdpLocalRuntimeCommand,
     ) -> Result<()> {
         let state = self
             .runtime
             .get(session_id)
             .ok_or_else(|| AppError::SessionNotFound(session_id.to_string()))?;
         state
-            .worker_tx
-            .send(envelope)
-            .map_err(|_| AppError::Other("RDP worker control channel closed".to_string()))
-    }
-
-    fn send_worker_session_config(
-        &self,
-        session_id: &str,
-        request: &crate::protocols::shared::desktop::DesktopConnectionRequest,
-    ) -> Result<()> {
-        if self.runtime.get(session_id).is_none() {
-            return Ok(());
-        }
-        let payload = DesktopWorkerSessionConfig {
-            width: request.width.max(1),
-            height: request.height.max(1),
-            target_fps: request.target_fps.max(1),
-            host: None,
-            port: None,
-            username: None,
-            password: None,
-            proxy: request.proxy.clone(),
-            clipboard: None,
-        };
-        let envelope =
-            DesktopWorkerEnvelope::new(DesktopWorkerEnvelopeKind::ConfigureSession, session_id)
-                .with_message("session-config update")
-                .with_payload(&payload)
-                .map_err(|error| {
-                    AppError::Other(format!("RDP worker config encode failed: {error:?}"))
-                })?;
-        self.send_worker_envelope(session_id, envelope)
+            .runtime_tx
+            .send(command)
+            .map_err(|_| AppError::Other("RDP runtime command channel closed".to_string()))
     }
 
     pub async fn send_pointer(
@@ -283,12 +233,11 @@ impl RdpClient {
         let session = self.sessions.get(session_id)?;
         session.update_dimensions(width, height).await;
         if self.runtime.get(session_id).is_some() {
-            let _ = self.send_worker_session_config(session_id, &request);
-            let _ = self.send_worker_envelope(
+            let _ = self.send_runtime_command(
                 session_id,
-                DesktopWorkerEnvelope::new(DesktopWorkerEnvelopeKind::Refresh, session_id)
-                    .with_message("resize refresh"),
+                RdpLocalRuntimeCommand::UpdateRequest(request.clone()),
             );
+            let _ = self.send_runtime_command(session_id, RdpLocalRuntimeCommand::Refresh);
         } else {
             session.mark_deferred_control().await;
         }
@@ -318,11 +267,7 @@ impl RdpClient {
         let session = self.sessions.get(session_id)?;
         session.update_fullscreen(fullscreen).await;
         if self.runtime.get(session_id).is_some() {
-            let _ = self.send_worker_envelope(
-                session_id,
-                DesktopWorkerEnvelope::new(DesktopWorkerEnvelopeKind::Refresh, session_id)
-                    .with_message("fullscreen refresh"),
-            );
+            let _ = self.send_runtime_command(session_id, RdpLocalRuntimeCommand::Refresh);
         } else {
             session.mark_deferred_control().await;
         }
@@ -408,7 +353,10 @@ impl RdpClient {
         let session = self.sessions.get(session_id)?;
         session.update_target_fps(target_fps).await;
         if self.runtime.get(session_id).is_some() {
-            let _ = self.send_worker_session_config(session_id, &request);
+            let _ = self.send_runtime_command(
+                session_id,
+                RdpLocalRuntimeCommand::UpdateRequest(request),
+            );
         }
 
         let publisher = DesktopEventPublisher::new(app.clone());

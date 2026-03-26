@@ -42,13 +42,21 @@ impl TightDecoder {
         let mut output = Vec::with_capacity(expected_size);
         let mut offset = 0usize;
 
-        while offset < compressed.len() && output.len() < expected_size {
+        while output.len() < expected_size {
             let before_in = self.zlibs[stream_id].total_in();
             let before_out = self.zlibs[stream_id].total_out();
             let remaining = expected_size - output.len();
             let mut buffer = vec![0_u8; remaining.min(8192)];
             let status = self.zlibs[stream_id]
-                .decompress(&compressed[offset..], &mut buffer, FlushDecompress::Sync)
+                .decompress(
+                    if offset < compressed.len() {
+                        &compressed[offset..]
+                    } else {
+                        &[]
+                    },
+                    &mut buffer,
+                    FlushDecompress::Sync,
+                )
                 .map_err(|error| {
                     AppError::Other(format!("Decode VNC Tight zlib stream failed: {error}"))
                 })?;
@@ -57,7 +65,11 @@ impl TightDecoder {
             output.extend_from_slice(&buffer[..produced]);
             offset += consumed;
 
-            if consumed == 0 && produced == 0 && !matches!(status, Status::StreamEnd) {
+            if matches!(status, Status::StreamEnd) && output.len() >= expected_size {
+                break;
+            }
+
+            if consumed == 0 && produced == 0 {
                 return Err(AppError::Other(
                     "VNC Tight decoder stalled without consuming input".to_string(),
                 ));
@@ -86,13 +98,21 @@ impl ZrleDecoder {
         let mut output = Vec::new();
         let mut offset = 0usize;
 
-        while offset < compressed.len() {
+        loop {
             let before_in = self.inner.total_in();
             let before_out = self.inner.total_out();
             let mut buffer = [0_u8; 8192];
             let status = self
                 .inner
-                .decompress(&compressed[offset..], &mut buffer, FlushDecompress::Sync)
+                .decompress(
+                    if offset < compressed.len() {
+                        &compressed[offset..]
+                    } else {
+                        &[]
+                    },
+                    &mut buffer,
+                    FlushDecompress::Sync,
+                )
                 .map_err(|error| {
                     AppError::Other(format!("Decode VNC ZRLE zlib stream failed: {error}"))
                 })?;
@@ -101,7 +121,11 @@ impl ZrleDecoder {
             output.extend_from_slice(&buffer[..produced]);
             offset += consumed;
 
-            if consumed == 0 && produced == 0 && !matches!(status, Status::StreamEnd) {
+            if matches!(status, Status::StreamEnd) {
+                break;
+            }
+
+            if consumed == 0 && produced == 0 {
                 return Err(AppError::Other(
                     "VNC ZRLE decoder stalled without consuming input".to_string(),
                 ));
@@ -123,14 +147,22 @@ impl ZlibDecoder {
         let mut output = Vec::with_capacity(expected_size);
         let mut offset = 0usize;
 
-        while offset < compressed.len() && output.len() < expected_size {
+        while output.len() < expected_size {
             let before_in = self.inner.total_in();
             let before_out = self.inner.total_out();
             let remaining = expected_size - output.len();
             let mut buffer = vec![0_u8; remaining.min(8192)];
             let status = self
                 .inner
-                .decompress(&compressed[offset..], &mut buffer, FlushDecompress::Sync)
+                .decompress(
+                    if offset < compressed.len() {
+                        &compressed[offset..]
+                    } else {
+                        &[]
+                    },
+                    &mut buffer,
+                    FlushDecompress::Sync,
+                )
                 .map_err(|error| {
                     AppError::Other(format!("Decode VNC Zlib stream failed: {error}"))
                 })?;
@@ -139,7 +171,11 @@ impl ZlibDecoder {
             output.extend_from_slice(&buffer[..produced]);
             offset += consumed;
 
-            if consumed == 0 && produced == 0 && !matches!(status, Status::StreamEnd) {
+            if matches!(status, Status::StreamEnd) && output.len() >= expected_size {
+                break;
+            }
+
+            if consumed == 0 && produced == 0 {
                 return Err(AppError::Other(
                     "VNC Zlib decoder stalled without consuming input".to_string(),
                 ));

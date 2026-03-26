@@ -99,7 +99,9 @@ impl DesktopSessionHandle {
     pub async fn update_state(&self, state: DesktopConnectionState, error: Option<String>) {
         let mut guard = self.inner.write().await;
         guard.state = state;
-        guard.last_error = error;
+        if let Some(error) = error {
+            guard.last_error = Some(error);
+        }
         guard.worker_state = match state {
             DesktopConnectionState::Connecting => DesktopWorkerState::Starting,
             DesktopConnectionState::Ready => DesktopWorkerState::Running,
@@ -305,6 +307,13 @@ impl DesktopSessionHandle {
     pub async fn mark_connected(&self) {
         let mut guard = self.inner.write().await;
         guard.metrics.connected_at = Some(utils::unix_timestamp_ms() as i64);
+        guard.metrics.frame_count = 0;
+        guard.metrics.render_bytes = 0;
+        guard.metrics.last_frame_bytes = 0;
+        guard.metrics.average_frame_bytes = 0;
+        guard.metrics.average_fps = 0.0;
+        guard.transport.effective_fps = 0.0;
+        guard.last_error = None;
         guard.worker_state = DesktopWorkerState::Running;
         guard.state = DesktopConnectionState::Ready;
     }

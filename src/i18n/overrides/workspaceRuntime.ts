@@ -1,7 +1,7 @@
 export const workspaceRuntimeLocaleOverrides = {
   "en-US": {
     "workspaceRuntime": {
-      "desktopWorkerDegraded": "Desktop worker is degraded under viewer backpressure.",
+      "desktopWorkerDegraded": "Desktop runtime is degraded under viewer backpressure.",
       "desktopDisconnected": "Desktop session disconnected.",
       "desktopErrored": "Desktop session reported an error.",
       "desktopSnapshotUnavailable": "Desktop session snapshot unavailable.",

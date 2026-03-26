@@ -21,15 +21,6 @@ export type TerminalColorPreset = (typeof TERMINAL_COLOR_PRESETS)[number];
 export const MONITOR_REFRESH_INTERVALS = [1000, 2000, 5000, 10000] as const;
 export type MonitorRefreshInterval = (typeof MONITOR_REFRESH_INTERVALS)[number];
 
-export const DESKTOP_FPS_OPTIONS = ["auto", 15, 24, 30, 45, 60] as const;
-export type DesktopFps = (typeof DESKTOP_FPS_OPTIONS)[number];
-
-export const DESKTOP_QUALITY_OPTIONS = ["low", "balanced", "high"] as const;
-export type DesktopQuality = (typeof DESKTOP_QUALITY_OPTIONS)[number];
-
-export const DESKTOP_COLOR_DEPTH_OPTIONS = ["auto", "low", "medium", "high", "full"] as const;
-export type DesktopColorDepth = (typeof DESKTOP_COLOR_DEPTH_OPTIONS)[number];
-
 export const HOVER_EFFECT_PRESETS = ["none", "lift", "glow", "tilt"] as const;
 export type HoverEffectPreset = (typeof HOVER_EFFECT_PRESETS)[number];
 
@@ -71,10 +62,6 @@ export interface AppConfig {
   defaultDownloadPath: string;
   lowPerfMode: boolean;
   monitorRefreshInterval: MonitorRefreshInterval;
-  desktopFPS: DesktopFps;
-  desktopQuality: DesktopQuality;
-  desktopColorDepth: DesktopColorDepth;
-  vncAppPreferences: Record<string, string | number | boolean>;
   aiAssistantEnabled: boolean;
   aiAssistantModel: string;
   aiAssistantAgent: string;

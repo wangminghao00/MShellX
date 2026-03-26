@@ -1,0 +1,460 @@
+use std::fmt;
+use std::sync::{
+    atomic::{AtomicU64, Ordering},
+    Arc, Mutex,
+};
+
+use dashmap::DashMap;
+use tokio::sync::{mpsc, Notify};
+
+use crate::errors::{AppError, Result};
+use crate::protocols::shared::desktop::{
+    DesktopFrameData, DesktopFrameRecordKindV2, DesktopFrameRecordV2, DesktopFrameRing,
+    DesktopFrameRingEntry, DesktopFrameRingStats, DesktopFrameSlotError, DesktopFrameSlotLease,
+    DesktopFrameSlotPool, DesktopSessionHandle, DesktopViewerControlEventV2,
+};
+
+const DESKTOP_FRAME_SLOT_COUNT: usize = 4;
+const DESKTOP_FRAME_SLOT_CAPACITY: usize = 16 * 1024 * 1024;
+const DESKTOP_MAX_PENDING_FRAME_RECORDS: usize = 8;
+
+#[derive(Debug, Clone)]
+pub enum DesktopRealtimeOutboundMessage {
+    Control(DesktopViewerControlEventV2),
+    Binary(Vec<u8>),
+    Close,
+}
+
+pub type DesktopRealtimeSender = mpsc::UnboundedSender<DesktopRealtimeOutboundMessage>;
+
+#[derive(Clone)]
+struct DesktopRealtimeAttachment {
+    id: u64,
+    session: DesktopSessionHandle,
+    sender: DesktopRealtimeSender,
+    frame_queue: DesktopRealtimeFrameQueue,
+}
+
+#[derive(Clone)]
+struct DesktopRealtimeFrameQueue {
+    inner: Arc<DesktopRealtimeFrameQueueInner>,
+}
+
+struct DesktopRealtimeFrameQueueInner {
+    sender: DesktopRealtimeSender,
+    state: Mutex<DesktopRealtimeFrameQueueState>,
+    notify: Notify,
+}
+
+#[derive(Debug)]
+struct DesktopRealtimeFrameQueueState {
+    ring: DesktopFrameRing,
+    closed: bool,
+}
+
+#[derive(Clone)]
+pub struct DesktopRealtimeSessionHub {
+    attachments: Arc<DashMap<String, DesktopRealtimeAttachment>>,
+    frame_slots: DesktopFrameSlotPool,
+    next_attachment_id: Arc<AtomicU64>,
+}
+
+impl fmt::Debug for DesktopRealtimeSessionHub {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("DesktopRealtimeSessionHub")
+            .field("attachment_count", &self.attachments.len())
+            .field("slot_count", &self.frame_slots.slot_count())
+            .field("slot_capacity", &self.frame_slots.slot_capacity())
+            .finish()
+    }
+}
+
+impl Default for DesktopRealtimeSessionHub {
+    fn default() -> Self {
+        Self {
+            attachments: Arc::new(DashMap::new()),
+            frame_slots: DesktopFrameSlotPool::new(
+                DESKTOP_FRAME_SLOT_COUNT,
+                DESKTOP_FRAME_SLOT_CAPACITY,
+            )
+            .expect("desktop realtime slot pool should initialize"),
+            next_attachment_id: Arc::new(AtomicU64::new(0)),
+        }
+    }
+}
+
+impl DesktopRealtimeSessionHub {
+    pub fn attach(
+        &self,
+        session_id: String,
+        session: DesktopSessionHandle,
+        sender: DesktopRealtimeSender,
+    ) {
+        let attachment = DesktopRealtimeAttachment {
+            id: self.next_attachment_id.fetch_add(1, Ordering::SeqCst) + 1,
+            session,
+            sender: sender.clone(),
+            frame_queue: DesktopRealtimeFrameQueue::new(sender),
+        };
+
+        if let Some(previous) = self
+            .attachments
+            .insert(session_id.clone(), attachment.clone())
+        {
+            previous.frame_queue.close();
+        }
+
+        tokio::spawn(run_frame_pump(
+            self.attachments.clone(),
+            session_id,
+            attachment,
+        ));
+    }
+
+    pub fn detach(&self, session_id: &str) {
+        if let Some((_, attachment)) = self.attachments.remove(session_id) {
+            attachment.frame_queue.close();
+        }
+    }
+
+    #[must_use]
+    pub fn is_attached(&self, session_id: &str) -> bool {
+        self.attachments.contains_key(session_id)
+    }
+
+    pub fn send_control(&self, session_id: &str, event: DesktopViewerControlEventV2) -> Result<()> {
+        let attachment = self
+            .attachments
+            .get(session_id)
+            .map(|entry| entry.value().clone())
+            .ok_or_else(|| AppError::SessionNotFound(session_id.to_string()))?;
+        attachment
+            .sender
+            .send(DesktopRealtimeOutboundMessage::Control(event))
+            .map_err(|_| AppError::Other("Desktop realtime control channel closed".to_string()))
+    }
+
+    pub async fn send_frame_record(
+        &self,
+        session_id: &str,
+        record: &DesktopFrameRecordV2,
+    ) -> Result<()> {
+        let attachment = self
+            .attachments
+            .get(session_id)
+            .map(|entry| entry.value().clone())
+            .ok_or_else(|| AppError::SessionNotFound(session_id.to_string()))?;
+        let data = self.slot_encode_record(&attachment.frame_queue, record)?;
+        let stats = attachment.frame_queue.enqueue(record.kind(), data)?;
+        attachment
+            .session
+            .sync_viewer_transport_metrics(stats.queue_depth, stats.backlog, stats.dropped_frames)
+            .await;
+        Ok(())
+    }
+
+    fn slot_encode_record(
+        &self,
+        frame_queue: &DesktopRealtimeFrameQueue,
+        record: &DesktopFrameRecordV2,
+    ) -> Result<DesktopFrameData> {
+        loop {
+            match self
+                .frame_slots
+                .try_write_with(record.encoded_len(), |buffer| record.encode_into(buffer))
+            {
+                Ok(lease) => {
+                    return Ok(slot_backed_frame(&self.frame_slots, lease));
+                }
+                Err(DesktopFrameSlotError::NoFreeSlots) => {
+                    if !frame_queue.drop_one_for_slot_budget()? {
+                        return Err(AppError::Other(
+                            "Desktop realtime slot pool saturated with no releasable frame".to_string(),
+                        ));
+                    }
+                }
+                Err(error) => {
+                    return Err(AppError::Other(format!(
+                        "Desktop realtime slot encode failed: {error:?}"
+                    )));
+                }
+            }
+        }
+    }
+
+}
+
+impl fmt::Debug for DesktopRealtimeFrameQueue {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let stats = self
+            .inner
+            .state
+            .lock()
+            .map(|guard| guard.ring.stats())
+            .unwrap_or_default();
+        formatter
+            .debug_struct("DesktopRealtimeFrameQueue")
+            .field("queue_depth", &stats.queue_depth)
+            .field("backlog", &stats.backlog)
+            .field("dropped_frames", &stats.dropped_frames)
+            .finish()
+    }
+}
+
+impl DesktopRealtimeFrameQueue {
+    fn new(sender: DesktopRealtimeSender) -> Self {
+        Self {
+            inner: Arc::new(DesktopRealtimeFrameQueueInner {
+                sender,
+                state: Mutex::new(DesktopRealtimeFrameQueueState {
+                    ring: DesktopFrameRing::new(DESKTOP_MAX_PENDING_FRAME_RECORDS),
+                    closed: false,
+                }),
+                notify: Notify::new(),
+            }),
+        }
+    }
+
+    fn enqueue(
+        &self,
+        kind: DesktopFrameRecordKindV2,
+        data: DesktopFrameData,
+    ) -> Result<DesktopFrameRingStats> {
+        let stats = {
+            let mut guard = self.inner.state.lock().map_err(|_| {
+                AppError::Other("Desktop realtime queue lock poisoned".to_string())
+            })?;
+            if guard.closed {
+                return Err(AppError::Other(
+                    "Desktop realtime frame queue is closed".to_string(),
+                ));
+            }
+            let _ = guard.ring.push(kind, data);
+            guard.ring.stats()
+        };
+        self.inner.notify.notify_one();
+        Ok(stats)
+    }
+
+    fn drop_one_for_slot_budget(&self) -> Result<bool> {
+        let dropped = {
+            let mut guard = self.inner.state.lock().map_err(|_| {
+                AppError::Other("Desktop realtime queue lock poisoned".to_string())
+            })?;
+            if guard.closed {
+                return Ok(false);
+            }
+            guard.ring.drop_one_for_budget()
+        };
+        if dropped {
+            self.inner.notify.notify_one();
+        }
+        Ok(dropped)
+    }
+
+    async fn next_frame(&self) -> Option<(DesktopFrameRingEntry, DesktopFrameRingStats)> {
+        loop {
+            let notified = {
+                let mut guard = self.inner.state.lock().ok()?;
+                if let Some(frame) = guard.ring.pop_front() {
+                    let stats = guard.ring.stats();
+                    return Some((frame, stats));
+                }
+                if guard.closed {
+                    return None;
+                }
+                self.inner.notify.notified()
+            };
+            notified.await;
+        }
+    }
+
+    fn send_frame(&self, frame: DesktopFrameRingEntry) -> Result<()> {
+        self.inner
+            .sender
+            .send(DesktopRealtimeOutboundMessage::Binary(frame.data.into_bytes()?))
+            .map_err(|_| AppError::Other("Desktop realtime frame channel closed".to_string()))
+    }
+
+    fn close(&self) {
+        if let Ok(mut guard) = self.inner.state.lock() {
+            guard.ring.clear();
+            guard.closed = true;
+        }
+        self.inner.notify.notify_waiters();
+    }
+}
+
+async fn run_frame_pump(
+    attachments: Arc<DashMap<String, DesktopRealtimeAttachment>>,
+    session_id: String,
+    attachment: DesktopRealtimeAttachment,
+) {
+    while let Some((frame, stats)) = attachment.frame_queue.next_frame().await {
+        attachment
+            .session
+            .sync_viewer_transport_metrics(stats.queue_depth, stats.backlog, stats.dropped_frames)
+            .await;
+        if attachment.frame_queue.send_frame(frame).is_err() {
+            attachment.frame_queue.close();
+            break;
+        }
+    }
+
+    let is_current_attachment = attachments
+        .get(&session_id)
+        .map(|entry| entry.id == attachment.id)
+        .unwrap_or(false);
+    if is_current_attachment {
+        let _ = attachments.remove(&session_id);
+        attachment.session.update_viewer_attached(false).await;
+    }
+}
+
+fn slot_backed_frame(pool: &DesktopFrameSlotPool, lease: DesktopFrameSlotLease) -> DesktopFrameData {
+    DesktopFrameData::Slot {
+        pool: pool.clone(),
+        descriptor: lease.descriptor(),
+        lease: Some(lease),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio::sync::mpsc;
+    use tokio::time::{timeout, Duration};
+
+    use super::{DesktopRealtimeOutboundMessage, DesktopRealtimeSessionHub};
+    use crate::protocols::shared::desktop::{
+        DesktopCapabilities, DesktopConnectionState, DesktopFrameRecordV2,
+        DesktopPerformanceProfile, DesktopProtocol, DesktopRendererInfo, DesktopSession,
+        DesktopSessionHandle, DesktopSessionMetadata, DesktopSessionMetrics, DesktopTransportStats,
+        DesktopViewerControlEventV2, DesktopWorkerState,
+    };
+    use crate::types::DesktopBandwidthMode;
+
+    fn sample_session(session_id: &str) -> DesktopSessionHandle {
+        DesktopSessionHandle::new(DesktopSession {
+            metadata: DesktopSessionMetadata {
+                session_id: session_id.to_string(),
+                protocol: DesktopProtocol::Vnc,
+                host: "127.0.0.1".to_string(),
+                port: 5900,
+                route_label: None,
+                width: 1280,
+                height: 720,
+                fullscreen: false,
+                display_paused: false,
+                target_fps: 30,
+                bandwidth_mode: DesktopBandwidthMode::Unlimited,
+                bandwidth_limit_kib: 0,
+                username: Some("viewer".to_string()),
+                security: None,
+            },
+            state: DesktopConnectionState::Ready,
+            capabilities: DesktopCapabilities {
+                clipboard: true,
+                remote_resize: true,
+                viewer_scale: true,
+                pointer_input: true,
+                keyboard_input: true,
+                local_drive_mapping: false,
+                smart_acceleration: false,
+            },
+            metrics: DesktopSessionMetrics {
+                started_at: 0,
+                connected_at: Some(0),
+                frame_count: 0,
+                render_bytes: 0,
+                last_frame_bytes: 0,
+                average_frame_bytes: 0,
+                average_fps: 0.0,
+                reconnect_count: 0,
+                error_count: 0,
+            },
+            profile: DesktopPerformanceProfile::WanBalanced,
+            renderer: DesktopRendererInfo::default(),
+            worker_state: DesktopWorkerState::Running,
+            transport: DesktopTransportStats {
+                viewer_attached: true,
+                ..DesktopTransportStats::default()
+            },
+            last_frame_seq: 0,
+            last_frame_at: 0,
+            last_error: None,
+            clipboard_text: None,
+        })
+    }
+
+    #[tokio::test]
+    async fn control_messages_are_forwarded_to_attached_viewer() {
+        let hub = DesktopRealtimeSessionHub::default();
+        let session = sample_session("session-control");
+        let (sender, mut receiver) = mpsc::unbounded_channel();
+        hub.attach("session-control".to_string(), session.clone(), sender);
+
+        let event = DesktopViewerControlEventV2::status(
+            session.snapshot().await,
+            Some("runtime ready".to_string()),
+        );
+        hub.send_control("session-control", event).unwrap();
+
+        let message = timeout(Duration::from_secs(1), receiver.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        match message {
+            DesktopRealtimeOutboundMessage::Control(event) => {
+                assert_eq!(event.kind, crate::protocols::shared::desktop::DesktopViewerControlKind::Status);
+                assert_eq!(event.message.as_deref(), Some("runtime ready"));
+            }
+            other => panic!("unexpected outbound message: {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn frame_records_are_forwarded_as_binary_messages() {
+        let hub = DesktopRealtimeSessionHub::default();
+        let session = sample_session("session-frame");
+        let (sender, mut receiver) = mpsc::unbounded_channel();
+        hub.attach("session-frame".to_string(), session, sender);
+
+        let record = DesktopFrameRecordV2::SurfaceReset {
+            width: 1024,
+            height: 768,
+        };
+        hub.send_frame_record("session-frame", &record).await.unwrap();
+
+        let message = timeout(Duration::from_secs(1), receiver.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        match message {
+            DesktopRealtimeOutboundMessage::Binary(bytes) => {
+                assert_eq!(bytes, record.encode());
+            }
+            other => panic!("unexpected outbound message: {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn latest_attachment_replaces_previous_viewer_for_same_session() {
+        let hub = DesktopRealtimeSessionHub::default();
+        let session = sample_session("session-replace");
+        let (sender_a, mut receiver_a) = mpsc::unbounded_channel();
+        let (sender_b, mut receiver_b) = mpsc::unbounded_channel();
+        hub.attach("session-replace".to_string(), session.clone(), sender_a);
+        hub.attach("session-replace".to_string(), session.clone(), sender_b);
+
+        let event = DesktopViewerControlEventV2::metrics(session.snapshot().await);
+        hub.send_control("session-replace", event).unwrap();
+
+        let message = timeout(Duration::from_secs(1), receiver_b.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(matches!(message, DesktopRealtimeOutboundMessage::Control(_)));
+        assert!(receiver_a.try_recv().is_err());
+    }
+}

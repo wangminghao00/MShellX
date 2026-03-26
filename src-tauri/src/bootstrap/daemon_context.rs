@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use crate::application::{
-    ConnectionsApplicationService, DesktopSessionsApplicationService, LoggingApplicationService,
-    MonitoringApplicationService, PortForwardsApplicationService, RemoteExecApplicationService,
+    ConnectionsApplicationService, LoggingApplicationService, MonitoringApplicationService,
+    PortForwardsApplicationService, RemoteExecApplicationService,
     RemoteFileSystemApplicationService, RuntimeSessionsApplicationService,
     SchedulerApplicationService, TerminalSessionsApplicationService,
     WorkspaceWindowsApplicationService,
@@ -16,8 +16,8 @@ use crate::infrastructure::monitoring::SystemMonitor;
 use crate::infrastructure::realtime::WebSocketService;
 use crate::protocols::adapters::SshEphemeralExecPort;
 use crate::services::{
-    ConnectionService, MoshClient, RdpClient, RloginClient, SchedulerService, SerialClient,
-    SshClient, TelnetClient, VncClient, VncTrustStore,
+    ConnectionService, MoshClient, RloginClient, SchedulerService, SerialClient, SshClient,
+    TelnetClient,
 };
 
 #[derive(Clone)]
@@ -26,7 +26,6 @@ pub struct DaemonContext {
     logging: LoggingApplicationService,
     runtime_sessions: RuntimeSessionsApplicationService,
     terminal_sessions: TerminalSessionsApplicationService,
-    desktop_sessions: DesktopSessionsApplicationService,
     remote_exec: RemoteExecApplicationService,
     remote_fs: RemoteFileSystemApplicationService,
     port_forwards: PortForwardsApplicationService,
@@ -51,8 +50,6 @@ impl DaemonContext {
         let rlogin = RloginClient::new(realtime.clone());
         let serial = SerialClient::new(realtime.clone());
         let telnet = TelnetClient::new(realtime.clone());
-        let rdp = RdpClient::new();
-        let vnc = VncClient::new(VncTrustStore::new());
         let monitoring = MonitoringApplicationService::new(monitor, registry.clone());
 
         let runtime_sessions = RuntimeSessionsApplicationService::new(
@@ -63,8 +60,6 @@ impl DaemonContext {
             rlogin.clone(),
             serial.clone(),
             telnet.clone(),
-            rdp.clone(),
-            vnc.clone(),
             realtime.clone(),
             monitoring.clone(),
         );
@@ -72,8 +67,6 @@ impl DaemonContext {
         let connections = ConnectionsApplicationService::new(connection_service.clone());
         let logging = LoggingApplicationService::new(logger_service.clone());
         let terminal_sessions = TerminalSessionsApplicationService::new(runtime_sessions.clone());
-        let desktop_sessions =
-            DesktopSessionsApplicationService::new(runtime_sessions.clone(), registry.clone());
         let remote_exec = RemoteExecApplicationService::new(registry.clone());
         let remote_fs = RemoteFileSystemApplicationService::new(registry.clone());
         let port_forwards = PortForwardsApplicationService::new(registry.clone());
@@ -89,7 +82,6 @@ impl DaemonContext {
             logging,
             runtime_sessions,
             terminal_sessions,
-            desktop_sessions,
             remote_exec,
             remote_fs,
             port_forwards,
@@ -114,10 +106,6 @@ impl DaemonContext {
 
     pub fn terminal_sessions(&self) -> &TerminalSessionsApplicationService {
         &self.terminal_sessions
-    }
-
-    pub fn desktop_sessions(&self) -> &DesktopSessionsApplicationService {
-        &self.desktop_sessions
     }
 
     pub fn remote_exec(&self) -> &RemoteExecApplicationService {

@@ -15,7 +15,6 @@ import {
   isTerminalProtocol,
 } from "@models/workspace/workspace-protocols";
 import {
-  getWorkspaceRuntimeSessionId,
   getWorkspaceTerminalSessionId,
 } from "@models/workspace/workspace-session";
 import { useTransition } from "@hooks/app/use-animation-config";
@@ -365,8 +364,8 @@ export function WorkspaceRightPanel({
       return;
     }
 
-    const runtimeSessionId = getWorkspaceRuntimeSessionId(activeTerminal);
-    if (!runtimeSessionId) {
+    const terminalSessionId = getWorkspaceTerminalSessionId(activeTerminal);
+    if (!terminalSessionId) {
       return;
     }
 

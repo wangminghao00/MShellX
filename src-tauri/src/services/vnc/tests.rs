@@ -4,9 +4,9 @@ use super::{
     BandwidthLimiter, AUTO_BANDWIDTH_MIN_KIB_PER_SEC,
 };
 use crate::protocols::shared::desktop::{
-    DesktopBandwidthMode, DesktopDisplaySize, DesktopProxyOptions, DesktopProxyType, VncAuthMode,
-    VncColorLevel, VncConnectOptions, VncCursorMode, VncEncryptionPolicy, VncPreferredEncoding,
-    VncTlsMode,
+    DesktopBandwidthMode, DesktopDisplaySize, DesktopPerformanceProfile, DesktopProxyOptions,
+    DesktopProxyType, VncAuthMode, VncColorLevel, VncConnectOptions, VncCursorMode,
+    VncEncryptionPolicy, VncLaunchWindowMode, VncPreferredEncoding, VncScalingMode, VncTlsMode,
 };
 use crate::services::vnc::config::VncSessionRequest;
 use std::time::Duration;
@@ -110,7 +110,15 @@ fn connect_status_mentions_proxy_path() {
             password: None,
         }),
         display: DesktopDisplaySize::new(1280, 720),
-        fullscreen: false,
+        launch_window_mode: VncLaunchWindowMode::Normal,
+        scaling_mode: VncScalingMode::Fit,
+        scale_percent: 125,
+        preserve_aspect_ratio: true,
+        key_passthrough: true,
+        session_preset: DesktopPerformanceProfile::WanBalanced,
+        target_fps: 30,
+        bandwidth_mode: DesktopBandwidthMode::Auto,
+        bandwidth_limit_kib: 0,
         clipboard: true,
         view_only: false,
         shared_session: true,

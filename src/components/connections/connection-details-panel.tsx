@@ -386,8 +386,8 @@ export function ConnectionDetailsPanel({
                   <DetailField
                     label={text.display}
                     value={
-                      selectedNode.vncFullscreen
-                        ? text.fullScreen
+                      selectedNode.vncLaunchWindowMode === "maximized"
+                        ? (isEnglish ? "Maximized" : "最大化")
                         : text.windowed
                     }
                   />
@@ -417,7 +417,15 @@ export function ConnectionDetailsPanel({
                   />
                   <DetailField
                     label={isEnglish ? "Encryption" : "加密策略"}
-                    value={selectedNode.vncEncryptionPolicy}
+                    value={selectedNode.vncSecurityPolicy}
+                  />
+                  <DetailField
+                    label={isEnglish ? "Preset" : "Preset"}
+                    value={selectedNode.vncSessionPreset}
+                  />
+                  <DetailField
+                    label={isEnglish ? "Target FPS" : "Target FPS"}
+                    value={String(selectedNode.vncTargetFps)}
                   />
                   <DetailField
                     label={isEnglish ? "TLS Name" : "TLS 名称"}

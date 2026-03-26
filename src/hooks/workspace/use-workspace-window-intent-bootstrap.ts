@@ -82,7 +82,6 @@ export function useWorkspaceWindowIntentBootstrap({
             transferState: "idle",
             transferIntentId: null,
             uiPaused: false,
-            viewerAttached: false,
           };
           setTerminals([restoredTab]);
           setActiveTerminalId(restoredTab.id);

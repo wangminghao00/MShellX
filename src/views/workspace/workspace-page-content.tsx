@@ -59,7 +59,6 @@ export function WorkspacePageContent({
     setActiveTerminalId,
     setTerminals,
     terminals,
-    openStandaloneVncWindow,
   } = useWorkspaceTerminals({
     fontSize,
     isEnglish,
@@ -203,7 +202,6 @@ export function WorkspacePageContent({
     selectedNodeIp,
     setTerminals,
     terminals,
-    openStandaloneVncWindow,
   });
 
   const disks = useMemo(

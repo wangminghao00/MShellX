@@ -6,8 +6,6 @@ import { AlarmClock, FolderTree, Terminal } from "lucide-react";
 import { useI18n } from "@hooks/app/use-i18n";
 import { useConfigStore } from "@stores/config/use-config-store";
 import { HomeStarDialog } from "./home-star-dialog";
-import { peekStartupVncCliRequest } from "@services/api/runtime-sessions";
-import { ensureApiSuccess } from "@services/client/tauri-client";
 
 type HomeScreenProps = {
   active?: boolean;
@@ -85,7 +83,6 @@ export default function HomeScreen({
   const router = useRouter();
   const { t } = useI18n();
   const lowPerfMode = useConfigStore((state) => state.config.lowPerfMode === true);
-  const startupRedirectCheckedRef = useRef(false);
   const starPromptCheckedRef = useRef(false);
   const [starDialogOpen, setStarDialogOpen] = useState(false);
 
@@ -98,22 +95,6 @@ export default function HomeScreen({
       })),
     [t],
   );
-
-  useEffect(() => {
-    if (!active || startupRedirectCheckedRef.current) {
-      return;
-    }
-
-    startupRedirectCheckedRef.current = true;
-    void peekStartupVncCliRequest()
-      .then((response) => {
-        const request = ensureApiSuccess(response);
-        if (request) {
-          router.replace("/workspace");
-        }
-      })
-      .catch(() => undefined);
-  }, [active, router]);
 
   useEffect(() => {
     if (!active || starPromptCheckedRef.current) {

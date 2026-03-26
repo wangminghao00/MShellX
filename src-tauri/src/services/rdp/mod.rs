@@ -1,6 +1,9 @@
 mod control;
+mod input_map;
+mod local_runtime;
 mod probe;
 mod runtime;
+mod runtime_connection;
 mod session;
 mod transport;
 
@@ -9,8 +12,9 @@ use std::time::Duration;
 
 use dashmap::DashMap;
 
+use crate::infrastructure::desktop_realtime::DesktopRealtimeSessionHub;
 use crate::protocols::shared::desktop::{
-    DesktopConnectionRequest, DesktopSessionRegistry, DesktopSupervisor, DesktopViewerRegistry,
+    DesktopConnectionRequest, DesktopSessionRegistry, DesktopSupervisor,
 };
 
 use self::probe::RdpProbeResult;
@@ -31,18 +35,18 @@ pub struct RdpClient {
     probes: Arc<DashMap<String, RdpProbeResult>>,
     runtime: Arc<DashMap<String, RdpSessionState>>,
     supervisor: DesktopSupervisor,
-    viewers: DesktopViewerRegistry,
+    viewers: DesktopRealtimeSessionHub,
 }
 
 impl RdpClient {
-    pub fn new() -> Self {
+    pub fn new(viewers: DesktopRealtimeSessionHub) -> Self {
         Self {
             sessions: DesktopSessionRegistry::default(),
             requests: Arc::new(DashMap::new()),
             probes: Arc::new(DashMap::new()),
             runtime: Arc::new(DashMap::new()),
             supervisor: DesktopSupervisor::default(),
-            viewers: DesktopViewerRegistry::default(),
+            viewers,
         }
     }
 }

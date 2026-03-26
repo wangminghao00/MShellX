@@ -33,6 +33,7 @@ pub(super) fn read_zrle_rectangles(
                 y: y + tile_y as u16,
                 width: tile_width as u16,
                 height: tile_height as u16,
+                decoded_rgba: true,
                 pixels,
             });
         }

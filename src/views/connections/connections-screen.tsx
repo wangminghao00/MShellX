@@ -5,7 +5,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { useI18n } from "@hooks/app/use-i18n";
 import { useAppDialog } from "@hooks/app/use-app-dialog";
-import { useConfigStore } from "@stores/config/use-config-store";
 import {
   createConnectionConfig,
   createConnectionFolder,
@@ -61,10 +60,6 @@ function ConnectionsPageContent({
   const searchParams = useSearchParams();
   const { t, isEnglish } = useI18n();
   const { confirm } = useAppDialog();
-  const lowPerfMode = useConfigStore((state) => state.config.lowPerfMode);
-  const desktopFPS = useConfigStore((state) => state.config.desktopFPS);
-  const desktopQuality = useConfigStore((state) => state.config.desktopQuality);
-  const desktopColorDepth = useConfigStore((state) => state.config.desktopColorDepth);
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const handledIntentRef = useRef<string | null>(null);
 
@@ -262,11 +257,6 @@ function ConnectionsPageContent({
     clipboardDraft,
     labels,
     t,
-    isEnglish,
-    lowPerfMode,
-    desktopFPS,
-    desktopQuality,
-    desktopColorDepth,
     routerPush: (href) => {
       router.push(href);
     },

@@ -11,9 +11,12 @@ pub(super) fn apply_raw_rectangle(
     rectangle: &RawRectangle,
     pixel_format: &PixelFormat,
 ) -> Result<()> {
-    let bytes_per_pixel = pixel_format.bytes_per_pixel();
-    let expected_len =
-        usize::from(rectangle.width) * usize::from(rectangle.height) * bytes_per_pixel;
+    let bytes_per_pixel = if rectangle.decoded_rgba {
+        4
+    } else {
+        pixel_format.bytes_per_pixel()
+    };
+    let expected_len = usize::from(rectangle.width) * usize::from(rectangle.height) * bytes_per_pixel;
     if rectangle.pixels.len() != expected_len {
         return Err(AppError::Other(format!(
             "Invalid VNC rectangle payload: expected {expected_len}, got {}",
@@ -37,9 +40,14 @@ pub(super) fn apply_raw_rectangle(
             let dst_x = usize::from(rectangle.x) + col;
             let dst_y = usize::from(rectangle.y) + row;
             let dst_index = (dst_y * usize::from(framebuffer_width) + dst_x) * 4;
-            let rgba_pixel = pixel_format
-                .decode_pixel(&rectangle.pixels[src_index..src_index + bytes_per_pixel])?;
-            rgba[dst_index..dst_index + 4].copy_from_slice(&rgba_pixel);
+            if rectangle.decoded_rgba {
+                rgba[dst_index..dst_index + 4]
+                    .copy_from_slice(&rectangle.pixels[src_index..src_index + 4]);
+            } else {
+                let rgba_pixel = pixel_format
+                    .decode_pixel(&rectangle.pixels[src_index..src_index + bytes_per_pixel])?;
+                rgba[dst_index..dst_index + 4].copy_from_slice(&rgba_pixel);
+            }
         }
     }
 

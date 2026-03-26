@@ -3,9 +3,6 @@ import {
   ACCENT_TONE_PRESETS,
   AI_ASSISTANT_DEFAULT_SCOPES,
   ANIMATION_PRESETS,
-  DESKTOP_COLOR_DEPTH_OPTIONS,
-  DESKTOP_FPS_OPTIONS,
-  DESKTOP_QUALITY_OPTIONS,
   GRID_INTENSITY_PRESETS,
   HOVER_EFFECT_PRESETS,
   MAX_FONT_SIZE,
@@ -17,9 +14,6 @@ import {
   type AIAssistantDefaultScope,
   type AccentTonePreset,
   type AnimationPreset,
-  type DesktopColorDepth,
-  type DesktopFps,
-  type DesktopQuality,
   type GridIntensityPreset,
   type HoverEffectPreset,
   type MonitorRefreshInterval,
@@ -101,36 +95,6 @@ export function normalizeMonitorRefreshInterval(raw: unknown): MonitorRefreshInt
   return DEFAULT_CONFIG.monitorRefreshInterval;
 }
 
-export function normalizeDesktopFps(raw: unknown): DesktopFps {
-  if (
-    raw === "auto" ||
-    (typeof raw === "number" && DESKTOP_FPS_OPTIONS.includes(raw as DesktopFps))
-  ) {
-    return raw as DesktopFps;
-  }
-  return DEFAULT_CONFIG.desktopFPS;
-}
-
-export function normalizeDesktopQuality(raw: unknown): DesktopQuality {
-  if (
-    typeof raw === "string" &&
-    DESKTOP_QUALITY_OPTIONS.includes(raw as DesktopQuality)
-  ) {
-    return raw as DesktopQuality;
-  }
-  return DEFAULT_CONFIG.desktopQuality;
-}
-
-export function normalizeDesktopColorDepth(raw: unknown): DesktopColorDepth {
-  if (
-    typeof raw === "string" &&
-    DESKTOP_COLOR_DEPTH_OPTIONS.includes(raw as DesktopColorDepth)
-  ) {
-    return raw as DesktopColorDepth;
-  }
-  return DEFAULT_CONFIG.desktopColorDepth;
-}
-
 export function getThemeMatchedShellBackground(theme: ThemePreset): Exclude<ShellBackgroundPreset, "custom"> {
   return THEME_MATCHED_SHELL_BACKGROUNDS[theme];
 }
@@ -207,63 +171,4 @@ export function resolveEffectiveMonitorRefreshInterval(
     return interval;
   }
   return interval >= 10000 ? 10000 : 5000;
-}
-
-export function resolveEffectiveDesktopFps(config: {
-  desktopFPS?: unknown;
-  lowPerfMode?: unknown;
-}) {
-  const desktopFPS = normalizeDesktopFps(config.desktopFPS);
-  if (desktopFPS === "auto") {
-    return config.lowPerfMode ? 24 : 30;
-  }
-  if (config.lowPerfMode) {
-    return Math.min(desktopFPS, 24) as Extract<DesktopFps, number>;
-  }
-  return desktopFPS;
-}
-
-export function resolveEffectiveDesktopQuality(config: {
-  desktopQuality?: unknown;
-  lowPerfMode?: unknown;
-}): DesktopQuality {
-  const quality = normalizeDesktopQuality(config.desktopQuality);
-  if (config.lowPerfMode && quality === "high") {
-    return "balanced";
-  }
-  return quality;
-}
-
-export function resolveDesktopPerformanceProfile(config: {
-  desktopQuality?: unknown;
-  desktopColorDepth?: unknown;
-  lowPerfMode?: unknown;
-}) {
-  const quality = resolveEffectiveDesktopQuality(config);
-  const colorDepth = resolveEffectiveDesktopColorDepth(config);
-
-  if (quality === "high" && colorDepth === "full") {
-    return "lan1080p60" as const;
-  }
-  if (quality === "high") {
-    return "qhd60" as const;
-  }
-  return "wanBalanced" as const;
-}
-
-export function resolveEffectiveDesktopColorDepth(config: {
-  desktopColorDepth?: unknown;
-  lowPerfMode?: unknown;
-}): Exclude<DesktopColorDepth, "auto"> {
-  const depth = normalizeDesktopColorDepth(config.desktopColorDepth);
-  if (config.lowPerfMode) {
-    if (depth === "medium" || depth === "low") {
-      return depth;
-    }
-    return "medium";
-  }
-  if (depth === "auto") {
-    return "full";
-  }
-  return depth;
 }

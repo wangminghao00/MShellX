@@ -9,9 +9,9 @@ fn rgba8888() -> PixelFormat {
 }
 
 #[test]
-fn select_security_type_prefers_vencrypt_in_auto_mode() {
+fn select_security_type_server_choice_prefers_legacy_auth_in_auto_mode() {
     let selected = select_security_type(
-        &[VNC_SECURITY_NONE, VNC_SECURITY_VENCRYPT],
+        &[VNC_SECURITY_NONE, VNC_SECURITY_VNC_AUTH, VNC_SECURITY_VENCRYPT],
         VncAuthMode::Auto,
         VncEncryptionPolicy::ServerChoice,
         false,
@@ -19,7 +19,91 @@ fn select_security_type_prefers_vencrypt_in_auto_mode() {
     )
     .expect("security type should be selected");
 
+    assert_eq!(selected, VNC_SECURITY_VNC_AUTH);
+}
+
+#[test]
+fn select_security_type_prefer_encrypted_still_prefers_vencrypt_in_auto_mode() {
+    let selected = select_security_type(
+        &[VNC_SECURITY_NONE, VNC_SECURITY_VNC_AUTH, VNC_SECURITY_VENCRYPT],
+        VncAuthMode::Auto,
+        VncEncryptionPolicy::PreferEncrypted,
+        false,
+        true,
+    )
+    .expect("encrypted-first policy should still select VeNCrypt");
+
     assert_eq!(selected, VNC_SECURITY_VENCRYPT);
+}
+
+#[test]
+fn select_security_type_uses_ra2_when_requested() {
+    let selected = select_security_type(
+        &[VNC_SECURITY_RA256, VNC_SECURITY_RA2, VNC_SECURITY_NONE],
+        VncAuthMode::RealVncRa2,
+        VncEncryptionPolicy::ServerChoice,
+        true,
+        true,
+    )
+    .expect("RA2 should be selected when explicitly requested");
+
+    assert_eq!(selected, VNC_SECURITY_RA256);
+}
+
+#[test]
+fn select_security_type_prefers_ra2ne256_when_requested() {
+    let selected = select_security_type(
+        &[VNC_SECURITY_RANE256, VNC_SECURITY_RA2NE, VNC_SECURITY_NONE],
+        VncAuthMode::RealVncRa2ne,
+        VncEncryptionPolicy::ServerChoice,
+        true,
+        true,
+    )
+    .expect("RA2ne should prefer the 256-bit variant when offered");
+
+    assert_eq!(selected, VNC_SECURITY_RANE256);
+}
+
+#[test]
+fn select_security_type_uses_mslogonii_when_requested() {
+    let selected = select_security_type(
+        &[VNC_SECURITY_MSLOGON_II, VNC_SECURITY_NONE],
+        VncAuthMode::UltraMsLogonIi,
+        VncEncryptionPolicy::ServerChoice,
+        true,
+        true,
+    )
+    .expect("MSLogon II should be selected when explicitly requested");
+
+    assert_eq!(selected, VNC_SECURITY_MSLOGON_II);
+}
+
+#[test]
+fn select_security_type_uses_ard_when_requested() {
+    let selected = select_security_type(
+        &[VNC_SECURITY_ARD, VNC_SECURITY_NONE],
+        VncAuthMode::AppleArd,
+        VncEncryptionPolicy::ServerChoice,
+        true,
+        true,
+    )
+    .expect("ARD should be selected when explicitly requested");
+
+    assert_eq!(selected, VNC_SECURITY_ARD);
+}
+
+#[test]
+fn select_security_type_rejects_ra2_fallback_when_server_does_not_offer_it() {
+    let error = select_security_type(
+        &[VNC_SECURITY_NONE, VNC_SECURITY_VENCRYPT],
+        VncAuthMode::RealVncRa2,
+        VncEncryptionPolicy::ServerChoice,
+        true,
+        true,
+    )
+    .expect_err("RA2 must not silently fall back to another auth path");
+
+    assert!(error.to_string().contains("realvncRa2"));
 }
 
 #[test]
@@ -27,7 +111,7 @@ fn select_security_type_rejects_vencrypt_only_server_when_tls_is_off() {
     let selected = select_security_type(
         &[VNC_SECURITY_VENCRYPT],
         VncAuthMode::Auto,
-        VncEncryptionPolicy::PreferOff,
+        VncEncryptionPolicy::PreferUnencrypted,
         false,
         false,
     )
@@ -45,7 +129,7 @@ fn select_vencrypt_subtype_prefers_x509_plain_for_username_auth() {
             VENCRYPT_AUTH_X509_NONE,
         ],
         VncAuthMode::UserPass,
-        VncEncryptionPolicy::AlwaysMaximum,
+        VncEncryptionPolicy::RequireX509,
         true,
         true,
     )
@@ -63,7 +147,7 @@ fn select_vencrypt_subtype_prefers_plain_before_encrypted_when_policy_prefers_of
             VENCRYPT_AUTH_X509_PLAIN,
         ],
         VncAuthMode::UserPass,
-        VncEncryptionPolicy::PreferOff,
+        VncEncryptionPolicy::PreferUnencrypted,
         true,
         true,
     )
@@ -73,31 +157,35 @@ fn select_vencrypt_subtype_prefers_plain_before_encrypted_when_policy_prefers_of
 }
 
 #[test]
+fn select_vencrypt_subtype_server_choice_prefers_plain_before_tls() {
+    let selected = select_vencrypt_subtype(
+        &[
+            VENCRYPT_AUTH_PLAIN,
+            VENCRYPT_AUTH_TLS_PLAIN,
+            VENCRYPT_AUTH_X509_PLAIN,
+        ],
+        VncAuthMode::UserPass,
+        VncEncryptionPolicy::ServerChoice,
+        true,
+        true,
+    )
+    .expect("serverChoice should favor the most compatible plaintext subtype first");
+
+    assert_eq!(selected, VENCRYPT_AUTH_PLAIN);
+}
+
+#[test]
 fn select_vencrypt_subtype_accepts_tls_vnc_when_vnc_password_is_requested() {
     let selected = select_vencrypt_subtype(
         &[VENCRYPT_AUTH_TLS_VNC, VENCRYPT_AUTH_X509_NONE],
         VncAuthMode::VncPassword,
-        VncEncryptionPolicy::AlwaysOn,
+        VncEncryptionPolicy::RequireEncrypted,
         false,
         true,
     )
     .expect("TLSVnc should be selected");
 
     assert_eq!(selected, VENCRYPT_AUTH_TLS_VNC);
-}
-
-#[test]
-fn select_security_type_rejects_sso_until_implemented() {
-    let error = select_security_type(
-        &[VNC_SECURITY_NONE, VNC_SECURITY_VENCRYPT],
-        VncAuthMode::Sso,
-        VncEncryptionPolicy::ServerChoice,
-        false,
-        false,
-    )
-    .expect_err("SSO should be rejected as unimplemented");
-
-    assert!(error.to_string().contains("single sign-on"));
 }
 
 #[test]
@@ -192,4 +280,31 @@ fn read_cursor_u8_reads_one_byte() {
     let value = read_cursor_u8(&mut cursor, "read byte").expect("byte should be read");
 
     assert_eq!(value, 0x42);
+}
+
+#[test]
+fn vnc_33_security_type_zero_reports_server_rejection_reason() {
+    let error = map_vnc_33_security_type_for_test(0, Some("Too many sessions"))
+        .expect_err("security type 0 should be treated as a server rejection");
+
+    assert_eq!(
+        error.to_string(),
+        "VNC server rejected connection: Too many sessions"
+    );
+}
+
+#[test]
+fn parse_rfb_version_routes_33_to_legacy_security_flow() {
+    let version = parse_rfb_version_for_test("RFB 003.003\n")
+        .expect("3.3 banner should be recognized");
+
+    assert_eq!(version, VncRfbVersion::Rfb33);
+}
+
+#[test]
+fn parse_rfb_version_routes_modern_servers_to_38_flow() {
+    let version = parse_rfb_version_for_test("RFB 003.008\n")
+        .expect("3.8 banner should be recognized");
+
+    assert_eq!(version, VncRfbVersion::Rfb38);
 }

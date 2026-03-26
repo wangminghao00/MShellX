@@ -1,6 +1,6 @@
 import type { WorkspaceRuntimeProtocol } from "@models/workspace/workspace-session";
 
-export type WorkspaceTabKind = "terminal" | "desktop" | "launcher";
+export type WorkspaceTabKind = "terminal" | "launcher";
 
 export type WorkspaceTabTransferState =
   | "idle"
@@ -28,7 +28,6 @@ export type WorkspaceTerminalTab = {
   protocol?: WorkspaceRuntimeProtocol;
   kind?: WorkspaceTabKind;
   terminalSessionId?: string;
-  runtimeSessionId?: string;
   status?:
     | "idle"
     | "connecting"
@@ -46,7 +45,6 @@ export type WorkspaceTerminalTab = {
   search?: WorkspaceSearchState;
   commandHistory?: WorkspaceCommandHistoryEntry[];
   uiPaused?: boolean;
-  viewerAttached?: boolean;
   transferState?: WorkspaceTabTransferState;
   transferIntentId?: string | null;
 };
