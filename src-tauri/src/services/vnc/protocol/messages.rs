@@ -22,6 +22,28 @@ pub(crate) async fn handle_server_cut_text(stream: &mut VncStream) -> Result<Str
     Ok(String::from_utf8_lossy(&buffer).to_string())
 }
 
+pub(crate) async fn handle_set_color_map_entries(stream: &mut VncStream) -> Result<()> {
+    let _ = stream
+        .read_u8()
+        .await
+        .map_err(|error| AppError::Other(format!("Read VNC color-map padding failed: {error}")))?;
+    let _ = stream
+        .read_u16()
+        .await
+        .map_err(|error| AppError::Other(format!("Read VNC color-map first-color failed: {error}")))?;
+    let count = stream
+        .read_u16()
+        .await
+        .map_err(|error| AppError::Other(format!("Read VNC color-map count failed: {error}")))?;
+    let bytes_len = usize::from(count) * 6;
+    let mut entries = vec![0_u8; bytes_len];
+    stream
+        .read_exact(&mut entries)
+        .await
+        .map_err(|error| AppError::Other(format!("Read VNC color-map entries failed: {error}")))?;
+    Ok(())
+}
+
 pub(crate) async fn write_pointer_event(
     stream: &mut VncStream,
     x: u16,

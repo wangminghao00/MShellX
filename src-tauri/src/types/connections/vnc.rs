@@ -40,8 +40,10 @@ static VNC_PARAMS_MANIFEST: OnceLock<VncParamsManifest> = OnceLock::new();
 
 pub fn vnc_params_manifest() -> &'static VncParamsManifest {
     VNC_PARAMS_MANIFEST.get_or_init(|| {
-        serde_json::from_str(include_str!("../../../../src/shared/vnc/vnc-params.manifest.json"))
-            .expect("VNC params manifest should be valid JSON")
+        serde_json::from_str(include_str!(
+            "../../../../src/shared/vnc/vnc-params.manifest.json"
+        ))
+        .expect("VNC params manifest should be valid JSON")
     })
 }
 
@@ -82,18 +84,15 @@ pub fn normalize_vnc_param_value(key: &str, value: Option<&Value>) -> Value {
         }),
         "integer" => Value::Number(serde_json::Number::from(match value {
             Some(Value::Number(number)) => number.as_i64().unwrap_or_default(),
-            Some(Value::String(current)) => current.trim().parse::<i64>().unwrap_or_else(|_| {
-                entry.default.as_i64().unwrap_or_default()
-            }),
+            Some(Value::String(current)) => current
+                .trim()
+                .parse::<i64>()
+                .unwrap_or_else(|_| entry.default.as_i64().unwrap_or_default()),
             Some(Value::Bool(current)) => i64::from(*current),
             _ => entry.default.as_i64().unwrap_or_default(),
         })),
         "enum" => {
-            let default = entry
-                .default
-                .as_str()
-                .unwrap_or_default()
-                .to_string();
+            let default = entry.default.as_str().unwrap_or_default().to_string();
             let candidate = value
                 .and_then(Value::as_str)
                 .map(str::trim)
@@ -155,9 +154,47 @@ pub fn vnc_params_to_json_map(params: &VncParams) -> Value {
     Value::Object(map)
 }
 
+pub fn redact_vnc_params(params: &VncParams) -> VncParams {
+    let mut redacted = params.clone();
+    for (key, entry) in vnc_params_manifest() {
+        if !entry.secret {
+            continue;
+        }
+        if redacted.contains_key(key) {
+            redacted.insert(key.clone(), Value::String("<redacted>".to_string()));
+        }
+    }
+    redacted
+}
+
+pub fn redact_vnc_value(value: &Value) -> Value {
+    let Some(source) = value.as_object() else {
+        return value.clone();
+    };
+    let mut map = Map::new();
+    for (key, current) in source {
+        let next = if vnc_params_manifest()
+            .get(key)
+            .map(|entry| entry.secret)
+            .unwrap_or(false)
+        {
+            Value::String("<redacted>".to_string())
+        } else {
+            current.clone()
+        };
+        map.insert(key.clone(), next);
+    }
+    Value::Object(map)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{create_default_vnc_config, create_default_vnc_params, vnc_params_manifest};
+    use serde_json::json;
+
+    use super::{
+        create_default_vnc_config, create_default_vnc_params, redact_vnc_params,
+        redact_vnc_value, vnc_params_manifest,
+    };
 
     #[test]
     fn contract_vnc_manifest_materializes_every_default_param() {
@@ -170,7 +207,7 @@ mod tests {
             defaults
                 .get("ColorLevel")
                 .and_then(serde_json::Value::as_str),
-            Some("rgb222")
+            Some("rgb565")
         );
 
         for (key, entry) in manifest {
@@ -225,7 +262,27 @@ mod tests {
                 .params
                 .get("PreferredEncoding")
                 .and_then(serde_json::Value::as_str),
-            Some("ZRLE2")
+            Some("Auto")
         );
+    }
+
+    #[test]
+    fn redact_vnc_helpers_hide_manifest_secret_params() {
+        let mut params = create_default_vnc_params();
+        params.insert("Password".to_string(), json!("secret"));
+        params.insert("UserName".to_string(), json!("viewer"));
+
+        let redacted = redact_vnc_params(&params);
+        assert_eq!(redacted.get("Password"), Some(&json!("<redacted>")));
+        assert_eq!(redacted.get("UserName"), Some(&json!("viewer")));
+
+        let value = redact_vnc_value(&json!({
+            "Password": "secret",
+            "UserName": "viewer",
+            "authMode": "auto"
+        }));
+        assert_eq!(value["Password"], json!("<redacted>"));
+        assert_eq!(value["UserName"], json!("viewer"));
+        assert_eq!(value["authMode"], json!("auto"));
     }
 }

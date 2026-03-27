@@ -56,7 +56,8 @@ pub async fn run_rdp_loop(
 ) {
     let publisher = DesktopEventPublisher::new(app.clone());
     let health_check_interval = Duration::from_millis(u64::from(request.health_check_ms.max(1000)));
-    let health_check_timeout = Duration::from_millis(u64::from(request.connect_timeout_ms.max(1000)));
+    let health_check_timeout =
+        Duration::from_millis(u64::from(request.connect_timeout_ms.max(1000)));
     let mut health_interval = interval(health_check_interval);
     health_interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut ended_with_error = false;

@@ -1,17 +1,17 @@
 use crate::protocols::shared::desktop::{
     DesktopBandwidthMode, DesktopDisplaySize, DesktopPerformanceProfile, VncAuthMode,
-    VncColorLevel, VncConnectOptions, VncCursorMode, VncEncryptionPolicy,
-    VncLaunchWindowMode, VncPreferredEncoding, VncScalingMode, VncTlsMode,
+    VncColorLevel, VncConnectOptions, VncCursorMode, VncEncryptionPolicy, VncLaunchWindowMode,
+    VncPreferredEncoding, VncScalingMode, VncTlsMode,
 };
 use flate2::{write::ZlibEncoder, Compression};
 use std::io::Write;
 
 use super::{VncRuntimePolicy, VncSessionRequest};
 use crate::services::vnc::protocol::{
-    PixelFormat, TightDecoder, VNC_ENCODING_COMPRESS_LEVEL_0, VNC_ENCODING_COPY_RECT, VNC_ENCODING_CORRE,
-    VNC_ENCODING_CURSOR, VNC_ENCODING_DESKTOP_SIZE, VNC_ENCODING_HEXTILE, VNC_ENCODING_LAST_RECT,
-    VNC_ENCODING_POINTER_POS, VNC_ENCODING_QUALITY_LEVEL_0, VNC_ENCODING_RAW, VNC_ENCODING_RRE,
-    VNC_ENCODING_TIGHT, VNC_ENCODING_ZLIB, VNC_ENCODING_ZRLE,
+    PixelFormat, TightDecoder, VNC_ENCODING_COMPRESS_LEVEL_0, VNC_ENCODING_COPY_RECT,
+    VNC_ENCODING_CORRE, VNC_ENCODING_CURSOR, VNC_ENCODING_DESKTOP_SIZE, VNC_ENCODING_HEXTILE,
+    VNC_ENCODING_LAST_RECT, VNC_ENCODING_POINTER_POS, VNC_ENCODING_QUALITY_LEVEL_0,
+    VNC_ENCODING_RAW, VNC_ENCODING_RRE, VNC_ENCODING_TIGHT, VNC_ENCODING_ZLIB, VNC_ENCODING_ZRLE,
 };
 
 fn sample_request() -> VncSessionRequest {
@@ -258,7 +258,10 @@ fn session_request_tracks_auth_certificate_and_keepalive_budget() {
     request.policy.keepalive_interval = std::time::Duration::from_secs(45);
     request.policy.stall_timeout = std::time::Duration::from_secs(57);
 
-    assert_eq!(request.auth_certificate_path.as_deref(), Some("custom-ca.pem"));
+    assert_eq!(
+        request.auth_certificate_path.as_deref(),
+        Some("custom-ca.pem")
+    );
     assert_eq!(request.policy.keepalive_interval.as_secs(), 45);
     assert_eq!(request.policy.stall_timeout.as_secs(), 57);
 }

@@ -1,31 +1,35 @@
-use std::time::Instant;
-
 use crate::errors::Result;
 use crate::infrastructure::desktop_realtime::DesktopRealtimeSessionHub;
 use crate::protocols::shared::desktop::{
-    DesktopFramePatchRecordV2, DesktopFrameRecordV2, DesktopSessionHandle, VncCursorMode,
+    DesktopFramePatchRecordV2, DesktopFrameRecordRef, DesktopFrameRecordV2, DesktopSessionHandle,
+    VncCursorMode,
 };
 
 use super::config::VncSessionRequest;
 use super::framebuffer::{union_region, FramebufferRegion, FramebufferUpdate, VncFramebuffer};
 
-pub(super) async fn emit_frame_update(
-    viewers: &DesktopRealtimeSessionHub,
-    session: &DesktopSessionHandle,
+#[derive(Debug, Clone)]
+pub(super) struct PreparedVncFrame {
+    pub reset_dimensions: Option<(u16, u16)>,
+    pub frame: PreparedVncFrameKind,
+    pub payload_bytes: u64,
+}
+
+#[derive(Debug, Clone)]
+pub(super) enum PreparedVncFrameKind {
+    FullFrame { width: u16, height: u16 },
+    PatchBatch(DesktopFrameRecordV2),
+}
+
+pub(super) fn prepare_frame_update(
     framebuffer: &VncFramebuffer,
     update: &FramebufferUpdate,
     cursor_mode: VncCursorMode,
     previous_cursor_region: Option<FramebufferRegion>,
     current_cursor_region: Option<FramebufferRegion>,
     has_raster_frame: bool,
-    effective_encoding: Option<String>,
-    decode_ms: f64,
-) -> Result<u64> {
-    let snapshot = session.snapshot().await;
-    if snapshot.metadata.display_paused {
-        return Ok(0);
-    }
-
+    force_full_frame: bool,
+) -> Result<PreparedVncFrame> {
     let damage_region = compose_damage_region(
         framebuffer,
         update,
@@ -33,43 +37,23 @@ pub(super) async fn emit_frame_update(
         current_cursor_region,
         cursor_mode,
     );
-    let use_full_frame = !has_raster_frame
+    let use_full_frame = force_full_frame
+        || !has_raster_frame
         || update.desktop_size.is_some()
         || damage_region.is_none()
         || damage_region
             .map(|region| should_emit_full_frame(region, framebuffer))
             .unwrap_or(true);
 
-    if !viewers.is_attached(&snapshot.metadata.session_id) {
-        session
-            .mark_frame(0, decode_ms, 0.0, effective_encoding)
-            .await;
-        return Ok(0);
-    }
-
-    let upload_started = Instant::now();
-    if update.desktop_size.is_some() || !has_raster_frame {
-        let reset = DesktopFrameRecordV2::SurfaceReset {
-            width: framebuffer.width(),
-            height: framebuffer.height(),
-        };
-        viewers
-            .send_frame_record(&snapshot.metadata.session_id, &reset)
-            .await?;
-    }
-
-    let payload_bytes = if use_full_frame {
-        let rgba = framebuffer.rgba_frame(cursor_mode);
-        let payload_bytes = rgba.len() as u64;
-        let record = DesktopFrameRecordV2::FullFrame {
-            width: framebuffer.width(),
-            height: framebuffer.height(),
-            rgba,
-        };
-        viewers
-            .send_frame_record(&snapshot.metadata.session_id, &record)
-            .await?;
-        payload_bytes
+    let (record, payload_bytes) = if use_full_frame {
+        let payload_bytes = u64::from(framebuffer.width()) * u64::from(framebuffer.height()) * 4;
+        (
+            PreparedVncFrameKind::FullFrame {
+                width: framebuffer.width(),
+                height: framebuffer.height(),
+            },
+            payload_bytes,
+        )
     } else {
         let patch_region = damage_region.expect("checked above");
         let patch = DesktopFramePatchRecordV2 {
@@ -80,21 +64,64 @@ pub(super) async fn emit_frame_update(
             rgba: framebuffer.region_rgba(patch_region, cursor_mode)?,
         };
         let payload_bytes = patch.rgba.len() as u64;
-        let record = DesktopFrameRecordV2::PatchBatch {
-            surface_width: framebuffer.width(),
-            surface_height: framebuffer.height(),
-            patches: vec![patch],
-        };
-        viewers
-            .send_frame_record(&snapshot.metadata.session_id, &record)
-            .await?;
-        payload_bytes
+        (
+            PreparedVncFrameKind::PatchBatch(DesktopFrameRecordV2::PatchBatch {
+                surface_width: framebuffer.width(),
+                surface_height: framebuffer.height(),
+                patches: vec![patch],
+            }),
+            payload_bytes,
+        )
     };
-    let upload_ms = upload_started.elapsed().as_secs_f64() * 1000.0;
-    session
-        .mark_frame(payload_bytes, decode_ms, upload_ms, effective_encoding)
-        .await;
-    Ok(payload_bytes)
+
+    Ok(PreparedVncFrame {
+        reset_dimensions: if update.desktop_size.is_some() || !has_raster_frame {
+            Some((framebuffer.width(), framebuffer.height()))
+        } else {
+            None
+        },
+        frame: record,
+        payload_bytes,
+    })
+}
+
+pub(super) fn prepare_recovery_frame(
+    framebuffer: &VncFramebuffer,
+) -> PreparedVncFrame {
+    PreparedVncFrame {
+        reset_dimensions: None,
+        payload_bytes: u64::from(framebuffer.width()) * u64::from(framebuffer.height()) * 4,
+        frame: PreparedVncFrameKind::FullFrame {
+            width: framebuffer.width(),
+            height: framebuffer.height(),
+        },
+    }
+}
+
+pub(super) async fn send_prepared_frame(
+    viewers: &DesktopRealtimeSessionHub,
+    session_id: &str,
+    prepared: &PreparedVncFrame,
+    full_frame_rgba: Option<&[u8]>,
+) -> Result<()> {
+    if let Some((width, height)) = prepared.reset_dimensions {
+        let reset = DesktopFrameRecordRef::SurfaceReset { width, height };
+        viewers.send_frame_record_ref(session_id, &reset).await?;
+    }
+    match &prepared.frame {
+        PreparedVncFrameKind::FullFrame { width, height } => {
+            let rgba = full_frame_rgba.expect("full-frame payload should be prepared");
+            let frame = DesktopFrameRecordRef::FullFrame {
+                width: *width,
+                height: *height,
+                rgba,
+            };
+            viewers.send_frame_record_ref(session_id, &frame).await
+        }
+        PreparedVncFrameKind::PatchBatch(record) => {
+            viewers.send_frame_record(session_id, record).await
+        }
+    }
 }
 
 pub(super) async fn emit_placeholder_frame(
@@ -127,7 +154,7 @@ pub(super) async fn emit_placeholder_frame(
             .await;
     }
     session
-        .mark_frame(0, 0.0, 0.0, Some("placeholder".to_string()))
+        .mark_frame(0, 0.0, 0.0, None)
         .await;
 }
 
@@ -175,4 +202,73 @@ fn build_placeholder_rgba(width: u16, height: u16) -> Vec<u8> {
         }
     }
     rgba
+}
+
+#[cfg(test)]
+mod tests {
+    use super::prepare_frame_update;
+    use crate::protocols::shared::desktop::VncCursorMode;
+    use crate::services::vnc::framebuffer::{FramebufferUpdate, RawRectangle, VncFramebuffer};
+
+    fn patch_update() -> FramebufferUpdate {
+        FramebufferUpdate {
+            raw_rectangles: vec![RawRectangle {
+                x: 0,
+                y: 0,
+                width: 1,
+                height: 1,
+                decoded_rgba: true,
+                pixels: vec![0, 0, 0, 0xFF],
+            }],
+            copy_rectangles: vec![],
+            raw_bytes: 4,
+            desktop_size: None,
+            cursor_shape: None,
+            cursor_position: None,
+        }
+    }
+
+    #[test]
+    fn normal_mode_keeps_small_damage_as_patch_batch() {
+        let framebuffer = VncFramebuffer::new(4, 4);
+        let prepared = prepare_frame_update(
+            &framebuffer,
+            &patch_update(),
+            VncCursorMode::Local,
+            None,
+            None,
+            true,
+            false,
+        )
+        .expect("frame should prepare");
+
+        assert!(prepared.reset_dimensions.is_none());
+        assert!(matches!(
+            prepared.frame,
+            super::PreparedVncFrameKind::PatchBatch(
+                crate::protocols::shared::desktop::DesktopFrameRecordV2::PatchBatch { .. }
+            )
+        ));
+    }
+
+    #[test]
+    fn recovery_mode_forces_full_frame_without_surface_reset() {
+        let framebuffer = VncFramebuffer::new(4, 4);
+        let prepared = prepare_frame_update(
+            &framebuffer,
+            &patch_update(),
+            VncCursorMode::Local,
+            None,
+            None,
+            true,
+            true,
+        )
+        .expect("recovery frame should prepare");
+
+        assert_eq!(prepared.reset_dimensions, None);
+        assert!(matches!(
+            prepared.frame,
+            super::PreparedVncFrameKind::FullFrame { .. }
+        ));
+    }
 }

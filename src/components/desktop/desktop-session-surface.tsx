@@ -10,14 +10,12 @@ import type { DesktopPointerSendMode } from "./desktop-session-pointer";
 type DesktopSessionSurfaceProps = {
   protocol: "vnc" | "rdp";
   sessionInteractive: boolean;
-  lowPerfMode: boolean;
   sessionId: string;
   snapshot: DesktopSessionSnapshot | null;
   remoteWidth: number;
   remoteHeight: number;
   canvasStyle: CSSProperties;
   canvasKey: number;
-  statusText: string;
   keyPassthrough: boolean;
   emulateMiddleButton: boolean;
   sendMediaKeys: boolean;
@@ -39,6 +37,7 @@ type DesktopSessionSurfaceProps = {
   onKeyUpSend: (key: string) => void;
   onMenuKey: () => void;
   immersive?: boolean;
+  backdropEnabled?: boolean;
 };
 
 function normalizeDesktopKey(event: KeyboardEvent<HTMLDivElement>) {
@@ -93,11 +92,9 @@ function shouldPassDesktopKey(
 export function DesktopSessionSurface({
   protocol,
   sessionInteractive,
-  lowPerfMode,
   snapshot,
   canvasStyle,
   canvasKey,
-  statusText,
   keyPassthrough,
   emulateMiddleButton,
   sendMediaKeys,
@@ -114,6 +111,7 @@ export function DesktopSessionSurface({
   onKeyUpSend,
   onMenuKey,
   immersive = false,
+  backdropEnabled = true,
 }: DesktopSessionSurfaceProps) {
   const backdropCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -148,7 +146,7 @@ export function DesktopSessionSurface({
   }, [onWheelSend, sessionInteractive, snapshot?.capabilities.pointerInput, surfaceRef]);
 
   useEffect(() => {
-    if (!immersive) {
+    if (!immersive || !backdropEnabled) {
       return;
     }
 
@@ -213,7 +211,7 @@ export function DesktopSessionSurface({
     return () => {
       window.cancelAnimationFrame(frameId);
     };
-  }, [canvasKey, canvasRef, immersive, snapshot?.lastFrameAt, surfaceRef]);
+  }, [backdropEnabled, canvasKey, canvasRef, immersive, snapshot?.lastFrameAt, surfaceRef]);
 
   return (
     <div
@@ -293,7 +291,7 @@ export function DesktopSessionSurface({
         onKeyUpSend(key);
       }}
     >
-      {immersive ? (
+      {immersive && backdropEnabled ? (
         <canvas
           ref={backdropCanvasRef}
           aria-hidden="true"
@@ -323,15 +321,6 @@ export function DesktopSessionSurface({
         style={{ willChange: "transform" }}
       >
         <canvas ref={cursorCanvasRef} className="h-full w-full" />
-      </div>
-      <div
-        className={cn(
-          "pointer-events-none absolute left-4 rounded-full bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_78%,black)] px-3 py-2 text-xs text-[color:var(--theme-text-primary)]",
-          immersive ? "top-4" : "top-4",
-          lowPerfMode ? "" : "backdrop-blur",
-        )}
-      >
-        {statusText}
       </div>
     </div>
   );

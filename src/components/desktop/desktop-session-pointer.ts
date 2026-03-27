@@ -1,7 +1,8 @@
 import { resolveRemoteDesktopPoint } from "./desktop-session-helpers";
 import { ignoreDesktopSessionGone } from "./desktop-session-errors";
 
-const DRAG_POINTER_FLUSH_MS = 8;
+const DRAG_POINTER_FLUSH_MS = 4;
+const MOVE_POINTER_FLUSH_MS = 8;
 
 export type DesktopPointerPayload = {
   x: number;
@@ -171,33 +172,18 @@ export function queueDesktopPointerSend(params: {
       ? pointerEventIntervalMs
       : buttons !== 0
         ? DRAG_POINTER_FLUSH_MS
-        : 0;
-  if (throttledIntervalMs > 0) {
-    if (pointerFlushTimeoutRef.current !== null) {
-      return;
-    }
-    pointerFlushTimeoutRef.current = window.setTimeout(() => {
-      pointerFlushTimeoutRef.current = null;
-      flushPendingPointer({
-        pendingPointerRef,
-        lastPointerSentRef,
-        sendPointer,
-      });
-    }, throttledIntervalMs);
+        : MOVE_POINTER_FLUSH_MS;
+  if (pointerFlushTimeoutRef.current !== null) {
     return;
   }
-
-  if (pointerFlushFrameRef.current !== null) {
-    return;
-  }
-  pointerFlushFrameRef.current = window.requestAnimationFrame(() => {
-    pointerFlushFrameRef.current = null;
+  pointerFlushTimeoutRef.current = window.setTimeout(() => {
+    pointerFlushTimeoutRef.current = null;
     flushPendingPointer({
       pendingPointerRef,
       lastPointerSentRef,
       sendPointer,
     });
-  });
+  }, throttledIntervalMs);
 }
 
 export function sendDesktopKeyCombo(

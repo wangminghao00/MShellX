@@ -5,6 +5,8 @@ use base64::Engine as _;
 use crate::api::response::ApiResponse;
 use crate::api::tauri::support::ok_local;
 use crate::bootstrap::AppContext;
+use crate::db;
+use crate::db::path::DB_PATH_ENV;
 use crate::errors::{AppError, Result};
 use crate::host::configure_background_command;
 use crate::types::{
@@ -52,6 +54,9 @@ fn spawn_desktop_process(
     }
     command.env(DESKTOP_LAUNCH_CONTEXT_ENV, encoded_context);
     command.env("MSHELLX_DATA_DIR", crate::host::resolve_app_data_dir());
+    if let Ok(db) = db::instance() {
+        command.env(DB_PATH_ENV, db.path());
+    }
 
     let child = command
         .spawn()

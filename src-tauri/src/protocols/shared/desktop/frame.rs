@@ -106,9 +106,9 @@ impl DesktopFrameRecordV2 {
                 DESKTOP_FRAME_HEADER_LEN
                     + 6
                     + patches
-                    .iter()
-                    .map(|patch| 12 + patch.rgba.len())
-                    .sum::<usize>()
+                        .iter()
+                        .map(|patch| 12 + patch.rgba.len())
+                        .sum::<usize>()
             }
             Self::CursorShape { rgba, .. } => DESKTOP_FRAME_HEADER_LEN + 17 + rgba.len(),
         }
@@ -270,12 +270,7 @@ impl<'a> DesktopFrameRecordRef<'a> {
         }
     }
 
-    pub fn encode_into(
-        &self,
-        bytes: &mut [u8],
-        sequence: u64,
-        surface_generation: u64,
-    ) -> usize {
+    pub fn encode_into(&self, bytes: &mut [u8], sequence: u64, surface_generation: u64) -> usize {
         let expected_len = self.encoded_len();
         assert!(
             bytes.len() >= expected_len,
@@ -414,8 +409,14 @@ mod tests {
         assert_eq!(u64::from_le_bytes(encoded[9..17].try_into().unwrap()), 3);
         assert_eq!(encoded[17], 1);
         assert_eq!(u32::from_le_bytes(encoded[18..22].try_into().unwrap()), 4);
-        assert_eq!(u16::from_le_bytes(encoded[22..24].try_into().unwrap()), 1920);
-        assert_eq!(u16::from_le_bytes(encoded[24..26].try_into().unwrap()), 1080);
+        assert_eq!(
+            u16::from_le_bytes(encoded[22..24].try_into().unwrap()),
+            1920
+        );
+        assert_eq!(
+            u16::from_le_bytes(encoded[24..26].try_into().unwrap()),
+            1080
+        );
     }
 
     #[test]

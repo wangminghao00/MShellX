@@ -57,6 +57,32 @@ pub enum DesktopWorkerState {
     Error,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum DesktopViewerPressureState {
+    Healthy,
+    Recovering,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum DesktopFailureKind {
+    Auth,
+    Trust,
+    Transport,
+    Protocol,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum DesktopRecoveryAction {
+    PromptPassword,
+    ApproveFingerprint,
+    ImportCustomCa,
+    ManualRetry,
+    None,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopCapabilities {
@@ -150,6 +176,8 @@ pub struct DesktopTransportStats {
     pub decode_ms_avg: f64,
     pub upload_ms_avg: f64,
     pub effective_encoding: Option<String>,
+    pub viewer_renderer_backend: Option<String>,
+    pub viewer_pressure_state: DesktopViewerPressureState,
     pub effective_fps: f64,
     pub restart_count: u32,
     pub backlog: u32,
@@ -179,6 +207,8 @@ impl Default for DesktopTransportStats {
             decode_ms_avg: 0.0,
             upload_ms_avg: 0.0,
             effective_encoding: None,
+            viewer_renderer_backend: None,
+            viewer_pressure_state: DesktopViewerPressureState::Healthy,
             effective_fps: 0.0,
             restart_count: 0,
             backlog: 0,
@@ -242,6 +272,8 @@ pub struct DesktopSessionSnapshot {
     pub last_frame_seq: u64,
     pub last_frame_at: i64,
     pub last_error: Option<String>,
+    pub last_failure_kind: Option<DesktopFailureKind>,
+    pub action_required: Option<DesktopRecoveryAction>,
     pub clipboard_text: Option<String>,
 }
 

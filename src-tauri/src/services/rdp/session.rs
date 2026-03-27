@@ -2,6 +2,7 @@ use tauri::AppHandle;
 use tokio::sync::mpsc;
 
 use crate::errors::{AppError, Result};
+use crate::host::supports_rdp_cred_ssp;
 use crate::protocols::shared::desktop::{
     DesktopBandwidthMode, DesktopCapabilities, DesktopChannelState, DesktopConnectionRequest,
     DesktopConnectionState, DesktopEventData, DesktopEventPublisher, DesktopProtocol,
@@ -11,8 +12,8 @@ use crate::protocols::shared::desktop::{
 };
 use crate::utils;
 
-use super::probe::probe_rdp;
 use super::local_runtime::spawn_rdp_local_runtime;
+use super::probe::probe_rdp;
 use super::runtime::{run_rdp_loop, RdpInputEvent, RdpSessionState};
 use super::transport::{connect_status_message, route_kind, route_label};
 use super::{RdpClient, RdpSessionInfo};
@@ -124,7 +125,11 @@ impl RdpClient {
             last_frame_seq: 0,
             last_frame_at: 0,
             last_error: None,
+            last_failure_kind: None,
+            action_required: None,
             clipboard_text: None,
+            viewer_pressure_clear_streak: 0,
+            last_frontend_dropped_frames: 0,
         });
 
         self.requests.insert(session_id.clone(), request.clone());
@@ -240,7 +245,10 @@ impl RdpClient {
             .push_viewer_status(session_id, Some(connect_status_message(&request)))
             .await;
 
-        match select_rdp_target(&request).await {
+        match select_rdp_target(&request).await.and_then(|selected| {
+            validate_rdp_runtime_compatibility(&selected.request, &selected.probe)?;
+            Ok(selected)
+        }) {
             Ok(selected) => {
                 self.probes
                     .insert(session_id.to_string(), selected.probe.clone());
@@ -250,11 +258,12 @@ impl RdpClient {
                 session
                     .update_route_label(Some(selected.route_label.clone()))
                     .await;
+                session.update_route_kind(selected.route_kind.clone()).await;
                 session
-                    .update_route_kind(selected.route_kind.clone())
-                    .await;
-                session
-                    .update_security(Some(build_rdp_security_metadata(&selected.request, &selected.probe)))
+                    .update_security(Some(build_rdp_security_metadata(
+                        &selected.request,
+                        &selected.probe,
+                    )))
                     .await;
                 session
                     .update_channel_states(build_rdp_channel_states(&selected.request))
@@ -384,7 +393,14 @@ async fn select_rdp_target(request: &DesktopConnectionRequest) -> Result<Selecte
     let mut last_error = None;
 
     for candidate in rdp_target_candidates(request) {
-        match probe_rdp(&candidate.host, candidate.port, request.proxy.as_ref(), timeout).await {
+        match probe_rdp(
+            &candidate.host,
+            candidate.port,
+            request.proxy.as_ref(),
+            timeout,
+        )
+        .await
+        {
             Ok(probe) => {
                 let selected_request = request_for_target(request, &candidate);
                 let (route_kind, route_label) = route_for_target(request, &candidate);
@@ -410,11 +426,16 @@ fn rdp_target_candidates(request: &DesktopConnectionRequest) -> Vec<RdpTargetCan
         port: request.port,
         primary_target: true,
     })
-    .chain(request.backup_targets.iter().map(|target| RdpTargetCandidate {
-        host: target.host.clone(),
-        port: target.port,
-        primary_target: false,
-    }))
+    .chain(
+        request
+            .backup_targets
+            .iter()
+            .map(|target| RdpTargetCandidate {
+                host: target.host.clone(),
+                port: target.port,
+                primary_target: false,
+            }),
+    )
     .collect()
 }
 
@@ -436,10 +457,7 @@ fn route_for_target(
     candidate: &RdpTargetCandidate,
 ) -> (String, String) {
     if candidate.primary_target {
-        return (
-            route_kind(request).to_string(),
-            route_label(request),
-        );
+        return (route_kind(request).to_string(), route_label(request));
     }
 
     if request.proxy.is_some() {
@@ -488,6 +506,27 @@ fn build_rdp_security_metadata(
     }
 }
 
+fn validate_rdp_runtime_compatibility(
+    request: &DesktopConnectionRequest,
+    probe: &super::probe::RdpProbeResult,
+) -> Result<()> {
+    if !probe.supports_tls && !probe.supports_nla {
+        return Err(AppError::Other(format!(
+            "Server {}:{} only supports Standard RDP Security, which this client does not support. Enable TLS or CredSSP / NLA on the server and try again.",
+            request.host, request.port
+        )));
+    }
+
+    if probe.supports_nla && !supports_rdp_cred_ssp() && !probe.supports_tls {
+        return Err(AppError::Other(format!(
+            "Server {}:{} requires CredSSP / NLA, but this host runtime does not support it. Connect from Windows or enable TLS security on the server.",
+            request.host, request.port
+        )));
+    }
+
+    Ok(())
+}
+
 fn build_rdp_channel_states(request: &DesktopConnectionRequest) -> Vec<DesktopChannelState> {
     vec![
         DesktopChannelState {
@@ -534,7 +573,8 @@ fn build_capabilities(
 mod tests {
     use super::{
         build_rdp_channel_states, build_rdp_security_metadata, rdp_target_candidates,
-        request_for_target, route_for_target, RdpTargetCandidate,
+        request_for_target, route_for_target, validate_rdp_runtime_compatibility,
+        RdpTargetCandidate,
     };
     use crate::protocols::shared::desktop::{
         DesktopBandwidthMode, DesktopConnectionRequest, DesktopEndpointTarget,
@@ -608,17 +648,28 @@ mod tests {
             metadata.tls_validation.as_deref(),
             Some("probe-pending-native-validation")
         );
-        assert_eq!(metadata.tls_server_name.as_deref(), Some("rdp.example.test"));
+        assert_eq!(
+            metadata.tls_server_name.as_deref(),
+            Some("rdp.example.test")
+        );
     }
 
     #[test]
     fn rdp_channel_state_matrix_follows_requested_capabilities() {
         let channels = build_rdp_channel_states(&sample_request(false));
 
-        assert!(channels.iter().any(|channel| channel.name == "cliprdr" && channel.ready));
-        assert!(channels.iter().any(|channel| channel.name == "rdpdr" && channel.ready));
-        assert!(channels.iter().any(|channel| channel.name == "displaycontrol" && channel.ready));
-        assert!(channels.iter().any(|channel| channel.name == "rdpsnd" && !channel.ready));
+        assert!(channels
+            .iter()
+            .any(|channel| channel.name == "cliprdr" && channel.ready));
+        assert!(channels
+            .iter()
+            .any(|channel| channel.name == "rdpdr" && channel.ready));
+        assert!(channels
+            .iter()
+            .any(|channel| channel.name == "displaycontrol" && channel.ready));
+        assert!(channels
+            .iter()
+            .any(|channel| channel.name == "rdpsnd" && !channel.ready));
     }
 
     #[test]
@@ -678,5 +729,38 @@ mod tests {
         assert_eq!(kind, "backup-target");
         assert!(label.contains("rdp-backup-1.example.test:3390"));
         assert!(label.contains("proxy"));
+    }
+
+    #[test]
+    fn standard_rdp_security_is_rejected_before_runtime_start() {
+        let error = validate_rdp_runtime_compatibility(
+            &sample_request(true),
+            &RdpProbeResult {
+                security_protocol: "RDP Security".to_string(),
+                supports_tls: false,
+                supports_nla: false,
+                round_trip_ms: 8.0,
+            },
+        )
+        .unwrap_err()
+        .to_string();
+
+        assert!(error.contains("Standard RDP Security"));
+        assert!(error.contains("Enable TLS or CredSSP / NLA"));
+    }
+
+    #[test]
+    fn enhanced_rdp_security_remains_allowed() {
+        let result = validate_rdp_runtime_compatibility(
+            &sample_request(true),
+            &RdpProbeResult {
+                security_protocol: "CredSSP / NLA".to_string(),
+                supports_tls: true,
+                supports_nla: true,
+                round_trip_ms: 8.0,
+            },
+        );
+
+        assert!(result.is_ok());
     }
 }

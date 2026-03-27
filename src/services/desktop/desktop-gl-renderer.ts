@@ -130,7 +130,30 @@ export function parseDesktopFrameRecordV2(buffer: ArrayBuffer): DesktopFrameReco
   throw new Error(`Unsupported desktop frame record kind: ${kind}`);
 }
 
-const VERTEX_SHADER_SOURCE = `#version 300 es
+type DesktopGlContext = WebGLRenderingContext | WebGL2RenderingContext;
+type DesktopGlContextKind = "webgl2" | "webgl";
+
+const WEBGL_CONTEXT_ATTRIBUTES: WebGLContextAttributes = {
+  alpha: false,
+  antialias: false,
+  depth: false,
+  desynchronized: true,
+  powerPreference: "high-performance",
+  preserveDrawingBuffer: false,
+  premultipliedAlpha: false,
+  stencil: false,
+};
+
+const WEBGL_CONTEXT_FALLBACK_ATTRIBUTES: WebGLContextAttributes = {
+  alpha: false,
+  antialias: false,
+  depth: false,
+  preserveDrawingBuffer: false,
+  premultipliedAlpha: false,
+  stencil: false,
+};
+
+const WEBGL2_VERTEX_SHADER_SOURCE = `#version 300 es
 in vec2 a_position;
 in vec2 a_texcoord;
 out vec2 v_texcoord;
@@ -140,7 +163,7 @@ void main() {
 }
 `;
 
-const FRAGMENT_SHADER_SOURCE = `#version 300 es
+const WEBGL2_FRAGMENT_SHADER_SOURCE = `#version 300 es
 precision mediump float;
 in vec2 v_texcoord;
 uniform sampler2D u_texture;
@@ -150,10 +173,66 @@ void main() {
 }
 `;
 
+const WEBGL1_VERTEX_SHADER_SOURCE = `
+attribute vec2 a_position;
+attribute vec2 a_texcoord;
+varying vec2 v_texcoord;
+void main() {
+  v_texcoord = a_texcoord;
+  gl_Position = vec4(a_position, 0.0, 1.0);
+}
+`;
+
+const WEBGL1_FRAGMENT_SHADER_SOURCE = `
+precision mediump float;
+varying vec2 v_texcoord;
+uniform sampler2D u_texture;
+void main() {
+  gl_FragColor = texture2D(u_texture, v_texcoord);
+}
+`;
+
+function shaderTypeLabel(gl: DesktopGlContext, type: number) {
+  if (type === gl.VERTEX_SHADER) {
+    return "vertex";
+  }
+  if (type === gl.FRAGMENT_SHADER) {
+    return "fragment";
+  }
+  return `type:${type}`;
+}
+
+function formatGlError(gl: DesktopGlContext) {
+  const code = gl.getError();
+  if (code === gl.NO_ERROR) {
+    return null;
+  }
+  const label = (() => {
+    switch (code) {
+      case 0x0500:
+        return "INVALID_ENUM";
+      case 0x0501:
+        return "INVALID_VALUE";
+      case 0x0502:
+        return "INVALID_OPERATION";
+      case 0x0505:
+        return "OUT_OF_MEMORY";
+      case 0x0506:
+        return "INVALID_FRAMEBUFFER_OPERATION";
+      case 0x9242:
+        return "CONTEXT_LOST_WEBGL";
+      default:
+        return "UNKNOWN";
+    }
+  })();
+  return `gl_error=0x${code.toString(16)}(${label})`;
+}
+
 function compileShader(
-  gl: WebGL2RenderingContext,
+  gl: DesktopGlContext,
   type: number,
-  source: string
+  source: string,
+  contextKind: DesktopGlContextKind,
 ) {
   const shader = gl.createShader(type);
   if (!shader) {
@@ -162,16 +241,34 @@ function compileShader(
   gl.shaderSource(shader, source);
   gl.compileShader(shader);
   if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-    const message = gl.getShaderInfoLog(shader) ?? "Unknown WebGL shader error";
+    const info = gl.getShaderInfoLog(shader)?.trim();
+    const glError = formatGlError(gl);
+    const message = [
+      `${contextKind} ${shaderTypeLabel(gl, type)} shader compile failed`,
+      info && info.length > 0 ? info : "driver returned empty shader info log",
+      glError,
+    ]
+      .filter(Boolean)
+      .join(": ");
     gl.deleteShader(shader);
     throw new Error(message);
   }
   return shader;
 }
 
-function createProgram(gl: WebGL2RenderingContext) {
-  const vertexShader = compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER_SOURCE);
-  const fragmentShader = compileShader(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER_SOURCE);
+function createProgram(gl: DesktopGlContext, kind: DesktopGlContextKind) {
+  const vertexShader = compileShader(
+    gl,
+    gl.VERTEX_SHADER,
+    kind === "webgl2" ? WEBGL2_VERTEX_SHADER_SOURCE : WEBGL1_VERTEX_SHADER_SOURCE,
+    kind,
+  );
+  const fragmentShader = compileShader(
+    gl,
+    gl.FRAGMENT_SHADER,
+    kind === "webgl2" ? WEBGL2_FRAGMENT_SHADER_SOURCE : WEBGL1_FRAGMENT_SHADER_SOURCE,
+    kind,
+  );
   const program = gl.createProgram();
   if (!program) {
     throw new Error("Unable to create WebGL program");
@@ -182,49 +279,119 @@ function createProgram(gl: WebGL2RenderingContext) {
   gl.deleteShader(vertexShader);
   gl.deleteShader(fragmentShader);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    const message = gl.getProgramInfoLog(program) ?? "Unknown WebGL program link error";
+    const info = gl.getProgramInfoLog(program)?.trim();
+    const glError = formatGlError(gl);
+    const message = [
+      `${kind} shader program link failed`,
+      info && info.length > 0 ? info : "driver returned empty program info log",
+      glError,
+    ]
+      .filter(Boolean)
+      .join(": ");
     gl.deleteProgram(program);
     throw new Error(message);
   }
   return program;
 }
 
+function createDesktopGlContext(canvas: HTMLCanvasElement): {
+  gl: DesktopGlContext;
+  kind: DesktopGlContextKind;
+} & { attempt: "auto" | "webgl1" } {
+  const attempts: Array<{
+    name: "webgl2" | "webgl" | "experimental-webgl";
+    attributes: WebGLContextAttributes;
+  }> = [
+    { name: "webgl2", attributes: WEBGL_CONTEXT_ATTRIBUTES },
+    { name: "webgl2", attributes: WEBGL_CONTEXT_FALLBACK_ATTRIBUTES },
+    { name: "webgl", attributes: WEBGL_CONTEXT_ATTRIBUTES },
+    { name: "webgl", attributes: WEBGL_CONTEXT_FALLBACK_ATTRIBUTES },
+    { name: "experimental-webgl", attributes: WEBGL_CONTEXT_FALLBACK_ATTRIBUTES },
+  ];
+
+  for (const attempt of attempts) {
+    const context = canvas.getContext(attempt.name, attempt.attributes);
+    if (!context) {
+      continue;
+    }
+    if (attempt.name === "webgl2") {
+      return {
+        gl: context as WebGL2RenderingContext,
+        kind: "webgl2",
+        attempt: "auto",
+      };
+    }
+    return {
+      gl: context as WebGLRenderingContext,
+      kind: "webgl",
+      attempt: "auto",
+    };
+  }
+
+  throw new Error(
+    "No WebGL context could be created for the desktop viewer. GPU acceleration may be unavailable or disabled in the current WebView/runtime.",
+  );
+}
+
+function createDesktopGlContextWithWebgl1Only(canvas: HTMLCanvasElement): {
+  gl: DesktopGlContext;
+  kind: DesktopGlContextKind;
+  attempt: "auto" | "webgl1";
+} {
+  const attempts: Array<{
+    name: "webgl" | "experimental-webgl";
+    attributes: WebGLContextAttributes;
+  }> = [
+    { name: "webgl", attributes: WEBGL_CONTEXT_ATTRIBUTES },
+    { name: "webgl", attributes: WEBGL_CONTEXT_FALLBACK_ATTRIBUTES },
+    { name: "experimental-webgl", attributes: WEBGL_CONTEXT_FALLBACK_ATTRIBUTES },
+  ];
+
+  for (const attempt of attempts) {
+    const context = canvas.getContext(attempt.name, attempt.attributes);
+    if (!context) {
+      continue;
+    }
+    return {
+      gl: context as WebGLRenderingContext,
+      kind: "webgl",
+      attempt: "webgl1",
+    };
+  }
+
+  throw new Error(
+    "No WebGL1 context could be created for the desktop viewer. GPU acceleration may be unavailable or disabled in the current WebView/runtime.",
+  );
+}
+
 export class DesktopGlRenderer {
-  private readonly gl: WebGL2RenderingContext;
+  private readonly gl: DesktopGlContext;
+  private readonly backendKind: "webgl2" | "webgl1";
   private readonly program: WebGLProgram;
   private readonly texture: WebGLTexture;
-  private readonly vertexArray: WebGLVertexArrayObject;
   private readonly positionBuffer: WebGLBuffer;
   private readonly texcoordBuffer: WebGLBuffer;
   private smoothing = true;
   private width = 0;
   private height = 0;
 
-  constructor(private readonly canvas: HTMLCanvasElement) {
-    const gl = canvas.getContext("webgl2", {
-      alpha: false,
-      antialias: false,
-      depth: false,
-      desynchronized: true,
-      powerPreference: "low-power",
-      preserveDrawingBuffer: false,
-      premultipliedAlpha: false,
-      stencil: false,
-    });
-    if (!gl) {
-      throw new Error("WebGL2 is required for DesktopViewerV2");
-    }
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    options?: { preferWebgl1?: boolean },
+  ) {
+    const { gl, kind } = options?.preferWebgl1
+      ? createDesktopGlContextWithWebgl1Only(canvas)
+      : createDesktopGlContext(canvas);
     this.gl = gl;
-    this.program = createProgram(gl);
+    this.backendKind = kind === "webgl2" ? "webgl2" : "webgl1";
+    this.program = createProgram(gl, kind);
     const texture = gl.createTexture();
-    const vertexArray = gl.createVertexArray();
     const positionBuffer = gl.createBuffer();
     const texcoordBuffer = gl.createBuffer();
-    if (!texture || !vertexArray || !positionBuffer || !texcoordBuffer) {
-      throw new Error("Unable to create WebGL2 resources");
+    if (!texture || !positionBuffer || !texcoordBuffer) {
+      throw new Error("Unable to create WebGL resources");
     }
     this.texture = texture;
-    this.vertexArray = vertexArray;
     this.positionBuffer = positionBuffer;
     this.texcoordBuffer = texcoordBuffer;
     this.initialize();
@@ -233,7 +400,6 @@ export class DesktopGlRenderer {
   private initialize() {
     const gl = this.gl;
     gl.useProgram(this.program);
-    gl.bindVertexArray(this.vertexArray);
 
     const positionLocation = gl.getAttribLocation(this.program, "a_position");
     const texcoordLocation = gl.getAttribLocation(this.program, "a_texcoord");
@@ -276,7 +442,7 @@ export class DesktopGlRenderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     this.applySmoothing();
-    if (samplerLocation) {
+    if (samplerLocation !== null) {
       gl.uniform1i(samplerLocation, 0);
     }
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -301,6 +467,10 @@ export class DesktopGlRenderer {
       width: this.width,
       height: this.height,
     };
+  }
+
+  getBackendKind() {
+    return this.backendKind;
   }
 
   applyRecord(record: DesktopFrameRecordV2, shouldDraw = true) {
@@ -388,7 +558,7 @@ export class DesktopGlRenderer {
   draw() {
     const gl = this.gl;
     gl.useProgram(this.program);
-    gl.bindVertexArray(this.vertexArray);
+    gl.bindTexture(gl.TEXTURE_2D, this.texture);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
   }
 
@@ -396,7 +566,6 @@ export class DesktopGlRenderer {
     const gl = this.gl;
     gl.deleteBuffer(this.positionBuffer);
     gl.deleteBuffer(this.texcoordBuffer);
-    gl.deleteVertexArray(this.vertexArray);
     gl.deleteTexture(this.texture);
     gl.deleteProgram(this.program);
     gl.getExtension("WEBGL_lose_context")?.loseContext();

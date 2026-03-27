@@ -208,7 +208,11 @@ mod tests {
             last_frame_seq: 0,
             last_frame_at: 0,
             last_error: None,
+            last_failure_kind: None,
+            action_required: None,
             clipboard_text: None,
+            viewer_pressure_clear_streak: 0,
+            last_frontend_dropped_frames: 0,
         })
     }
 
@@ -230,7 +234,10 @@ mod tests {
 
         let snapshot = session.snapshot().await;
         assert_eq!(snapshot.transport.worker_generation, 2);
-        assert_eq!(snapshot.transport.worker_runtime.as_deref(), Some("in-process"));
+        assert_eq!(
+            snapshot.transport.worker_runtime.as_deref(),
+            Some("in-process")
+        );
     }
 
     #[tokio::test]
@@ -271,5 +278,4 @@ mod tests {
         assert_eq!(snapshot.worker_id, None);
         assert_eq!(snapshot.runtime, None);
     }
-
 }

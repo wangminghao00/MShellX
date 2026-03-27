@@ -56,6 +56,7 @@ export const connectionEditorUi = {
 
 export interface ConnectionEditorLabels {
   cancel: string;
+  reset: string;
   authentication: string;
   authMode: string;
   authPassword: string;
@@ -158,6 +159,12 @@ export interface ConnectionEditorLabels {
   sectionHintTelnet: string;
   sectionHintTerminal: string;
   sectionHintVNC: string;
+  vncParameterSearch: string;
+  vncParameterSearchPlaceholder: string;
+  vncResetSection: string;
+  vncNoMatchingParams: string;
+  vncModified: string;
+  vncDefaultState: string;
   save: string;
 }
 

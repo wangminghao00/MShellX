@@ -16,25 +16,26 @@ use tokio::time::{interval, Instant, MissedTickBehavior};
 use crate::errors::AppError;
 use crate::protocols::shared::desktop::{
     DesktopConnectionState, DesktopEventData, DesktopEventPublisher, DesktopProtocol,
-    DesktopSessionHandle, DesktopSupervisor, DesktopSupervisorLease,
+    DesktopSessionHandle, DesktopSupervisor, DesktopSupervisorLease, VncPreferredEncoding,
 };
 
 pub(super) use self::helpers::security_from_observation;
+pub(crate) use self::reconnect::schedule_auto_reconnect;
 use self::helpers::{handle_runtime_error, is_active_runtime};
 #[cfg(test)]
 pub(crate) use self::helpers::{is_session_stalled, stall_check_period, stalled_session_message};
-use self::reconnect::schedule_auto_reconnect;
 use self::runtime_adaptive::{ewma, select_adaptive_encoding};
-use self::runtime_worker::emit_local_cursor_update;
+use self::runtime_worker::{prepare_local_cursor_update, publish_local_cursor_update};
 use super::bandwidth::BandwidthLimiter;
 use super::config::VncSessionRequest;
 use super::framebuffer::VncFramebuffer;
 use super::protocol::{
-    handle_framebuffer_update, handle_server_cut_text, send_framebuffer_update_request,
+    handle_framebuffer_update, handle_server_cut_text, handle_set_color_map_entries,
+    send_framebuffer_update_request,
     send_set_encodings, write_client_cut_text, write_key_event, write_pointer_event, TightDecoder,
     VncSessionInit, ZlibDecoder, ZrleDecoder,
 };
-use super::render::{emit_frame_update, emit_placeholder_frame, frame_request_period};
+use super::render::{frame_request_period, prepare_frame_update, send_prepared_frame};
 use super::{VncClient, VncInputEvent, VncSessionState};
 const VIEWER_METRICS_PUSH_PERIOD: std::time::Duration = std::time::Duration::from_millis(400);
 
@@ -49,6 +50,7 @@ pub(super) async fn run_vnc_loop(
     mut input_rx: mpsc::UnboundedReceiver<VncInputEvent>,
     runtime: Arc<DashMap<String, VncSessionState>>,
     supervisor: DesktopSupervisor,
+    framebuffer: Arc<StdRwLock<VncFramebuffer>>,
     cursor_metadata: Arc<
         StdRwLock<Option<crate::protocols::shared::desktop::DesktopCursorMetadata>>,
     >,
@@ -62,7 +64,6 @@ pub(super) async fn run_vnc_loop(
     let mut zlib_decoder = ZlibDecoder::new();
     let mut zrle_decoder = ZrleDecoder::new();
     let mut tight_decoder = TightDecoder::new();
-    let mut framebuffer = VncFramebuffer::new(init.width, init.height);
     let mut frame_request_interval = interval(frame_request_period(request.policy.target_fps));
     frame_request_interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut keepalive_probe_interval = interval(request.policy.keepalive_interval);
@@ -87,6 +88,9 @@ pub(super) async fn run_vnc_loop(
     let mut runtime_preferred_encoding = request.preferred_encoding;
     let mut runtime_compression_level = request.compression_level;
     let mut runtime_quality_level = request.quality_level;
+    let adaptive_encoding_enabled =
+        matches!(request.preferred_encoding, VncPreferredEncoding::Auto);
+    let mut frame_scratch = Vec::new();
     let mut decode_ms_avg = 0.0_f64;
     let mut upload_ms_avg = 0.0_f64;
     let mut last_adaptive_eval = Instant::now();
@@ -298,105 +302,209 @@ pub(super) async fn run_vnc_loop(
                         ).await {
                             Ok(update) => {
                                 awaiting_frame_response = false;
-                                let previous_cursor_region = framebuffer.cursor_region(request.cursor_mode);
-                                if let Err(error) = framebuffer.apply_update(&update, &pixel_format) {
-                                    Err(error)
-                                } else {
-                                    if let Some((width, height)) = update.desktop_size {
-                                        session.update_dimensions(width, height).await;
-                                    }
-                                    let current_cursor_region = framebuffer.cursor_region(request.cursor_mode);
-                                    let emit_result = emit_frame_update(
-                                        &client.viewers,
-                                        &session,
-                                        &framebuffer,
+                                let force_full_frame = matches!(
+                                    session.snapshot().await.transport.viewer_pressure_state,
+                                    crate::protocols::shared::desktop::DesktopViewerPressureState::Recovering
+                                );
+                                let prepared = (|| -> std::result::Result<_, AppError> {
+                                    let mut framebuffer_guard = framebuffer.write().map_err(|_| {
+                                        AppError::Other(
+                                            "VNC framebuffer lock poisoned".to_string(),
+                                        )
+                                    })?;
+                                    let previous_cursor_region =
+                                        framebuffer_guard.cursor_region(request.cursor_mode);
+                                    framebuffer_guard.apply_update(&update, &pixel_format)?;
+                                    let current_cursor_region =
+                                        framebuffer_guard.cursor_region(request.cursor_mode);
+                                    let prepared_frame = prepare_frame_update(
+                                        &framebuffer_guard,
                                         &update,
                                         request.cursor_mode,
                                         previous_cursor_region,
                                         current_cursor_region,
                                         has_raster_frame,
-                                        Some(runtime_preferred_encoding.label().to_string()),
-                                        decode_started.elapsed().as_secs_f64() * 1000.0,
-                                    )
-                                    .await;
-                                    match emit_result {
-                                        Err(error) => Err(error),
-                                        Ok(payload_bytes) => {
-                                            match emit_local_cursor_update(
-                                                &client,
-                                                &session,
-                                                &session_id,
-                                                &framebuffer,
-                                                &update,
-                                                request.cursor_mode,
-                                                &cursor_metadata,
-                                                &cursor_shape_record,
-                                            )
-                                            .await
-                                            {
-                                                Err(error) => Err(error),
-                                                Ok(cursor_payload_bytes) => {
-                                                    if !display_paused {
-                                                        has_raster_frame = true;
-                                                        request_pending = true;
-                                                        bandwidth_limiter.observe_frame(
-                                                            payload_bytes + cursor_payload_bytes,
-                                                        );
-                                                    }
-                                                    decode_ms_avg = ewma(decode_ms_avg, decode_started.elapsed().as_secs_f64() * 1000.0);
-                                                    upload_ms_avg = ewma(upload_ms_avg, session.snapshot().await.transport.upload_ms_avg);
-                                                    let mut adaptive_error = None;
-                                                    if last_adaptive_eval.elapsed() >= std::time::Duration::from_millis(500)
-                                                        && last_encoding_switch.elapsed() >= std::time::Duration::from_secs(2)
-                                                    {
-                                                        let next_encoding = select_adaptive_encoding(
-                                                            runtime_profile,
-                                                            runtime_preferred_encoding,
-                                                            decode_ms_avg,
-                                                            upload_ms_avg,
-                                                            update.raw_bytes,
-                                                        );
-                                                        if next_encoding != runtime_preferred_encoding {
-                                                            if let Err(error) = send_set_encodings(
-                                                                &mut stream,
-                                                                &request.requested_encodings_with(
-                                                                    next_encoding,
-                                                                    runtime_compression_level,
-                                                                    runtime_quality_level,
-                                                                ),
+                                        force_full_frame,
+                                    )?;
+                                    let prepared_cursor = prepare_local_cursor_update(
+                                        &framebuffer_guard,
+                                        &update,
+                                        request.cursor_mode,
+                                    );
+                                    Ok((prepared_frame, prepared_cursor))
+                                })();
+                                match prepared {
+                                    Ok((prepared_frame, prepared_cursor)) => {
+                                        if let Some((width, height)) = update.desktop_size {
+                                            session.update_dimensions(width, height).await;
+                                        }
+                                        let payload_bytes_result = if display_paused {
+                                            session
+                                                .mark_frame(
+                                                    0,
+                                                    decode_started.elapsed().as_secs_f64() * 1000.0,
+                                                    0.0,
+                                                    Some(runtime_preferred_encoding.label().to_string()),
+                                                )
+                                                .await;
+                                            Ok(0)
+                                        } else if client.viewers.is_attached(&session_id) {
+                                            let upload_started = StdInstant::now();
+                                            let send_result = match &prepared_frame.frame {
+                                                super::render::PreparedVncFrameKind::FullFrame { .. } => {
+                                                    let scratch_result = (|| -> std::result::Result<(), AppError> {
+                                                        let framebuffer_guard = framebuffer.read().map_err(|_| {
+                                                            AppError::Other(
+                                                                "VNC framebuffer lock poisoned".to_string(),
                                                             )
-                                                            .await {
-                                                                adaptive_error = Some(error);
-                                                            } else {
-                                                                runtime_preferred_encoding = next_encoding;
-                                                                last_encoding_switch = Instant::now();
-                                                                pending_full_refresh = true;
-                                                            }
-                                                        }
-                                                        last_adaptive_eval = Instant::now();
-                                                    }
-                                                    if let Some(error) = adaptive_error {
-                                                        Err(error)
-                                                    } else {
-                                                        if client.viewers.is_attached(&session_id)
-                                                            && last_metrics_push.elapsed()
-                                                                >= VIEWER_METRICS_PUSH_PERIOD
-                                                        {
-                                                            let _ = client
-                                                                .push_viewer_metrics(&session_id)
-                                                                .await;
-                                                            last_metrics_push = Instant::now();
-                                                        }
+                                                        })?;
+                                                        framebuffer_guard.write_composited_rgba_into(
+                                                            request.cursor_mode,
+                                                            &mut frame_scratch,
+                                                        );
                                                         Ok(())
+                                                    })();
+                                                    match scratch_result {
+                                                        Ok(()) => {
+                                                            send_prepared_frame(
+                                                                &client.viewers,
+                                                                &session_id,
+                                                                &prepared_frame,
+                                                                Some(frame_scratch.as_slice()),
+                                                            )
+                                                            .await
+                                                        }
+                                                        Err(error) => Err(error),
+                                                    }
+                                                }
+                                                super::render::PreparedVncFrameKind::PatchBatch(_) => {
+                                                    send_prepared_frame(
+                                                        &client.viewers,
+                                                        &session_id,
+                                                        &prepared_frame,
+                                                        None,
+                                                    )
+                                                    .await
+                                                }
+                                            };
+                                            match send_result {
+                                                Ok(()) => {
+                                                    let upload_ms =
+                                                        upload_started.elapsed().as_secs_f64() * 1000.0;
+                                                    session
+                                                        .mark_frame(
+                                                            prepared_frame.payload_bytes,
+                                                            decode_started.elapsed().as_secs_f64() * 1000.0,
+                                                            upload_ms,
+                                                            Some(runtime_preferred_encoding.label().to_string()),
+                                                        )
+                                                        .await;
+                                                    Ok(prepared_frame.payload_bytes)
+                                                }
+                                                Err(error) => Err(error),
+                                            }
+                                        } else {
+                                            session
+                                                .mark_frame(
+                                                    0,
+                                                    decode_started.elapsed().as_secs_f64() * 1000.0,
+                                                    0.0,
+                                                    Some(runtime_preferred_encoding.label().to_string()),
+                                                )
+                                                .await;
+                                            Ok(0)
+                                        };
+                                        match payload_bytes_result {
+                                            Ok(payload_bytes) => {
+                                                match publish_local_cursor_update(
+                                                    &client,
+                                                    &session,
+                                                    &session_id,
+                                                    prepared_cursor,
+                                                    &cursor_metadata,
+                                                    &cursor_shape_record,
+                                                )
+                                                .await
+                                                {
+                                                    Err(error) => Err(error),
+                                                    Ok(cursor_payload_bytes) => {
+                                                        if !display_paused {
+                                                            has_raster_frame = true;
+                                                            request_pending = true;
+                                                            bandwidth_limiter.observe_frame(
+                                                                payload_bytes + cursor_payload_bytes,
+                                                            );
+                                                        }
+                                                        decode_ms_avg = ewma(
+                                                            decode_ms_avg,
+                                                            decode_started.elapsed().as_secs_f64() * 1000.0,
+                                                        );
+                                                        upload_ms_avg = ewma(
+                                                            upload_ms_avg,
+                                                            session.snapshot().await.transport.upload_ms_avg,
+                                                        );
+                                                        let mut adaptive_error = None;
+                                                        if adaptive_encoding_enabled
+                                                            && last_adaptive_eval.elapsed()
+                                                                >= std::time::Duration::from_millis(500)
+                                                            && last_encoding_switch.elapsed()
+                                                                >= std::time::Duration::from_secs(2)
+                                                        {
+                                                            let next_encoding = select_adaptive_encoding(
+                                                                runtime_profile,
+                                                                runtime_preferred_encoding,
+                                                                decode_ms_avg,
+                                                                upload_ms_avg,
+                                                                update.raw_bytes,
+                                                            );
+                                                            if next_encoding != runtime_preferred_encoding {
+                                                                if let Err(error) = send_set_encodings(
+                                                                    &mut stream,
+                                                                    &request.requested_encodings_with(
+                                                                        next_encoding,
+                                                                        runtime_compression_level,
+                                                                        runtime_quality_level,
+                                                                    ),
+                                                                )
+                                                                .await
+                                                                {
+                                                                    adaptive_error = Some(error);
+                                                                } else {
+                                                                    runtime_preferred_encoding = next_encoding;
+                                                                    last_encoding_switch = Instant::now();
+                                                                    pending_full_refresh = true;
+                                                                }
+                                                            }
+                                                            last_adaptive_eval = Instant::now();
+                                                        }
+                                                        if let Some(error) = adaptive_error {
+                                                            Err(error)
+                                                        } else {
+                                                            if client.viewers.is_attached(&session_id)
+                                                                && last_metrics_push.elapsed()
+                                                                    >= VIEWER_METRICS_PUSH_PERIOD
+                                                            {
+                                                                let _ = client
+                                                                    .push_viewer_metrics(&session_id)
+                                                                    .await;
+                                                                last_metrics_push = Instant::now();
+                                                            }
+                                                            Ok(())
+                                                        }
                                                     }
                                                 }
                                             }
+                                            Err(error) => Err(error),
                                         }
                                     }
+                                    Err(error) => Err(error),
                                 }
                             }
                             Err(error) => Err(error),
                         }
+                    }
+                    1 => {
+                        handle_set_color_map_entries(&mut stream).await
                     }
                     2 => {
                         if request.accept_bell {
@@ -502,19 +610,6 @@ pub(super) async fn run_vnc_loop(
                 ..DesktopEventData::default()
             },
         );
-    }
-    if !ended_with_error && is_active && session.snapshot().await.last_frame_seq == 0 {
-        emit_placeholder_frame(
-            &client.viewers,
-            &session,
-            &request,
-            "VNC session closed before first frame",
-            &[(
-                "Host",
-                format!("{}:{}", request.connection.host, request.connection.port),
-            )],
-        )
-        .await;
     }
     if ended_with_error && is_active {
         if request.auto_reconnect {

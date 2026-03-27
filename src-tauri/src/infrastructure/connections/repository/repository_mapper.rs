@@ -105,5 +105,8 @@ fn parse_vnc_config(params_json: Option<String>, secret_refs_json: Option<String
         .as_deref()
         .and_then(|value| serde_json::from_str(value).ok())
         .unwrap_or_default();
-    normalize_vnc_config(VncConfigDto { params, secret_refs })
+    normalize_vnc_config(VncConfigDto {
+        params,
+        secret_refs,
+    })
 }

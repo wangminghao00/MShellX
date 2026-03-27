@@ -8,34 +8,34 @@
 -- =========================================================
 -- 手动初始化前清理：删除已存在表（按依赖逆序）
 -- =========================================================
-DROP TABLE IF EXISTS transfer_task_state;
-DROP TABLE IF EXISTS scheduler_run_state;
-DROP TABLE IF EXISTS runtime_session_snapshots;
-DROP TABLE IF EXISTS secrets_store;
-DROP TABLE IF EXISTS profile_vnc_config;
-DROP TABLE IF EXISTS profile_rdp_ha;
-DROP TABLE IF EXISTS profile_rdp_channels;
-DROP TABLE IF EXISTS profile_rdp_graphics;
-DROP TABLE IF EXISTS profile_rdp_display;
-DROP TABLE IF EXISTS profile_rdp_security;
-DROP TABLE IF EXISTS profile_rdp_endpoint;
-DROP TABLE IF EXISTS profile_serial_ext;
-DROP TABLE IF EXISTS profile_mosh_ext;
-DROP TABLE IF EXISTS profile_ssh_ext;
-DROP TABLE IF EXISTS profile_auth_policy;
-DROP TABLE IF EXISTS profile_terminal_policy;
-DROP TABLE IF EXISTS profile_security_policy;
-DROP TABLE IF EXISTS profile_transport_policy;
-DROP TABLE IF EXISTS profile_common;
-DROP TABLE IF EXISTS connection_profiles;
-DROP TABLE IF EXISTS scheduler_task_runs;
-DROP TABLE IF EXISTS scheduler_task_steps;
-DROP TABLE IF EXISTS scheduler_tasks;
-DROP TABLE IF EXISTS rdp_trust_store;
-DROP TABLE IF EXISTS ssh_known_hosts;
-DROP TABLE IF EXISTS vnc_trust_store;
-DROP TABLE IF EXISTS connection_history;
-DROP TABLE IF EXISTS connection_nodes;
+-- DROP TABLE IF EXISTS transfer_task_state;
+-- DROP TABLE IF EXISTS scheduler_run_state;
+-- DROP TABLE IF EXISTS runtime_session_snapshots;
+-- DROP TABLE IF EXISTS secrets_store;
+-- DROP TABLE IF EXISTS profile_vnc_config;
+-- DROP TABLE IF EXISTS profile_rdp_ha;
+-- DROP TABLE IF EXISTS profile_rdp_channels;
+-- DROP TABLE IF EXISTS profile_rdp_graphics;
+-- DROP TABLE IF EXISTS profile_rdp_display;
+-- DROP TABLE IF EXISTS profile_rdp_security;
+-- DROP TABLE IF EXISTS profile_rdp_endpoint;
+-- DROP TABLE IF EXISTS profile_serial_ext;
+-- DROP TABLE IF EXISTS profile_mosh_ext;
+-- DROP TABLE IF EXISTS profile_ssh_ext;
+-- DROP TABLE IF EXISTS profile_auth_policy;
+-- DROP TABLE IF EXISTS profile_terminal_policy;
+-- DROP TABLE IF EXISTS profile_security_policy;
+-- DROP TABLE IF EXISTS profile_transport_policy;
+-- DROP TABLE IF EXISTS profile_common;
+-- DROP TABLE IF EXISTS connection_profiles;
+-- DROP TABLE IF EXISTS scheduler_task_runs;
+-- DROP TABLE IF EXISTS scheduler_task_steps;
+-- DROP TABLE IF EXISTS scheduler_tasks;
+-- DROP TABLE IF EXISTS rdp_trust_store;
+-- DROP TABLE IF EXISTS ssh_known_hosts;
+-- DROP TABLE IF EXISTS vnc_trust_store;
+-- DROP TABLE IF EXISTS connection_history;
+-- DROP TABLE IF EXISTS connection_nodes;
 
 -- =========================================================
 -- 表：connection_nodes

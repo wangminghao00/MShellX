@@ -6,7 +6,7 @@ use crate::db;
 use crate::errors::Result;
 use crate::types::{ConnectionConfigNodeDto, ConnectionProtocol};
 
-use super::service_secrets::upsert_secret_tx;
+use super::service_secrets::{delete_secret_tx, upsert_secret_tx};
 
 impl ConnectionService {
     pub(super) fn sync_profile_from_config(&self, config: &ConnectionConfigNodeDto) -> Result<()> {
@@ -357,26 +357,26 @@ impl ConnectionService {
                         .and_then(serde_json::Value::as_str)
                         .unwrap_or_default()
                         .to_string();
+                    let existing_vnc_password_ref = vnc_secret_refs.get("Password").cloned();
                     if !vnc_password.trim().is_empty() {
                         let secret_ref = vnc_secret_refs
                             .entry("Password".to_string())
                             .or_insert_with(|| format!("{profile_id}:vnc:Password"))
                             .clone();
                         upsert_secret_tx(tx, &secret_ref, &vnc_password, now)?;
+                    } else if let Some(secret_ref) = existing_vnc_password_ref {
+                        delete_secret_tx(tx, &secret_ref)?;
+                        vnc_secret_refs.remove("Password");
                     }
                     let params_json = serde_json::to_string(&config.vnc.params)
                         .unwrap_or_else(|_| "{}".to_string());
-                    let secret_refs_json =
-                        serde_json::to_string(&vnc_secret_refs).unwrap_or_else(|_| "{}".to_string());
+                    let secret_refs_json = serde_json::to_string(&vnc_secret_refs)
+                        .unwrap_or_else(|_| "{}".to_string());
                     db::tx_execute(
                         tx,
                         "INSERT INTO profile_vnc_config (profile_id, params_json, secret_refs_json)
                          VALUES (?1, ?2, ?3)",
-                        params![
-                            profile_id,
-                            params_json,
-                            secret_refs_json,
-                        ],
+                        params![profile_id, params_json, secret_refs_json,],
                     )?;
                 }
                 ConnectionProtocol::Telnet | ConnectionProtocol::Rlogin => {}

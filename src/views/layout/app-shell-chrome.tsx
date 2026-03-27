@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { TitleBar } from "@components/layout/title-bar";
 import { WorkspaceLaunchContextBridge } from "@components/layout/workspace-launch-context-bridge";
 import { GlobalQuickPanel } from "@components/layout/global-quick-panel";
@@ -12,6 +12,16 @@ import { AppRouteShell } from "./app-route-shell";
 
 function isDesktopRoute(pathname: string | null | undefined) {
   return pathname?.startsWith("/desktop/") ?? false;
+}
+
+function parseDesktopProtocol(value: string | null | undefined) {
+  const normalized = value?.trim().toLowerCase();
+  return normalized === "rdp" || normalized === "vnc" ? normalized : null;
+}
+
+function readDesktopPathProtocol(pathname: string | null | undefined) {
+  const segments = (pathname ?? "").split("/");
+  return parseDesktopProtocol(segments[2] ?? null);
 }
 
 function buildDesktopRoute(context: {
@@ -29,6 +39,38 @@ function isTauriRuntime() {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
+function shouldRestoreDesktopRoute(params: {
+  pathname: string | null | undefined;
+  desktopRoute: boolean;
+  searchConnectionId: string | null;
+  searchProtocol: string | null;
+  context: {
+    connectionId: string;
+    protocol: "rdp" | "vnc";
+  };
+}) {
+  const {
+    pathname,
+    desktopRoute,
+    searchConnectionId,
+    searchProtocol,
+    context,
+  } = params;
+  if (!desktopRoute) {
+    return true;
+  }
+
+  const currentPathProtocol = readDesktopPathProtocol(pathname);
+  const currentQueryProtocol = parseDesktopProtocol(searchProtocol);
+  const currentConnectionId = searchConnectionId?.trim() ?? "";
+
+  return (
+    currentPathProtocol !== context.protocol ||
+    currentQueryProtocol !== context.protocol ||
+    currentConnectionId !== context.connectionId
+  );
+}
+
 type AppShellChromeProps = {
   children: React.ReactNode;
 };
@@ -36,8 +78,11 @@ type AppShellChromeProps = {
 export function AppShellChrome({ children }: AppShellChromeProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [desktopBootstrapped, setDesktopBootstrapped] = useState(false);
   const desktopRoute = useMemo(() => isDesktopRoute(pathname), [pathname]);
+  const desktopConnectionId = searchParams.get("connectionId");
+  const desktopProtocol = searchParams.get("protocol");
 
   useEffect(() => {
     let cancelled = false;
@@ -55,7 +100,16 @@ export function AppShellChrome({ children }: AppShellChromeProps) {
         if (cancelled) {
           return;
         }
-        if (context && !desktopRoute) {
+        if (
+          context &&
+          shouldRestoreDesktopRoute({
+            pathname,
+            desktopRoute,
+            searchConnectionId: desktopConnectionId,
+            searchProtocol: desktopProtocol,
+            context,
+          })
+        ) {
           router.replace(buildDesktopRoute(context));
           return;
         }
@@ -70,9 +124,9 @@ export function AppShellChrome({ children }: AppShellChromeProps) {
     return () => {
       cancelled = true;
     };
-  }, [desktopRoute, router]);
+  }, [desktopConnectionId, desktopProtocol, desktopRoute, pathname, router]);
 
-  if (!desktopBootstrapped && !desktopRoute) {
+  if (!desktopBootstrapped) {
     return (
       <div className="app-theme-scope app-shell-frame relative flex h-screen flex-col overflow-hidden text-foreground" />
     );

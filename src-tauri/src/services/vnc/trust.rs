@@ -129,9 +129,7 @@ impl VncClient {
             "status",
             Some(DesktopConnectionState::Reconnecting),
             DesktopEventData {
-                message: Some(format!(
-                    "Approved VNC {fingerprint_label}; reconnecting"
-                )),
+                message: Some(format!("Approved VNC {fingerprint_label}; reconnecting")),
                 ..DesktopEventData::default()
             },
         );

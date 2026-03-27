@@ -20,9 +20,10 @@ use tokio::sync::mpsc;
 
 use crate::infrastructure::desktop_realtime::DesktopRealtimeSessionHub;
 use crate::protocols::shared::desktop::{
-    DesktopBandwidthMode, DesktopCursorMetadata, DesktopFrameRecordV2, DesktopSessionRegistry,
-    DesktopSupervisor,
+    DesktopBandwidthMode, DesktopCursorMetadata, DesktopFailureKind, DesktopFrameRecordV2,
+    DesktopRecoveryAction, DesktopSessionRegistry, DesktopSupervisor, VncCursorMode,
 };
+use self::framebuffer::VncFramebuffer;
 
 #[cfg(test)]
 use self::bandwidth::BandwidthLimiter;
@@ -91,6 +92,17 @@ struct VncSessionState {
     input_tx: mpsc::UnboundedSender<VncInputEvent>,
     cursor_metadata: Arc<StdRwLock<Option<DesktopCursorMetadata>>>,
     cursor_shape_record: Arc<StdRwLock<Option<DesktopFrameRecordV2>>>,
+    framebuffer: Arc<StdRwLock<VncFramebuffer>>,
+    cursor_mode: VncCursorMode,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum VncStartOutcome {
+    Connected,
+    Failed {
+        kind: DesktopFailureKind,
+        action_required: DesktopRecoveryAction,
+    },
 }
 
 #[derive(Debug, Clone)]

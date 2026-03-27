@@ -187,6 +187,7 @@ pub(super) fn upsert_secret_tx(
     now: i64,
 ) -> Result<()> {
     if plain.trim().is_empty() {
+        delete_secret_tx(tx, secret_ref)?;
         return Ok(());
     }
     let encrypted = secrets::encrypt_secret(plain)?;
@@ -207,6 +208,15 @@ pub(super) fn upsert_secret_tx(
             encrypted.algorithm,
             now
         ],
+    )?;
+    Ok(())
+}
+
+pub(super) fn delete_secret_tx(tx: &db::DbTx<'_>, secret_ref: &str) -> Result<()> {
+    db::tx_execute(
+        tx,
+        "DELETE FROM secrets_store WHERE secret_ref = ?1",
+        params![secret_ref],
     )?;
     Ok(())
 }

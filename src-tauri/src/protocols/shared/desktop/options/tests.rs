@@ -1,8 +1,8 @@
+use crate::protocols::shared::desktop::{DesktopBandwidthMode, DesktopPerformanceProfile};
 use crate::types::{
     create_default_vnc_config, ConnectionConfigNodeDto, ConnectionNodeKind, ConnectionProtocol,
     SshAuthMode,
 };
-use crate::protocols::shared::desktop::{DesktopBandwidthMode, DesktopPerformanceProfile};
 
 use super::*;
 
@@ -31,8 +31,8 @@ fn vnc_options_trim_empty_password_to_none() {
     assert_eq!(options.proxy, None);
     assert!(options.clipboard);
     assert!(options.shared_session);
-    assert_eq!(options.preferred_encoding, VncPreferredEncoding::Zrle);
-    assert_eq!(options.color_level, VncColorLevel::Low);
+    assert_eq!(options.preferred_encoding, VncPreferredEncoding::Auto);
+    assert_eq!(options.color_level, VncColorLevel::High);
     assert_eq!(options.cursor_mode, VncCursorMode::Local);
     assert_eq!(options.auth_mode, VncAuthMode::Auto);
     assert_eq!(options.encryption_policy, VncEncryptionPolicy::ServerChoice);
@@ -115,10 +115,10 @@ fn vnc_options_apply_vnc_specific_preferences() {
         .vnc
         .params
         .insert("SendInitialClipboard".to_string(), serde_json::json!(true));
-    config
-        .vnc
-        .params
-        .insert("ServerClipboardGraceTime".to_string(), serde_json::json!(2500));
+    config.vnc.params.insert(
+        "ServerClipboardGraceTime".to_string(),
+        serde_json::json!(2500),
+    );
     config
         .vnc
         .params
@@ -127,13 +127,10 @@ fn vnc_options_apply_vnc_specific_preferences() {
         .vnc
         .params
         .insert("DynamicResolution".to_string(), serde_json::json!(true));
-    config
-        .vnc
-        .params
-        .insert(
-            "FullScreenChangeResolution".to_string(),
-            serde_json::json!(true),
-        );
+    config.vnc.params.insert(
+        "FullScreenChangeResolution".to_string(),
+        serde_json::json!(true),
+    );
     config
         .vnc
         .params
@@ -146,39 +143,30 @@ fn vnc_options_apply_vnc_specific_preferences() {
         .vnc
         .params
         .insert("EnableToolbar".to_string(), serde_json::json!(false));
-    config
-        .vnc
-        .params
-        .insert("SessionRecordAllowUserControl".to_string(), serde_json::json!(false));
-    config
-        .vnc
-        .params
-        .insert(
-            "ChangeServerDefaultPrinter".to_string(),
-            serde_json::json!(false),
-        );
+    config.vnc.params.insert(
+        "SessionRecordAllowUserControl".to_string(),
+        serde_json::json!(false),
+    );
+    config.vnc.params.insert(
+        "ChangeServerDefaultPrinter".to_string(),
+        serde_json::json!(false),
+    );
     config
         .vnc
         .params
         .insert("ScalePrintOutput".to_string(), serde_json::json!(false));
-    config
-        .vnc
-        .params
-        .insert("SessionRecordAllSessions".to_string(), serde_json::json!(true));
-    config
-        .vnc
-        .params
-        .insert(
-            "SessionRecordEncodingFrameRate".to_string(),
-            serde_json::json!(24),
-        );
-    config
-        .vnc
-        .params
-        .insert(
-            "SessionRecordStorageFolder".to_string(),
-            serde_json::json!("captures"),
-        );
+    config.vnc.params.insert(
+        "SessionRecordAllSessions".to_string(),
+        serde_json::json!(true),
+    );
+    config.vnc.params.insert(
+        "SessionRecordEncodingFrameRate".to_string(),
+        serde_json::json!(24),
+    );
+    config.vnc.params.insert(
+        "SessionRecordStorageFolder".to_string(),
+        serde_json::json!("captures"),
+    );
     config
         .vnc
         .params
@@ -194,17 +182,11 @@ fn vnc_options_apply_vnc_specific_preferences() {
     config
         .vnc
         .params
-        .insert(
-            "FullScreenMonitors".to_string(),
-            serde_json::json!("1,2"),
-        );
-    config
-        .vnc
-        .params
-        .insert(
-            "ScalingMonitors".to_string(),
-            serde_json::json!("left,right"),
-        );
+        .insert("FullScreenMonitors".to_string(), serde_json::json!("1,2"));
+    config.vnc.params.insert(
+        "ScalingMonitors".to_string(),
+        serde_json::json!("left,right"),
+    );
     config
         .vnc
         .params
@@ -216,24 +198,15 @@ fn vnc_options_apply_vnc_specific_preferences() {
     config
         .vnc
         .params
-        .insert(
-            "KeepAliveInterval".to_string(),
-            serde_json::json!(45),
-        );
-    config
-        .vnc
-        .params
-        .insert(
-            "KeepAliveResponseTimeout".to_string(),
-            serde_json::json!(12),
-        );
-    config
-        .vnc
-        .params
-        .insert(
-            "AuthCertificate".to_string(),
-            serde_json::json!("custom-ca.pem"),
-        );
+        .insert("KeepAliveInterval".to_string(), serde_json::json!(45));
+    config.vnc.params.insert(
+        "KeepAliveResponseTimeout".to_string(),
+        serde_json::json!(12),
+    );
+    config.vnc.params.insert(
+        "AuthCertificate".to_string(),
+        serde_json::json!("custom-ca.pem"),
+    );
     config.proxy_type = "socks5".to_string();
     config.proxy_host = "127.0.0.2".to_string();
     config.proxy_port = 1081;
@@ -248,8 +221,8 @@ fn vnc_options_apply_vnc_specific_preferences() {
     assert_eq!(options.launch_window_mode, VncLaunchWindowMode::Maximized);
     assert!(options.clipboard);
     assert_eq!(options.session_preset, DesktopPerformanceProfile::Qhd60);
-    assert_eq!(options.target_fps, 30);
-    assert_eq!(options.bandwidth_mode, DesktopBandwidthMode::Auto);
+    assert_eq!(options.target_fps, 60);
+    assert_eq!(options.bandwidth_mode, DesktopBandwidthMode::Unlimited);
     assert_eq!(options.bandwidth_limit_kib, 0);
     assert_eq!(options.preferred_encoding, VncPreferredEncoding::Zrle);
     assert_eq!(options.color_level, VncColorLevel::Medium);
@@ -313,17 +286,38 @@ fn vnc_options_apply_vnc_specific_preferences() {
 }
 
 #[test]
+fn explicit_vnc_encoding_and_color_survive_into_resolved_launch_params() {
+    let mut config = sample_config("1600x900");
+    config
+        .vnc
+        .params
+        .insert("PreferredEncoding".to_string(), serde_json::json!("raw"));
+    config
+        .vnc
+        .params
+        .insert("ColorLevel".to_string(), serde_json::json!("rgb222"));
+    config
+        .vnc
+        .params
+        .insert("Quality".to_string(), serde_json::json!("BestSpeed"));
+
+    let options = VncConnectOptions::from_connection(&config);
+    let resolved = options.resolved_params();
+
+    assert_eq!(resolved.get("preferredEncoding"), Some(&serde_json::json!("raw")));
+    assert_eq!(resolved.get("colorLevel"), Some(&serde_json::json!("rgb222")));
+    assert_eq!(resolved.get("requestedPixelFormat"), Some(&serde_json::json!("rgb222")));
+}
+
+#[test]
 fn vnc_options_support_proxy_auto_config_when_explicit_proxy_is_not_set() {
     let mut config = sample_config("1600x900");
     config.proxy_type = "none".to_string();
     config.proxy_host.clear();
-    config
-        .vnc
-        .params
-        .insert(
-            "ProxyAutoConfig".to_string(),
-            serde_json::json!("socks5://proxy-user:proxy-pass@127.0.0.4:1085"),
-        );
+    config.vnc.params.insert(
+        "ProxyAutoConfig".to_string(),
+        serde_json::json!("socks5://proxy-user:proxy-pass@127.0.0.4:1085"),
+    );
 
     let options = VncConnectOptions::from_connection(&config);
 
@@ -400,8 +394,7 @@ fn rdp_options_normalize_nat_mode_defaults_to_off() {
 fn rdp_options_parse_backup_targets_with_default_and_explicit_ports() {
     let mut config = sample_config("1600x900");
     config.port = 3390;
-    config.rdp_backup_targets =
-        "10.0.0.21, 10.0.0.22:3391, [2001:db8::5]:3392".to_string();
+    config.rdp_backup_targets = "10.0.0.21, 10.0.0.22:3391, [2001:db8::5]:3392".to_string();
 
     let options = RdpConnectOptions::from_connection(&config);
 

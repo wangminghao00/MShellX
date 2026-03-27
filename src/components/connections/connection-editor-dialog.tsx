@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactElement } from "react";
+import { RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@components/ui/dialog";
 import { Button } from "@components/ui/button";
@@ -42,7 +43,12 @@ import {
   type SectionId,
 } from "./connection-editor/shared";
 import { ProxyEditorSection } from "./connection-editor/proxy-editor-section";
-import { VncEditorSection } from "./connection-editor/vnc-editor-section";
+import {
+  getVisibleVncParamKeys,
+  isVncParamModified,
+  resetVisibleVncParams,
+  VncEditorSection,
+} from "./connection-editor/vnc-editor-section";
 
 type ProtocolSectionComponentProps = ProtocolSectionProps & {
   activeSection: SectionId;
@@ -175,6 +181,16 @@ function ConnectionEditorDialogBody({
   const sectionTitle = resolveSectionHint(resolvedActiveSection, labels);
   const ActiveProtocolSection = PROTOCOL_SECTION_COMPONENT[draft.protocol];
   const activeProtocol = protocols.find((item) => item.id === draft.protocol);
+  const visibleVncParamKeys = useMemo(
+    () => (draft.protocol === "vnc" ? getVisibleVncParamKeys(resolvedActiveSection) : []),
+    [draft.protocol, resolvedActiveSection],
+  );
+  const canResetVncSection = useMemo(
+    () =>
+      draft.protocol === "vnc" &&
+      visibleVncParamKeys.some((paramKey) => isVncParamModified(draft, paramKey)),
+    [draft, visibleVncParamKeys],
+  );
   const protocolSectionProps = {
     activeSection: resolvedActiveSection,
     draft,
@@ -253,23 +269,38 @@ function ConnectionEditorDialogBody({
           <section className="flex min-h-[16rem] min-w-0 flex-col overflow-hidden rounded-[22px] border border-[color:color-mix(in_srgb,var(--theme-border-primary)_68%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_66%,transparent)] shadow-[0_8px_18px_color-mix(in_srgb,var(--theme-shadow-color)_6%,transparent)] backdrop-blur-[8px]">
             <div className="border-b border-[color:var(--theme-border-primary)] px-4 py-3 sm:px-4">
               <div className="space-y-4">
-                <div className="min-w-0">
-                  <p
-                    className={cn(
-                      "text-[var(--theme-text-primary)]",
-                      connectionEditorTypography.sectionTitle,
-                    )}
-                  >
-                    {activeProtocol?.label ?? draft.protocol.toUpperCase()}
-                  </p>
-                  <p
-                    className={cn(
-                      "mt-1 text-[var(--theme-text-secondary)]",
-                      connectionEditorTypography.hint,
-                    )}
-                  >
-                    {sectionTitle}
-                  </p>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p
+                      className={cn(
+                        "text-[var(--theme-text-primary)]",
+                        connectionEditorTypography.sectionTitle,
+                      )}
+                    >
+                      {activeProtocol?.label ?? draft.protocol.toUpperCase()}
+                    </p>
+                    <p
+                      className={cn(
+                        "mt-1 text-[var(--theme-text-secondary)]",
+                        connectionEditorTypography.hint,
+                      )}
+                    >
+                      {sectionTitle}
+                    </p>
+                  </div>
+                  {draft.protocol === "vnc" ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={!canResetVncSection}
+                      onClick={() => resetVisibleVncParams(setDraft, visibleVncParamKeys)}
+                      className="shrink-0"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                      {labels.reset}
+                    </Button>
+                  ) : null}
                 </div>
 
                 <div className="flex flex-wrap gap-2">

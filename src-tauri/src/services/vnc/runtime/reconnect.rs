@@ -2,14 +2,14 @@ use tauri::AppHandle;
 use tokio::time::sleep;
 
 use crate::protocols::shared::desktop::{
-    DesktopConnectionState, DesktopEventData, DesktopEventPublisher, DesktopProtocol,
-    DesktopSessionHandle,
+    DesktopConnectionState, DesktopEventData, DesktopEventPublisher, DesktopFailureKind,
+    DesktopProtocol, DesktopSessionHandle,
 };
 
 use super::super::config::VncSessionRequest;
-use super::super::VncClient;
+use super::super::{VncClient, VncStartOutcome};
 
-pub(super) fn schedule_auto_reconnect(
+pub(crate) fn schedule_auto_reconnect(
     client: VncClient,
     app: AppHandle,
     session_id: String,
@@ -32,7 +32,7 @@ pub(super) fn schedule_auto_reconnect(
                 .update_state(DesktopConnectionState::Reconnecting, None)
                 .await;
             let reconnect_message = format!(
-                "VNC runtime lost, retry {}/{} in {}s",
+                "VNC reconnect retry {}/{} in {}s",
                 attempt_index + 1,
                 reconnect_budget.len(),
                 delay.as_secs()
@@ -67,8 +67,66 @@ pub(super) fn schedule_auto_reconnect(
                 .start_session(&app, session_id.clone(), session.clone(), request.clone())
                 .await
             {
-                Ok(_) if client.runtime.get(&session_id).is_some() => return,
-                Ok(_) => {}
+                Ok(VncStartOutcome::Connected) if client.runtime.get(&session_id).is_some() => {
+                    return
+                }
+                Ok(VncStartOutcome::Connected) => {}
+                Ok(VncStartOutcome::Failed {
+                    kind: DesktopFailureKind::Transport,
+                    ..
+                }) => {}
+                Ok(VncStartOutcome::Failed {
+                    kind: DesktopFailureKind::Auth,
+                    ..
+                }) => {
+                    let message = "VNC reconnect skipped after authentication failure".to_string();
+                    let _ = client
+                        .push_viewer_runtime_state(&session_id, Some(message.clone()))
+                        .await;
+                    let _ = client
+                        .push_viewer_status(&session_id, Some(message.clone()))
+                        .await;
+                    publisher.emit(
+                        &session_id,
+                        DesktopProtocol::Vnc,
+                        "status",
+                        Some(DesktopConnectionState::Error),
+                        DesktopEventData {
+                            message: Some(message),
+                            capabilities: Some(request.desktop_capabilities()),
+                            ..DesktopEventData::default()
+                        },
+                    );
+                    return;
+                }
+                Ok(VncStartOutcome::Failed {
+                    kind: DesktopFailureKind::Trust,
+                    ..
+                }) => {
+                    let message = "VNC trust approval required before reconnect".to_string();
+                    let _ = client
+                        .push_viewer_runtime_state(&session_id, Some(message.clone()))
+                        .await;
+                    let _ = client
+                        .push_viewer_status(&session_id, Some(message.clone()))
+                        .await;
+                    publisher.emit(
+                        &session_id,
+                        DesktopProtocol::Vnc,
+                        "status",
+                        Some(DesktopConnectionState::Error),
+                        DesktopEventData {
+                            message: Some(message),
+                            capabilities: Some(request.desktop_capabilities()),
+                            ..DesktopEventData::default()
+                        },
+                    );
+                    return;
+                }
+                Ok(VncStartOutcome::Failed {
+                    kind: DesktopFailureKind::Protocol,
+                    ..
+                }) => return,
                 Err(error) => {
                     let message = error.to_string();
                     session

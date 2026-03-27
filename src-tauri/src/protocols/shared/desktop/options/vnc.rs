@@ -367,7 +367,10 @@ impl VncConnectOptions {
             view_only: !vnc_param_bool(params, "SendPointerEvents")
                 && !vnc_param_bool(params, "SendKeyEvents"),
             shared_session: vnc_param_bool(params, "Shared"),
-            preferred_encoding: VncPreferredEncoding::from_config(vnc_param_str(params, "PreferredEncoding")),
+            preferred_encoding: VncPreferredEncoding::from_config(vnc_param_str(
+                params,
+                "PreferredEncoding",
+            )),
             color_level: VncColorLevel::from_config(vnc_param_str(params, "ColorLevel")),
             compression_level: compression_level_from_quality(quality),
             quality_level: quality_level_from_quality(quality),
@@ -400,25 +403,19 @@ impl VncConnectOptions {
             allow_client_clipboard: vnc_param_bool(params, "ClientCutText"),
             allow_server_clipboard: vnc_param_bool(params, "ServerCutText"),
             send_initial_clipboard: vnc_param_bool(params, "SendInitialClipboard"),
-            server_clipboard_grace_time_ms: vnc_param_int(params, "ServerClipboardGraceTime")
-                .max(0) as u64,
+            server_clipboard_grace_time_ms: vnc_param_int(params, "ServerClipboardGraceTime").max(0)
+                as u64,
             auto_reconnect: vnc_param_bool(params, "AutoReconnect"),
             keep_alive_interval_secs: vnc_param_int(params, "KeepAliveInterval").max(1) as u64,
-            keep_alive_response_timeout_secs: vnc_param_int(
-                params,
-                "KeepAliveResponseTimeout",
-            )
-            .max(1) as u64,
+            keep_alive_response_timeout_secs: vnc_param_int(params, "KeepAliveResponseTimeout")
+                .max(1) as u64,
             dynamic_resolution: vnc_param_bool(params, "DynamicResolution"),
             hide_close_alert: vnc_param_bool(params, "HideCloseAlert"),
             password_store_offer: vnc_param_bool(params, "PasswordStoreOffer"),
             enable_toolbar: vnc_param_bool(params, "EnableToolbar"),
             enable_chat: vnc_param_bool(params, "EnableChat"),
             enable_remote_printing: vnc_param_bool(params, "EnableRemotePrinting"),
-            change_server_default_printer: vnc_param_bool(
-                params,
-                "ChangeServerDefaultPrinter",
-            ),
+            change_server_default_printer: vnc_param_bool(params, "ChangeServerDefaultPrinter"),
             scale_print_output: vnc_param_bool(params, "ScalePrintOutput"),
             share_files: vnc_param_bool(params, "ShareFiles"),
             use_legacy_file_transfer: vnc_param_bool(params, "UseLegacyFileTransfer"),
@@ -470,7 +467,10 @@ impl VncConnectOptions {
         params.insert("cursorMode".to_string(), json!(self.cursor_mode.label()));
         params.insert(
             "fullscreen".to_string(),
-            json!(matches!(self.launch_window_mode, VncLaunchWindowMode::Maximized)),
+            json!(matches!(
+                self.launch_window_mode,
+                VncLaunchWindowMode::Maximized
+            )),
         );
         params.insert(
             "fullScreenChangeResolution".to_string(),
@@ -682,7 +682,9 @@ fn parse_proxy_auto_config(value: &str) -> Option<DesktopProxyOptions> {
         .trim();
     let (credentials, host_port) = authority
         .rsplit_once('@')
-        .map_or((None, authority), |(creds, host)| (Some(creds.trim()), host.trim()));
+        .map_or((None, authority), |(creds, host)| {
+            (Some(creds.trim()), host.trim())
+        });
     let (host, port) = parse_proxy_host_port(host_port, proxy_type)?;
     let (username, password) = credentials
         .and_then(parse_proxy_credentials)
@@ -697,10 +699,7 @@ fn parse_proxy_auto_config(value: &str) -> Option<DesktopProxyOptions> {
     })
 }
 
-fn parse_proxy_host_port(
-    value: &str,
-    proxy_type: DesktopProxyType,
-) -> Option<(String, u16)> {
+fn parse_proxy_host_port(value: &str, proxy_type: DesktopProxyType) -> Option<(String, u16)> {
     let trimmed = value.trim();
     if trimmed.is_empty() {
         return None;
@@ -750,10 +749,7 @@ fn default_proxy_port(proxy_type: DesktopProxyType) -> u16 {
 }
 
 fn vnc_param_str<'a>(params: &'a BTreeMap<String, Value>, key: &str) -> &'a str {
-    params
-        .get(key)
-        .and_then(Value::as_str)
-        .unwrap_or_default()
+    params.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
 fn vnc_param_bool(params: &BTreeMap<String, Value>, key: &str) -> bool {
@@ -810,22 +806,17 @@ fn auth_mode_from_params(params: &BTreeMap<String, Value>) -> VncAuthMode {
 
 fn performance_from_quality(
     quality: &str,
-) -> (
-    u16,
-    DesktopBandwidthMode,
-    u32,
-    DesktopPerformanceProfile,
-) {
+) -> (u16, DesktopBandwidthMode, u32, DesktopPerformanceProfile) {
     match quality.trim().to_ascii_lowercase().as_str() {
-        "bestspeed" => (
+        "auto" | "bestspeed" => (
             60,
             DesktopBandwidthMode::Unlimited,
             0,
             DesktopPerformanceProfile::Lan1080p60,
         ),
         "bestquality" => (
-            30,
-            DesktopBandwidthMode::Auto,
+            60,
+            DesktopBandwidthMode::Unlimited,
             0,
             DesktopPerformanceProfile::Qhd60,
         ),
@@ -840,7 +831,7 @@ fn performance_from_quality(
 
 fn compression_level_from_quality(quality: &str) -> u8 {
     match quality.trim().to_ascii_lowercase().as_str() {
-        "bestspeed" => 2,
+        "auto" | "bestspeed" => 2,
         "bestquality" => 8,
         "lossless" => 9,
         _ => 6,
@@ -849,7 +840,7 @@ fn compression_level_from_quality(quality: &str) -> u8 {
 
 fn quality_level_from_quality(quality: &str) -> u8 {
     match quality.trim().to_ascii_lowercase().as_str() {
-        "bestspeed" => 4,
+        "auto" | "bestspeed" => 8,
         "bestquality" => 9,
         "lossless" => 9,
         _ => 6,

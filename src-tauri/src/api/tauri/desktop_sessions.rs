@@ -2,9 +2,7 @@ use base64::Engine as _;
 use tauri::Manager;
 
 use crate::api::response::ApiResponse;
-use crate::api::tauri::support::{
-    normalize_target_fps, ok_empty, ok_local, resolve_api_locale,
-};
+use crate::api::tauri::support::{normalize_target_fps, ok_empty, ok_local, resolve_api_locale};
 use crate::bootstrap::AppContext;
 use crate::errors::Result;
 use crate::protocols::shared::desktop::DesktopSessionSnapshot;
@@ -12,9 +10,9 @@ use crate::services::vnc::{VncCustomCaCertificateRecord, VncTrustedFingerprintRe
 use crate::types::{
     DesktopBandwidthModeRequest, DesktopClipboardRequest, DesktopDisplayPauseRequest,
     DesktopFullscreenRequest, DesktopKeyRequest, DesktopPointerRequest, DesktopProfileRequest,
-    DesktopReconnectRequest, DesktopRefreshRequest, DesktopResizeRequest, DesktopTargetFpsRequest,
+    DesktopReconnectRequest, DesktopRefreshRequest, DesktopResizeRequest,
+    DesktopSessionDescriptorDto, DesktopSessionOpenConnectionRequest, DesktopTargetFpsRequest,
     DesktopViewerStatsRequest, DesktopVncCustomCaImportRequest, DesktopVncFingerprintRequest,
-    DesktopSessionDescriptorDto, DesktopSessionOpenConnectionRequest,
 };
 
 #[tauri::command]

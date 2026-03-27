@@ -50,11 +50,15 @@ fn append_session_auth_certificate_roots(
     roots: &mut RootCertStore,
     auth_certificate_path: Option<&str>,
 ) -> Result<()> {
-    let Some(path) = auth_certificate_path.map(str::trim).filter(|value| !value.is_empty()) else {
+    let Some(path) = auth_certificate_path
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    else {
         return Ok(());
     };
-    let bytes = std::fs::read(path)
-        .map_err(|error| AppError::Other(format!("Read VNC AuthCertificate {path} failed: {error}")))?;
+    let bytes = std::fs::read(path).map_err(|error| {
+        AppError::Other(format!("Read VNC AuthCertificate {path} failed: {error}"))
+    })?;
     let mut reader = std::io::Cursor::new(bytes.as_slice());
     let parsed_pem = rustls_pemfile::certs(&mut reader)
         .collect::<std::result::Result<Vec<_>, _>>()

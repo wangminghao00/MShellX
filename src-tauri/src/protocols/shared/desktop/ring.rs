@@ -142,6 +142,21 @@ impl DesktopFrameRing {
         self.next_sequence.saturating_add(1)
     }
 
+    pub fn has_pending_renderable(&self) -> bool {
+        self.entries.iter().any(|entry| {
+            matches!(
+                entry.descriptor.kind,
+                DesktopFrameRecordKindV2::SurfaceReset
+                    | DesktopFrameRecordKindV2::FullFrame
+                    | DesktopFrameRecordKindV2::PatchBatch
+            )
+        })
+    }
+
+    pub fn record_drop(&mut self, count: u64) {
+        self.dropped_frames = self.dropped_frames.saturating_add(count);
+    }
+
     #[cfg(test)]
     pub fn descriptors(&self) -> Vec<DesktopFrameRingEntryDescriptor> {
         self.entries.iter().map(|entry| entry.descriptor).collect()
@@ -255,19 +270,13 @@ mod tests {
             DesktopFrameRecordKindV2::PatchBatch,
             slot_frame(&pool, &[1]),
         );
-        ring.push(
-            DesktopFrameRecordKindV2::FullFrame,
-            slot_frame(&pool, &[2]),
-        );
+        ring.push(DesktopFrameRecordKindV2::FullFrame, slot_frame(&pool, &[2]));
         ring.push(
             DesktopFrameRecordKindV2::PatchBatch,
             slot_frame(&pool, &[3]),
         );
 
-        ring.push(
-            DesktopFrameRecordKindV2::FullFrame,
-            slot_frame(&pool, &[4]),
-        );
+        ring.push(DesktopFrameRecordKindV2::FullFrame, slot_frame(&pool, &[4]));
 
         let queued_kinds = ring
             .descriptors()
@@ -355,5 +364,21 @@ mod tests {
         assert_eq!(descriptor.kind, DesktopFrameRecordKindV2::FullFrame);
         assert_eq!(descriptor.len, 4);
         assert_eq!(descriptor.slot.map(|slot| slot.slot_id), Some(0));
+    }
+
+    #[test]
+    fn pending_patch_is_dropped_when_renderable_is_already_queued() {
+        let pool = DesktopFrameSlotPool::new(4, 16).unwrap();
+        let mut ring = DesktopFrameRing::new(8);
+        ring.push(
+            DesktopFrameRecordKindV2::PatchBatch,
+            slot_frame(&pool, &[1]),
+        );
+
+        assert!(ring.has_pending_renderable());
+        ring.record_drop(1);
+
+        assert_eq!(ring.len(), 1);
+        assert_eq!(ring.stats().dropped_frames, 1);
     }
 }

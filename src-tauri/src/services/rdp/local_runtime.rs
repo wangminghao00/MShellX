@@ -89,7 +89,9 @@ fn run_rdp_local_runtime_loop(
     let config = runtime_config_from_request(&request)?;
     let mut connected = connect_rdp_session(&runtime_handle, &config, local_clipboard.clone())?;
     runtime_handle.block_on(async {
-        session.update_security(Some(connected.security.clone())).await;
+        session
+            .update_security(Some(connected.security.clone()))
+            .await;
         let _ = viewers.send_control(
             &lease.session_id,
             DesktopViewerControlEventV2::trust(session.snapshot().await),
@@ -142,10 +144,9 @@ fn run_connected_session(
                         .active_stage
                         .process_svc_processor_messages(messages)
                         .map_err(|error| error.to_string())?;
-                    connected
-                        .framed
-                        .write_all(&frame)
-                        .map_err(|error| format!("Failed to send initial cliprdr format list: {error}"))?;
+                    connected.framed.write_all(&frame).map_err(|error| {
+                        format!("Failed to send initial cliprdr format list: {error}")
+                    })?;
                 }
                 CliprdrBackendEvent::RemoteFormats(formats) => {
                     if !request.clipboard {
@@ -168,10 +169,9 @@ fn run_connected_session(
                             .active_stage
                             .process_svc_processor_messages(messages)
                             .map_err(|error| error.to_string())?;
-                        connected
-                            .framed
-                            .write_all(&frame)
-                            .map_err(|error| format!("Failed to send cliprdr paste request: {error}"))?;
+                        connected.framed.write_all(&frame).map_err(|error| {
+                            format!("Failed to send cliprdr paste request: {error}")
+                        })?;
                     }
                 }
                 CliprdrBackendEvent::RequestFormatData(format) => {
@@ -195,10 +195,9 @@ fn run_connected_session(
                         .active_stage
                         .process_svc_processor_messages(messages)
                         .map_err(|error| error.to_string())?;
-                    connected
-                        .framed
-                        .write_all(&frame)
-                        .map_err(|error| format!("Failed to send cliprdr data response: {error}"))?;
+                    connected.framed.write_all(&frame).map_err(|error| {
+                        format!("Failed to send cliprdr data response: {error}")
+                    })?;
                 }
                 CliprdrBackendEvent::RemoteText(text) => {
                     *local_clipboard = Some(text.clone());
@@ -219,8 +218,8 @@ fn run_connected_session(
         while let Ok(command) = command_rx.try_recv() {
             match command {
                 RdpLocalRuntimeCommand::UpdateRequest(next_request) => {
-                    let resized =
-                        request.width != next_request.width || request.height != next_request.height;
+                    let resized = request.width != next_request.width
+                        || request.height != next_request.height;
                     *request = next_request;
                     if resized {
                         if let Some(frame) = connected
@@ -254,7 +253,10 @@ fn run_connected_session(
                 RdpLocalRuntimeCommand::Clipboard { text } => {
                     *local_clipboard = text.clone();
                     if request.clipboard {
-                        push_local_clipboard(connected, local_clipboard.as_deref().unwrap_or_default())?;
+                        push_local_clipboard(
+                            connected,
+                            local_clipboard.as_deref().unwrap_or_default(),
+                        )?;
                     }
                     runtime_handle.block_on(supervisor.heartbeat(lease, session));
                 }
@@ -299,10 +301,9 @@ fn run_connected_session(
                 for output in outputs {
                     match output {
                         ActiveStageOutput::ResponseFrame(frame) => {
-                            connected
-                                .framed
-                                .write_all(&frame)
-                                .map_err(|error| format!("Failed to send response frame: {error}"))?;
+                            connected.framed.write_all(&frame).map_err(|error| {
+                                format!("Failed to send response frame: {error}")
+                            })?;
                         }
                         ActiveStageOutput::GraphicsUpdate(_) => {
                             emit_frame_update(
@@ -412,7 +413,10 @@ fn emit_frame_update(
                 .send_frame_record_ref(session_id, &frame)
                 .await
                 .map_err(|error| error.to_string())?;
-            (patch_rgba.len() as u64, "rdp-inprocess-patch-batch".to_string())
+            (
+                patch_rgba.len() as u64,
+                "rdp-inprocess-patch-batch".to_string(),
+            )
         } else {
             (0, "rdp-inprocess-noop".to_string())
         };
@@ -434,7 +438,9 @@ fn compute_damage_region(
     width: u16,
     height: u16,
 ) -> Option<(u16, u16, u16, u16)> {
-    if current.len() != previous.len() || current.len() != usize::from(width) * usize::from(height) * 4 {
+    if current.len() != previous.len()
+        || current.len() != usize::from(width) * usize::from(height) * 4
+    {
         return None;
     }
 

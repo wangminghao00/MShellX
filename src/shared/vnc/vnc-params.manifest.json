@@ -58,7 +58,7 @@
   },
   "ColorLevel": {
     "type": "enum",
-    "default": "rgb222",
+    "default": "rgb565",
     "group": "display",
     "section": "performance",
     "launch": true,
@@ -266,7 +266,7 @@
   },
   "PreferredEncoding": {
     "type": "enum",
-    "default": "ZRLE2",
+    "default": "Auto",
     "group": "performance",
     "section": "performance",
     "launch": true,
@@ -295,7 +295,7 @@
   },
   "Quality": {
     "type": "enum",
-    "default": "Auto",
+    "default": "BestSpeed",
     "group": "performance",
     "section": "performance",
     "launch": true,

@@ -15,7 +15,10 @@ use ironrdp::session::ActiveStage;
 use ironrdp_blocking::{connect_begin, connect_finalize, mark_as_upgraded, Framed};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types;
-use rustls::{ClientConfig, ClientConnection, DigitallySignedStruct, RootCertStore, SignatureScheme, StreamOwned};
+use rustls::{
+    ClientConfig, ClientConnection, DigitallySignedStruct, RootCertStore, SignatureScheme,
+    StreamOwned,
+};
 use sha2::{Digest, Sha256};
 use sspi::network_client::reqwest_network_client::ReqwestNetworkClient;
 use x509_cert::der::Decode as _;
@@ -83,8 +86,8 @@ pub(super) fn connect_rdp_session(
     let mut connector = connector::ClientConnector::new(connector_config, client_addr);
     connector.attach_static_channel(cliprdr);
     let mut framed = Framed::new(stream);
-    let should_upgrade =
-        connect_begin(&mut framed, &mut connector).map_err(|error| error.to_string())?;
+    let should_upgrade = connect_begin(&mut framed, &mut connector)
+        .map_err(|error| format_error_chain("RDP connection initiation failed", &error))?;
     let tcp_stream = framed.into_inner_no_leftover();
     let (tls_stream, server_public_key, security) = tls_upgrade(tcp_stream, config)?;
 
@@ -100,7 +103,7 @@ pub(super) fn connect_rdp_session(
         &mut network_client,
         None,
     )
-    .map_err(|error| error.to_string())?;
+    .map_err(|error| format_error_chain("RDP enhanced security handshake failed", &error))?;
     let image = ironrdp::session::image::DecodedImage::new(
         PixelFormat::RgbA32,
         connection_result.desktop_size.width,
@@ -244,8 +247,9 @@ fn tls_upgrade(
         .to_vec();
     let peer_certificates = tls_stream.conn.peer_certificates();
     let peer_certificate_count = peer_certificates.map(|certs| certs.len()).unwrap_or(0) as u16;
-    let peer_certificate_fingerprint_sha256 =
-        peer_certificates.and_then(|certs| certs.first()).map(|certificate| {
+    let peer_certificate_fingerprint_sha256 = peer_certificates
+        .and_then(|certs| certs.first())
+        .map(|certificate| {
             let digest = Sha256::digest(certificate.as_ref());
             digest
                 .iter()
@@ -280,6 +284,19 @@ fn tls_upgrade(
         peer_certificate_fingerprint_sha256,
     };
     Ok((tls_stream, server_public_key, security))
+}
+
+fn format_error_chain(context: &str, error: &(dyn std::error::Error + 'static)) -> String {
+    let mut segments = vec![format!("{context}: {error}")];
+    let mut current = error.source();
+    while let Some(source) = current {
+        let rendered = source.to_string();
+        if !rendered.is_empty() && segments.last().map_or(true, |last| last != &rendered) {
+            segments.push(rendered);
+        }
+        current = source.source();
+    }
+    segments.join(": ")
 }
 
 fn build_tls_client_config(
@@ -347,7 +364,9 @@ impl CliprdrBackend for WorkerCliprdrBackend {
 
     fn on_remote_copy(&mut self, available_formats: &[ClipboardFormat]) {
         let formats = available_formats.iter().map(|format| format.id).collect();
-        let _ = self.event_tx.send(CliprdrBackendEvent::RemoteFormats(formats));
+        let _ = self
+            .event_tx
+            .send(CliprdrBackendEvent::RemoteFormats(formats));
     }
 
     fn on_format_data_request(&mut self, request: FormatDataRequest) {

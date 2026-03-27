@@ -90,7 +90,11 @@ fn bandwidth_limiter_uses_target_fps_credit_in_manual_mode() {
 
     assert!(credit < 128 * 1024);
 
-    limiter.consume(limiter.effective_limit_bytes_per_sec().saturating_sub(credit));
+    limiter.consume(
+        limiter
+            .effective_limit_bytes_per_sec()
+            .saturating_sub(credit),
+    );
     assert!(limiter.can_request_frame());
 }
 
@@ -101,7 +105,11 @@ fn bandwidth_limiter_uses_target_fps_credit_in_auto_mode() {
 
     assert!(credit < 128 * 1024);
 
-    limiter.consume(limiter.effective_limit_bytes_per_sec().saturating_sub(credit));
+    limiter.consume(
+        limiter
+            .effective_limit_bytes_per_sec()
+            .saturating_sub(credit),
+    );
     assert!(limiter.can_request_frame());
 }
 

@@ -8,9 +8,7 @@ mod registry;
 #[path = "runtime_sessions_requests.rs"]
 mod requests;
 
-pub use requests::{
-    OpenSessionKind, OpenSessionRequest, TerminalConnectRequest,
-};
+pub use requests::{OpenSessionKind, OpenSessionRequest, TerminalConnectRequest};
 
 use self::options::{
     build_proxy_from_config, build_proxy_from_open_request, mosh_options_from_connection,
@@ -362,8 +360,7 @@ impl RuntimeSessionsApplicationService {
                     session_id,
                 )
             }
-            ConnectionProtocol::Rdp
-            | ConnectionProtocol::Vnc => Err(AppError::Other(format!(
+            ConnectionProtocol::Rdp | ConnectionProtocol::Vnc => Err(AppError::Other(format!(
                 "Desktop protocols are not supported by runtime sessions: {:?}",
                 config.protocol
             ))),

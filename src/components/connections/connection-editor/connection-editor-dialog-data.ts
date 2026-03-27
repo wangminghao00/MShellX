@@ -315,6 +315,7 @@ export function createConnectionEditorLabels(isEnglish: boolean): ConnectionEdit
   return {
     titleCreate: isEnglish ? "Add Connection Config" : "添加连接配置",
     titleEdit: isEnglish ? "Edit Connection Config" : "编辑连接配置",
+    reset: isEnglish ? "Reset" : "重置",
     protocolFirst: isEnglish ? "Protocol" : "协议",
     protocolHint: isEnglish
       ? "Fields below map directly to the protocol profile stored by the backend."
@@ -327,7 +328,7 @@ export function createConnectionEditorLabels(isEnglish: boolean): ConnectionEdit
     protocolTelnet: "Telnet",
     protocolRlogin: "Rlogin",
     protocolSerial: isEnglish ? "Serial" : "串口",
-    protocolRDP: isEnglish ? "Windows Remote Desktop" : "Windows 远程桌面",
+    protocolRDP: "RDP",
     protocolVNC: "VNC",
     protocolSSHDesc: isEnglish ? "Secure shell" : "安全终端",
     protocolMOSHDesc: isEnglish ? "Roaming shell" : "漫游终端",
@@ -349,7 +350,7 @@ export function createConnectionEditorLabels(isEnglish: boolean): ConnectionEdit
     serial: isEnglish ? "Serial Console" : "串口控制台",
     terminal: isEnglish ? "Terminal" : "终端",
     proxy: isEnglish ? "Proxy Server" : "代理服务器",
-    rdp: isEnglish ? "Windows Desktop" : "Windows 桌面",
+    rdp: "RDP",
     vnc: "VNC",
     name: isEnglish ? "Name" : "名称",
     host: isEnglish ? "Host / Device" : "主机 / 设备",
@@ -437,6 +438,16 @@ export function createConnectionEditorLabels(isEnglish: boolean): ConnectionEdit
     sectionHintVNC: isEnglish
       ? "Configure VNC authentication and viewer preferences."
       : "配置 VNC 认证和查看器偏好。",
+    vncParameterSearch: isEnglish ? "Search Parameters" : "搜索参数",
+    vncParameterSearchPlaceholder: isEnglish
+      ? "Search by parameter key or group"
+      : "按参数名或分组搜索",
+    vncResetSection: isEnglish ? "Reset" : "重置",
+    vncNoMatchingParams: isEnglish
+      ? "No parameters match the current filter."
+      : "当前筛选下没有匹配参数。",
+    vncModified: isEnglish ? "Modified" : "已修改",
+    vncDefaultState: isEnglish ? "Default" : "默认",
   };
 }
 

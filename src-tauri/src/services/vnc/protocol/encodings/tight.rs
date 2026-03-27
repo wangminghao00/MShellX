@@ -449,9 +449,9 @@ pub(super) fn decode_png_to_rgba(data: &[u8], width: u16, height: u16) -> Result
         .read_info()
         .map_err(|error| AppError::Other(format!("Decode VNC Tight PNG header failed: {error}")))?;
     let mut buffer = vec![0; reader.output_buffer_size()];
-    let info = reader
-        .next_frame(&mut buffer)
-        .map_err(|error| AppError::Other(format!("Decode VNC Tight PNG payload failed: {error}")))?;
+    let info = reader.next_frame(&mut buffer).map_err(|error| {
+        AppError::Other(format!("Decode VNC Tight PNG payload failed: {error}"))
+    })?;
     if info.width != u32::from(width) || info.height != u32::from(height) {
         return Err(AppError::Other(format!(
             "VNC Tight PNG size mismatch: expected {}x{}, got {}x{}",

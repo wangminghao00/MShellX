@@ -1,8 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::{
-    create_default_vnc_config, ConnectionProtocol, SshAuthMode, VncConfigDto,
-};
+use super::{create_default_vnc_config, ConnectionProtocol, SshAuthMode, VncConfigDto};
 
 fn default_vnc_config() -> VncConfigDto {
     create_default_vnc_config()
@@ -337,8 +335,11 @@ mod tests {
         assert_eq!(encoded["protocol"], json!("vnc"));
         assert_eq!(encoded["common"]["endpoint"]["host"], json!("10.0.0.5"));
         assert_eq!(encoded["transport"]["retry"]["maxAttempts"], json!(3));
-        assert_eq!(encoded["auth"]["passwordSecretRef"], json!("secret-password"));
-        assert_eq!(encoded["vnc"]["params"]["ColorLevel"], json!("rgb222"));
+        assert_eq!(
+            encoded["auth"]["passwordSecretRef"],
+            json!("secret-password")
+        );
+        assert_eq!(encoded["vnc"]["params"]["ColorLevel"], json!("rgb565"));
         assert_eq!(encoded["vnc"]["params"]["Scaling"], json!("FitAutoAspect"));
     }
 

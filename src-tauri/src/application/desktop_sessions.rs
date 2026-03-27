@@ -15,9 +15,9 @@ use crate::types::{
     ConnectionProtocol, DesktopBandwidthModeRequest, DesktopClipboardRequest,
     DesktopDisplayPauseRequest, DesktopFullscreenRequest, DesktopKeyRequest, DesktopPointerRequest,
     DesktopProfileRequest, DesktopReconnectRequest, DesktopRefreshRequest, DesktopResizeRequest,
-    DesktopTargetFpsRequest, DesktopViewerStatsRequest, DesktopVncFingerprintRequest,
-    DesktopSessionDescriptorDto, DesktopSessionOpenConnectionRequest, DesktopSessionViewerConfigDto,
-    DesktopVncCustomCaImportRequest,
+    DesktopSessionDescriptorDto, DesktopSessionOpenConnectionRequest,
+    DesktopSessionViewerConfigDto, DesktopTargetFpsRequest, DesktopViewerStatsRequest,
+    DesktopVncCustomCaImportRequest, DesktopVncFingerprintRequest, redact_vnc_value,
 };
 
 #[derive(Debug, Clone)]
@@ -102,10 +102,7 @@ impl DesktopSessionsApplicationService {
             }
             ConnectionProtocol::Vnc => {
                 let options = VncConnectOptions::from_connection(&config);
-                let info = self
-                    .vnc
-                    .connect(app, options.clone())
-                    .await?;
+                let info = self.vnc.connect(app, options.clone()).await?;
                 DesktopSessionDescriptorDto {
                     session_id: info.session_id,
                     protocol: request.protocol,
@@ -142,8 +139,8 @@ impl DesktopSessionsApplicationService {
                         shared_session: options.shared_session,
                         cursor_mode: options.cursor_mode.label().to_string(),
                     }),
-                    vnc_params: Some(options.effective_params_json_value()),
-                    resolved_vnc_params: Some(options.resolved_params_json_value()),
+                    vnc_params: Some(redact_vnc_value(&options.effective_params_json_value())),
+                    resolved_vnc_params: Some(redact_vnc_value(&options.resolved_params_json_value())),
                 }
             }
             other => {
@@ -204,16 +201,8 @@ impl DesktopSessionsApplicationService {
         sender: DesktopRealtimeSender,
     ) -> Result<()> {
         match self.record(session_id)?.descriptor.protocol {
-            ConnectionProtocol::Rdp => {
-                self.rdp
-                    .attach_viewer(session_id, sender)
-                    .await
-            }
-            ConnectionProtocol::Vnc => {
-                self.vnc
-                    .attach_viewer(session_id, sender)
-                    .await
-            }
+            ConnectionProtocol::Rdp => self.rdp.attach_viewer(session_id, sender).await,
+            ConnectionProtocol::Vnc => self.vnc.attach_viewer(session_id, sender).await,
             other => Err(AppError::Other(format!(
                 "Unsupported desktop window protocol: {other:?}"
             ))),
@@ -460,6 +449,7 @@ impl DesktopSessionsApplicationService {
                         &request.session_id,
                         request.queued_records,
                         request.dropped_records,
+                        request.renderer_backend.clone(),
                     )
                     .await
             }
@@ -469,6 +459,7 @@ impl DesktopSessionsApplicationService {
                         &request.session_id,
                         request.queued_records,
                         request.dropped_records,
+                        request.renderer_backend.clone(),
                     )
                     .await
             }
@@ -539,11 +530,7 @@ impl DesktopSessionsApplicationService {
         match self.record(&request.session_id)?.descriptor.protocol {
             ConnectionProtocol::Vnc => {
                 self.vnc
-                    .revoke_fingerprint_trust(
-                        app,
-                        &request.session_id,
-                        &request.fingerprint_sha256,
-                    )
+                    .revoke_fingerprint_trust(app, &request.session_id, &request.fingerprint_sha256)
                     .await
             }
             _ => Err(AppError::Other(

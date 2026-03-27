@@ -1,6 +1,6 @@
 use crate::types::{
-    create_default_vnc_config, normalize_vnc_config, ConnectionConfigDraftDto,
-    ConnectionProtocol, SshAuthMode,
+    create_default_vnc_config, normalize_vnc_config, ConnectionConfigDraftDto, ConnectionProtocol,
+    SshAuthMode,
 };
 
 pub(super) fn normalize_draft(mut draft: ConnectionConfigDraftDto) -> ConnectionConfigDraftDto {
@@ -175,4 +175,3 @@ fn normalize_endpoint_list_csv(value: &str) -> String {
         .collect::<Vec<_>>()
         .join(",")
 }
-

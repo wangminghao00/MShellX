@@ -103,6 +103,7 @@ pub struct DesktopViewerStatsRequest {
     pub session_id: String,
     pub queued_records: u32,
     pub dropped_records: u64,
+    pub renderer_backend: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

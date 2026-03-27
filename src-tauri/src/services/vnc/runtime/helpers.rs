@@ -4,9 +4,9 @@ use dashmap::DashMap;
 
 use crate::infrastructure::desktop_realtime::DesktopRealtimeSessionHub;
 use crate::protocols::shared::desktop::{
-    DesktopConnectionState, DesktopEventData, DesktopEventPublisher, DesktopProtocol,
-    DesktopSecurityMetadata, DesktopSessionHandle, DesktopSupervisor, DesktopSupervisorLease,
-    DesktopViewerControlEventV2,
+    DesktopConnectionState, DesktopEventData, DesktopEventPublisher, DesktopFailureKind,
+    DesktopProtocol, DesktopRecoveryAction, DesktopSecurityMetadata, DesktopSessionHandle,
+    DesktopSupervisor, DesktopSupervisorLease, DesktopViewerControlEventV2,
 };
 use crate::services::vnc::VncTrustObservation;
 
@@ -73,7 +73,14 @@ pub(super) async fn handle_runtime_error(
         return;
     }
     let _ = supervisor.mark_error(lease, Some(message.clone()));
-    session.mark_runtime_error(Some(message.clone())).await;
+    let (failure_kind, action_required) = classify_runtime_failure(&message);
+    session
+        .mark_runtime_failure(
+            Some(failure_kind),
+            Some(action_required),
+            Some(message.clone()),
+        )
+        .await;
     session
         .update_state(DesktopConnectionState::Error, Some(message.clone()))
         .await;
@@ -98,6 +105,24 @@ pub(super) async fn handle_runtime_error(
     );
 }
 
+fn classify_runtime_failure(message: &str) -> (DesktopFailureKind, DesktopRecoveryAction) {
+    let lower = message.to_ascii_lowercase();
+    if [
+        "unsupported vnc",
+        "illegal vnc",
+        "invalid vnc",
+        "decode vnc",
+        "unsupported desktop window protocol",
+    ]
+    .iter()
+    .any(|pattern| lower.contains(pattern))
+    {
+        return (DesktopFailureKind::Protocol, DesktopRecoveryAction::None);
+    }
+
+    (DesktopFailureKind::Transport, DesktopRecoveryAction::ManualRetry)
+}
+
 pub(super) fn is_active_runtime(
     runtime: &Arc<DashMap<String, VncSessionState>>,
     session_id: &str,
@@ -113,11 +138,11 @@ pub(super) fn is_active_runtime(
 mod tests {
     use super::security_from_observation;
     use crate::protocols::shared::desktop::{
-        DesktopBandwidthMode, DesktopConnectionRequest, DesktopPerformanceProfile,
-        VncAuthMode, VncColorLevel, VncCursorMode, VncEncryptionPolicy, VncPreferredEncoding,
+        DesktopBandwidthMode, DesktopConnectionRequest, DesktopPerformanceProfile, VncAuthMode,
+        VncColorLevel, VncCursorMode, VncEncryptionPolicy, VncPreferredEncoding,
     };
-    use crate::services::vnc::{VncSessionRequest, VncTrustObservation};
     use crate::services::vnc::config::VncRuntimePolicy;
+    use crate::services::vnc::{VncSessionRequest, VncTrustObservation};
 
     fn sample_request() -> VncSessionRequest {
         VncSessionRequest {

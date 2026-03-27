@@ -27,7 +27,8 @@ use self::encodings::{
 #[cfg(test)]
 use self::messages::key_to_keysym;
 pub(crate) use self::messages::{
-    handle_server_cut_text, send_framebuffer_update_request, send_set_encodings,
+    handle_server_cut_text, handle_set_color_map_entries, send_framebuffer_update_request,
+    send_set_encodings,
     write_client_cut_text, write_key_event, write_pointer_event,
 };
 use self::messages::{read_vnc_reason, send_set_pixel_format};
@@ -150,6 +151,11 @@ pub async fn handshake_vnc(
             request.connection.username.is_some(),
             request.connection.password.is_some(),
         )?;
+        if selected == VNC_SECURITY_VNC_AUTH && request.connection.password.is_none() {
+            return Err(AppError::Other(
+                "Password required for VNC authentication".to_string(),
+            ));
+        }
 
         stream.write_u8(selected).await.map_err(|error| {
             AppError::Other(format!("Write VNC security selection failed: {error}"))
@@ -253,10 +259,7 @@ pub async fn handshake_vnc(
 }
 
 #[cfg(test)]
-fn map_vnc_33_security_type_for_test(
-    security_type: u32,
-    reason: Option<&str>,
-) -> Result<u32> {
+fn map_vnc_33_security_type_for_test(security_type: u32, reason: Option<&str>) -> Result<u32> {
     if security_type == 0 {
         return Err(AppError::Other(format!(
             "VNC server rejected connection: {}",

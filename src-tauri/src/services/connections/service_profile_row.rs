@@ -1,3 +1,4 @@
+use crate::types::ProtocolExtension;
 use crate::types::{
     normalize_vnc_config, AuthPolicy, ConnectionProfileDto, ConnectionProtocol, EndpointProfile,
     MoshProtocolExtension, ProfileCommon, RdpChannelSettings, RdpDisplaySettings,
@@ -5,7 +6,6 @@ use crate::types::{
     RdpSettings, RetryPolicy, SecretRefs, SecurityPolicy, SerialProtocolExtension,
     SshProtocolExtension, TerminalPolicy, TransportPolicy, VncConfigDto,
 };
-use crate::types::ProtocolExtension;
 
 pub(super) fn map_profile_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ConnectionProfileDto> {
     let protocol = protocol_from_str(row.get::<_, String>(4)?.as_str())?;
@@ -133,11 +133,11 @@ pub(super) fn map_profile_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Conne
 }
 
 fn optional_secret_ref(value: String) -> Option<String> {
-  let trimmed = value.trim();
-  if trimmed.is_empty() {
-      None
-  } else {
-      Some(trimmed.to_string())
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
     }
 }
 
@@ -150,7 +150,10 @@ fn parse_vnc_config(params_json: Option<String>, secret_refs_json: Option<String
         .as_deref()
         .and_then(|value| serde_json::from_str(value).ok())
         .unwrap_or_default();
-    normalize_vnc_config(VncConfigDto { params, secret_refs })
+    normalize_vnc_config(VncConfigDto {
+        params,
+        secret_refs,
+    })
 }
 
 fn protocol_from_str(value: &str) -> rusqlite::Result<ConnectionProtocol> {

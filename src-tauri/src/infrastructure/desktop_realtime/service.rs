@@ -43,7 +43,11 @@ enum DesktopSocketOutbound {
 }
 
 #[derive(Debug, Clone, Serialize)]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 enum DesktopSocketServerMessage {
     Auth { ok: bool, session_id: String },
     Control { event: DesktopViewerControlEventV2 },
@@ -52,7 +56,11 @@ enum DesktopSocketServerMessage {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 enum DesktopSocketClientMessage {
     Auth {
         token: String,
@@ -90,6 +98,7 @@ enum DesktopSocketClientMessage {
     ViewerMetrics {
         queued_records: u32,
         dropped_records: u64,
+        renderer_backend: Option<String>,
     },
     Close,
     Ping {
@@ -157,9 +166,9 @@ impl DesktopWebSocketService {
         let listener = TcpListener::bind(("127.0.0.1", 0)).await.map_err(|error| {
             AppError::WebSocket(format!("Bind desktop websocket failed: {error}"))
         })?;
-        let address = listener
-            .local_addr()
-            .map_err(|error| AppError::WebSocket(format!("Read desktop websocket addr failed: {error}")))?;
+        let address = listener.local_addr().map_err(|error| {
+            AppError::WebSocket(format!("Read desktop websocket addr failed: {error}"))
+        })?;
         let token = utils::generate_id();
         let runtime = DesktopRealtimeRuntime {
             url: format!("ws://{address}/desktop"),
@@ -195,16 +204,12 @@ impl DesktopWebSocketService {
         }
     }
 
-    async fn handle_connection(
-        &self,
-        stream: tokio::net::TcpStream,
-        token: String,
-    ) -> Result<()> {
+    async fn handle_connection(&self, stream: tokio::net::TcpStream, token: String) -> Result<()> {
         let request_id = utils::generate_id();
         let started_at = Instant::now();
-        let websocket = accept_async(stream)
-            .await
-            .map_err(|error| AppError::WebSocket(format!("Accept desktop websocket failed: {error}")))?;
+        let websocket = accept_async(stream).await.map_err(|error| {
+            AppError::WebSocket(format!("Accept desktop websocket failed: {error}"))
+        })?;
         let (mut sink, mut stream) = websocket.split();
         let (socket_sender, mut socket_receiver) =
             mpsc::unbounded_channel::<DesktopSocketOutbound>();
@@ -268,18 +273,24 @@ impl DesktopWebSocketService {
             .await
             .map_err(|_| AppError::Auth("Desktop websocket auth timed out".to_string()))?
             .ok_or_else(|| AppError::Auth("Desktop websocket closed before auth".to_string()))?
-            .map_err(|error| AppError::WebSocket(format!("Read desktop auth frame failed: {error}")))?;
+            .map_err(|error| {
+                AppError::WebSocket(format!("Read desktop auth frame failed: {error}"))
+            })?;
 
         let auth_payload = match auth_message {
             Message::Text(text) => text,
             _ => {
-                let _ = socket_sender.send(DesktopSocketOutbound::Text(DesktopSocketServerMessage::Error {
-                    message: "Desktop websocket auth expects a JSON text frame".to_string(),
-                }));
-                let _ = socket_sender.send(DesktopSocketOutbound::Text(DesktopSocketServerMessage::Auth {
-                    ok: false,
-                    session_id: String::new(),
-                }));
+                let _ = socket_sender.send(DesktopSocketOutbound::Text(
+                    DesktopSocketServerMessage::Error {
+                        message: "Desktop websocket auth expects a JSON text frame".to_string(),
+                    },
+                ));
+                let _ = socket_sender.send(DesktopSocketOutbound::Text(
+                    DesktopSocketServerMessage::Auth {
+                        ok: false,
+                        session_id: String::new(),
+                    },
+                ));
                 writer.abort();
                 return Err(AppError::Auth(
                     "Desktop websocket auth expects text frame".to_string(),
@@ -294,26 +305,34 @@ impl DesktopWebSocketService {
                 session_id,
             }) => (token, window_id, session_id),
             Ok(_) => {
-                let _ = socket_sender.send(DesktopSocketOutbound::Text(DesktopSocketServerMessage::Error {
-                    message: "Desktop websocket auth must be the first frame".to_string(),
-                }));
-                let _ = socket_sender.send(DesktopSocketOutbound::Text(DesktopSocketServerMessage::Auth {
-                    ok: false,
-                    session_id: String::new(),
-                }));
+                let _ = socket_sender.send(DesktopSocketOutbound::Text(
+                    DesktopSocketServerMessage::Error {
+                        message: "Desktop websocket auth must be the first frame".to_string(),
+                    },
+                ));
+                let _ = socket_sender.send(DesktopSocketOutbound::Text(
+                    DesktopSocketServerMessage::Auth {
+                        ok: false,
+                        session_id: String::new(),
+                    },
+                ));
                 writer.abort();
                 return Err(AppError::Auth(
                     "Desktop websocket auth must be the first frame".to_string(),
                 ));
             }
             Err(error) => {
-                let _ = socket_sender.send(DesktopSocketOutbound::Text(DesktopSocketServerMessage::Error {
-                    message: format!("Invalid desktop auth payload: {error}"),
-                }));
-                let _ = socket_sender.send(DesktopSocketOutbound::Text(DesktopSocketServerMessage::Auth {
-                    ok: false,
-                    session_id: String::new(),
-                }));
+                let _ = socket_sender.send(DesktopSocketOutbound::Text(
+                    DesktopSocketServerMessage::Error {
+                        message: format!("Invalid desktop auth payload: {error}"),
+                    },
+                ));
+                let _ = socket_sender.send(DesktopSocketOutbound::Text(
+                    DesktopSocketServerMessage::Auth {
+                        ok: false,
+                        session_id: String::new(),
+                    },
+                ));
                 writer.abort();
                 return Err(AppError::Auth("Invalid desktop auth payload".to_string()));
             }
@@ -321,10 +340,12 @@ impl DesktopWebSocketService {
 
         let (auth_token, window_id, session_id) = auth;
         if auth_token != token {
-            let _ = socket_sender.send(DesktopSocketOutbound::Text(DesktopSocketServerMessage::Auth {
-                ok: false,
-                session_id,
-            }));
+            let _ = socket_sender.send(DesktopSocketOutbound::Text(
+                DesktopSocketServerMessage::Auth {
+                    ok: false,
+                    session_id,
+                },
+            ));
             writer.abort();
             return Err(AppError::Auth("Desktop websocket auth failed".to_string()));
         }
@@ -355,21 +376,27 @@ impl DesktopWebSocketService {
             .await
         {
             self.cleanup_connection(&connection_id).await;
-            let _ = socket_sender.send(DesktopSocketOutbound::Text(DesktopSocketServerMessage::Error {
-                message: error.to_string(),
-            }));
-            let _ = socket_sender.send(DesktopSocketOutbound::Text(DesktopSocketServerMessage::Auth {
-                ok: false,
-                session_id: session_id.clone(),
-            }));
+            let _ = socket_sender.send(DesktopSocketOutbound::Text(
+                DesktopSocketServerMessage::Error {
+                    message: error.to_string(),
+                },
+            ));
+            let _ = socket_sender.send(DesktopSocketOutbound::Text(
+                DesktopSocketServerMessage::Auth {
+                    ok: false,
+                    session_id: session_id.clone(),
+                },
+            ));
             writer.abort();
             return Err(error);
         }
 
-        let _ = socket_sender.send(DesktopSocketOutbound::Text(DesktopSocketServerMessage::Auth {
-            ok: true,
-            session_id: session_id.clone(),
-        }));
+        let _ = socket_sender.send(DesktopSocketOutbound::Text(
+            DesktopSocketServerMessage::Auth {
+                ok: true,
+                session_id: session_id.clone(),
+            },
+        ));
         log::info!(
             "[desktop-ws] authenticated request_id={} connection_id={} window_id={} session_id={} duration_ms={}",
             request_id,
@@ -390,9 +417,9 @@ impl DesktopWebSocketService {
                 Message::Ping(bytes) => {
                     let payload = String::from_utf8_lossy(&bytes).to_string();
                     let ts = payload.parse::<u64>().unwrap_or_default();
-                    let _ = socket_sender.send(DesktopSocketOutbound::Text(DesktopSocketServerMessage::Pong {
-                        ts,
-                    }));
+                    let _ = socket_sender.send(DesktopSocketOutbound::Text(
+                        DesktopSocketServerMessage::Pong { ts },
+                    ));
                 }
                 Message::Close(_) => break,
                 _ => {}
@@ -405,8 +432,10 @@ impl DesktopWebSocketService {
     }
 
     async fn handle_client_message(&self, session_id: &str, payload: &str) -> Result<()> {
-        let message = serde_json::from_str::<DesktopSocketClientMessage>(payload)
-            .map_err(|error| AppError::WebSocket(format!("Invalid desktop websocket frame: {error}")))?;
+        let message =
+            serde_json::from_str::<DesktopSocketClientMessage>(payload).map_err(|error| {
+                AppError::WebSocket(format!("Invalid desktop websocket frame: {error}"))
+            })?;
         let app_handle = self.app_handle()?;
         match message {
             DesktopSocketClientMessage::Auth { .. } => {}
@@ -505,17 +534,21 @@ impl DesktopWebSocketService {
             DesktopSocketClientMessage::ViewerMetrics {
                 queued_records,
                 dropped_records,
+                renderer_backend,
             } => {
                 self.desktop_sessions
                     .report_viewer_stats(DesktopViewerStatsRequest {
                         session_id: session_id.to_string(),
                         queued_records,
                         dropped_records,
+                        renderer_backend,
                     })
                     .await?;
             }
             DesktopSocketClientMessage::Close => {
-                self.desktop_sessions.detach_realtime_stream(session_id).await?;
+                self.desktop_sessions
+                    .detach_realtime_stream(session_id)
+                    .await?;
             }
             DesktopSocketClientMessage::Ping { ts } => {
                 if let Some(connection_id) = self

@@ -10,6 +10,7 @@ import type {
   DesktopSessionDescriptor,
   DesktopSessionSnapshot,
 } from "@services/api/desktop-sessions";
+import { useRollingFrameRate } from "./use-rolling-frame-rate";
 
 type DesktopSessionHeaderProps = {
   protocol: DesktopProtocol | null;
@@ -50,6 +51,7 @@ export function DesktopSessionHeader({
   const customTitleBar = hostEnvironment.hostCapabilities.customTitleBar;
   const [appWindow, setAppWindow] = useState<Window | null>(null);
   const [isMaximized, setIsMaximized] = useState(false);
+  const { rollingFps, idle } = useRollingFrameRate(snapshot);
 
   useEffect(() => {
     if (!customTitleBar) {
@@ -127,7 +129,7 @@ export function DesktopSessionHeader({
 
   const headline = routeLabel ? `${endpoint} (${routeLabel})` : endpoint;
   const protocolLabel = protocol?.toUpperCase() ?? "DESKTOP";
-  const singleLineHeader = protocol === "vnc";
+  const singleLineHeader = protocol === "vnc" || protocol === "rdp";
   const headerHeightClass = singleLineHeader ? "h-8" : "py-2";
   const headerPaddingClass = singleLineHeader ? "px-2 sm:px-3" : "px-3 sm:px-4";
   const leadingGapClass = singleLineHeader ? "gap-2" : "gap-3";
@@ -152,15 +154,19 @@ export function DesktopSessionHeader({
     if (!snapshot) {
       return [];
     }
+    const actualRendererBackend =
+      snapshot.transport.viewerRendererBackend ??
+      snapshot.renderer.renderer ??
+      "--";
     return [
       snapshot.state,
-      `${snapshot.renderer.renderer ?? "--"} / ${snapshot.renderer.transport ?? "--"}`,
+      `${actualRendererBackend} / ${snapshot.renderer.transport ?? "--"}`,
       snapshot.transport.effectiveEncoding ?? "--",
-      `${(snapshot.transport.effectiveFps ?? 0).toFixed(1)} FPS`,
+      idle ? `${rollingFps.toFixed(1)} FPS (${t("desktopSessionSidebar.idle")})` : `${rollingFps.toFixed(1)} FPS`,
       `${(snapshot.transport.decodeMsAvg ?? 0).toFixed(1)} ms`,
       `${(snapshot.transport.uploadMsAvg ?? 0).toFixed(1)} ms`,
     ];
-  }, [snapshot]);
+  }, [idle, rollingFps, snapshot, t]);
   const statsSummary = statsItems.join(" / ");
 
   const startDragging = async (event: React.MouseEvent<HTMLElement>) => {

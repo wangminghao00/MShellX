@@ -3,9 +3,9 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 use crate::protocols::shared::desktop::{
-    DesktopBandwidthMode, DesktopCapabilities, DesktopConnectionRequest,
-    DesktopProxyOptions, VncAuthMode, VncColorLevel, VncConnectOptions, VncCursorMode,
-    VncEncryptionPolicy, VncPreferredEncoding,
+    DesktopBandwidthMode, DesktopCapabilities, DesktopConnectionRequest, DesktopProxyOptions,
+    VncAuthMode, VncColorLevel, VncConnectOptions, VncCursorMode, VncEncryptionPolicy,
+    VncPreferredEncoding,
 };
 
 use super::policy::VncRuntimePolicy;
@@ -60,11 +60,17 @@ impl VncSessionRequest {
                 tls_validation: "systemOrTrustStore".to_string(),
                 width: options.display.width,
                 height: options.display.height,
-                fullscreen: matches!(options.launch_window_mode, crate::protocols::shared::desktop::VncLaunchWindowMode::Maximized),
+                fullscreen: matches!(
+                    options.launch_window_mode,
+                    crate::protocols::shared::desktop::VncLaunchWindowMode::Maximized
+                ),
                 target_fps: options.target_fps,
                 dynamic_resize: options.dynamic_resolution,
                 bandwidth_mode: options.bandwidth_mode,
-                bandwidth_limit_kib: if matches!(options.bandwidth_mode, DesktopBandwidthMode::Manual) {
+                bandwidth_limit_kib: if matches!(
+                    options.bandwidth_mode,
+                    DesktopBandwidthMode::Manual
+                ) {
                     options.bandwidth_limit_kib
                 } else {
                     0
@@ -108,7 +114,10 @@ impl VncSessionRequest {
             policy: VncRuntimePolicy {
                 target_fps: options.target_fps,
                 bandwidth_mode: options.bandwidth_mode,
-                bandwidth_limit_kib: if matches!(options.bandwidth_mode, DesktopBandwidthMode::Manual) {
+                bandwidth_limit_kib: if matches!(
+                    options.bandwidth_mode,
+                    DesktopBandwidthMode::Manual
+                ) {
                     options.bandwidth_limit_kib
                 } else {
                     0

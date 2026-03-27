@@ -13,7 +13,7 @@ const CANVAS_2D_CONTEXT_OPTIONS: CanvasRenderingContext2DSettings = {
   desynchronized: true,
 };
 
-export type VncRendererBackendPreference = "auto" | "canvas2d";
+export type VncRendererBackendPreference = "auto" | "webgl1" | "canvas2d";
 
 type RenderBackend =
   | {
@@ -94,11 +94,36 @@ export class VncStandaloneRenderer {
     options?: { backendPreference?: VncRendererBackendPreference },
   ) {
     const backendPreference = options?.backendPreference ?? "auto";
+    if (backendPreference === "webgl1") {
+      try {
+        this.backend = {
+          kind: "webgl",
+          renderer: new DesktopGlRenderer(canvas, { preferWebgl1: true }),
+        };
+        return;
+      } catch (error) {
+        const canvas2dBackend = createCanvas2dBackend(canvas);
+        if (canvas2dBackend) {
+          this.backend = canvas2dBackend;
+          this.clearCanvas2d();
+          return;
+        }
+
+        throw new VncRendererInitializationError(
+          `WebGL1 initialization failed for desktop viewer: ${getRendererErrorMessage(error)}`,
+          {
+            preferredBackend: "canvas2d",
+            retryWithFreshCanvas: true,
+          },
+        );
+      }
+    }
+
     if (backendPreference === "canvas2d") {
       const canvas2dBackend = createCanvas2dBackend(canvas);
       if (!canvas2dBackend) {
         throw new VncRendererInitializationError(
-          "Canvas2D initialization failed for VNC viewer.",
+          "Canvas2D initialization failed for desktop viewer.",
           { preferredBackend: "canvas2d" },
         );
       }
@@ -124,9 +149,9 @@ export class VncStandaloneRenderer {
         }
 
         throw new VncRendererInitializationError(
-          `WebGL2 initialization failed for VNC viewer: ${getRendererErrorMessage(error)}`,
+          `WebGL2 initialization failed for desktop viewer: ${getRendererErrorMessage(error)}`,
           {
-            preferredBackend: "canvas2d",
+            preferredBackend: "webgl1",
             retryWithFreshCanvas: true,
           },
         );
@@ -139,7 +164,7 @@ export class VncStandaloneRenderer {
         ? ` WebGL probe failed: ${getRendererErrorMessage(webglProbe.error)}`
         : "";
       throw new VncRendererInitializationError(
-        `Neither WebGL2 nor Canvas2D is available for VNC viewer.${reason}`,
+        `Neither WebGL2 nor Canvas2D is available for desktop viewer.${reason}`,
       );
     }
 
@@ -164,6 +189,13 @@ export class VncStandaloneRenderer {
       width: this.backend.width,
       height: this.backend.height,
     };
+  }
+
+  getBackendLabel() {
+    if (this.backend.kind === "canvas2d") {
+      return "canvas2d";
+    }
+    return this.backend.renderer.getBackendKind();
   }
 
   applyRecord(record: DesktopFrameRecordV2, shouldDraw = true) {
@@ -267,26 +299,32 @@ export class VncStandaloneRenderCoordinator {
     }
     if (record.surfaceGeneration > this.lastSurfaceGeneration) {
       this.queue = this.queue.filter((queued) => queued.kind === "cursor-shape");
-      this.awaitingRecoveryAnchor = false;
-      this.recoveryNoticeEmitted = false;
       this.lastSurfaceGeneration = record.surfaceGeneration;
       this.lastSequence = 0;
     }
 
-    const isAnchor =
-      record.kind === "surface-reset" || record.kind === "full-frame";
+    const isRecoveryAnchor = record.kind === "full-frame";
+    const hasPendingRenderableRecord = this.queue.some(
+      (queued) => queued.kind !== "cursor-shape",
+    );
     const hasGap =
       record.kind !== "cursor-shape" &&
       this.lastSequence > 0 &&
       record.sequence > this.lastSequence + 1;
 
-    if (hasGap && !isAnchor) {
+    if (record.kind !== "cursor-shape" && hasPendingRenderableRecord) {
+      this.dropQueuedRenderableRecords();
+      if (!isRecoveryAnchor) {
+        this.awaitingRecoveryAnchor = true;
+        this.emitRecoveryNotice();
+        return;
+      }
+    }
+
+    if (hasGap && !isRecoveryAnchor) {
       this.droppedRecords += 1;
       this.awaitingRecoveryAnchor = true;
-      if (!this.recoveryNoticeEmitted) {
-        this.recoveryNoticeEmitted = true;
-        this.onRecoveryNeeded?.();
-      }
+      this.emitRecoveryNotice();
       return;
     }
 
@@ -295,9 +333,12 @@ export class VncStandaloneRenderCoordinator {
       this.queue.push(record);
     } else {
       if (this.awaitingRecoveryAnchor) {
-        if (record.kind === "surface-reset" || record.kind === "full-frame") {
+        if (record.kind === "full-frame") {
           this.awaitingRecoveryAnchor = false;
           this.recoveryNoticeEmitted = false;
+          this.queue = this.queue.filter((queued) => queued.kind === "cursor-shape");
+          this.queue.push(record);
+        } else if (record.kind === "surface-reset") {
           this.queue = this.queue.filter((queued) => queued.kind === "cursor-shape");
           this.queue.push(record);
         } else {
@@ -368,10 +409,7 @@ export class VncStandaloneRenderCoordinator {
       this.droppedRecords += renderRecords.length;
       this.queue = this.queue.filter((record) => record.kind === "cursor-shape");
       this.awaitingRecoveryAnchor = true;
-      if (!this.recoveryNoticeEmitted) {
-        this.recoveryNoticeEmitted = true;
-        this.onRecoveryNeeded?.();
-      }
+      this.emitRecoveryNotice();
       return;
     }
   }
@@ -397,5 +435,19 @@ export class VncStandaloneRenderCoordinator {
         this.flush();
       });
     }
+  }
+
+  private dropQueuedRenderableRecords() {
+    const before = this.queue.length;
+    this.queue = this.queue.filter((queued) => queued.kind === "cursor-shape");
+    this.droppedRecords += before - this.queue.length;
+  }
+
+  private emitRecoveryNotice() {
+    if (this.recoveryNoticeEmitted) {
+      return;
+    }
+    this.recoveryNoticeEmitted = true;
+    this.onRecoveryNeeded?.();
   }
 }

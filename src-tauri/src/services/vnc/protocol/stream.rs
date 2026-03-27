@@ -101,8 +101,8 @@ impl AsyncRead for VncStream {
                         let remaining = state.read_plaintext.len() - state.read_plaintext_offset;
                         let count = remaining.min(buf.remaining());
                         buf.put_slice(
-                            &state.read_plaintext[state.read_plaintext_offset
-                                ..state.read_plaintext_offset + count],
+                            &state.read_plaintext
+                                [state.read_plaintext_offset..state.read_plaintext_offset + count],
                         );
                         state.read_plaintext_offset += count;
                         if state.read_plaintext_offset >= state.read_plaintext.len() {
@@ -154,7 +154,11 @@ impl AsyncWrite for VncStream {
                         return Poll::Ready(Ok(0));
                     }
                     let plaintext_len = buf.len().min(RA2_MAX_MESSAGE_SIZE);
-                    match encrypt_ra2_packet(&state.write_key, state.write_counter, &buf[..plaintext_len]) {
+                    match encrypt_ra2_packet(
+                        &state.write_key,
+                        state.write_counter,
+                        &buf[..plaintext_len],
+                    ) {
                         Ok(packet) => {
                             state.pending_packet = packet;
                             state.pending_packet_offset = 0;
@@ -182,11 +186,13 @@ impl AsyncWrite for VncStream {
             VncStreamProj::Closed => Poll::Ready(Ok(())),
             VncStreamProj::Tcp { inner } => inner.poll_flush(cx),
             VncStreamProj::Tls { inner } => inner.poll_flush(cx),
-            VncStreamProj::Ra2 { mut inner, state } => match poll_flush_ra2_packet(inner.as_mut(), state, cx) {
-                Poll::Ready(Ok(())) => inner.poll_flush(cx),
-                Poll::Ready(Err(error)) => Poll::Ready(Err(error)),
-                Poll::Pending => Poll::Pending,
-            },
+            VncStreamProj::Ra2 { mut inner, state } => {
+                match poll_flush_ra2_packet(inner.as_mut(), state, cx) {
+                    Poll::Ready(Ok(())) => inner.poll_flush(cx),
+                    Poll::Ready(Err(error)) => Poll::Ready(Err(error)),
+                    Poll::Pending => Poll::Pending,
+                }
+            }
         }
     }
 
@@ -195,11 +201,13 @@ impl AsyncWrite for VncStream {
             VncStreamProj::Closed => Poll::Ready(Ok(())),
             VncStreamProj::Tcp { inner } => inner.poll_shutdown(cx),
             VncStreamProj::Tls { inner } => inner.poll_shutdown(cx),
-            VncStreamProj::Ra2 { mut inner, state } => match poll_flush_ra2_packet(inner.as_mut(), state, cx) {
-                Poll::Ready(Ok(())) => inner.poll_shutdown(cx),
-                Poll::Ready(Err(error)) => Poll::Ready(Err(error)),
-                Poll::Pending => Poll::Pending,
-            },
+            VncStreamProj::Ra2 { mut inner, state } => {
+                match poll_flush_ra2_packet(inner.as_mut(), state, cx) {
+                    Poll::Ready(Ok(())) => inner.poll_shutdown(cx),
+                    Poll::Ready(Err(error)) => Poll::Ready(Err(error)),
+                    Poll::Pending => Poll::Pending,
+                }
+            }
         }
     }
 }
@@ -225,11 +233,7 @@ impl VncStream {
         trust_store: &VncTrustStore,
         auth_certificate_path: Option<&str>,
     ) -> Result<Self> {
-        let connector = build_tls_connector(
-            trust_target,
-            trust_store,
-            auth_certificate_path,
-        )?;
+        let connector = build_tls_connector(trust_target, trust_store, auth_certificate_path)?;
         match self {
             Self::Closed => Err(AppError::Other("VNC stream is not connected".to_string())),
             Self::Tcp { inner } => connector
@@ -385,8 +389,9 @@ fn encrypt_ra2_packet(key: &[u8], counter: u16, plaintext: &[u8]) -> Result<Vec<
     let nonce = GenericArray::from_slice(&nonce);
     if key.len() == 32 {
         type Aes256Eax = Eax<Aes256>;
-        let cipher = Aes256Eax::new_from_slice(key)
-            .map_err(|error| AppError::Other(format!("Prepare RA2 AES-256 cipher failed: {error}")))?;
+        let cipher = Aes256Eax::new_from_slice(key).map_err(|error| {
+            AppError::Other(format!("Prepare RA2 AES-256 cipher failed: {error}"))
+        })?;
         let mut ciphertext = plaintext.to_vec();
         let tag = cipher
             .encrypt_in_place_detached(nonce, b"", &mut ciphertext)
@@ -398,8 +403,9 @@ fn encrypt_ra2_packet(key: &[u8], counter: u16, plaintext: &[u8]) -> Result<Vec<
         Ok(packet)
     } else {
         type Aes128Eax = Eax<Aes128>;
-        let cipher = Aes128Eax::new_from_slice(key)
-            .map_err(|error| AppError::Other(format!("Prepare RA2 AES-128 cipher failed: {error}")))?;
+        let cipher = Aes128Eax::new_from_slice(key).map_err(|error| {
+            AppError::Other(format!("Prepare RA2 AES-128 cipher failed: {error}"))
+        })?;
         let mut ciphertext = plaintext.to_vec();
         let tag = cipher
             .encrypt_in_place_detached(nonce, b"", &mut ciphertext)
@@ -425,18 +431,24 @@ fn decrypt_ra2_packet(key: &[u8], counter: u16, packet: &[u8]) -> Result<Vec<u8>
     let tag = GenericArray::from_slice(&packet[tag_offset..]);
     if key.len() == 32 {
         type Aes256Eax = Eax<Aes256>;
-        let cipher = Aes256Eax::new_from_slice(key)
-            .map_err(|error| AppError::Other(format!("Prepare RA2 AES-256 cipher failed: {error}")))?;
+        let cipher = Aes256Eax::new_from_slice(key).map_err(|error| {
+            AppError::Other(format!("Prepare RA2 AES-256 cipher failed: {error}"))
+        })?;
         cipher
             .decrypt_in_place_detached(nonce, b"", &mut ciphertext, tag)
-            .map_err(|_| AppError::Other("RA2 packet authentication tag verification failed".to_string()))?;
+            .map_err(|_| {
+                AppError::Other("RA2 packet authentication tag verification failed".to_string())
+            })?;
     } else {
         type Aes128Eax = Eax<Aes128>;
-        let cipher = Aes128Eax::new_from_slice(key)
-            .map_err(|error| AppError::Other(format!("Prepare RA2 AES-128 cipher failed: {error}")))?;
+        let cipher = Aes128Eax::new_from_slice(key).map_err(|error| {
+            AppError::Other(format!("Prepare RA2 AES-128 cipher failed: {error}"))
+        })?;
         cipher
             .decrypt_in_place_detached(nonce, b"", &mut ciphertext, tag)
-            .map_err(|_| AppError::Other("RA2 packet authentication tag verification failed".to_string()))?;
+            .map_err(|_| {
+                AppError::Other("RA2 packet authentication tag verification failed".to_string())
+            })?;
     }
     Ok(ciphertext)
 }
@@ -459,7 +471,10 @@ mod tests {
         let packet = encrypt_ra2_packet(&key, 7, plaintext).expect("packet should encrypt");
         let decrypted = decrypt_ra2_packet(&key, 7, &packet[2..]).expect("packet should decrypt");
 
-        assert_eq!(u16::from_be_bytes([packet[0], packet[1]]) as usize, plaintext.len());
+        assert_eq!(
+            u16::from_be_bytes([packet[0], packet[1]]) as usize,
+            plaintext.len()
+        );
         assert_eq!(decrypted, plaintext);
     }
 
@@ -471,7 +486,10 @@ mod tests {
         let packet = encrypt_ra2_packet(&key, 11, plaintext).expect("packet should encrypt");
         let decrypted = decrypt_ra2_packet(&key, 11, &packet[2..]).expect("packet should decrypt");
 
-        assert_eq!(u16::from_be_bytes([packet[0], packet[1]]) as usize, plaintext.len());
+        assert_eq!(
+            u16::from_be_bytes([packet[0], packet[1]]) as usize,
+            plaintext.len()
+        );
         assert_eq!(decrypted, plaintext);
     }
 
@@ -482,7 +500,8 @@ mod tests {
         let mut packet = encrypt_ra2_packet(&key, 9, plaintext).expect("packet should encrypt");
         packet[5] ^= 0x7F;
 
-        let error = decrypt_ra2_packet(&key, 9, &packet[2..]).expect_err("tampered packet must fail");
+        let error =
+            decrypt_ra2_packet(&key, 9, &packet[2..]).expect_err("tampered packet must fail");
         assert!(error.to_string().contains("authentication tag"));
     }
 

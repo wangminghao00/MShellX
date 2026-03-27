@@ -2,11 +2,23 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { toast } from "sonner";
 import { Button } from "@components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@components/ui/dialog";
+import { Input } from "@components/ui/input";
 import { DesktopSessionHeader } from "@components/desktop/desktop-session-header";
 import { DesktopSessionView } from "@components/desktop/desktop-session-view";
 import { useAppDialog } from "@hooks/app/use-app-dialog";
 import { useI18n } from "@hooks/app/use-i18n";
+import { configDraftFromNode } from "@models/connections/connection-tree";
+import { getConnection, updateConnectionConfig } from "@services/api/connections";
 import {
   closeDesktopSession,
   getDesktopSessionSnapshot,
@@ -50,42 +62,74 @@ function isAuthenticationFailureResponse(
   return response.code === 8001 || isAuthenticationFailureMessage(response.msg);
 }
 
+function requiresPasswordRetry(snapshot: DesktopSessionSnapshot) {
+  return (
+    snapshot.lastFailureKind === "auth" &&
+    snapshot.actionRequired === "promptPassword"
+  );
+}
+
 function parseProtocol(value: string | null): DesktopProtocol | null {
   const normalized = value?.trim().toLowerCase();
   return normalized === "rdp" || normalized === "vnc" ? normalized : null;
 }
 
+type PasswordPromptResult = {
+  password: string | null;
+  remember: boolean;
+};
+
+type PasswordPromptState = {
+  value: string;
+  remember: boolean;
+  allowRemember: boolean;
+  resolve: (value: PasswordPromptResult) => void;
+};
+
 function DesktopSessionScreenContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { t, locale } = useI18n();
-  const { confirm, prompt } = useAppDialog();
+  const { confirm } = useAppDialog();
   const [descriptor, setDescriptor] = useState<DesktopSessionDescriptor | null>(null);
   const [headerSnapshot, setHeaderSnapshot] = useState<DesktopSessionSnapshot | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showPasswordRetry, setShowPasswordRetry] = useState(false);
+  const [passwordPrompt, setPasswordPrompt] = useState<PasswordPromptState | null>(null);
   const openingRef = useRef(false);
   const releasingRef = useRef(false);
   const closingWindowRef = useRef(false);
+  const passwordRetryInFlightRef = useRef(false);
   const closeRequestUnlistenRef = useRef<(() => void) | null>(null);
   const closeWindowRef = useRef<(() => Promise<void>) | null>(null);
-  const promptedSessionIdsRef = useRef<Set<string>>(new Set());
 
   const connectionId = searchParams.get("connectionId")?.trim() ?? "";
   const protocol = parseProtocol(searchParams.get("protocol"));
 
   const passwordPromptTitle =
-    locale === "en-US" ? "Re-enter Password" : locale === "zh-TW" ? "重新輸入密碼" : "重新输入密码";
+    locale === "en-US" ? "Enter VNC Password" : locale === "zh-TW" ? "輸入 VNC 密碼" : "输入 VNC 密码";
   const passwordPromptMessage =
     locale === "en-US"
-      ? "Desktop authentication failed. Enter a new password to retry."
+      ? "This VNC connection needs a password, or the saved password is no longer valid."
       : locale === "zh-TW"
-        ? "桌面連線驗證失敗，請重新輸入密碼後重試。"
-        : "桌面连接认证失败，请重新输入密码后重试。";
+        ? "這個 VNC 連線需要密碼，或目前保存的密碼已失效。"
+        : "这个 VNC 连接需要密码，或者当前保存的密码已经失效。";
   const passwordPromptPlaceholder =
     locale === "en-US" ? "Password" : locale === "zh-TW" ? "密碼" : "密码";
   const retryPasswordLabel =
-    locale === "en-US" ? "Retry Password" : locale === "zh-TW" ? "重試密碼" : "重试密码";
+    locale === "en-US" ? "Retry Connection" : locale === "zh-TW" ? "重新連線" : "重新连接";
+  const rememberPasswordLabel =
+    locale === "en-US"
+      ? "Remember password for this connection"
+      : locale === "zh-TW"
+        ? "記住這個連線的密碼"
+        : "记住这个连接的密码";
+  const savePasswordFailedMessage =
+    locale === "en-US"
+      ? "Connected, but saving the VNC password failed."
+      : locale === "zh-TW"
+        ? "已連線，但保存 VNC 密碼失敗。"
+        : "已连接，但保存 VNC 密码失败。";
 
   const passwordStoreOffer = descriptor?.viewer?.passwordStoreOffer ?? true;
   const hideCloseAlert = descriptor?.viewer?.hideCloseAlert ?? false;
@@ -133,23 +177,42 @@ function DesktopSessionScreenContent() {
   }, [descriptor?.sessionId]);
 
   const promptForPassword = useCallback(async () => {
-    return prompt({
-      title: passwordPromptTitle,
-      message: passwordPromptMessage,
-      placeholder: passwordPromptPlaceholder,
-      confirmText: retryPasswordLabel,
-      cancelText: t("desktopSession.close"),
-      inputType: "password",
-      trim: false,
+    return new Promise<PasswordPromptResult>((resolve) => {
+      setPasswordPrompt({
+        value: "",
+        remember: passwordStoreOffer,
+        allowRemember: passwordStoreOffer,
+        resolve,
+      });
     });
   }, [
     passwordPromptMessage,
     passwordPromptPlaceholder,
     passwordPromptTitle,
-    prompt,
+    passwordStoreOffer,
     retryPasswordLabel,
     t,
   ]);
+
+  const persistPassword = useCallback(
+    async (password: string) => {
+      if (!connectionId || !password.trim()) {
+        return;
+      }
+      try {
+        const node = ensureApiValue(await getConnection(connectionId));
+        if (node.kind !== "config" || node.protocol !== "vnc") {
+          return;
+        }
+        const draft = configDraftFromNode(node);
+        draft.vnc.params.Password = password;
+        await updateConnectionConfig(connectionId, draft);
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : savePasswordFailedMessage);
+      }
+    },
+    [connectionId, savePasswordFailedMessage],
+  );
 
   const confirmCloseDesktopWindow = useCallback(async () => {
     if (protocol !== "vnc" || hideCloseAlert || !descriptor?.sessionId) {
@@ -203,28 +266,40 @@ function DesktopSessionScreenContent() {
 
   const retryWithPassword = useCallback(
     async (currentSessionId?: string | null) => {
-      const password = await promptForPassword();
-      if (password === null) {
+      if (passwordRetryInFlightRef.current) {
+        return;
+      }
+      passwordRetryInFlightRef.current = true;
+      try {
+        setShowPasswordRetry(false);
+        const { password, remember } = await promptForPassword();
+        if (password === null) {
+          if (currentSessionId) {
+            await closeDesktopSession(currentSessionId)
+              .then(ensureApiSuccess)
+              .catch(() => undefined);
+          }
+          await closeWindow();
+          return;
+        }
+
         if (currentSessionId) {
           await closeDesktopSession(currentSessionId)
             .then(ensureApiSuccess)
             .catch(() => undefined);
         }
-        await closeWindow();
-        return;
+        releasingRef.current = false;
+        setDescriptor(null);
+        setHeaderSnapshot(null);
+        const nextDescriptor = await attemptOpenDesktopSession(password);
+        if (nextDescriptor && remember) {
+          await persistPassword(password);
+        }
+      } finally {
+        passwordRetryInFlightRef.current = false;
       }
-
-      if (currentSessionId) {
-        await closeDesktopSession(currentSessionId)
-          .then(ensureApiSuccess)
-          .catch(() => undefined);
-      }
-      releasingRef.current = false;
-      setDescriptor(null);
-      setHeaderSnapshot(null);
-      await attemptOpenDesktopSession(password);
     },
-    [attemptOpenDesktopSession, closeWindow, promptForPassword],
+    [attemptOpenDesktopSession, closeWindow, persistPassword, promptForPassword],
   );
 
   const reopenDetachedSession = useCallback(async () => {
@@ -310,7 +385,7 @@ function DesktopSessionScreenContent() {
       }
     };
 
-    const handleSnapshot = (snapshot: DesktopSessionSnapshot) => {
+      const handleSnapshot = (snapshot: DesktopSessionSnapshot) => {
       setHeaderSnapshot(snapshot);
       if (
         snapshot.state === "connected" ||
@@ -323,17 +398,11 @@ function DesktopSessionScreenContent() {
 
       if (
         (snapshot.state === "error" || snapshot.state === "disconnected") &&
-        isAuthenticationFailureMessage(snapshot.lastError)
+        (requiresPasswordRetry(snapshot) ||
+          isAuthenticationFailureMessage(snapshot.lastError))
       ) {
         setErrorMessage(snapshot.lastError ?? null);
-        setShowPasswordRetry(passwordStoreOffer);
-        if (
-          passwordStoreOffer &&
-          !promptedSessionIdsRef.current.has(descriptor.sessionId)
-        ) {
-          promptedSessionIdsRef.current.add(descriptor.sessionId);
-          void retryWithPassword(descriptor.sessionId);
-        }
+        setShowPasswordRetry(true);
       }
     };
 
@@ -352,8 +421,14 @@ function DesktopSessionScreenContent() {
     passwordStoreOffer,
     protocol,
     reopenDetachedSession,
-    retryWithPassword,
   ]);
+
+  useEffect(() => {
+    if (!showPasswordRetry || passwordPrompt || passwordRetryInFlightRef.current) {
+      return;
+    }
+    void retryWithPassword(descriptor?.sessionId);
+  }, [descriptor?.sessionId, passwordPrompt, retryWithPassword, showPasswordRetry]);
 
   const title = useMemo(() => {
     if (descriptor?.displayName) {
@@ -371,6 +446,112 @@ function DesktopSessionScreenContent() {
   useEffect(() => {
     document.title = title;
   }, [title]);
+
+  const passwordPromptDialog = (
+    <Dialog
+      open={Boolean(passwordPrompt)}
+      onOpenChange={(open) => {
+        if (open || !passwordPrompt) {
+          return;
+        }
+        passwordPrompt.resolve({ password: null, remember: false });
+        setPasswordPrompt(null);
+      }}
+    >
+      <DialogContent showClose={false} className="w-[min(92vw,28rem)] rounded-2xl p-0">
+        <div className="p-5">
+          <DialogHeader>
+            <DialogTitle>{passwordPromptTitle}</DialogTitle>
+            <DialogDescription>{passwordPromptMessage}</DialogDescription>
+          </DialogHeader>
+          <div className="mt-4 space-y-3">
+            <Input
+              type="password"
+              value={passwordPrompt?.value ?? ""}
+              onChange={(event) =>
+                setPasswordPrompt((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        value: event.target.value,
+                      }
+                    : prev,
+                )
+              }
+              placeholder={passwordPromptPlaceholder}
+              autoFocus
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && passwordPrompt) {
+                  event.preventDefault();
+                  passwordPrompt.resolve({
+                    password: passwordPrompt.value,
+                    remember: passwordPrompt.allowRemember && passwordPrompt.remember,
+                  });
+                  setPasswordPrompt(null);
+                  return;
+                }
+                if (event.key === "Escape" && passwordPrompt) {
+                  event.preventDefault();
+                  passwordPrompt.resolve({ password: null, remember: false });
+                  setPasswordPrompt(null);
+                }
+              }}
+            />
+            {passwordPrompt?.allowRemember ? (
+              <label className="flex items-center gap-2 text-sm text-[color:var(--theme-text-secondary)]">
+                <input
+                  type="checkbox"
+                  checked={passwordPrompt.remember}
+                  onChange={(event) =>
+                    setPasswordPrompt((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            remember: event.target.checked,
+                          }
+                        : prev,
+                    )
+                  }
+                  className="h-4 w-4 rounded border border-[color:var(--theme-border-primary)]"
+                />
+                <span>{rememberPasswordLabel}</span>
+              </label>
+            ) : null}
+          </div>
+          <DialogFooter className="mt-5">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                if (!passwordPrompt) {
+                  return;
+                }
+                passwordPrompt.resolve({ password: null, remember: false });
+                setPasswordPrompt(null);
+              }}
+            >
+              {t("desktopSession.close")}
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                if (!passwordPrompt) {
+                  return;
+                }
+                passwordPrompt.resolve({
+                  password: passwordPrompt.value,
+                  remember: passwordPrompt.allowRemember && passwordPrompt.remember,
+                });
+                setPasswordPrompt(null);
+              }}
+            >
+              {retryPasswordLabel}
+            </Button>
+          </DialogFooter>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
 
   const renderDesktopFrame = useCallback(
     (content: ReactNode) => (
@@ -404,9 +585,10 @@ function DesktopSessionScreenContent() {
             <div className="min-h-0 flex-1">{content}</div>
           </>
         )}
+        {passwordPromptDialog}
       </main>
     ),
-    [descriptor, errorMessage, headerSnapshot, protocol, title],
+    [descriptor, errorMessage, headerSnapshot, passwordPromptDialog, protocol, title],
   );
 
   useEffect(() => {

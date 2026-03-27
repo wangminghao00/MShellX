@@ -388,8 +388,8 @@ fn persist_state(
 mod tests {
     use super::{scheduler_exec_port, to_exec_request};
     use crate::types::{
-        create_default_vnc_config, ConnectionConfigNodeDto, ConnectionNodeKind,
-        ConnectionProtocol, SshAuthMode,
+        create_default_vnc_config, ConnectionConfigNodeDto, ConnectionNodeKind, ConnectionProtocol,
+        SshAuthMode,
     };
 
     fn sample_connection(protocol: ConnectionProtocol) -> ConnectionConfigNodeDto {

@@ -80,8 +80,14 @@ impl ConnectionService {
     }
 
     pub fn list(&self) -> Result<Vec<ConnectionNodeDto>> {
-        let nodes = self.repo.list()?;
-        self.hydrate_nodes_secrets(nodes)
+        let nodes = self.repo.list().map_err(|error| {
+            log_connections_error("list", "repo.list", None, &error);
+            error
+        })?;
+        self.hydrate_nodes_secrets(nodes).map_err(|error| {
+            log_connections_error("list", "hydrate_nodes_secrets", None, &error);
+            error
+        })
     }
 
     pub fn list_profiles(&self) -> Result<Vec<ConnectionProfileDto>> {
@@ -89,7 +95,14 @@ impl ConnectionService {
     }
 
     pub fn get(&self, id: &str) -> Result<ConnectionNodeDto> {
-        self.hydrate_node_secrets(self.repo.get(id)?)
+        let node = self.repo.get(id).map_err(|error| {
+            log_connections_error("get", "repo.get", Some(id), &error);
+            error
+        })?;
+        self.hydrate_node_secrets(node).map_err(|error| {
+            log_connections_error("get", "hydrate_node_secrets", Some(id), &error);
+            error
+        })
     }
 
     pub fn get_profile(&self, id: &str) -> Result<ConnectionProfileDto> {
@@ -420,15 +433,15 @@ impl ConnectionService {
             draft.rdp_auto_reconnect = rdp.high_availability.auto_reconnect;
             draft.rdp_connect_timeout_ms = rdp.high_availability.connect_timeout_ms;
             draft.rdp_health_check_ms = rdp.high_availability.health_check_ms;
-            draft.rdp_legacy_security_enabled =
-                rdp.security.legacy_rdp_security_enabled;
+            draft.rdp_legacy_security_enabled = rdp.security.legacy_rdp_security_enabled;
             draft.rdp_tls_validation = rdp.security.tls_validation.clone();
         }
 
         if matches!(profile.protocol, ConnectionProtocol::Vnc) {
-            draft.vnc
-                .params
-                .insert("Password".to_string(), serde_json::Value::String(vnc_password));
+            draft.vnc.params.insert(
+                "Password".to_string(),
+                serde_json::Value::String(vnc_password),
+            );
         }
 
         Ok(draft)
@@ -466,4 +479,25 @@ fn secret_payload_from_imported_node(
         proxy_password: Some(config.proxy_password.clone()),
         relay_token: Some(config.relay_token.clone()),
     }
+}
+
+fn log_connections_error(
+    action: &str,
+    stage: &str,
+    node_id: Option<&str>,
+    error: &crate::errors::AppError,
+) {
+    let db_path = db::instance()
+        .map(|db| db.path().display().to_string())
+        .unwrap_or_else(|_| "uninitialized".to_string());
+    let message = format!(
+        "[connections] action={} stage={} node_id={} db_path={} error={}",
+        action,
+        stage,
+        node_id.unwrap_or("-"),
+        db_path,
+        error
+    );
+    eprintln!("{message}");
+    log::error!("{message}");
 }

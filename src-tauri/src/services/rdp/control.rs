@@ -18,11 +18,8 @@ impl RdpClient {
         sender: DesktopRealtimeSender,
     ) -> Result<()> {
         let session = self.sessions.get(session_id)?;
-        self.viewers.attach(
-            session_id.to_string(),
-            session.clone(),
-            sender,
-        );
+        self.viewers
+            .attach(session_id.to_string(), session.clone(), sender);
         session.update_viewer_attached(true).await;
         let snapshot = session.snapshot().await;
         self.viewers
@@ -45,8 +42,16 @@ impl RdpClient {
         session_id: &str,
         profile: DesktopPerformanceProfile,
     ) -> Result<()> {
-        let mut request = self.request(session_id)?;
+        let current_request = self.request(session_id)?;
+        let mut request = current_request.clone();
         apply_profile_to_rdp_request(&mut request, profile);
+        if current_request.profile == request.profile
+            && current_request.target_fps == request.target_fps
+            && current_request.bandwidth_mode == request.bandwidth_mode
+            && current_request.bandwidth_limit_kib == request.bandwidth_limit_kib
+        {
+            return Ok(());
+        }
         self.requests
             .insert(session_id.to_string(), request.clone());
 
@@ -78,10 +83,11 @@ impl RdpClient {
         session_id: &str,
         queue_depth: u32,
         dropped_frames: u64,
+        renderer_backend: Option<String>,
     ) -> Result<()> {
         let session = self.sessions.get(session_id)?;
-        session
-            .sync_frontend_viewer_metrics(queue_depth, dropped_frames)
+        let _ = session
+            .sync_frontend_viewer_metrics(queue_depth, dropped_frames, renderer_backend)
             .await;
         if self.viewers.is_attached(session_id) {
             let _ = self.push_viewer_metrics(session_id).await;
@@ -346,6 +352,9 @@ impl RdpClient {
         target_fps: u16,
     ) -> Result<()> {
         let mut request = self.request(session_id)?;
+        if request.target_fps == target_fps {
+            return Ok(());
+        }
         request.target_fps = target_fps;
         self.requests
             .insert(session_id.to_string(), request.clone());
@@ -353,10 +362,8 @@ impl RdpClient {
         let session = self.sessions.get(session_id)?;
         session.update_target_fps(target_fps).await;
         if self.runtime.get(session_id).is_some() {
-            let _ = self.send_runtime_command(
-                session_id,
-                RdpLocalRuntimeCommand::UpdateRequest(request),
-            );
+            let _ = self
+                .send_runtime_command(session_id, RdpLocalRuntimeCommand::UpdateRequest(request));
         }
 
         let publisher = DesktopEventPublisher::new(app.clone());

@@ -140,7 +140,10 @@ impl VncTrustStore {
         Ok(())
     }
 
-    pub fn list_for_target(&self, target: &VncTrustTarget) -> Result<Vec<VncTrustedFingerprintRecord>> {
+    pub fn list_for_target(
+        &self,
+        target: &VncTrustTarget,
+    ) -> Result<Vec<VncTrustedFingerprintRecord>> {
         db::query_list(
             "SELECT host, port, server_name, fingerprint_sha256, approved_at, last_used_at
              FROM vnc_trust_store
@@ -352,9 +355,7 @@ fn certificate_fingerprint(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        normalize_fingerprint, normalize_optional, VncTrustStore, VncTrustTarget,
-    };
+    use super::{normalize_fingerprint, normalize_optional, VncTrustStore, VncTrustTarget};
 
     #[test]
     fn trust_target_normalizes_host_and_server_name() {
@@ -368,7 +369,10 @@ mod tests {
     #[test]
     fn normalize_fingerprint_uppercases_and_trims() {
         assert_eq!(normalize_fingerprint(" aa:bb:cc "), "AA:BB:CC");
-        assert_eq!(normalize_optional(Some(" Host.Name ")).as_deref(), Some("host.name"));
+        assert_eq!(
+            normalize_optional(Some(" Host.Name ")).as_deref(),
+            Some("host.name")
+        );
     }
 
     #[test]
@@ -384,7 +388,9 @@ mod tests {
             Some("needs trust".to_string()),
         );
 
-        let observation = store.take_observation(&target).expect("observation should exist");
+        let observation = store
+            .take_observation(&target)
+            .expect("observation should exist");
         assert_eq!(observation.fingerprint_sha256, "AA:BB");
         assert_eq!(observation.validation, "rsa-aes-server-key-unapproved");
         assert_eq!(observation.message.as_deref(), Some("needs trust"));

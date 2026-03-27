@@ -15,6 +15,13 @@ export type DesktopWorkerState =
   | "restarting"
   | "stopped"
   | "error";
+export type DesktopFailureKind = "auth" | "trust" | "transport" | "protocol";
+export type DesktopRecoveryAction =
+  | "promptPassword"
+  | "approveFingerprint"
+  | "importCustomCa"
+  | "manualRetry"
+  | "none";
 
 export type DesktopRendererInfo = {
   engine: string;
@@ -37,6 +44,8 @@ export type DesktopTransportStats = {
   decodeMsAvg: number;
   uploadMsAvg: number;
   effectiveEncoding?: string | null;
+  viewerRendererBackend?: string | null;
+  viewerPressureState: "healthy" | "recovering";
   effectiveFps: number;
   restartCount: number;
   backlog: number;
@@ -174,6 +183,8 @@ export type DesktopSessionSnapshot = {
   lastFrameSeq: number;
   lastFrameAt: number;
   lastError?: string | null;
+  lastFailureKind?: DesktopFailureKind | null;
+  actionRequired?: DesktopRecoveryAction | null;
   clipboardText?: string | null;
 };
 

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Script from "next/script";
+import { Suspense } from "react";
 import "./globals.css";
 import { Providers } from "./providers";
 import { WindowDebugBeacon } from "@components/layout/window-debug-beacon";
@@ -24,7 +25,13 @@ export default function RootLayout({
         </Script>
         <Providers>
           <WindowDebugBeacon />
-          <AppShellChrome>{children}</AppShellChrome>
+          <Suspense
+            fallback={
+              <div className="app-theme-scope app-shell-frame relative flex h-screen flex-col overflow-hidden text-foreground" />
+            }
+          >
+            <AppShellChrome>{children}</AppShellChrome>
+          </Suspense>
         </Providers>
       </body>
     </html>

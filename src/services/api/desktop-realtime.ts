@@ -60,6 +60,7 @@ export type DesktopSocketClientMessage =
       type: "viewerMetrics";
       queuedRecords: number;
       droppedRecords: number;
+      rendererBackend?: string;
     }
   | {
       type: "close";

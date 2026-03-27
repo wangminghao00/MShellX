@@ -82,13 +82,15 @@ pub(super) const LIST_SQL: &str = "SELECT
      LEFT JOIN profile_auth_policy ap ON ap.profile_id = p.profile_id
      LEFT JOIN profile_ssh_ext se ON se.profile_id = p.profile_id
      LEFT JOIN profile_mosh_ext me ON me.profile_id = p.profile_id
-     LEFT JOIN profile_serial_ext sre ON sre.profile_id = p.profile_id
-     LEFT JOIN profile_rdp_endpoint rde ON rde.profile_id = p.profile_id
-     LEFT JOIN profile_rdp_display rdd ON rdd.profile_id = p.profile_id
-     LEFT JOIN profile_rdp_graphics rdg ON rdg.profile_id = p.profile_id
-     LEFT JOIN profile_rdp_channels rdc ON rdc.profile_id = p.profile_id
-     LEFT JOIN profile_vnc_config vcfg ON vcfg.profile_id = p.profile_id
-     ORDER BY n.kind ASC, COALESCE(n.parent_id, ''), n.sort_order ASC, n.created_at ASC";
+      LEFT JOIN profile_serial_ext sre ON sre.profile_id = p.profile_id
+      LEFT JOIN profile_rdp_endpoint rde ON rde.profile_id = p.profile_id
+      LEFT JOIN profile_rdp_security rds ON rds.profile_id = p.profile_id
+      LEFT JOIN profile_rdp_display rdd ON rdd.profile_id = p.profile_id
+      LEFT JOIN profile_rdp_graphics rdg ON rdg.profile_id = p.profile_id
+      LEFT JOIN profile_rdp_channels rdc ON rdc.profile_id = p.profile_id
+      LEFT JOIN profile_rdp_ha rdh ON rdh.profile_id = p.profile_id
+      LEFT JOIN profile_vnc_config vcfg ON vcfg.profile_id = p.profile_id
+      ORDER BY n.kind ASC, COALESCE(n.parent_id, ''), n.sort_order ASC, n.created_at ASC";
 
 pub(super) const GET_BY_ID_SQL: &str = "SELECT
         n.id, n.kind, n.parent_id, n.name, n.created_at, n.updated_at,
@@ -168,13 +170,15 @@ pub(super) const GET_BY_ID_SQL: &str = "SELECT
      LEFT JOIN profile_auth_policy ap ON ap.profile_id = p.profile_id
      LEFT JOIN profile_ssh_ext se ON se.profile_id = p.profile_id
      LEFT JOIN profile_mosh_ext me ON me.profile_id = p.profile_id
-     LEFT JOIN profile_serial_ext sre ON sre.profile_id = p.profile_id
-     LEFT JOIN profile_rdp_endpoint rde ON rde.profile_id = p.profile_id
-     LEFT JOIN profile_rdp_display rdd ON rdd.profile_id = p.profile_id
-     LEFT JOIN profile_rdp_graphics rdg ON rdg.profile_id = p.profile_id
-     LEFT JOIN profile_rdp_channels rdc ON rdc.profile_id = p.profile_id
-     LEFT JOIN profile_vnc_config vcfg ON vcfg.profile_id = p.profile_id
-     WHERE n.id = ?1";
+      LEFT JOIN profile_serial_ext sre ON sre.profile_id = p.profile_id
+      LEFT JOIN profile_rdp_endpoint rde ON rde.profile_id = p.profile_id
+      LEFT JOIN profile_rdp_security rds ON rds.profile_id = p.profile_id
+      LEFT JOIN profile_rdp_display rdd ON rdd.profile_id = p.profile_id
+      LEFT JOIN profile_rdp_graphics rdg ON rdg.profile_id = p.profile_id
+      LEFT JOIN profile_rdp_channels rdc ON rdc.profile_id = p.profile_id
+      LEFT JOIN profile_rdp_ha rdh ON rdh.profile_id = p.profile_id
+      LEFT JOIN profile_vnc_config vcfg ON vcfg.profile_id = p.profile_id
+      WHERE n.id = ?1";
 
 pub(super) fn insert_config_node_row(
     tx: &DbTx<'_>,
@@ -244,4 +248,60 @@ pub(super) fn insert_imported_config_row(
         params![config.id, config.parent_id, config.name, config.created_at, config.updated_at],
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use rusqlite::{Connection, OptionalExtension};
+
+    use super::{GET_BY_ID_SQL, LIST_SQL};
+    use crate::types::ConnectionNodeDto;
+
+    const SCHEMA_SQL: &str = include_str!("../../../../../sqlite-schema.sql");
+
+    #[test]
+    fn list_sql_executes_against_current_schema() {
+        let connection = Connection::open_in_memory().expect("open in-memory sqlite");
+        connection
+            .execute_batch(SCHEMA_SQL)
+            .expect("initialize schema");
+
+        let mut stmt = connection.prepare(LIST_SQL).expect("prepare list sql");
+        let rows = stmt
+            .query_map([], super::super::repository_mapper::map_connection_node)
+            .expect("run list query");
+        let nodes = rows
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .expect("collect list rows");
+
+        assert!(nodes.is_empty());
+    }
+
+    #[test]
+    fn get_by_id_sql_executes_against_current_schema() {
+        let connection = Connection::open_in_memory().expect("open in-memory sqlite");
+        connection
+            .execute_batch(SCHEMA_SQL)
+            .expect("initialize schema");
+        connection
+            .execute(
+                "INSERT INTO connection_nodes (id, kind, parent_id, name, sort_order, created_at, updated_at)
+                 VALUES (?1, 'folder', NULL, ?2, 0, ?3, ?4)",
+                ("folder-1", "Folder", 1_i64, 1_i64),
+            )
+            .expect("seed folder row");
+
+        let mut stmt = connection
+            .prepare(GET_BY_ID_SQL)
+            .expect("prepare get-by-id sql");
+        let node = stmt
+            .query_row(
+                ["folder-1"],
+                super::super::repository_mapper::map_connection_node,
+            )
+            .optional()
+            .expect("run get-by-id query");
+
+        assert!(matches!(node, Some(ConnectionNodeDto::Folder(_))));
+    }
 }
