@@ -208,8 +208,7 @@ export function useWorkspaceTerminals({
           | "rlogin"
           | "serial"
           | "rdp"
-          | "vnc"
-          | "webrtc";
+          | "vnc";
         host?: string;
         port?: number;
       } | null = null;
@@ -248,11 +247,7 @@ export function useWorkspaceTerminals({
           port: connection.port,
         };
 
-        if (
-          connection.protocol === "rdp" ||
-          connection.protocol === "vnc" ||
-          connection.protocol === "webrtc"
-        ) {
+        if (connection.protocol === "rdp" || connection.protocol === "vnc") {
           await openDesktopProcess({
             connectionId: nodeId,
             protocol: connection.protocol,

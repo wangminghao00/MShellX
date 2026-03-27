@@ -26,11 +26,11 @@ pub(super) const LIST_SQL: &str = "SELECT
         0 AS tunnel_enabled,
         '' AS tunnel_host,
         22 AS tunnel_port,
-        COALESCE(re.resolution, '1920x1080'),
-        COALESCE(re.fullscreen, 0),
-        COALESCE(re.map_clipboard, 1),
-        COALESCE(re.local_drives, 0),
-        COALESCE(re.smart_acceleration, 1),
+        COALESCE(rdd.resolution, '1920x1080'),
+        COALESCE(rdd.fullscreen, 0),
+        COALESCE(rdc.map_clipboard, 1),
+        COALESCE(rdc.local_drives, 0),
+        COALESCE(rdg.smart_acceleration, 1),
         COALESCE(se.agent_forward, 0),
         COALESCE(se.compression, 0),
         COALESCE(sp.strict_remote_identity, 0),
@@ -47,10 +47,23 @@ pub(super) const LIST_SQL: &str = "SELECT
         COALESCE(sre.local_echo, 0),
         COALESCE(sre.rts_on_connect, 1),
         COALESCE(sre.dtr_on_connect, 1),
-        COALESCE(re.domain, ''),
-        COALESCE(re.color_depth, '32'),
-        COALESCE(re.audio_mode, 'redirect'),
-        COALESCE(re.admin_mode, 0),
+        COALESCE(rde.domain, ''),
+        COALESCE(rdd.color_depth, '32'),
+        CASE COALESCE(rdc.audio_mode, 'localPlayback')
+          WHEN 'remotePlayback' THEN 'local'
+          WHEN 'mute' THEN 'mute'
+          ELSE 'redirect'
+        END,
+        COALESCE(rde.admin_mode, 0),
+        COALESCE(rdd.dynamic_resize, 1),
+        COALESCE(rdc.printer_redirect, 0),
+        COALESCE(rdg.target_fps, 30),
+        COALESCE(rde.backup_targets, ''),
+        COALESCE(rdh.auto_reconnect, 1),
+        COALESCE(rdh.connect_timeout_ms, 8000),
+        COALESCE(rdh.health_check_ms, 5000),
+        COALESCE(rds.legacy_rdp_security_enabled, 0),
+        COALESCE(rds.tls_validation, 'systemOrTrustStore'),
         vcfg.params_json,
         vcfg.secret_refs_json,
         COALESCE(tp.transport_priority, 'tcp,quic,relay'),
@@ -59,13 +72,7 @@ pub(super) const LIST_SQL: &str = "SELECT
         COALESCE(tp.stun_servers, ''),
         COALESCE(tp.turn_servers, ''),
         COALESCE(tp.relay_endpoint, ''),
-        '' AS relay_token,
-        COALESCE(wre.display_server, 'GNOME (Wayland)'),
-        COALESCE(wre.capture_source, 'PipeWire'),
-        COALESCE(wre.video_codec, 'H264'),
-        COALESCE(wre.transport, 'WebSocket'),
-        COALESCE(wre.ws_path, '/ws/desktop'),
-        '' AS webrtc_access_token
+        '' AS relay_token
      FROM connection_nodes n
      LEFT JOIN connection_profiles p ON p.node_id = n.id
      LEFT JOIN profile_common pc ON pc.profile_id = p.profile_id
@@ -76,8 +83,10 @@ pub(super) const LIST_SQL: &str = "SELECT
      LEFT JOIN profile_ssh_ext se ON se.profile_id = p.profile_id
      LEFT JOIN profile_mosh_ext me ON me.profile_id = p.profile_id
      LEFT JOIN profile_serial_ext sre ON sre.profile_id = p.profile_id
-     LEFT JOIN profile_rdp_ext re ON re.profile_id = p.profile_id
-     LEFT JOIN profile_webrtc_ext wre ON wre.profile_id = p.profile_id
+     LEFT JOIN profile_rdp_endpoint rde ON rde.profile_id = p.profile_id
+     LEFT JOIN profile_rdp_display rdd ON rdd.profile_id = p.profile_id
+     LEFT JOIN profile_rdp_graphics rdg ON rdg.profile_id = p.profile_id
+     LEFT JOIN profile_rdp_channels rdc ON rdc.profile_id = p.profile_id
      LEFT JOIN profile_vnc_config vcfg ON vcfg.profile_id = p.profile_id
      ORDER BY n.kind ASC, COALESCE(n.parent_id, ''), n.sort_order ASC, n.created_at ASC";
 
@@ -103,11 +112,11 @@ pub(super) const GET_BY_ID_SQL: &str = "SELECT
         0 AS tunnel_enabled,
         '' AS tunnel_host,
         22 AS tunnel_port,
-        COALESCE(re.resolution, '1920x1080'),
-        COALESCE(re.fullscreen, 0),
-        COALESCE(re.map_clipboard, 1),
-        COALESCE(re.local_drives, 0),
-        COALESCE(re.smart_acceleration, 1),
+        COALESCE(rdd.resolution, '1920x1080'),
+        COALESCE(rdd.fullscreen, 0),
+        COALESCE(rdc.map_clipboard, 1),
+        COALESCE(rdc.local_drives, 0),
+        COALESCE(rdg.smart_acceleration, 1),
         COALESCE(se.agent_forward, 0),
         COALESCE(se.compression, 0),
         COALESCE(sp.strict_remote_identity, 0),
@@ -124,10 +133,23 @@ pub(super) const GET_BY_ID_SQL: &str = "SELECT
         COALESCE(sre.local_echo, 0),
         COALESCE(sre.rts_on_connect, 1),
         COALESCE(sre.dtr_on_connect, 1),
-        COALESCE(re.domain, ''),
-        COALESCE(re.color_depth, '32'),
-        COALESCE(re.audio_mode, 'redirect'),
-        COALESCE(re.admin_mode, 0),
+        COALESCE(rde.domain, ''),
+        COALESCE(rdd.color_depth, '32'),
+        CASE COALESCE(rdc.audio_mode, 'localPlayback')
+          WHEN 'remotePlayback' THEN 'local'
+          WHEN 'mute' THEN 'mute'
+          ELSE 'redirect'
+        END,
+        COALESCE(rde.admin_mode, 0),
+        COALESCE(rdd.dynamic_resize, 1),
+        COALESCE(rdc.printer_redirect, 0),
+        COALESCE(rdg.target_fps, 30),
+        COALESCE(rde.backup_targets, ''),
+        COALESCE(rdh.auto_reconnect, 1),
+        COALESCE(rdh.connect_timeout_ms, 8000),
+        COALESCE(rdh.health_check_ms, 5000),
+        COALESCE(rds.legacy_rdp_security_enabled, 0),
+        COALESCE(rds.tls_validation, 'systemOrTrustStore'),
         vcfg.params_json,
         vcfg.secret_refs_json,
         COALESCE(tp.transport_priority, 'tcp,quic,relay'),
@@ -136,13 +158,7 @@ pub(super) const GET_BY_ID_SQL: &str = "SELECT
         COALESCE(tp.stun_servers, ''),
         COALESCE(tp.turn_servers, ''),
         COALESCE(tp.relay_endpoint, ''),
-        '' AS relay_token,
-        COALESCE(wre.display_server, 'GNOME (Wayland)'),
-        COALESCE(wre.capture_source, 'PipeWire'),
-        COALESCE(wre.video_codec, 'H264'),
-        COALESCE(wre.transport, 'WebSocket'),
-        COALESCE(wre.ws_path, '/ws/desktop'),
-        '' AS webrtc_access_token
+        '' AS relay_token
      FROM connection_nodes n
      LEFT JOIN connection_profiles p ON p.node_id = n.id
      LEFT JOIN profile_common pc ON pc.profile_id = p.profile_id
@@ -153,8 +169,10 @@ pub(super) const GET_BY_ID_SQL: &str = "SELECT
      LEFT JOIN profile_ssh_ext se ON se.profile_id = p.profile_id
      LEFT JOIN profile_mosh_ext me ON me.profile_id = p.profile_id
      LEFT JOIN profile_serial_ext sre ON sre.profile_id = p.profile_id
-     LEFT JOIN profile_rdp_ext re ON re.profile_id = p.profile_id
-     LEFT JOIN profile_webrtc_ext wre ON wre.profile_id = p.profile_id
+     LEFT JOIN profile_rdp_endpoint rde ON rde.profile_id = p.profile_id
+     LEFT JOIN profile_rdp_display rdd ON rdd.profile_id = p.profile_id
+     LEFT JOIN profile_rdp_graphics rdg ON rdg.profile_id = p.profile_id
+     LEFT JOIN profile_rdp_channels rdc ON rdc.profile_id = p.profile_id
      LEFT JOIN profile_vnc_config vcfg ON vcfg.profile_id = p.profile_id
      WHERE n.id = ?1";
 

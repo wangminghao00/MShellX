@@ -46,9 +46,10 @@ impl ConnectionRepository {
 
     pub fn export(&self) -> Result<ConnectionExportPayloadDto> {
         Ok(ConnectionExportPayloadDto {
-            version: 1,
+            version: 2,
             exported_at: utils::unix_timestamp_ms().min(i64::MAX as u64) as i64,
             nodes: self.list()?,
+            profiles: vec![],
         })
     }
 
@@ -334,6 +335,15 @@ fn config_node_from_draft(
         rdp_color_depth: draft.rdp_color_depth,
         rdp_audio_mode: draft.rdp_audio_mode,
         rdp_admin_mode: draft.rdp_admin_mode,
+        rdp_dynamic_resize: draft.rdp_dynamic_resize,
+        rdp_printer_redirect: draft.rdp_printer_redirect,
+        rdp_target_fps: draft.rdp_target_fps,
+        rdp_backup_targets: draft.rdp_backup_targets,
+        rdp_auto_reconnect: draft.rdp_auto_reconnect,
+        rdp_connect_timeout_ms: draft.rdp_connect_timeout_ms,
+        rdp_health_check_ms: draft.rdp_health_check_ms,
+        rdp_legacy_security_enabled: draft.rdp_legacy_security_enabled,
+        rdp_tls_validation: draft.rdp_tls_validation,
         vnc: draft.vnc,
         transport_priority: draft.transport_priority,
         quic_enabled: draft.quic_enabled,
@@ -342,11 +352,5 @@ fn config_node_from_draft(
         turn_servers: draft.turn_servers,
         relay_endpoint: draft.relay_endpoint,
         relay_token: draft.relay_token,
-        webrtc_display_server: draft.webrtc_display_server,
-        webrtc_capture_source: draft.webrtc_capture_source,
-        webrtc_video_codec: draft.webrtc_video_codec,
-        webrtc_transport: draft.webrtc_transport,
-        webrtc_ws_path: draft.webrtc_ws_path,
-        webrtc_access_token: draft.webrtc_access_token,
     }
 }

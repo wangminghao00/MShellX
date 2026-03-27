@@ -3,6 +3,7 @@ import type { LucideIcon } from "lucide-react";
 import { Check } from "lucide-react";
 import { cn } from "@utils/cn";
 import type { ConnectionConfigDraft } from "@models/connections/connection-types";
+import type { ConnectionProfile } from "@models/connections/connection-profile";
 
 export type SectionId =
   | "ssh"
@@ -13,7 +14,6 @@ export type SectionId =
   | "terminal"
   | "proxy"
   | "rdp"
-  | "webrtc"
   | "vnc"
   | "vncGeneral"
   | "vncSecurity"
@@ -85,8 +85,6 @@ export interface ConnectionEditorLabels {
   protocolMOSHDesc: string;
   protocolRDP: string;
   protocolRDPDesc: string;
-  protocolWebRTC: string;
-  protocolWebRTCDesc: string;
   protocolRlogin: string;
   protocolRloginDesc: string;
   protocolSSH: string;
@@ -113,15 +111,16 @@ export interface ConnectionEditorLabels {
   rlogin: string;
   rdpAdminMode: string;
   rdpAudioMode: string;
+  rdpBackupTargets: string;
   rdpColorDepth: string;
+  rdpConnectTimeoutMs: string;
+  rdpDynamicResize: string;
   rdpDomain: string;
-  webrtc: string;
-  webrtcAccessToken: string;
-  webrtcCaptureSource: string;
-  webrtcDisplayServer: string;
-  webrtcTransport: string;
-  webrtcVideoCodec: string;
-  webrtcWsPath: string;
+  rdpHealthCheckMs: string;
+  rdpLegacySecurity: string;
+  rdpPrinterRedirect: string;
+  rdpTargetFps: string;
+  rdpTlsValidation: string;
   serial: string;
   serialDataBits: string;
   serialDtrOnConnect: string;
@@ -158,7 +157,6 @@ export interface ConnectionEditorLabels {
   sectionHintSerial: string;
   sectionHintTelnet: string;
   sectionHintTerminal: string;
-  sectionHintWebRTC: string;
   sectionHintVNC: string;
   save: string;
 }
@@ -166,6 +164,7 @@ export interface ConnectionEditorLabels {
 export interface ProtocolSectionProps {
   draft: ConnectionConfigDraft;
   setDraft: DraftSetter;
+  profile: ConnectionProfile | null;
   labels: ConnectionEditorLabels;
   checkboxClassName: string;
   isEnglish: boolean;

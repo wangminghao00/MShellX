@@ -101,28 +101,7 @@ function draftToProfile(draft: ConnectionConfigDraft, nodeId = ""): ConnectionPr
           dtrOnConnect: draft.serialDtrOnConnect,
         };
       case "rdp":
-        return {
-          protocol: "rdp",
-          resolution: draft.rdpResolution,
-          fullscreen: draft.rdpFullscreen,
-          mapClipboard: draft.rdpMapClipboard,
-          localDrives: draft.rdpLocalDrives,
-          smartAcceleration: draft.rdpSmartAcceleration,
-          domain: draft.rdpDomain,
-          colorDepth: draft.rdpColorDepth,
-          audioMode: draft.rdpAudioMode,
-          adminMode: draft.rdpAdminMode,
-        };
-      case "webrtc":
-        return {
-          protocol: "webrtc",
-          displayServer: draft.webrtcDisplayServer,
-          captureSource: draft.webrtcCaptureSource,
-          videoCodec: draft.webrtcVideoCodec,
-          transport: draft.webrtcTransport,
-          wsPath: draft.webrtcWsPath,
-          accessTokenSecretRef: null,
-        };
+        return null;
       case "vnc":
         return null;
       case "telnet":
@@ -150,10 +129,7 @@ function draftToProfile(draft: ConnectionConfigDraft, nodeId = ""): ConnectionPr
       endpoint: {
         host: draft.host,
         port: draft.port,
-        username:
-          draft.protocol === "vnc" || draft.protocol === "webrtc"
-            ? ""
-            : draft.username,
+        username: draft.protocol === "vnc" ? "" : draft.username,
       },
       remark: draft.remark,
     },
@@ -196,6 +172,47 @@ function draftToProfile(draft: ConnectionConfigDraft, nodeId = ""): ConnectionPr
       relayTokenSecretRef: null,
     },
     extension,
+    rdp:
+      draft.protocol === "rdp"
+        ? {
+            endpoint: {
+              domain: draft.rdp.domain,
+              adminMode: draft.rdp.adminMode,
+              backupTargets: draft.rdp.backupTargets,
+            },
+            security: {
+              securityMode: draft.rdp.securityMode,
+              legacyRdpSecurityEnabled: draft.rdp.legacyRdpSecurityEnabled,
+              tlsValidation: draft.rdp.tlsValidation,
+            },
+            display: {
+              resolution: draft.rdp.resolution,
+              fullscreen: draft.rdp.fullscreen,
+              dynamicResize: draft.rdp.dynamicResize,
+              colorDepth: draft.rdp.colorDepth,
+            },
+            graphics: {
+              smartAcceleration: draft.rdp.smartAcceleration,
+              targetFps: draft.rdp.targetFps,
+            },
+            channels: {
+              clipboard: draft.rdp.mapClipboard,
+              driveRedirect: draft.rdp.localDrives,
+              printerRedirect: draft.rdp.printerRedirect,
+              audioOut:
+                draft.rdp.audioMode === "local"
+                  ? "remotePlayback"
+                  : draft.rdp.audioMode === "mute"
+                    ? "mute"
+                    : "localPlayback",
+            },
+            highAvailability: {
+              autoReconnect: draft.rdp.autoReconnect,
+              connectTimeoutMs: draft.rdp.connectTimeoutMs,
+              healthCheckMs: draft.rdp.healthCheckMs,
+            },
+          }
+        : null,
     vnc,
     createdAt: now,
     updatedAt: now,
@@ -222,10 +239,6 @@ function draftToSecretPayload(
     privateKeyPassphrase: toField(draft.privateKeyPassphrase),
     proxyPassword: toField(draft.proxyPassword),
     relayToken: undefined,
-    webrtcAccessToken:
-      draft.protocol === "webrtc"
-        ? toField(draft.webrtcAccessToken)
-        : undefined,
   };
 }
 
@@ -253,10 +266,6 @@ export async function updateConnectionConfig(id: string, draft: ConnectionConfig
   profile.secretRefs.proxyPasswordSecretRef =
     existing.secretRefs.proxyPasswordSecretRef ?? null;
   profile.secretRefs.relayTokenSecretRef = existing.secretRefs.relayTokenSecretRef ?? null;
-  if (profile.extension?.protocol === "webrtc" && existing.extension?.protocol === "webrtc") {
-    profile.extension.accessTokenSecretRef =
-      existing.extension.accessTokenSecretRef ?? null;
-  }
   profile.createdAt = existing.createdAt;
 
   const updated = ensureApiValue(await tauriInvoke<ConnectionProfile>("connections_update_profile", {
@@ -273,8 +282,8 @@ export function deleteConnection(id: string) {
   return tauriInvoke("connections_delete", { id });
 }
 
-export function importConnections(nodes: ConnectionNode[]) {
+export function importConnections(payload: ConnectionTreeExportPayload) {
   return tauriInvoke<ConnectionNode[]>("connections_import", {
-    request: { nodes },
+    request: payload,
   });
 }

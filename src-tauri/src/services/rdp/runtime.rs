@@ -17,8 +17,6 @@ use super::local_runtime::{RdpLocalRuntimeCommand, RdpLocalRuntimeEvent, RdpLoca
 use super::probe::{probe_rdp, RdpProbeResult};
 use super::RdpClient;
 
-const HEALTH_CHECK_INTERVAL: Duration = Duration::from_secs(20);
-const HEALTH_CHECK_TIMEOUT: Duration = Duration::from_secs(5);
 const AUTO_RECONNECT_BACKOFF: [Duration; 3] = [
     Duration::from_secs(1),
     Duration::from_secs(2),
@@ -57,7 +55,9 @@ pub async fn run_rdp_loop(
     mut runtime_event_rx: mpsc::UnboundedReceiver<RdpLocalRuntimeEvent>,
 ) {
     let publisher = DesktopEventPublisher::new(app.clone());
-    let mut health_interval = interval(HEALTH_CHECK_INTERVAL);
+    let health_check_interval = Duration::from_millis(u64::from(request.health_check_ms.max(1000)));
+    let health_check_timeout = Duration::from_millis(u64::from(request.connect_timeout_ms.max(1000)));
+    let mut health_interval = interval(health_check_interval);
     health_interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut ended_with_error = false;
     let mut display_paused = session.snapshot().await.metadata.display_paused;
@@ -69,7 +69,7 @@ pub async fn run_rdp_loop(
                     &request.host,
                     request.port,
                     request.proxy.as_ref(),
-                    HEALTH_CHECK_TIMEOUT,
+                    health_check_timeout,
                 )
                 .await
                 {
@@ -226,8 +226,8 @@ pub async fn run_rdp_loop(
             session.clear_worker_identity().await;
         }
     }
-    if ended_with_error && is_active {
-        schedule_auto_reconnect(client, app, session_id, session, request);
+    if ended_with_error && is_active && request.auto_reconnect {
+        schedule_auto_reconnect(client, app, session_id, session);
         return;
     }
     if !ended_with_error && is_active {
@@ -310,7 +310,6 @@ fn schedule_auto_reconnect(
     app: AppHandle,
     session_id: String,
     session: DesktopSessionHandle,
-    request: DesktopConnectionRequest,
 ) {
     tokio::spawn(async move {
         let publisher = DesktopEventPublisher::new(app.clone());
@@ -358,6 +357,10 @@ fn schedule_auto_reconnect(
             {
                 return;
             }
+
+            let Ok(request) = client.request(&session_id) else {
+                return;
+            };
 
             let _ = client
                 .run_probe(&app, &session_id, session.clone(), request.clone())

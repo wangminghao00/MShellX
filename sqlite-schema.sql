@@ -8,44 +8,34 @@
 -- =========================================================
 -- 手动初始化前清理：删除已存在表（按依赖逆序）
 -- =========================================================
--- DROP TABLE IF EXISTS transfer_task_state;
--- DROP TABLE IF EXISTS scheduler_run_state;
--- DROP TABLE IF EXISTS runtime_session_snapshots;
--- DROP TABLE IF EXISTS schema_meta;
--- DROP TABLE IF EXISTS secrets_store;
--- DROP TABLE IF EXISTS profile_vnc_config;
--- DROP TABLE IF EXISTS profile_rdp_ext;
--- DROP TABLE IF EXISTS profile_serial_ext;
--- DROP TABLE IF EXISTS profile_mosh_ext;
--- DROP TABLE IF EXISTS profile_ssh_ext;
--- DROP TABLE IF EXISTS profile_auth_policy;
--- DROP TABLE IF EXISTS profile_terminal_policy;
--- DROP TABLE IF EXISTS profile_security_policy;
--- DROP TABLE IF EXISTS profile_transport_policy;
--- DROP TABLE IF EXISTS profile_common;
--- DROP TABLE IF EXISTS connection_profiles;
--- DROP TABLE IF EXISTS scheduler_task_runs;
--- DROP TABLE IF EXISTS scheduler_task_steps;
--- DROP TABLE IF EXISTS scheduler_tasks;
--- DROP TABLE IF EXISTS ssh_known_hosts;
--- DROP TABLE IF EXISTS vnc_trust_store;
--- DROP TABLE IF EXISTS connection_history;
--- DROP TABLE IF EXISTS connection_nodes;
-
--- =========================================================
--- 表：schema_meta
--- 用途：记录当前数据库 schema 版本。
--- 规则：
--- 1. 新版本仅接受 schema_version = 2。
--- 2. 旧库若不存在 schema_meta，启动时直接拒绝，不做迁移。
--- =========================================================
-CREATE TABLE IF NOT EXISTS schema_meta (
-  schema_id INTEGER PRIMARY KEY CHECK (schema_id = 1),
-  schema_version INTEGER NOT NULL
-);
-
-INSERT OR IGNORE INTO schema_meta (schema_id, schema_version)
-VALUES (1, 2);
+DROP TABLE IF EXISTS transfer_task_state;
+DROP TABLE IF EXISTS scheduler_run_state;
+DROP TABLE IF EXISTS runtime_session_snapshots;
+DROP TABLE IF EXISTS secrets_store;
+DROP TABLE IF EXISTS profile_vnc_config;
+DROP TABLE IF EXISTS profile_rdp_ha;
+DROP TABLE IF EXISTS profile_rdp_channels;
+DROP TABLE IF EXISTS profile_rdp_graphics;
+DROP TABLE IF EXISTS profile_rdp_display;
+DROP TABLE IF EXISTS profile_rdp_security;
+DROP TABLE IF EXISTS profile_rdp_endpoint;
+DROP TABLE IF EXISTS profile_serial_ext;
+DROP TABLE IF EXISTS profile_mosh_ext;
+DROP TABLE IF EXISTS profile_ssh_ext;
+DROP TABLE IF EXISTS profile_auth_policy;
+DROP TABLE IF EXISTS profile_terminal_policy;
+DROP TABLE IF EXISTS profile_security_policy;
+DROP TABLE IF EXISTS profile_transport_policy;
+DROP TABLE IF EXISTS profile_common;
+DROP TABLE IF EXISTS connection_profiles;
+DROP TABLE IF EXISTS scheduler_task_runs;
+DROP TABLE IF EXISTS scheduler_task_steps;
+DROP TABLE IF EXISTS scheduler_tasks;
+DROP TABLE IF EXISTS rdp_trust_store;
+DROP TABLE IF EXISTS ssh_known_hosts;
+DROP TABLE IF EXISTS vnc_trust_store;
+DROP TABLE IF EXISTS connection_history;
+DROP TABLE IF EXISTS connection_nodes;
 
 -- =========================================================
 -- 表：connection_nodes
@@ -75,7 +65,7 @@ CREATE TABLE IF NOT EXISTS connection_history (
   history_id INTEGER PRIMARY KEY AUTOINCREMENT,
   connection_id TEXT NOT NULL REFERENCES connection_nodes(id) ON DELETE CASCADE,
   connection_name TEXT NOT NULL,
-  protocol TEXT NOT NULL CHECK (protocol IN ('ssh', 'mosh', 'telnet', 'rlogin', 'serial', 'rdp', 'vnc', 'webrtc')),
+  protocol TEXT NOT NULL CHECK (protocol IN ('ssh', 'mosh', 'telnet', 'rlogin', 'serial', 'rdp', 'vnc')),
   host TEXT NOT NULL,
   port INTEGER NOT NULL CHECK (port BETWEEN 1 AND 65535),
   username TEXT NOT NULL DEFAULT '',
@@ -165,7 +155,7 @@ CREATE TABLE IF NOT EXISTS scheduler_task_runs (
 CREATE TABLE IF NOT EXISTS connection_profiles (
   profile_id TEXT PRIMARY KEY,
   node_id TEXT UNIQUE NOT NULL REFERENCES connection_nodes(id) ON DELETE CASCADE,
-  protocol TEXT NOT NULL CHECK (protocol IN ('ssh', 'mosh', 'telnet', 'rlogin', 'serial', 'rdp', 'vnc', 'webrtc')),
+  protocol TEXT NOT NULL CHECK (protocol IN ('ssh', 'mosh', 'telnet', 'rlogin', 'serial', 'rdp', 'vnc')),
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
@@ -246,27 +236,58 @@ CREATE TABLE IF NOT EXISTS profile_serial_ext (
   dtr_on_connect INTEGER NOT NULL DEFAULT 1 CHECK (dtr_on_connect IN (0, 1))
 );
 
-CREATE TABLE IF NOT EXISTS profile_rdp_ext (
+CREATE TABLE IF NOT EXISTS profile_rdp_endpoint (
+  profile_id TEXT PRIMARY KEY REFERENCES connection_profiles(profile_id) ON DELETE CASCADE,
+  domain TEXT NOT NULL DEFAULT '',
+  admin_mode INTEGER NOT NULL DEFAULT 0 CHECK (admin_mode IN (0, 1)),
+  backup_targets TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS profile_rdp_security (
+  profile_id TEXT PRIMARY KEY REFERENCES connection_profiles(profile_id) ON DELETE CASCADE,
+  security_mode TEXT NOT NULL DEFAULT 'autoSecure' CHECK (security_mode IN ('autoSecure')),
+  legacy_rdp_security_enabled INTEGER NOT NULL DEFAULT 0 CHECK (legacy_rdp_security_enabled IN (0, 1)),
+  tls_validation TEXT NOT NULL DEFAULT 'systemOrTrustStore' CHECK (tls_validation IN ('systemOrTrustStore', 'insecureNoValidation'))
+);
+
+CREATE TABLE IF NOT EXISTS profile_rdp_display (
   profile_id TEXT PRIMARY KEY REFERENCES connection_profiles(profile_id) ON DELETE CASCADE,
   resolution TEXT NOT NULL DEFAULT '1920x1080',
   fullscreen INTEGER NOT NULL DEFAULT 0 CHECK (fullscreen IN (0, 1)),
-  map_clipboard INTEGER NOT NULL DEFAULT 1 CHECK (map_clipboard IN (0, 1)),
-  local_drives INTEGER NOT NULL DEFAULT 0 CHECK (local_drives IN (0, 1)),
-  smart_acceleration INTEGER NOT NULL DEFAULT 1 CHECK (smart_acceleration IN (0, 1)),
-  domain TEXT NOT NULL DEFAULT '',
-  color_depth TEXT NOT NULL DEFAULT '32' CHECK (color_depth IN ('16', '24', '32')),
-  audio_mode TEXT NOT NULL DEFAULT 'redirect' CHECK (audio_mode IN ('redirect', 'local', 'mute')),
-  admin_mode INTEGER NOT NULL DEFAULT 0 CHECK (admin_mode IN (0, 1))
+  dynamic_resize INTEGER NOT NULL DEFAULT 1 CHECK (dynamic_resize IN (0, 1)),
+  color_depth TEXT NOT NULL DEFAULT '32' CHECK (color_depth IN ('16', '24', '32'))
 );
 
-CREATE TABLE IF NOT EXISTS profile_webrtc_ext (
+CREATE TABLE IF NOT EXISTS profile_rdp_graphics (
   profile_id TEXT PRIMARY KEY REFERENCES connection_profiles(profile_id) ON DELETE CASCADE,
-  display_server TEXT NOT NULL DEFAULT 'GNOME (Wayland)',
-  capture_source TEXT NOT NULL DEFAULT 'PipeWire',
-  video_codec TEXT NOT NULL DEFAULT 'H264',
-  transport TEXT NOT NULL DEFAULT 'WebSocket',
-  ws_path TEXT NOT NULL DEFAULT '/ws/desktop',
-  access_token_secret_ref TEXT NOT NULL DEFAULT ''
+  smart_acceleration INTEGER NOT NULL DEFAULT 1 CHECK (smart_acceleration IN (0, 1)),
+  target_fps INTEGER NOT NULL DEFAULT 30 CHECK (target_fps BETWEEN 1 AND 144)
+);
+
+CREATE TABLE IF NOT EXISTS profile_rdp_channels (
+  profile_id TEXT PRIMARY KEY REFERENCES connection_profiles(profile_id) ON DELETE CASCADE,
+  map_clipboard INTEGER NOT NULL DEFAULT 1 CHECK (map_clipboard IN (0, 1)),
+  local_drives INTEGER NOT NULL DEFAULT 0 CHECK (local_drives IN (0, 1)),
+  printer_redirect INTEGER NOT NULL DEFAULT 0 CHECK (printer_redirect IN (0, 1)),
+  audio_mode TEXT NOT NULL DEFAULT 'localPlayback' CHECK (audio_mode IN ('localPlayback', 'remotePlayback', 'mute'))
+);
+
+CREATE TABLE IF NOT EXISTS profile_rdp_ha (
+  profile_id TEXT PRIMARY KEY REFERENCES connection_profiles(profile_id) ON DELETE CASCADE,
+  auto_reconnect INTEGER NOT NULL DEFAULT 1 CHECK (auto_reconnect IN (0, 1)),
+  connect_timeout_ms INTEGER NOT NULL DEFAULT 8000 CHECK (connect_timeout_ms BETWEEN 1000 AND 60000),
+  health_check_ms INTEGER NOT NULL DEFAULT 5000 CHECK (health_check_ms BETWEEN 1000 AND 60000)
+);
+
+CREATE TABLE IF NOT EXISTS rdp_trust_store (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  host TEXT NOT NULL,
+  port INTEGER NOT NULL CHECK (port BETWEEN 1 AND 65535),
+  server_name TEXT NOT NULL DEFAULT '',
+  fingerprint_sha256 TEXT NOT NULL,
+  approved_at INTEGER NOT NULL,
+  last_used_at INTEGER NOT NULL,
+  UNIQUE(host, port, server_name, fingerprint_sha256)
 );
 
 CREATE TABLE IF NOT EXISTS profile_vnc_config (

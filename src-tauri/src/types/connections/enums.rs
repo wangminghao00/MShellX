@@ -10,7 +10,6 @@ pub enum ConnectionProtocol {
     Serial,
     Rdp,
     Vnc,
-    Webrtc,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

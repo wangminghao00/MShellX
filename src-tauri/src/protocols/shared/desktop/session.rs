@@ -136,6 +136,12 @@ impl DesktopSessionHandle {
         guard.metadata.fullscreen = fullscreen;
     }
 
+    pub async fn update_endpoint(&self, host: String, port: u16) {
+        let mut guard = self.inner.write().await;
+        guard.metadata.host = host;
+        guard.metadata.port = port;
+    }
+
     pub async fn update_display_paused(&self, display_paused: bool) {
         let mut guard = self.inner.write().await;
         guard.metadata.display_paused = display_paused;

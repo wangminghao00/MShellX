@@ -1,8 +1,9 @@
 use crate::types::{
     normalize_vnc_config, AuthPolicy, ConnectionProfileDto, ConnectionProtocol, EndpointProfile,
-    MoshProtocolExtension, ProfileCommon, RdpProtocolExtension, RetryPolicy, SecretRefs,
-    SecurityPolicy, SerialProtocolExtension, SshProtocolExtension, TerminalPolicy,
-    TransportPolicy, VncConfigDto, WebrtcProtocolExtension,
+    MoshProtocolExtension, ProfileCommon, RdpChannelSettings, RdpDisplaySettings,
+    RdpEndpointSettings, RdpGraphicsSettings, RdpHighAvailabilitySettings, RdpSecuritySettings,
+    RdpSettings, RetryPolicy, SecretRefs, SecurityPolicy, SerialProtocolExtension,
+    SshProtocolExtension, TerminalPolicy, TransportPolicy, VncConfigDto,
 };
 use crate::types::ProtocolExtension;
 
@@ -31,29 +32,7 @@ pub(super) fn map_profile_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Conne
             rts_on_connect: int_to_bool(row.get::<_, i64>(49)?),
             dtr_on_connect: int_to_bool(row.get::<_, i64>(50)?),
         })),
-        ConnectionProtocol::Rdp => Some(ProtocolExtension::Rdp(RdpProtocolExtension {
-            resolution: row.get(51)?,
-            fullscreen: int_to_bool(row.get::<_, i64>(52)?),
-            map_clipboard: int_to_bool(row.get::<_, i64>(53)?),
-            local_drives: int_to_bool(row.get::<_, i64>(54)?),
-            smart_acceleration: int_to_bool(row.get::<_, i64>(55)?),
-            domain: row.get(56)?,
-            color_depth: row.get(57)?,
-            audio_mode: row.get(58)?,
-            admin_mode: int_to_bool(row.get::<_, i64>(59)?),
-        })),
-        ConnectionProtocol::Webrtc => Some(ProtocolExtension::Webrtc(
-            WebrtcProtocolExtension {
-                display_server: row.get(60)?,
-                capture_source: row.get(61)?,
-                video_codec: row.get(62)?,
-                transport: row.get(63)?,
-                ws_path: row.get(64)?,
-                access_token_secret_ref: row
-                    .get::<_, Option<String>>(65)?
-                    .and_then(|value| optional_secret_ref(value)),
-            },
-        )),
+        ConnectionProtocol::Rdp => None,
         ConnectionProtocol::Vnc => None,
     };
 
@@ -110,7 +89,44 @@ pub(super) fn map_profile_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Conne
             relay_token_secret_ref: optional_secret_ref(row.get::<_, String>(26)?),
         },
         extension,
-        vnc: parse_vnc_config(row.get(66)?, row.get(67)?),
+        rdp: if matches!(protocol, ConnectionProtocol::Rdp) {
+            Some(RdpSettings {
+                endpoint: RdpEndpointSettings {
+                    domain: row.get(51)?,
+                    admin_mode: int_to_bool(row.get::<_, i64>(52)?),
+                    backup_targets: row.get(53)?,
+                },
+                security: RdpSecuritySettings {
+                    security_mode: row.get(54)?,
+                    legacy_rdp_security_enabled: int_to_bool(row.get::<_, i64>(55)?),
+                    tls_validation: row.get(56)?,
+                },
+                display: RdpDisplaySettings {
+                    resolution: row.get(57)?,
+                    fullscreen: int_to_bool(row.get::<_, i64>(58)?),
+                    dynamic_resize: int_to_bool(row.get::<_, i64>(59)?),
+                    color_depth: row.get(60)?,
+                },
+                graphics: RdpGraphicsSettings {
+                    smart_acceleration: int_to_bool(row.get::<_, i64>(61)?),
+                    target_fps: row.get(62)?,
+                },
+                channels: RdpChannelSettings {
+                    clipboard: int_to_bool(row.get::<_, i64>(63)?),
+                    drive_redirect: int_to_bool(row.get::<_, i64>(64)?),
+                    printer_redirect: int_to_bool(row.get::<_, i64>(65)?),
+                    audio_out: row.get(66)?,
+                },
+                high_availability: RdpHighAvailabilitySettings {
+                    auto_reconnect: int_to_bool(row.get::<_, i64>(67)?),
+                    connect_timeout_ms: row.get(68)?,
+                    health_check_ms: row.get(69)?,
+                },
+            })
+        } else {
+            None
+        },
+        vnc: parse_vnc_config(row.get(70)?, row.get(71)?),
         created_at: row.get(5)?,
         updated_at: row.get(6)?,
     })
@@ -146,7 +162,6 @@ fn protocol_from_str(value: &str) -> rusqlite::Result<ConnectionProtocol> {
         "serial" => Ok(ConnectionProtocol::Serial),
         "rdp" => Ok(ConnectionProtocol::Rdp),
         "vnc" => Ok(ConnectionProtocol::Vnc),
-        "webrtc" => Ok(ConnectionProtocol::Webrtc),
         other => Err(rusqlite::Error::FromSqlConversionFailure(
             0,
             rusqlite::types::Type::Text,

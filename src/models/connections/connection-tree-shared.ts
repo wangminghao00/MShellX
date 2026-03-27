@@ -32,7 +32,6 @@ export function defaultPortByProtocol(protocol: ConnectionProtocol): number {
   if (protocol === "serial") return 9600;
   if (protocol === "rdp") return 3389;
   if (protocol === "vnc") return 5900;
-  if (protocol === "webrtc") return 8080;
   return 22;
 }
 
@@ -109,8 +108,7 @@ export function protocolFromUnknown(value: unknown): ConnectionProtocol | null {
     value === "rlogin" ||
     value === "serial" ||
     value === "rdp" ||
-    value === "vnc" ||
-    value === "webrtc"
+    value === "vnc"
   ) {
     return value;
   }

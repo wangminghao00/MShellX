@@ -15,7 +15,22 @@ use super::probe::probe_rdp;
 use super::local_runtime::spawn_rdp_local_runtime;
 use super::runtime::{run_rdp_loop, RdpInputEvent, RdpSessionState};
 use super::transport::{connect_status_message, route_kind, route_label};
-use super::{RdpClient, RdpSessionInfo, DEFAULT_RDP_TARGET_FPS, DESKTOP_CONNECT_TIMEOUT};
+use super::{RdpClient, RdpSessionInfo};
+
+#[derive(Debug, Clone)]
+struct SelectedRdpTarget {
+    request: DesktopConnectionRequest,
+    probe: super::probe::RdpProbeResult,
+    route_kind: String,
+    route_label: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct RdpTargetCandidate {
+    host: String,
+    port: u16,
+    primary_target: bool,
+}
 
 impl RdpClient {
     pub async fn connect(
@@ -32,16 +47,23 @@ impl RdpClient {
             proxy: options.proxy.clone(),
             strict_remote_identity: options.strict_remote_identity,
             tls_server_name: options.tls_server_name.clone(),
+            tls_validation: options.tls_validation.clone(),
             width: options.display.width,
             height: options.display.height,
             fullscreen: options.fullscreen,
-            target_fps: DEFAULT_RDP_TARGET_FPS,
+            target_fps: options.target_fps.max(1),
+            dynamic_resize: options.dynamic_resize,
             bandwidth_mode: DesktopBandwidthMode::Unlimited,
             bandwidth_limit_kib: 0,
             profile: crate::protocols::shared::desktop::DesktopPerformanceProfile::default(),
             clipboard: options.clipboard,
             local_drive_mapping: options.local_drive_mapping,
+            printer_redirect: options.printer_redirect,
             smart_acceleration: options.smart_acceleration,
+            auto_reconnect: options.auto_reconnect,
+            connect_timeout_ms: options.connect_timeout_ms,
+            health_check_ms: options.health_check_ms,
+            backup_targets: options.backup_targets,
             transport_priority: options.transport_priority,
             quic_enabled: options.quic_enabled,
             nat_mode: options.nat_mode,
@@ -63,7 +85,7 @@ impl RdpClient {
                 height: options.display.height,
                 fullscreen: options.fullscreen,
                 display_paused: false,
-                target_fps: DEFAULT_RDP_TARGET_FPS,
+                target_fps: options.target_fps.max(1),
                 bandwidth_mode: DesktopBandwidthMode::Unlimited,
                 bandwidth_limit_kib: 0,
                 username: Some(options.username),
@@ -76,6 +98,7 @@ impl RdpClient {
                 options.clipboard,
                 options.local_drive_mapping,
                 options.smart_acceleration,
+                options.dynamic_resize,
             ),
             metrics: DesktopSessionMetrics {
                 started_at: utils::unix_timestamp_ms() as i64,
@@ -194,6 +217,7 @@ impl RdpClient {
             request.clipboard,
             request.local_drive_mapping,
             request.smart_acceleration,
+            request.dynamic_resize,
         );
         session
             .update_route_label(Some(route_label(&request)))
@@ -216,24 +240,27 @@ impl RdpClient {
             .push_viewer_status(session_id, Some(connect_status_message(&request)))
             .await;
 
-        match probe_rdp(
-            &request.host,
-            request.port,
-            request.proxy.as_ref(),
-            DESKTOP_CONNECT_TIMEOUT,
-        )
-        .await
-        {
-            Ok(probe) => {
-                self.probes.insert(session_id.to_string(), probe.clone());
+        match select_rdp_target(&request).await {
+            Ok(selected) => {
+                self.probes
+                    .insert(session_id.to_string(), selected.probe.clone());
                 session
-                    .update_security(Some(build_rdp_security_metadata(&request, &probe)))
+                    .update_endpoint(selected.request.host.clone(), selected.request.port)
                     .await;
                 session
-                    .update_channel_states(build_rdp_channel_states(&request))
+                    .update_route_label(Some(selected.route_label.clone()))
                     .await;
                 session
-                    .update_network_quality(probe.round_trip_ms, 0.0, 0.0)
+                    .update_route_kind(selected.route_kind.clone())
+                    .await;
+                session
+                    .update_security(Some(build_rdp_security_metadata(&selected.request, &selected.probe)))
+                    .await;
+                session
+                    .update_channel_states(build_rdp_channel_states(&selected.request))
+                    .await;
+                session
+                    .update_network_quality(selected.probe.round_trip_ms, 0.0, 0.0)
                     .await;
                 session.mark_connected().await;
                 session
@@ -244,7 +271,7 @@ impl RdpClient {
                         session_id,
                         Some(format!(
                             "RDP negotiation ready ({})",
-                            probe.security_protocol
+                            selected.probe.security_protocol
                         )),
                     )
                     .await;
@@ -257,7 +284,7 @@ impl RdpClient {
                     tokio::runtime::Handle::current(),
                     lease.clone(),
                     session.clone(),
-                    request.clone(),
+                    selected.request.clone(),
                     self.viewers.clone(),
                     self.supervisor.clone(),
                     runtime_event_tx,
@@ -283,7 +310,7 @@ impl RdpClient {
                 let supervisor = self.supervisor.clone();
                 let app = app.clone();
                 let session_for_task = session.clone();
-                let request_for_task = request.clone();
+                let request_for_task = selected.request.clone();
                 let session_id_for_task = session_id.to_string();
                 let client = self.clone();
                 tokio::spawn(async move {
@@ -311,7 +338,7 @@ impl RdpClient {
                     DesktopEventData {
                         message: Some(format!(
                             "RDP negotiation ready ({})",
-                            probe.security_protocol
+                            selected.probe.security_protocol
                         )),
                         capabilities: Some(capabilities),
                         ..DesktopEventData::default()
@@ -349,6 +376,87 @@ impl RdpClient {
             .get(session_id)
             .map(|entry| entry.value().clone())
             .ok_or_else(|| AppError::SessionNotFound(session_id.to_string()))
+    }
+}
+
+async fn select_rdp_target(request: &DesktopConnectionRequest) -> Result<SelectedRdpTarget> {
+    let timeout = std::time::Duration::from_millis(u64::from(request.connect_timeout_ms.max(1000)));
+    let mut last_error = None;
+
+    for candidate in rdp_target_candidates(request) {
+        match probe_rdp(&candidate.host, candidate.port, request.proxy.as_ref(), timeout).await {
+            Ok(probe) => {
+                let selected_request = request_for_target(request, &candidate);
+                let (route_kind, route_label) = route_for_target(request, &candidate);
+                return Ok(SelectedRdpTarget {
+                    request: selected_request,
+                    probe,
+                    route_kind,
+                    route_label,
+                });
+            }
+            Err(error) => {
+                last_error = Some(error);
+            }
+        }
+    }
+
+    Err(last_error.unwrap_or_else(|| AppError::Other("No RDP targets available".to_string())))
+}
+
+fn rdp_target_candidates(request: &DesktopConnectionRequest) -> Vec<RdpTargetCandidate> {
+    std::iter::once(RdpTargetCandidate {
+        host: request.host.clone(),
+        port: request.port,
+        primary_target: true,
+    })
+    .chain(request.backup_targets.iter().map(|target| RdpTargetCandidate {
+        host: target.host.clone(),
+        port: target.port,
+        primary_target: false,
+    }))
+    .collect()
+}
+
+fn request_for_target(
+    request: &DesktopConnectionRequest,
+    candidate: &RdpTargetCandidate,
+) -> DesktopConnectionRequest {
+    let mut selected_request = request.clone();
+    selected_request.host = candidate.host.clone();
+    selected_request.port = candidate.port;
+    if !candidate.primary_target || selected_request.tls_server_name.is_none() {
+        selected_request.tls_server_name = Some(candidate.host.clone());
+    }
+    selected_request
+}
+
+fn route_for_target(
+    request: &DesktopConnectionRequest,
+    candidate: &RdpTargetCandidate,
+) -> (String, String) {
+    if candidate.primary_target {
+        return (
+            route_kind(request).to_string(),
+            route_label(request),
+        );
+    }
+
+    if request.proxy.is_some() {
+        (
+            "backup-target".to_string(),
+            format!(
+                "backup {}:{} via {}",
+                candidate.host,
+                candidate.port,
+                route_label(request)
+            ),
+        )
+    } else {
+        (
+            "backup-target".to_string(),
+            format!("backup {}:{}", candidate.host, candidate.port),
+        )
     }
 }
 
@@ -409,10 +517,11 @@ fn build_capabilities(
     clipboard: bool,
     local_drive_mapping: bool,
     smart_acceleration: bool,
+    dynamic_resize: bool,
 ) -> DesktopCapabilities {
     DesktopCapabilities {
         clipboard,
-        remote_resize: true,
+        remote_resize: dynamic_resize,
         viewer_scale: true,
         pointer_input: true,
         keyboard_input: true,
@@ -423,9 +532,13 @@ fn build_capabilities(
 
 #[cfg(test)]
 mod tests {
-    use super::{build_rdp_channel_states, build_rdp_security_metadata};
+    use super::{
+        build_rdp_channel_states, build_rdp_security_metadata, rdp_target_candidates,
+        request_for_target, route_for_target, RdpTargetCandidate,
+    };
     use crate::protocols::shared::desktop::{
-        DesktopBandwidthMode, DesktopConnectionRequest, DesktopPerformanceProfile,
+        DesktopBandwidthMode, DesktopConnectionRequest, DesktopEndpointTarget,
+        DesktopPerformanceProfile,
     };
     use crate::services::rdp::probe::RdpProbeResult;
 
@@ -438,16 +551,36 @@ mod tests {
             proxy: None,
             strict_remote_identity,
             tls_server_name: Some("rdp.example.test".to_string()),
+            tls_validation: if strict_remote_identity {
+                "systemOrTrustStore".to_string()
+            } else {
+                "insecureNoValidation".to_string()
+            },
             width: 1280,
             height: 720,
             fullscreen: false,
             target_fps: 30,
+            dynamic_resize: true,
             bandwidth_mode: DesktopBandwidthMode::Unlimited,
             bandwidth_limit_kib: 0,
             profile: DesktopPerformanceProfile::WanBalanced,
             clipboard: true,
             local_drive_mapping: true,
+            printer_redirect: false,
             smart_acceleration: true,
+            auto_reconnect: true,
+            connect_timeout_ms: 8000,
+            health_check_ms: 5000,
+            backup_targets: vec![
+                DesktopEndpointTarget {
+                    host: "rdp-backup-1.example.test".to_string(),
+                    port: 3390,
+                },
+                DesktopEndpointTarget {
+                    host: "rdp-backup-2.example.test".to_string(),
+                    port: 3391,
+                },
+            ],
             transport_priority: vec!["tcp".to_string()],
             quic_enabled: false,
             nat_mode: "off".to_string(),
@@ -486,5 +619,64 @@ mod tests {
         assert!(channels.iter().any(|channel| channel.name == "rdpdr" && channel.ready));
         assert!(channels.iter().any(|channel| channel.name == "displaycontrol" && channel.ready));
         assert!(channels.iter().any(|channel| channel.name == "rdpsnd" && !channel.ready));
+    }
+
+    #[test]
+    fn backup_target_candidates_keep_primary_first() {
+        let candidates = rdp_target_candidates(&sample_request(true));
+
+        assert_eq!(candidates.len(), 3);
+        assert_eq!(
+            candidates[0],
+            RdpTargetCandidate {
+                host: "rdp.example.test".to_string(),
+                port: 3389,
+                primary_target: true,
+            }
+        );
+        assert_eq!(candidates[1].host, "rdp-backup-1.example.test");
+        assert!(!candidates[1].primary_target);
+    }
+
+    #[test]
+    fn backup_target_request_rewrites_tls_server_name_to_selected_host() {
+        let request = sample_request(true);
+        let candidate = RdpTargetCandidate {
+            host: "rdp-backup-1.example.test".to_string(),
+            port: 3390,
+            primary_target: false,
+        };
+
+        let selected = request_for_target(&request, &candidate);
+
+        assert_eq!(selected.host, "rdp-backup-1.example.test");
+        assert_eq!(selected.port, 3390);
+        assert_eq!(
+            selected.tls_server_name.as_deref(),
+            Some("rdp-backup-1.example.test")
+        );
+    }
+
+    #[test]
+    fn backup_target_route_label_mentions_proxy_when_present() {
+        let mut request = sample_request(false);
+        request.proxy = Some(crate::protocols::shared::desktop::DesktopProxyOptions {
+            proxy_type: crate::protocols::shared::desktop::DesktopProxyType::Http,
+            host: "proxy.example.test".to_string(),
+            port: 8080,
+            username: None,
+            password: None,
+        });
+        let candidate = RdpTargetCandidate {
+            host: "rdp-backup-1.example.test".to_string(),
+            port: 3390,
+            primary_target: false,
+        };
+
+        let (kind, label) = route_for_target(&request, &candidate);
+
+        assert_eq!(kind, "backup-target");
+        assert!(label.contains("rdp-backup-1.example.test:3390"));
+        assert!(label.contains("proxy"));
     }
 }

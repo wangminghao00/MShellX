@@ -41,8 +41,12 @@ SELECT
     se.agent_forward, se.compression, se.x11_forward,
     me.ssh_port, me.predict_mode, me.server_command, me.udp_port_range,
     sre.data_bits, sre.stop_bits, sre.parity, sre.flow_control, sre.local_echo, sre.rts_on_connect, sre.dtr_on_connect,
-    re.resolution, re.fullscreen, re.map_clipboard, re.local_drives, re.smart_acceleration, re.domain, re.color_depth, re.audio_mode, re.admin_mode,
-    wre.display_server, wre.capture_source, wre.video_codec, wre.transport, wre.ws_path, wre.access_token_secret_ref,
+    rde.domain, rde.admin_mode, rde.backup_targets,
+    rds.security_mode, rds.legacy_rdp_security_enabled, rds.tls_validation,
+    rdd.resolution, rdd.fullscreen, rdd.dynamic_resize, rdd.color_depth,
+    rdg.smart_acceleration, rdg.target_fps,
+    rdc.map_clipboard, rdc.local_drives, rdc.printer_redirect, rdc.audio_mode,
+    rdh.auto_reconnect, rdh.connect_timeout_ms, rdh.health_check_ms,
     vcfg.params_json, vcfg.secret_refs_json
 FROM connection_profiles p
 INNER JOIN connection_nodes n ON n.id = p.node_id
@@ -54,8 +58,12 @@ LEFT JOIN profile_auth_policy ap ON ap.profile_id = p.profile_id
 LEFT JOIN profile_ssh_ext se ON se.profile_id = p.profile_id
 LEFT JOIN profile_mosh_ext me ON me.profile_id = p.profile_id
 LEFT JOIN profile_serial_ext sre ON sre.profile_id = p.profile_id
-LEFT JOIN profile_rdp_ext re ON re.profile_id = p.profile_id
-LEFT JOIN profile_webrtc_ext wre ON wre.profile_id = p.profile_id
+LEFT JOIN profile_rdp_endpoint rde ON rde.profile_id = p.profile_id
+LEFT JOIN profile_rdp_security rds ON rds.profile_id = p.profile_id
+LEFT JOIN profile_rdp_display rdd ON rdd.profile_id = p.profile_id
+LEFT JOIN profile_rdp_graphics rdg ON rdg.profile_id = p.profile_id
+LEFT JOIN profile_rdp_channels rdc ON rdc.profile_id = p.profile_id
+LEFT JOIN profile_rdp_ha rdh ON rdh.profile_id = p.profile_id
 LEFT JOIN profile_vnc_config vcfg ON vcfg.profile_id = p.profile_id
 ";
 
@@ -95,9 +103,10 @@ impl ConnectionService {
 
     pub fn export(&self) -> Result<ConnectionExportPayloadDto> {
         Ok(ConnectionExportPayloadDto {
-            version: 1,
+            version: 2,
             exported_at: crate::utils::unix_timestamp_ms().min(i64::MAX as u64) as i64,
             nodes: self.list()?,
+            profiles: self.list_profiles()?,
         })
     }
 
@@ -194,11 +203,29 @@ impl ConnectionService {
     }
 
     pub fn replace_all(&self, req: ImportConnectionsRequest) -> Result<Vec<ConnectionNodeDto>> {
+        let imported_nodes = req.nodes.clone();
+        let imported_profiles = req.profiles.clone();
         let nodes = self.repo.replace_all(req)?;
         for node in &nodes {
             if let ConnectionNodeDto::Config(config) = node {
                 self.sync_profile_from_config(config)?;
             }
+        }
+        for profile in imported_profiles {
+            let node_id = profile.node_id.clone();
+            let Some(source_node) = imported_nodes.iter().find_map(|node| match node {
+                ConnectionNodeDto::Config(config) if config.id == node_id => Some(config),
+                _ => None,
+            }) else {
+                continue;
+            };
+            let _ = self.update_profile(
+                &node_id,
+                crate::types::UpdateProfileRequest {
+                    profile,
+                    secret_payload: Some(secret_payload_from_imported_node(source_node)),
+                },
+            )?;
         }
         self.repo.list()
     }
@@ -257,13 +284,6 @@ impl ConnectionService {
             secret_payload.and_then(|payload| payload.relay_token.clone()),
             profile.secret_refs.relay_token_secret_ref.as_deref(),
         )?;
-        let webrtc_access_token = self.resolve_secret_for_profile(
-            secret_payload.and_then(|payload| payload.webrtc_access_token.clone()),
-            match profile.extension.as_ref() {
-                Some(ProtocolExtension::Webrtc(ext)) => ext.access_token_secret_ref.as_deref(),
-                _ => None,
-            },
-        )?;
         let vnc_password = self.resolve_secret_for_profile(
             secret_payload.and_then(|payload| payload.password.clone()),
             profile.vnc.secret_refs.get("Password").map(String::as_str),
@@ -284,18 +304,12 @@ impl ConnectionService {
             port: profile.common.endpoint.port,
             remark: profile.common.remark.clone(),
             ssh_auth_mode: profile.auth.auth_mode,
-            username: if matches!(
-                profile.protocol,
-                ConnectionProtocol::Vnc | ConnectionProtocol::Webrtc
-            ) {
+            username: if matches!(profile.protocol, ConnectionProtocol::Vnc) {
                 String::new()
             } else {
                 profile.common.endpoint.username.clone()
             },
-            password: if matches!(
-                profile.protocol,
-                ConnectionProtocol::Vnc | ConnectionProtocol::Webrtc
-            ) {
+            password: if matches!(profile.protocol, ConnectionProtocol::Vnc) {
                 String::new()
             } else {
                 password
@@ -338,6 +352,15 @@ impl ConnectionService {
             rdp_color_depth: "32".to_string(),
             rdp_audio_mode: "redirect".to_string(),
             rdp_admin_mode: false,
+            rdp_dynamic_resize: true,
+            rdp_printer_redirect: false,
+            rdp_target_fps: 30,
+            rdp_backup_targets: String::new(),
+            rdp_auto_reconnect: true,
+            rdp_connect_timeout_ms: 8000,
+            rdp_health_check_ms: 5000,
+            rdp_legacy_security_enabled: false,
+            rdp_tls_validation: "systemOrTrustStore".to_string(),
             vnc: if matches!(profile.protocol, ConnectionProtocol::Vnc) {
                 profile.vnc.clone()
             } else {
@@ -350,12 +373,6 @@ impl ConnectionService {
             turn_servers: profile.transport.turn_servers.clone(),
             relay_endpoint: profile.transport.relay_endpoint.clone(),
             relay_token,
-            webrtc_display_server: "GNOME (Wayland)".to_string(),
-            webrtc_capture_source: "PipeWire".to_string(),
-            webrtc_video_codec: "H264".to_string(),
-            webrtc_transport: "WebSocket".to_string(),
-            webrtc_ws_path: "/ws/desktop".to_string(),
-            webrtc_access_token,
         };
 
         match profile.extension.as_ref() {
@@ -380,24 +397,32 @@ impl ConnectionService {
                 draft.serial_rts_on_connect = ext.rts_on_connect;
                 draft.serial_dtr_on_connect = ext.dtr_on_connect;
             }
-            Some(ProtocolExtension::Rdp(ext)) => {
-                draft.rdp_resolution = ext.resolution.clone();
-                draft.rdp_fullscreen = ext.fullscreen;
-                draft.rdp_map_clipboard = ext.map_clipboard;
-                draft.rdp_local_drives = ext.local_drives;
-                draft.rdp_smart_acceleration = ext.smart_acceleration;
-                draft.rdp_domain = ext.domain.clone();
-                draft.rdp_color_depth = ext.color_depth.clone();
-                draft.rdp_audio_mode = ext.audio_mode.clone();
-                draft.rdp_admin_mode = ext.admin_mode;
-            }
-            Some(ProtocolExtension::Webrtc(ext)) => {
-                draft.webrtc_display_server = ext.display_server.clone();
-                draft.webrtc_capture_source = ext.capture_source.clone();
-                draft.webrtc_video_codec = ext.video_codec.clone();
-                draft.webrtc_transport = ext.transport.clone();
-                draft.webrtc_ws_path = ext.ws_path.clone();
-            }
+        }
+
+        if let Some(rdp) = profile.rdp.as_ref() {
+            draft.rdp_resolution = rdp.display.resolution.clone();
+            draft.rdp_fullscreen = rdp.display.fullscreen;
+            draft.rdp_map_clipboard = rdp.channels.clipboard;
+            draft.rdp_local_drives = rdp.channels.drive_redirect;
+            draft.rdp_smart_acceleration = rdp.graphics.smart_acceleration;
+            draft.rdp_target_fps = rdp.graphics.target_fps;
+            draft.rdp_domain = rdp.endpoint.domain.clone();
+            draft.rdp_backup_targets = rdp.endpoint.backup_targets.clone();
+            draft.rdp_color_depth = rdp.display.color_depth.clone();
+            draft.rdp_dynamic_resize = rdp.display.dynamic_resize;
+            draft.rdp_audio_mode = match rdp.channels.audio_out.as_str() {
+                "remotePlayback" => "local".to_string(),
+                "mute" => "mute".to_string(),
+                _ => "redirect".to_string(),
+            };
+            draft.rdp_printer_redirect = rdp.channels.printer_redirect;
+            draft.rdp_admin_mode = rdp.endpoint.admin_mode;
+            draft.rdp_auto_reconnect = rdp.high_availability.auto_reconnect;
+            draft.rdp_connect_timeout_ms = rdp.high_availability.connect_timeout_ms;
+            draft.rdp_health_check_ms = rdp.high_availability.health_check_ms;
+            draft.rdp_legacy_security_enabled =
+                rdp.security.legacy_rdp_security_enabled;
+            draft.rdp_tls_validation = rdp.security.tls_validation.clone();
         }
 
         if matches!(profile.protocol, ConnectionProtocol::Vnc) {
@@ -419,6 +444,26 @@ fn protocol_label(protocol: ConnectionProtocol) -> &'static str {
         ConnectionProtocol::Serial => "Serial",
         ConnectionProtocol::Rdp => "RDP",
         ConnectionProtocol::Vnc => "VNC",
-        ConnectionProtocol::Webrtc => "WebRTC",
+    }
+}
+
+fn secret_payload_from_imported_node(
+    config: &ConnectionConfigNodeDto,
+) -> crate::types::ProfileSecretPayloadDto {
+    crate::types::ProfileSecretPayloadDto {
+        password: if matches!(config.protocol, ConnectionProtocol::Vnc) {
+            config
+                .vnc
+                .params
+                .get("Password")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_string)
+        } else {
+            Some(config.password.clone())
+        },
+        private_key: Some(config.private_key.clone()),
+        private_key_passphrase: Some(config.private_key_passphrase.clone()),
+        proxy_password: Some(config.proxy_password.clone()),
+        relay_token: Some(config.relay_token.clone()),
     }
 }

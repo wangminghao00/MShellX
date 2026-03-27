@@ -15,10 +15,11 @@ pub use self::frame::{
 };
 pub use self::models::{
     DesktopCapabilities, DesktopChannelState, DesktopConnectionRequest, DesktopConnectionState,
-    DesktopCursorMetadata, DesktopEventPayload, DesktopFramePatch, DesktopPerformanceProfile,
-    DesktopProtocol, DesktopRendererInfo, DesktopRouteState, DesktopSecurityMetadata,
-    DesktopSessionMetadata, DesktopSessionMetrics, DesktopSessionSnapshot, DesktopTransportStats,
-    DesktopViewerControlEventV2, DesktopViewerControlKind, DesktopWorkerState,
+    DesktopCursorMetadata, DesktopEndpointTarget, DesktopEventPayload, DesktopFramePatch,
+    DesktopPerformanceProfile, DesktopProtocol, DesktopRendererInfo, DesktopRouteState,
+    DesktopSecurityMetadata, DesktopSessionMetadata, DesktopSessionMetrics,
+    DesktopSessionSnapshot, DesktopTransportStats, DesktopViewerControlEventV2,
+    DesktopViewerControlKind, DesktopWorkerState,
 };
 pub use self::options::{
     DesktopDisplaySize, DesktopProxyOptions, DesktopProxyType, RdpConnectOptions, VncAuthMode,

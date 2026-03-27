@@ -34,6 +34,8 @@ pub struct UpdateConfigRequest {
 #[serde(rename_all = "camelCase")]
 pub struct ImportConnectionsRequest {
     pub nodes: Vec<ConnectionNodeDto>,
+    #[serde(default)]
+    pub profiles: Vec<ConnectionProfileDto>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -44,7 +46,6 @@ pub struct ProfileSecretPayloadDto {
     pub private_key_passphrase: Option<String>,
     pub proxy_password: Option<String>,
     pub relay_token: Option<String>,
-    pub webrtc_access_token: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -68,6 +69,7 @@ pub struct ConnectionExportPayloadDto {
     pub version: i32,
     pub exported_at: i64,
     pub nodes: Vec<ConnectionNodeDto>,
+    pub profiles: Vec<ConnectionProfileDto>,
 }
 
 #[cfg(test)]
@@ -91,18 +93,20 @@ mod tests {
     #[test]
     fn contract_connection_export_payload_serializes_stably() {
         let payload = ConnectionExportPayloadDto {
-            version: 1,
+            version: 2,
             exported_at: 123,
             nodes: vec![sample_folder_node()],
+            profiles: vec![],
         };
 
         let encoded =
             serde_json::to_value(payload).expect("connection export payload should encode");
 
-        assert_eq!(encoded["version"], json!(1));
+        assert_eq!(encoded["version"], json!(2));
         assert_eq!(encoded["exportedAt"], json!(123));
         assert_eq!(encoded["nodes"][0]["kind"], json!("folder"));
         assert_eq!(encoded["nodes"][0]["name"], json!("Servers"));
+        assert_eq!(encoded["profiles"], json!([]));
     }
 
     #[test]
@@ -117,13 +121,15 @@ mod tests {
                     "createdAt": 1,
                     "updatedAt": 2
                 }
-            ]
+            ],
+            "profiles": []
         });
 
         let decoded: ImportConnectionsRequest =
             serde_json::from_value(raw).expect("import request should decode");
 
         assert_eq!(decoded.nodes.len(), 1);
+        assert_eq!(decoded.profiles.len(), 0);
         match &decoded.nodes[0] {
             ConnectionNodeDto::Folder(node) => {
                 assert_eq!(node.id, "folder-2");

@@ -36,11 +36,6 @@ export function getProtocolCapabilityTags(protocol: ConnectionProtocol, isEnglis
   if (meta.family === "vnc") {
     tags.push(isEnglish ? "Desktop" : "桌面");
   }
-  if (meta.family === "webrtc") {
-    tags.push(isEnglish ? "Desktop" : "桌面");
-    tags.push("Wayland");
-    tags.push("PipeWire");
-  }
   if (meta.family === "telnet") {
     tags.push(isEnglish ? "Terminal" : "终端");
   }
@@ -63,9 +58,6 @@ export function getAuthModeLabel(protocol: ConnectionProtocol, authMode: SshAuth
   if (!isSshLikeProtocol(protocol)) {
     if (protocol === "vnc") {
       return isEnglish ? "Password" : "密码";
-    }
-    if (protocol === "webrtc") {
-      return isEnglish ? "Access Token" : "访问令牌";
     }
     if (protocol === "telnet" || protocol === "rlogin") {
       return isEnglish ? "Username + Password" : "用户名 + 密码";
@@ -100,8 +92,7 @@ export function isRuntimeConnectableProtocol(protocol: ConnectionProtocol): bool
     protocol === "rlogin" ||
     protocol === "serial" ||
     protocol === "rdp" ||
-    protocol === "vnc" ||
-    protocol === "webrtc"
+    protocol === "vnc"
   );
 }
 
@@ -111,9 +102,6 @@ export function getProtocolEndpointSummary(node: ConnectionConfigNode, isEnglish
   }
   if (node.protocol === "vnc") {
     return `${node.host}:${node.port} ? ${isEnglish ? "Viewer" : "查看器"}`;
-  }
-  if (node.protocol === "webrtc") {
-    return `${node.host}:${node.port}${node.webrtcWsPath || "/ws/desktop"} · ${node.webrtcVideoCodec || "H264"} / ${node.webrtcTransport || "WebSocket"}`;
   }
   if (node.protocol === "mosh") {
     return `${node.host}:${node.port} · ${isEnglish ? "Roaming shell" : "漫游终端"}`;

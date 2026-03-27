@@ -41,6 +41,8 @@ pub(super) struct RdpRuntimeConfig {
     pub proxy: Option<DesktopProxyOptions>,
     pub strict_remote_identity: bool,
     pub tls_server_name: Option<String>,
+    pub tls_validation: String,
+    pub connect_timeout_ms: u32,
     pub width: u16,
     pub height: u16,
 }
@@ -189,7 +191,7 @@ fn connect_rdp_transport(
             &config.host,
             config.port,
             config.proxy.as_ref(),
-            Duration::from_secs(8),
+            Duration::from_millis(u64::from(config.connect_timeout_ms.max(1000))),
         ))
         .map_err(|error| error.to_string())?;
     tokio_stream
@@ -258,11 +260,7 @@ fn tls_upgrade(
         } else {
             "CredSSP / TLS (unvalidated)".to_string()
         },
-        tls_mode: Some(if runtime.strict_remote_identity {
-            "systemOrTrustStore".to_string()
-        } else {
-            "insecureNoValidation".to_string()
-        }),
+        tls_mode: Some(runtime.tls_validation.clone()),
         tls_active: true,
         tls_server_name: Some(tls_server_name),
         tls_protocol_version: tls_stream

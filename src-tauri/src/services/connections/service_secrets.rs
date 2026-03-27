@@ -45,10 +45,6 @@ impl ConnectionService {
         if config.relay_token.trim().is_empty() {
             config.relay_token = load_secret_or_default(refs.relay_token_secret_ref.as_deref())?;
         }
-        if config.webrtc_access_token.trim().is_empty() {
-            config.webrtc_access_token =
-                load_secret_or_default(refs.webrtc_access_token_secret_ref.as_deref())?;
-        }
         let vnc_secret_refs = config.vnc.secret_refs.clone();
         for (key, secret_ref) in vnc_secret_refs {
             let is_missing = config
@@ -78,12 +74,10 @@ impl ConnectionService {
                     ap.private_key_secret_ref,
                     ap.private_key_passphrase_secret_ref,
                     tp.proxy_secret_ref,
-                    tp.relay_token_secret_ref,
-                    wre.access_token_secret_ref
+                    tp.relay_token_secret_ref
              FROM connection_profiles p
              LEFT JOIN profile_auth_policy ap ON ap.profile_id = p.profile_id
              LEFT JOIN profile_transport_policy tp ON tp.profile_id = p.profile_id
-             LEFT JOIN profile_webrtc_ext wre ON wre.profile_id = p.profile_id
              WHERE p.node_id = ?1",
             params![node_id],
             |row| {
@@ -95,9 +89,6 @@ impl ConnectionService {
                     ),
                     proxy_password_secret_ref: optional_secret_ref(row.get::<_, String>(3)?),
                     relay_token_secret_ref: optional_secret_ref(row.get::<_, String>(4)?),
-                    webrtc_access_token_secret_ref: row
-                        .get::<_, Option<String>>(5)?
-                        .and_then(optional_secret_ref),
                 })
             },
         )?;
@@ -111,7 +102,6 @@ impl ConnectionService {
             private_key_passphrase_secret_ref: Some(format!("{node_id}:private_key_passphrase")),
             proxy_password_secret_ref: Some(format!("{node_id}:proxy_password")),
             relay_token_secret_ref: Some(format!("{node_id}:relay_token")),
-            webrtc_access_token_secret_ref: Some(format!("{node_id}:webrtc_access_token")),
         })
     }
 }
@@ -123,7 +113,6 @@ pub(super) struct ProfileSecretRefsRow {
     pub private_key_passphrase_secret_ref: Option<String>,
     pub proxy_password_secret_ref: Option<String>,
     pub relay_token_secret_ref: Option<String>,
-    pub webrtc_access_token_secret_ref: Option<String>,
 }
 
 impl ProfileSecretRefsRow {
@@ -143,10 +132,6 @@ impl ProfileSecretRefsRow {
         }
         if self.relay_token_secret_ref.is_none() {
             self.relay_token_secret_ref = Some(format!("{node_id}:relay_token"));
-        }
-        if self.webrtc_access_token_secret_ref.is_none() {
-            self.webrtc_access_token_secret_ref =
-                Some(format!("{node_id}:webrtc_access_token"));
         }
         self
     }

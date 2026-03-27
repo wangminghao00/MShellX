@@ -1,4 +1,5 @@
 import type { VncConfig } from "./vnc-params";
+import type { ConnectionProfile } from "./connection-profile";
 
 export type ConnectionProtocol =
   | "ssh"
@@ -7,8 +8,7 @@ export type ConnectionProtocol =
   | "rlogin"
   | "serial"
   | "rdp"
-  | "vnc"
-  | "webrtc";
+  | "vnc";
 
 export type SshAuthMode = "password" | "privateKey" | "keyboardInteractive";
 export type VncScalingMode = "fit" | "fill" | "actual" | "custom";
@@ -77,12 +77,6 @@ export interface ConnectionConfigNode extends ConnectionNodeBase {
   rdpColorDepth: "16" | "24" | "32";
   rdpAudioMode: "redirect" | "local" | "mute";
   rdpAdminMode: boolean;
-  webrtcDisplayServer: string;
-  webrtcCaptureSource: string;
-  webrtcVideoCodec: string;
-  webrtcTransport: string;
-  webrtcWsPath: string;
-  webrtcAccessToken: string;
   vnc: VncConfig;
 }
 
@@ -110,11 +104,6 @@ export interface ConnectionConfigDraft {
   tunnelEnabled: boolean;
   tunnelHost: string;
   tunnelPort: number;
-  rdpResolution: string;
-  rdpFullscreen: boolean;
-  rdpMapClipboard: boolean;
-  rdpLocalDrives: boolean;
-  rdpSmartAcceleration: boolean;
   sshAgentForward: boolean;
   sshCompression: boolean;
   sshStrictHostKey: boolean;
@@ -131,23 +120,35 @@ export interface ConnectionConfigDraft {
   serialLocalEcho: boolean;
   serialRtsOnConnect: boolean;
   serialDtrOnConnect: boolean;
-  rdpDomain: string;
-  rdpColorDepth: "16" | "24" | "32";
-  rdpAudioMode: "redirect" | "local" | "mute";
-  rdpAdminMode: boolean;
-  webrtcDisplayServer: string;
-  webrtcCaptureSource: string;
-  webrtcVideoCodec: string;
-  webrtcTransport: string;
-  webrtcWsPath: string;
-  webrtcAccessToken: string;
+  rdp: {
+    securityMode: "autoSecure";
+    legacyRdpSecurityEnabled: boolean;
+    tlsValidation: "systemOrTrustStore" | "insecureNoValidation";
+    resolution: string;
+    fullscreen: boolean;
+    dynamicResize: boolean;
+    mapClipboard: boolean;
+    localDrives: boolean;
+    printerRedirect: boolean;
+    smartAcceleration: boolean;
+    targetFps: number;
+    domain: string;
+    backupTargets: string;
+    colorDepth: "16" | "24" | "32";
+    audioMode: "redirect" | "local" | "mute";
+    adminMode: boolean;
+    autoReconnect: boolean;
+    connectTimeoutMs: number;
+    healthCheckMs: number;
+  };
   vnc: VncConfig;
 }
 
 export interface ConnectionTreeExportPayload {
-  version: 1;
+  version: 2;
   exportedAt: number;
   nodes: ConnectionNode[];
+  profiles: ConnectionProfile[];
 }
 
 export interface WorkspaceConnectionTreeNode {

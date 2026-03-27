@@ -445,6 +445,15 @@ mod tests {
             rdp_color_depth: "32".to_string(),
             rdp_audio_mode: "redirect".to_string(),
             rdp_admin_mode: false,
+            rdp_dynamic_resize: true,
+            rdp_printer_redirect: false,
+            rdp_target_fps: 30,
+            rdp_backup_targets: String::new(),
+            rdp_auto_reconnect: true,
+            rdp_connect_timeout_ms: 8000,
+            rdp_health_check_ms: 5000,
+            rdp_legacy_security_enabled: false,
+            rdp_tls_validation: "systemOrTrustStore".to_string(),
             vnc: create_default_vnc_config(),
             transport_priority: "tcp,quic,relay".to_string(),
             quic_enabled: false,
@@ -453,12 +462,6 @@ mod tests {
             turn_servers: String::new(),
             relay_endpoint: String::new(),
             relay_token: String::new(),
-            webrtc_display_server: "GNOME (Wayland)".to_string(),
-            webrtc_capture_source: "PipeWire".to_string(),
-            webrtc_video_codec: "H264".to_string(),
-            webrtc_transport: "WebSocket".to_string(),
-            webrtc_ws_path: "/ws/desktop".to_string(),
-            webrtc_access_token: String::new(),
         }
     }
 

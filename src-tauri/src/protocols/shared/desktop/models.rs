@@ -105,6 +105,13 @@ pub struct DesktopSecurityMetadata {
     pub peer_certificate_fingerprint_sha256: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopEndpointTarget {
+    pub host: String,
+    pub port: u16,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopRendererInfo {
@@ -478,16 +485,23 @@ pub struct DesktopConnectionRequest {
     pub proxy: Option<super::DesktopProxyOptions>,
     pub strict_remote_identity: bool,
     pub tls_server_name: Option<String>,
+    pub tls_validation: String,
     pub width: u16,
     pub height: u16,
     pub fullscreen: bool,
     pub target_fps: u16,
+    pub dynamic_resize: bool,
     pub bandwidth_mode: DesktopBandwidthMode,
     pub bandwidth_limit_kib: u32,
     pub profile: DesktopPerformanceProfile,
     pub clipboard: bool,
     pub local_drive_mapping: bool,
+    pub printer_redirect: bool,
     pub smart_acceleration: bool,
+    pub auto_reconnect: bool,
+    pub connect_timeout_ms: u32,
+    pub health_check_ms: u32,
+    pub backup_targets: Vec<DesktopEndpointTarget>,
     pub transport_priority: Vec<String>,
     pub quic_enabled: bool,
     pub nat_mode: String,

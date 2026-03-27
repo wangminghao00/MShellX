@@ -39,6 +39,66 @@ pub(super) fn parse_endpoint_list(value: &str) -> Vec<String> {
         .collect()
 }
 
+pub(super) fn parse_backup_targets(
+    value: &str,
+    default_port: u16,
+) -> Vec<crate::protocols::shared::desktop::DesktopEndpointTarget> {
+    let mut targets: Vec<crate::protocols::shared::desktop::DesktopEndpointTarget> = Vec::new();
+    for entry in value
+        .split([',', ';', '\n', '\r'])
+        .map(str::trim)
+        .filter(|entry| !entry.is_empty())
+    {
+        let parsed = if let Some(stripped) = entry.strip_prefix('[') {
+            if let Some((host, port)) = stripped.split_once("]:") {
+                port.parse::<u16>().ok().map(|parsed_port| {
+                    crate::protocols::shared::desktop::DesktopEndpointTarget {
+                        host: host.trim().to_string(),
+                        port: parsed_port,
+                    }
+                })
+            } else {
+                Some(crate::protocols::shared::desktop::DesktopEndpointTarget {
+                    host: stripped.trim_end_matches(']').trim().to_string(),
+                    port: default_port,
+                })
+            }
+        } else if let Some((host, port)) = entry.rsplit_once(':') {
+            if port.chars().all(|char| char.is_ascii_digit()) {
+                port.parse::<u16>().ok().map(|parsed_port| {
+                    crate::protocols::shared::desktop::DesktopEndpointTarget {
+                        host: host.trim().to_string(),
+                        port: parsed_port,
+                    }
+                })
+            } else {
+                Some(crate::protocols::shared::desktop::DesktopEndpointTarget {
+                    host: entry.to_string(),
+                    port: default_port,
+                })
+            }
+        } else {
+            Some(crate::protocols::shared::desktop::DesktopEndpointTarget {
+                host: entry.to_string(),
+                port: default_port,
+            })
+        };
+
+        if let Some(target) = parsed {
+            if target.host.is_empty()
+                || targets.iter().any(|candidate| {
+                    candidate.host.eq_ignore_ascii_case(&target.host)
+                        && candidate.port == target.port
+                })
+            {
+                continue;
+            }
+            targets.push(target);
+        }
+    }
+    targets
+}
+
 pub(super) fn parse_transport_priority(value: &str) -> Vec<String> {
     let mut next = Vec::new();
     for token in value

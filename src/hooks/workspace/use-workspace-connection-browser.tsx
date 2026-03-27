@@ -167,11 +167,7 @@ export function useWorkspaceConnectionBrowser({
       protocol?: ConnectionTreeNode["protocol"];
     }) => {
       try {
-        if (
-          connection.protocol === "rdp" ||
-          connection.protocol === "vnc" ||
-          connection.protocol === "webrtc"
-        ) {
+        if (connection.protocol === "rdp" || connection.protocol === "vnc") {
           await openDesktopProcess({
             connectionId: connection.id,
             protocol: connection.protocol,

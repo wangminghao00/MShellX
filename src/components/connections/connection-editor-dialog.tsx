@@ -1,17 +1,20 @@
 "use client";
 
-import { useMemo, useState, type ReactElement } from "react";
+import { useEffect, useMemo, useState, type ReactElement } from "react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@components/ui/dialog";
 import { Button } from "@components/ui/button";
 import { AnimatedFadeIn } from "@components/ui/animated";
 import { defaultPortByProtocol, isConfigNode } from "@models/connections/connection-tree";
 import { cn } from "@utils/cn";
+import type { ConnectionProfile } from "@models/connections/connection-profile";
 import type {
   ConnectionConfigDraft,
   ConnectionNode,
   ConnectionProtocol,
 } from "@models/connections/connection-types";
+import { getConnectionProfile } from "@services/api/connections";
+import { ensureApiValue } from "@services/client/tauri-client";
 import { LegacyShellEditorSection } from "./connection-editor/legacy-shell-editor-section";
 import { MoshEditorSection } from "./connection-editor/mosh-editor-section";
 import { RdpEditorSection } from "./connection-editor/rdp-editor-section";
@@ -22,6 +25,7 @@ import {
   connectionEditorSaveIcon as SaveIcon,
   createConnectionEditorLabels,
   createDraftFromNode,
+  createDraftFromProfile,
   createProtocolItems,
   createSectionItems,
   defaultSectionByProtocol,
@@ -39,7 +43,6 @@ import {
 } from "./connection-editor/shared";
 import { ProxyEditorSection } from "./connection-editor/proxy-editor-section";
 import { VncEditorSection } from "./connection-editor/vnc-editor-section";
-import { WebrtcEditorSection } from "./connection-editor/webrtc-editor-section";
 
 type ProtocolSectionComponentProps = ProtocolSectionProps & {
   activeSection: SectionId;
@@ -55,7 +58,6 @@ const PROTOCOL_SECTION_COMPONENT: Record<
   rlogin: LegacyShellEditorSection,
   serial: SerialEditorSection,
   rdp: RdpEditorSection,
-  webrtc: WebrtcEditorSection,
   vnc: VncEditorSection,
 };
 
@@ -91,9 +93,33 @@ function ConnectionEditorDialogBody({
   const [draft, setDraft] = useState<ConnectionConfigDraft>(() =>
     createDraftFromNode(editingConfig),
   );
+  const [profile, setProfile] = useState<ConnectionProfile | null>(null);
   const [activeSection, setActiveSection] = useState<SectionId>(
     defaultSectionByProtocol(editingConfig?.protocol ?? "ssh"),
   );
+
+  useEffect(() => {
+    setDraft(createDraftFromNode(editingConfig));
+    setProfile(null);
+
+    if (!editingConfig) {
+      return;
+    }
+
+    let cancelled = false;
+    void getConnectionProfile(editingConfig.id)
+      .then(ensureApiValue)
+      .then((nextProfile) => {
+        if (cancelled) return;
+        setProfile(nextProfile);
+        setDraft(createDraftFromProfile(nextProfile));
+      })
+      .catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [editingConfig]);
 
   const labels = useMemo(() => createConnectionEditorLabels(isEnglish), [isEnglish]);
   const protocols = useMemo<ProtocolItem[]>(
@@ -153,6 +179,7 @@ function ConnectionEditorDialogBody({
     activeSection: resolvedActiveSection,
     draft,
     setDraft,
+    profile,
     labels: labels as ConnectionEditorLabels,
     checkboxClassName,
     isEnglish,

@@ -83,11 +83,11 @@ export function createConfigNode(
     tunnelEnabled: Boolean(draft.tunnelEnabled),
     tunnelHost: normalizeHost(draft.tunnelHost),
     tunnelPort: normalizeTunnelPort(draft.tunnelPort),
-    rdpResolution: normalizeText(draft.rdpResolution) || "1920x1080",
-    rdpFullscreen: Boolean(draft.rdpFullscreen),
-    rdpMapClipboard: Boolean(draft.rdpMapClipboard),
-    rdpLocalDrives: Boolean(draft.rdpLocalDrives),
-    rdpSmartAcceleration: Boolean(draft.rdpSmartAcceleration),
+    rdpResolution: normalizeText(draft.rdp.resolution) || "1920x1080",
+    rdpFullscreen: Boolean(draft.rdp.fullscreen),
+    rdpMapClipboard: Boolean(draft.rdp.mapClipboard),
+    rdpLocalDrives: Boolean(draft.rdp.localDrives),
+    rdpSmartAcceleration: Boolean(draft.rdp.smartAcceleration),
     sshAgentForward: Boolean(draft.sshAgentForward),
     sshCompression: Boolean(draft.sshCompression),
     sshStrictHostKey: Boolean(draft.sshStrictHostKey),
@@ -107,31 +107,10 @@ export function createConfigNode(
     serialLocalEcho: Boolean(draft.serialLocalEcho),
     serialRtsOnConnect: Boolean(draft.serialRtsOnConnect),
     serialDtrOnConnect: Boolean(draft.serialDtrOnConnect),
-    rdpDomain: typeof draft.rdpDomain === "string" ? draft.rdpDomain.trim() : "",
-    rdpColorDepth: draft.rdpColorDepth,
-    rdpAudioMode: draft.rdpAudioMode,
-    rdpAdminMode: Boolean(draft.rdpAdminMode),
-    webrtcDisplayServer:
-      typeof draft.webrtcDisplayServer === "string"
-        ? draft.webrtcDisplayServer.trim() || "GNOME (Wayland)"
-        : "GNOME (Wayland)",
-    webrtcCaptureSource:
-      typeof draft.webrtcCaptureSource === "string"
-        ? draft.webrtcCaptureSource.trim() || "PipeWire"
-        : "PipeWire",
-    webrtcVideoCodec:
-      typeof draft.webrtcVideoCodec === "string"
-        ? draft.webrtcVideoCodec.trim() || "H264"
-        : "H264",
-    webrtcTransport:
-      typeof draft.webrtcTransport === "string"
-        ? draft.webrtcTransport.trim() || "WebSocket"
-        : "WebSocket",
-    webrtcWsPath:
-      typeof draft.webrtcWsPath === "string"
-        ? draft.webrtcWsPath.trim() || "/ws/desktop"
-        : "/ws/desktop",
-    webrtcAccessToken: draft.webrtcAccessToken,
+    rdpDomain: typeof draft.rdp.domain === "string" ? draft.rdp.domain.trim() : "",
+    rdpColorDepth: draft.rdp.colorDepth,
+    rdpAudioMode: draft.rdp.audioMode,
+    rdpAdminMode: Boolean(draft.rdp.adminMode),
     vnc:
       draft.protocol === "vnc"
         ? normalizeVncConfig(draft.vnc)
@@ -164,11 +143,6 @@ export function configDraftFromNode(node: Extract<ConnectionNode, { kind: "confi
     tunnelEnabled: node.tunnelEnabled,
     tunnelHost: node.tunnelHost,
     tunnelPort: node.tunnelPort,
-    rdpResolution: node.rdpResolution,
-    rdpFullscreen: node.rdpFullscreen,
-    rdpMapClipboard: node.rdpMapClipboard,
-    rdpLocalDrives: node.rdpLocalDrives,
-    rdpSmartAcceleration: node.rdpSmartAcceleration,
     sshAgentForward: node.sshAgentForward,
     sshCompression: node.sshCompression,
     sshStrictHostKey: node.sshStrictHostKey,
@@ -185,16 +159,29 @@ export function configDraftFromNode(node: Extract<ConnectionNode, { kind: "confi
     serialLocalEcho: node.serialLocalEcho,
     serialRtsOnConnect: node.serialRtsOnConnect,
     serialDtrOnConnect: node.serialDtrOnConnect,
-    rdpDomain: node.rdpDomain,
-    rdpColorDepth: node.rdpColorDepth,
-    rdpAudioMode: node.rdpAudioMode,
-    rdpAdminMode: node.rdpAdminMode,
-    webrtcDisplayServer: node.webrtcDisplayServer,
-    webrtcCaptureSource: node.webrtcCaptureSource,
-    webrtcVideoCodec: node.webrtcVideoCodec,
-    webrtcTransport: node.webrtcTransport,
-    webrtcWsPath: node.webrtcWsPath,
-    webrtcAccessToken: node.webrtcAccessToken,
+    rdp: {
+      securityMode: "autoSecure",
+      legacyRdpSecurityEnabled: false,
+      tlsValidation: node.sshStrictHostKey
+        ? "systemOrTrustStore"
+        : "insecureNoValidation",
+      resolution: node.rdpResolution,
+      fullscreen: node.rdpFullscreen,
+      dynamicResize: true,
+      mapClipboard: node.rdpMapClipboard,
+      localDrives: node.rdpLocalDrives,
+      printerRedirect: false,
+      smartAcceleration: node.rdpSmartAcceleration,
+      targetFps: 30,
+      domain: node.rdpDomain,
+      backupTargets: "",
+      colorDepth: node.rdpColorDepth,
+      audioMode: node.rdpAudioMode,
+      adminMode: node.rdpAdminMode,
+      autoReconnect: true,
+      connectTimeoutMs: 8000,
+      healthCheckMs: 5000,
+    },
     vnc: normalizeVncConfig(node.vnc),
   };
 }

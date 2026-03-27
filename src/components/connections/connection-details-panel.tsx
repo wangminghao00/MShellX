@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Button } from "@components/ui/button";
 import { useI18n } from "@hooks/app/use-i18n";
+import type { ConnectionProfile } from "@models/connections/connection-profile";
 import {
   getAuthModeLabel,
   getProtocolCapabilityTags,
@@ -30,6 +31,7 @@ import type { ConnectionNode } from "@models/connections/connection-types";
 type ConnectionDetailsPanelProps = {
   isEnglish: boolean;
   selectedNode: ConnectionNode | null;
+  selectedProfile: ConnectionProfile | null;
   selectedChildrenCount: number;
   selectedDescendantsCount: number;
   hasClipboard: boolean;
@@ -81,6 +83,7 @@ function DetailField({
 export function ConnectionDetailsPanel({
   isEnglish,
   selectedNode,
+  selectedProfile,
   selectedChildrenCount,
   selectedDescendantsCount,
   hasClipboard,
@@ -131,6 +134,15 @@ export function ConnectionDetailsPanel({
     fullScreen: t("connectionDetails.fullScreen"),
     windowed: t("connectionDetails.windowed"),
     folder: t("connectionDetails.folder"),
+    backupTargets: isEnglish ? "Backup Targets" : "备份目标",
+    targetFps: isEnglish ? "Target FPS" : "目标 FPS",
+    tlsValidation: isEnglish ? "TLS Validation" : "TLS 校验",
+    dynamicResize: isEnglish ? "Dynamic Resize" : "动态分辨率",
+    printerRedirect: isEnglish ? "Printer Redirect" : "打印机重定向",
+    autoReconnect: isEnglish ? "Auto Reconnect" : "自动重连",
+    connectTimeout: isEnglish ? "Connect Timeout" : "连接超时",
+    healthCheck: isEnglish ? "Health Check" : "健康检查",
+    legacySecurity: isEnglish ? "Legacy Security" : "旧版安全",
   };
 
   if (!selectedNode) {
@@ -319,8 +331,7 @@ export function ConnectionDetailsPanel({
               <DetailField
                 label={text.username}
                 value={
-                  selectedNode.protocol === "serial" ||
-                  selectedNode.protocol === "webrtc"
+                  selectedNode.protocol === "serial"
                     ? text.none
                     : selectedNode.username || text.none
                 }
@@ -380,6 +391,63 @@ export function ConnectionDetailsPanel({
                         : text.disabled
                     }
                   />
+                  {selectedProfile?.protocol === "rdp" && selectedProfile.rdp ? (
+                    <>
+                      <DetailField
+                        label={text.targetFps}
+                        value={String(selectedProfile.rdp.graphics.targetFps)}
+                      />
+                      <DetailField
+                        label={text.tlsValidation}
+                        value={selectedProfile.rdp.security.tlsValidation}
+                      />
+                      <DetailField
+                        label={text.dynamicResize}
+                        value={
+                          selectedProfile.rdp.display.dynamicResize
+                            ? text.enabled
+                            : text.disabled
+                        }
+                      />
+                      <DetailField
+                        label={text.printerRedirect}
+                        value={
+                          selectedProfile.rdp.channels.printerRedirect
+                            ? text.enabled
+                            : text.disabled
+                        }
+                      />
+                      <DetailField
+                        label={text.autoReconnect}
+                        value={
+                          selectedProfile.rdp.highAvailability.autoReconnect
+                            ? text.enabled
+                            : text.disabled
+                        }
+                      />
+                      <DetailField
+                        label={text.connectTimeout}
+                        value={`${selectedProfile.rdp.highAvailability.connectTimeoutMs} ms`}
+                      />
+                      <DetailField
+                        label={text.healthCheck}
+                        value={`${selectedProfile.rdp.highAvailability.healthCheckMs} ms`}
+                      />
+                      <DetailField
+                        label={text.legacySecurity}
+                        value={
+                          selectedProfile.rdp.security.legacyRdpSecurityEnabled
+                            ? text.enabled
+                            : text.disabled
+                        }
+                      />
+                      <DetailField
+                        label={text.backupTargets}
+                        value={selectedProfile.rdp.endpoint.backupTargets || text.none}
+                        mono
+                      />
+                    </>
+                  ) : null}
                 </>
               ) : null}
               {selectedNode.protocol === "vnc" ? (
@@ -441,35 +509,6 @@ export function ConnectionDetailsPanel({
                     label={isEnglish ? "TLS Name" : "TLS 名称"}
                     value={String(selectedNode.vnc.params["AuthCertificate"] ?? text.none)}
                     mono
-                  />
-                </>
-              ) : null}
-              {selectedNode.protocol === "webrtc" ? (
-                <>
-                  <DetailField
-                    label={isEnglish ? "Display Server" : "显示服务"}
-                    value={selectedNode.webrtcDisplayServer || text.none}
-                  />
-                  <DetailField
-                    label={isEnglish ? "Capture Source" : "采集源"}
-                    value={selectedNode.webrtcCaptureSource || text.none}
-                  />
-                  <DetailField
-                    label={isEnglish ? "Video Codec" : "视频编码"}
-                    value={selectedNode.webrtcVideoCodec || text.none}
-                  />
-                  <DetailField
-                    label={isEnglish ? "Transport" : "传输方式"}
-                    value={selectedNode.webrtcTransport || text.none}
-                  />
-                  <DetailField
-                    label={isEnglish ? "WebSocket Path" : "WebSocket 路径"}
-                    value={selectedNode.webrtcWsPath || text.none}
-                    mono
-                  />
-                  <DetailField
-                    label={isEnglish ? "Token" : "令牌"}
-                    value={selectedNode.webrtcAccessToken ? text.enabled : text.disabled}
                   />
                 </>
               ) : null}

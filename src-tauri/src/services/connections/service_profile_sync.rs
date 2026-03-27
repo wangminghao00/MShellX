@@ -49,10 +49,7 @@ impl ConnectionService {
                     profile_id,
                     config.host,
                     config.port,
-                    if matches!(
-                        config.protocol,
-                        ConnectionProtocol::Vnc | ConnectionProtocol::Webrtc
-                    ) {
+                    if matches!(config.protocol, ConnectionProtocol::Vnc) {
                         String::new()
                     } else {
                         config.username.clone()
@@ -66,7 +63,6 @@ impl ConnectionService {
             let private_key_passphrase_ref = format!("{profile_id}:private_key_passphrase");
             let proxy_password_ref = format!("{profile_id}:proxy_password");
             let relay_token_ref = format!("{profile_id}:relay_token");
-            let webrtc_access_token_ref = format!("{profile_id}:webrtc_access_token");
 
             db::tx_execute(
                 tx,
@@ -120,10 +116,7 @@ impl ConnectionService {
                     tls_server_name = excluded.tls_server_name",
                 params![
                     profile_id,
-                    bool_to_int(if matches!(
-                        config.protocol,
-                        ConnectionProtocol::Vnc | ConnectionProtocol::Webrtc
-                    ) {
+                    bool_to_int(if matches!(config.protocol, ConnectionProtocol::Vnc) {
                         false
                     } else {
                         config.ssh_strict_host_key
@@ -185,17 +178,37 @@ impl ConnectionService {
             )?;
             db::tx_execute(
                 tx,
-                "DELETE FROM profile_rdp_ext WHERE profile_id = ?1",
+                "DELETE FROM profile_rdp_endpoint WHERE profile_id = ?1",
+                params![profile_id.clone()],
+            )?;
+            db::tx_execute(
+                tx,
+                "DELETE FROM profile_rdp_security WHERE profile_id = ?1",
+                params![profile_id.clone()],
+            )?;
+            db::tx_execute(
+                tx,
+                "DELETE FROM profile_rdp_display WHERE profile_id = ?1",
+                params![profile_id.clone()],
+            )?;
+            db::tx_execute(
+                tx,
+                "DELETE FROM profile_rdp_graphics WHERE profile_id = ?1",
+                params![profile_id.clone()],
+            )?;
+            db::tx_execute(
+                tx,
+                "DELETE FROM profile_rdp_channels WHERE profile_id = ?1",
+                params![profile_id.clone()],
+            )?;
+            db::tx_execute(
+                tx,
+                "DELETE FROM profile_rdp_ha WHERE profile_id = ?1",
                 params![profile_id.clone()],
             )?;
             db::tx_execute(
                 tx,
                 "DELETE FROM profile_vnc_config WHERE profile_id = ?1",
-                params![profile_id.clone()],
-            )?;
-            db::tx_execute(
-                tx,
-                "DELETE FROM profile_webrtc_ext WHERE profile_id = ?1",
                 params![profile_id.clone()],
             )?;
 
@@ -259,21 +272,79 @@ impl ConnectionService {
                 ConnectionProtocol::Rdp => {
                     db::tx_execute(
                         tx,
-                        "INSERT INTO profile_rdp_ext (
-                           profile_id, resolution, fullscreen, map_clipboard, local_drives, smart_acceleration,
-                           domain, color_depth, audio_mode, admin_mode
-                         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                        "INSERT INTO profile_rdp_endpoint (
+                           profile_id, domain, admin_mode, backup_targets
+                         ) VALUES (?1, ?2, ?3, ?4)",
+                        params![
+                            profile_id,
+                            config.rdp_domain,
+                            bool_to_int(config.rdp_admin_mode),
+                            config.rdp_backup_targets,
+                        ],
+                    )?;
+                    db::tx_execute(
+                        tx,
+                        "INSERT INTO profile_rdp_security (
+                           profile_id, security_mode, legacy_rdp_security_enabled, tls_validation
+                         ) VALUES (?1, ?2, ?3, ?4)",
+                        params![
+                            profile_id,
+                            "autoSecure",
+                            bool_to_int(config.rdp_legacy_security_enabled),
+                            config.rdp_tls_validation,
+                        ],
+                    )?;
+                    db::tx_execute(
+                        tx,
+                        "INSERT INTO profile_rdp_display (
+                           profile_id, resolution, fullscreen, dynamic_resize, color_depth
+                         ) VALUES (?1, ?2, ?3, ?4, ?5)",
                         params![
                             profile_id,
                             config.rdp_resolution,
                             bool_to_int(config.rdp_fullscreen),
+                            bool_to_int(config.rdp_dynamic_resize),
+                            config.rdp_color_depth,
+                        ],
+                    )?;
+                    db::tx_execute(
+                        tx,
+                        "INSERT INTO profile_rdp_graphics (
+                           profile_id, smart_acceleration, target_fps
+                         ) VALUES (?1, ?2, ?3)",
+                        params![
+                            profile_id,
+                            bool_to_int(config.rdp_smart_acceleration),
+                            config.rdp_target_fps,
+                        ],
+                    )?;
+                    db::tx_execute(
+                        tx,
+                        "INSERT INTO profile_rdp_channels (
+                           profile_id, map_clipboard, local_drives, printer_redirect, audio_mode
+                         ) VALUES (?1, ?2, ?3, ?4, ?5)",
+                        params![
+                            profile_id,
                             bool_to_int(config.rdp_map_clipboard),
                             bool_to_int(config.rdp_local_drives),
-                            bool_to_int(config.rdp_smart_acceleration),
-                            config.rdp_domain,
-                            config.rdp_color_depth,
-                            config.rdp_audio_mode,
-                            bool_to_int(config.rdp_admin_mode),
+                            bool_to_int(config.rdp_printer_redirect),
+                            match config.rdp_audio_mode.as_str() {
+                                "local" => "remotePlayback",
+                                "mute" => "mute",
+                                _ => "localPlayback",
+                            },
+                        ],
+                    )?;
+                    db::tx_execute(
+                        tx,
+                        "INSERT INTO profile_rdp_ha (
+                           profile_id, auto_reconnect, connect_timeout_ms, health_check_ms
+                         ) VALUES (?1, ?2, ?3, ?4)",
+                        params![
+                            profile_id,
+                            bool_to_int(config.rdp_auto_reconnect),
+                            config.rdp_connect_timeout_ms,
+                            config.rdp_health_check_ms,
                         ],
                     )?;
                 }
@@ -308,23 +379,6 @@ impl ConnectionService {
                         ],
                     )?;
                 }
-                ConnectionProtocol::Webrtc => {
-                    db::tx_execute(
-                        tx,
-                        "INSERT INTO profile_webrtc_ext (
-                           profile_id, display_server, capture_source, video_codec, transport, ws_path, access_token_secret_ref
-                         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                        params![
-                            profile_id,
-                            config.webrtc_display_server,
-                            config.webrtc_capture_source,
-                            config.webrtc_video_codec,
-                            config.webrtc_transport,
-                            config.webrtc_ws_path,
-                            webrtc_access_token_ref,
-                        ],
-                    )?;
-                }
                 ConnectionProtocol::Telnet | ConnectionProtocol::Rlogin => {}
             }
 
@@ -338,12 +392,6 @@ impl ConnectionService {
             )?;
             upsert_secret_tx(tx, &proxy_password_ref, &config.proxy_password, now)?;
             upsert_secret_tx(tx, &relay_token_ref, &config.relay_token, now)?;
-            upsert_secret_tx(
-                tx,
-                &webrtc_access_token_ref,
-                &config.webrtc_access_token,
-                now,
-            )?;
 
             Ok(())
         })
@@ -375,6 +423,5 @@ fn protocol_to_str(protocol: ConnectionProtocol) -> &'static str {
         ConnectionProtocol::Serial => "serial",
         ConnectionProtocol::Rdp => "rdp",
         ConnectionProtocol::Vnc => "vnc",
-        ConnectionProtocol::Webrtc => "webrtc",
     }
 }

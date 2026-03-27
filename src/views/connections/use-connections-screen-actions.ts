@@ -9,6 +9,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import type { ConnectionPageText } from "./connection-text";
+import type { ConnectionProfile } from "@models/connections/connection-profile";
 import type { ConnectionConfigDraft, ConnectionNode } from "@models/connections/connection-types";
 import {
   collectNodeIdsForDelete,
@@ -19,6 +20,7 @@ import {
   resolveFolderTargetId,
 } from "@models/connections/connection-tree";
 import {
+  getConnectionProfile,
   createConnectionConfig,
   deleteConnection,
   exportConnections,
@@ -26,6 +28,7 @@ import {
 } from "@services/api/connections";
 import { ensureApiSuccess, ensureApiValue } from "@services/client/tauri-client";
 import { openDesktopProcess } from "@services/desktop/open-desktop-process";
+import { createDraftFromProfile } from "@components/connections/connection-editor/connection-editor-dialog-data";
 
 type ConnectionsScreenActionArgs = {
   nodes: ConnectionNode[];
@@ -206,9 +209,16 @@ export function useConnectionsScreenActions({
 
   const handleCopyConfig = useCallback((node: ConnectionNode | null) => {
     if (!isConfigNode(node)) return;
-    setClipboardDraft(configDraftFromNode(node));
-    toast.success(labels.copyOk);
-    closeContextMenu();
+    void (async () => {
+      try {
+        const profile = ensureApiValue(await getConnectionProfile(node.id));
+        setClipboardDraft(createDraftFromProfile(profile));
+      } catch {
+        setClipboardDraft(configDraftFromNode(node));
+      }
+      toast.success(labels.copyOk);
+      closeContextMenu();
+    })();
   }, [closeContextMenu, labels.copyOk, setClipboardDraft]);
 
   const handlePasteConfig = useCallback(async (folderHint?: string | null) => {
@@ -327,6 +337,16 @@ export function useConnectionsScreenActions({
     try {
       const raw = await file.text();
       const parsed: unknown = JSON.parse(raw);
+      const source = parsed as {
+        version?: unknown;
+        exportedAt?: unknown;
+        profiles?: unknown;
+      };
+      if (source.version !== 2 || !Array.isArray(source.profiles)) {
+        toast.error(labels.invalidImport);
+        event.target.value = "";
+        return;
+      }
       const imported = deserializeConnectionNodes(parsed);
       if (imported.length === 0) {
         toast.error(labels.invalidImport);
@@ -334,7 +354,15 @@ export function useConnectionsScreenActions({
         return;
       }
 
-      ensureApiSuccess(await importConnections(imported));
+      ensureApiSuccess(await importConnections({
+        version: 2,
+        exportedAt:
+          typeof source.exportedAt === "number" && Number.isFinite(source.exportedAt)
+            ? source.exportedAt
+            : Date.now(),
+        nodes: imported,
+        profiles: source.profiles as ConnectionProfile[],
+      }));
       setSelectedId(null);
       setCheckedIds([]);
       await reloadConnections(null);
@@ -383,9 +411,7 @@ export function useConnectionsScreenActions({
       try {
         if (
           isConfigNode(targetNode) &&
-          (targetNode.protocol === "vnc" ||
-            targetNode.protocol === "rdp" ||
-            targetNode.protocol === "webrtc")
+          (targetNode.protocol === "vnc" || targetNode.protocol === "rdp")
         ) {
           await openDesktopProcess({
             connectionId: nodeId,

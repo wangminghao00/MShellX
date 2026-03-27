@@ -8,7 +8,6 @@ mod session;
 mod transport;
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use dashmap::DashMap;
 
@@ -19,9 +18,6 @@ use crate::protocols::shared::desktop::{
 
 use self::probe::RdpProbeResult;
 use self::runtime::RdpSessionState;
-
-const DESKTOP_CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
-const DEFAULT_RDP_TARGET_FPS: u16 = 30;
 
 #[derive(Debug, Clone)]
 pub struct RdpSessionInfo {

@@ -17,9 +17,6 @@ function protocolLabel(
   if (protocol === "vnc") {
     return "VNC";
   }
-  if (protocol === "webrtc") {
-    return "WebRTC";
-  }
   if (protocol === "ssh") {
     return "SSH";
   }
@@ -45,11 +42,6 @@ function portHint(
   }
   if (protocol === "vnc") {
     return isEnglish ? "Common VNC ports: 5900 / 5901." : "常见 VNC 端口：5900 / 5901。";
-  }
-  if (protocol === "webrtc") {
-    return isEnglish
-      ? "Common WebSocket service ports: 8080 / 8443."
-      : "常见 WebSocket 服务端口：8080 / 8443。";
   }
   return "";
 }

@@ -1,6 +1,6 @@
 import { tauriInvoke } from "@services/client/tauri-client";
 
-export type DesktopProtocol = "rdp" | "vnc" | "webrtc";
+export type DesktopProtocol = "rdp" | "vnc";
 
 export type DesktopProcessLaunchContext = {
   connectionId: string;

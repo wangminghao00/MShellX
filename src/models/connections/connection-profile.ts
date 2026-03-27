@@ -80,25 +80,50 @@ export type SerialProtocolExtension = {
   dtrOnConnect: boolean;
 };
 
-export type RdpProtocolExtension = {
-  resolution: string;
-  fullscreen: boolean;
-  mapClipboard: boolean;
-  localDrives: boolean;
-  smartAcceleration: boolean;
+export type RdpEndpointSettings = {
   domain: string;
-  colorDepth: "16" | "24" | "32";
-  audioMode: "redirect" | "local" | "mute";
   adminMode: boolean;
+  backupTargets: string;
 };
 
-export type WebrtcProtocolExtension = {
-  displayServer: string;
-  captureSource: string;
-  videoCodec: string;
-  transport: string;
-  wsPath: string;
-  accessTokenSecretRef?: string | null;
+export type RdpSecuritySettings = {
+  securityMode: "autoSecure";
+  legacyRdpSecurityEnabled: boolean;
+  tlsValidation: "systemOrTrustStore" | "insecureNoValidation";
+};
+
+export type RdpDisplaySettings = {
+  resolution: string;
+  fullscreen: boolean;
+  dynamicResize: boolean;
+  colorDepth: "16" | "24" | "32";
+};
+
+export type RdpGraphicsSettings = {
+  smartAcceleration: boolean;
+  targetFps: number;
+};
+
+export type RdpChannelSettings = {
+  clipboard: boolean;
+  driveRedirect: boolean;
+  printerRedirect: boolean;
+  audioOut: "localPlayback" | "remotePlayback" | "mute";
+};
+
+export type RdpHighAvailabilitySettings = {
+  autoReconnect: boolean;
+  connectTimeoutMs: number;
+  healthCheckMs: number;
+};
+
+export type RdpSettings = {
+  endpoint: RdpEndpointSettings;
+  security: RdpSecuritySettings;
+  display: RdpDisplaySettings;
+  graphics: RdpGraphicsSettings;
+  channels: RdpChannelSettings;
+  highAvailability: RdpHighAvailabilitySettings;
 };
 
 export type ProtocolExtension =
@@ -106,9 +131,7 @@ export type ProtocolExtension =
   | ({ protocol: "mosh" } & MoshProtocolExtension)
   | { protocol: "telnet" }
   | { protocol: "rlogin" }
-  | ({ protocol: "serial" } & SerialProtocolExtension)
-  | ({ protocol: "rdp" } & RdpProtocolExtension)
-  | ({ protocol: "webrtc" } & WebrtcProtocolExtension);
+  | ({ protocol: "serial" } & SerialProtocolExtension);
 
 export type ConnectionProfile = {
   profileId: string;
@@ -123,6 +146,7 @@ export type ConnectionProfile = {
   auth: AuthPolicy;
   secretRefs: SecretRefs;
   extension?: ProtocolExtension | null;
+  rdp?: RdpSettings | null;
   vnc: VncConfig;
   createdAt: number;
   updatedAt: number;
@@ -134,5 +158,4 @@ export type ProfileSecretPayload = {
   privateKeyPassphrase?: string;
   proxyPassword?: string;
   relayToken?: string;
-  webrtcAccessToken?: string;
 };

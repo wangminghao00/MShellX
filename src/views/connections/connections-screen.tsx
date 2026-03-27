@@ -9,6 +9,7 @@ import {
   createConnectionConfig,
   createConnectionFolder,
   getConnection,
+  getConnectionProfile,
   listConnections as fetchConnectionNodes,
   updateConnectionConfig,
   updateConnectionFolder,
@@ -28,6 +29,7 @@ import { ConnectionsWorkbench } from "@components/connections/connections-workbe
 import { ConnectionContextMenu } from "@components/connections/connection-context-menu";
 import { ConnectionEditorDialog } from "@components/connections/connection-editor-dialog";
 import { FolderEditorDialog } from "@components/connections/folder-editor-dialog";
+import type { ConnectionProfile } from "@models/connections/connection-profile";
 import type { ConnectionConfigDraft, ConnectionNode } from "@models/connections/connection-types";
 import { useConnectionsScreenActions } from "./use-connections-screen-actions";
 
@@ -67,6 +69,7 @@ function ConnectionsPageContent({
   const [nodesLoaded, setNodesLoaded] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedNodeDetails, setSelectedNodeDetails] = useState<ConnectionNode | null>(null);
+  const [selectedProfileDetails, setSelectedProfileDetails] = useState<ConnectionProfile | null>(null);
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
   const [query, setQuery] = useState("");
@@ -107,6 +110,9 @@ function ConnectionsPageContent({
       );
       setSelectedNodeDetails((prev) =>
         prev && nextNodeMap.has(prev.id) ? prev : null,
+      );
+      setSelectedProfileDetails((prev) =>
+        prev && nextNodeMap.has(prev.nodeId) ? prev : null,
       );
       setCheckedIds((prev) =>
         prev.filter((item) => nextNodeMap.has(item)),
@@ -198,6 +204,7 @@ function ConnectionsPageContent({
 
   useEffect(() => {
     if (!selectedId || !selectedListNode || isFolderNode(selectedListNode)) {
+      setSelectedProfileDetails(null);
       return;
     }
 
@@ -211,6 +218,29 @@ function ConnectionsPageContent({
       .catch(() => {
         if (!cancelled) {
           setSelectedNodeDetails(selectedListNode);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedId, selectedListNode]);
+
+  useEffect(() => {
+    if (!selectedId || !selectedListNode || isFolderNode(selectedListNode)) {
+      return;
+    }
+
+    let cancelled = false;
+    void getConnectionProfile(selectedId)
+      .then(ensureApiValue)
+      .then((profile) => {
+        if (cancelled) return;
+        setSelectedProfileDetails(profile);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSelectedProfileDetails(null);
         }
       });
 
@@ -457,6 +487,7 @@ function ConnectionsPageContent({
           onDeleteSelected={() => deleteByIds(checkedIds)}
           checkedCount={checkedIds.length}
           selectedNode={selectedNode}
+          selectedProfile={selectedProfileDetails}
           selectedChildrenCount={selectedChildrenCount}
           selectedDescendantsCount={selectedDescendantsCount}
           hasClipboard={Boolean(clipboardDraft)}

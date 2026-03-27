@@ -27,7 +27,6 @@ const CAPABILITY_MATRIX: Record<ConnectionProtocol, ConnectionCapability[]> = {
   serial: ["terminal"],
   rdp: ["desktop", "proxy", "strictRemoteIdentity", "retry", "keepalive"],
   vnc: ["desktop", "proxy", "strictRemoteIdentity", "retry", "keepalive"],
-  webrtc: ["desktop", "proxy", "retry", "keepalive"],
 };
 
 export function resolveProtocolCapabilities(protocol: ConnectionProtocol): ConnectionCapability[] {

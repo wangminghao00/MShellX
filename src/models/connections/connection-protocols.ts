@@ -6,8 +6,7 @@ export type ProtocolFamily =
   | "rlogin"
   | "serial"
   | "rdp"
-  | "vnc"
-  | "webrtc";
+  | "vnc";
 export type ProtocolCategory = "shell" | "desktop";
 
 export interface ConnectionProtocolMeta {
@@ -105,18 +104,6 @@ export const CONNECTION_PROTOCOLS: readonly ConnectionProtocolMeta[] = [
     labelZh: "VNC",
     descEn: "Virtual network console",
     descZh: "图形控制台",
-    usernameRequired: false,
-    interactiveSupported: false,
-  },
-  {
-    value: "webrtc",
-    family: "webrtc",
-    category: "desktop",
-    defaultPort: 8080,
-    labelEn: "WebRTC",
-    labelZh: "WebRTC",
-    descEn: "Wayland + PipeWire desktop stream",
-    descZh: "Wayland + PipeWire 桌面流",
     usernameRequired: false,
     interactiveSupported: false,
   },

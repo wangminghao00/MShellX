@@ -23,6 +23,7 @@ import {
   createDefaultVncConfig,
   normalizeVncConfig,
 } from "@models/connections/vnc-params";
+import type { ConnectionProfile } from "@models/connections/connection-profile";
 import type { ConnectionEditorLabels, SectionId } from "./shared";
 
 export type SectionItem = {
@@ -47,7 +48,6 @@ const SECTION_ORDER_BY_PROTOCOL: Record<ConnectionProtocol, SectionId[]> = {
   rlogin: ["rlogin", "proxy"],
   serial: ["serial"],
   rdp: ["rdp", "proxy"],
-  webrtc: ["webrtc", "proxy"],
   vnc: ["vncGeneral", "vncSecurity", "vncViewer", "vncPerformance"],
 };
 
@@ -60,7 +60,6 @@ const SECTION_ICON: Record<SectionId, LucideIcon> = {
   terminal: TerminalSquare,
   proxy: Server,
   rdp: Monitor,
-  webrtc: Monitor,
   vnc: Monitor,
   vncGeneral: Monitor,
   vncSecurity: Monitor,
@@ -77,7 +76,6 @@ const SECTION_LABEL: Record<SectionId, (labels: ConnectionEditorLabels) => strin
   terminal: (labels) => labels.terminal,
   proxy: (labels) => labels.proxy,
   rdp: (labels) => labels.rdp,
-  webrtc: (labels) => labels.webrtc,
   vnc: (labels) => labels.vnc,
   vncGeneral: (labels) => labels.general,
   vncSecurity: (labels) => labels.authentication,
@@ -108,11 +106,6 @@ export function createDefaultDraft(): ConnectionConfigDraft {
     tunnelEnabled: false,
     tunnelHost: "",
     tunnelPort: 22,
-    rdpResolution: "1920x1080",
-    rdpFullscreen: false,
-    rdpMapClipboard: true,
-    rdpLocalDrives: false,
-    rdpSmartAcceleration: true,
     sshAgentForward: false,
     sshCompression: false,
     sshStrictHostKey: false,
@@ -129,16 +122,27 @@ export function createDefaultDraft(): ConnectionConfigDraft {
     serialLocalEcho: false,
     serialRtsOnConnect: true,
     serialDtrOnConnect: true,
-    rdpDomain: "",
-    rdpColorDepth: "32",
-    rdpAudioMode: "redirect",
-    rdpAdminMode: false,
-    webrtcDisplayServer: "GNOME (Wayland)",
-    webrtcCaptureSource: "PipeWire",
-    webrtcVideoCodec: "H264",
-    webrtcTransport: "WebSocket",
-    webrtcWsPath: "/ws/desktop",
-    webrtcAccessToken: "",
+    rdp: {
+      securityMode: "autoSecure",
+      legacyRdpSecurityEnabled: false,
+      tlsValidation: "systemOrTrustStore",
+      resolution: "1920x1080",
+      fullscreen: false,
+      dynamicResize: true,
+      mapClipboard: true,
+      localDrives: false,
+      printerRedirect: false,
+      smartAcceleration: true,
+      targetFps: 30,
+      domain: "",
+      backupTargets: "",
+      colorDepth: "32",
+      audioMode: "redirect",
+      adminMode: false,
+      autoReconnect: true,
+      connectTimeoutMs: 8000,
+      healthCheckMs: 5000,
+    },
     vnc: createDefaultVncConfig(),
   };
 }
@@ -170,11 +174,6 @@ export function createDraftFromNode(node: ConnectionNode | null): ConnectionConf
     tunnelEnabled: node.tunnelEnabled,
     tunnelHost: node.tunnelHost,
     tunnelPort: node.tunnelPort,
-    rdpResolution: node.rdpResolution,
-    rdpFullscreen: node.rdpFullscreen,
-    rdpMapClipboard: node.rdpMapClipboard,
-    rdpLocalDrives: node.rdpLocalDrives,
-    rdpSmartAcceleration: node.rdpSmartAcceleration,
     sshAgentForward: node.sshAgentForward,
     sshCompression: node.sshCompression,
     sshStrictHostKey: node.sshStrictHostKey,
@@ -191,18 +190,114 @@ export function createDraftFromNode(node: ConnectionNode | null): ConnectionConf
     serialLocalEcho: node.serialLocalEcho,
     serialRtsOnConnect: node.serialRtsOnConnect,
     serialDtrOnConnect: node.serialDtrOnConnect,
-    rdpDomain: node.rdpDomain,
-    rdpColorDepth: node.rdpColorDepth,
-    rdpAudioMode: node.rdpAudioMode,
-    rdpAdminMode: node.rdpAdminMode,
-    webrtcDisplayServer: node.webrtcDisplayServer,
-    webrtcCaptureSource: node.webrtcCaptureSource,
-    webrtcVideoCodec: node.webrtcVideoCodec,
-    webrtcTransport: node.webrtcTransport,
-    webrtcWsPath: node.webrtcWsPath,
-    webrtcAccessToken: node.webrtcAccessToken,
+    rdp: {
+      resolution: node.rdpResolution,
+      fullscreen: node.rdpFullscreen,
+      dynamicResize: true,
+      mapClipboard: node.rdpMapClipboard,
+      localDrives: node.rdpLocalDrives,
+      printerRedirect: false,
+      smartAcceleration: node.rdpSmartAcceleration,
+      targetFps: 30,
+      domain: node.rdpDomain,
+      backupTargets: "",
+      colorDepth: node.rdpColorDepth,
+      audioMode: node.rdpAudioMode,
+      adminMode: node.rdpAdminMode,
+      securityMode: "autoSecure",
+      legacyRdpSecurityEnabled: false,
+      tlsValidation: node.sshStrictHostKey
+        ? "systemOrTrustStore"
+        : "insecureNoValidation",
+      autoReconnect: true,
+      connectTimeoutMs: 8000,
+      healthCheckMs: 5000,
+    },
     vnc: normalizeVncConfig(node.vnc),
   };
+}
+
+export function createDraftFromProfile(profile: ConnectionProfile): ConnectionConfigDraft {
+  const base = createDefaultDraft();
+  const draft: ConnectionConfigDraft = {
+    ...base,
+    name: profile.name,
+    protocol: profile.protocol,
+    host: profile.common.endpoint.host,
+    port: profile.common.endpoint.port,
+    remark: profile.common.remark,
+    sshAuthMode: profile.auth.authMode,
+    username:
+      profile.protocol === "vnc"
+        ? ""
+        : profile.common.endpoint.username,
+    terminalEncoding: profile.terminal.terminalEncoding,
+    terminalType: profile.terminal.terminalType,
+    startupCommand: profile.terminal.startupCommand,
+    proxyType: profile.transport.proxyType,
+    proxyHost: profile.transport.proxyHost,
+    proxyPort: profile.transport.proxyPort,
+    proxyUsername: profile.transport.proxyUsername,
+    sshStrictHostKey: profile.security.strictRemoteIdentity,
+    sshKeepaliveSeconds: profile.transport.keepaliveSeconds,
+    vnc: profile.protocol === "vnc" ? normalizeVncConfig(profile.vnc) : createDefaultVncConfig(),
+    rdp: profile.rdp
+      ? {
+          securityMode: profile.rdp.security.securityMode,
+          legacyRdpSecurityEnabled:
+            profile.rdp.security.legacyRdpSecurityEnabled,
+          tlsValidation: profile.rdp.security.tlsValidation,
+          resolution: profile.rdp.display.resolution,
+          fullscreen: profile.rdp.display.fullscreen,
+          dynamicResize: profile.rdp.display.dynamicResize,
+          mapClipboard: profile.rdp.channels.clipboard,
+          localDrives: profile.rdp.channels.driveRedirect,
+          printerRedirect: profile.rdp.channels.printerRedirect,
+          smartAcceleration: profile.rdp.graphics.smartAcceleration,
+          targetFps: profile.rdp.graphics.targetFps,
+          domain: profile.rdp.endpoint.domain,
+          backupTargets: profile.rdp.endpoint.backupTargets,
+          colorDepth: profile.rdp.display.colorDepth,
+          audioMode:
+            profile.rdp.channels.audioOut === "remotePlayback"
+              ? "local"
+              : profile.rdp.channels.audioOut === "mute"
+                ? "mute"
+                : "redirect",
+          adminMode: profile.rdp.endpoint.adminMode,
+          autoReconnect: profile.rdp.highAvailability.autoReconnect,
+          connectTimeoutMs: profile.rdp.highAvailability.connectTimeoutMs,
+          healthCheckMs: profile.rdp.highAvailability.healthCheckMs,
+        }
+      : base.rdp,
+  };
+
+  switch (profile.extension?.protocol) {
+    case "ssh":
+      draft.sshAgentForward = profile.extension.agentForward;
+      draft.sshCompression = profile.extension.compression;
+      draft.sshX11Forward = profile.extension.x11Forward;
+      break;
+    case "mosh":
+      draft.moshSshPort = profile.extension.sshPort;
+      draft.moshPredictMode = profile.extension.predictMode;
+      draft.moshServerCommand = profile.extension.serverCommand;
+      draft.moshUdpPortRange = profile.extension.udpPortRange;
+      break;
+    case "serial":
+      draft.serialDataBits = profile.extension.dataBits;
+      draft.serialStopBits = profile.extension.stopBits;
+      draft.serialParity = profile.extension.parity;
+      draft.serialFlowControl = profile.extension.flowControl;
+      draft.serialLocalEcho = profile.extension.localEcho;
+      draft.serialRtsOnConnect = profile.extension.rtsOnConnect;
+      draft.serialDtrOnConnect = profile.extension.dtrOnConnect;
+      break;
+    default:
+      break;
+  }
+
+  return draft;
 }
 
 export function clampPort(value: unknown, fallback: number): number {
@@ -233,7 +328,6 @@ export function createConnectionEditorLabels(isEnglish: boolean): ConnectionEdit
     protocolRlogin: "Rlogin",
     protocolSerial: isEnglish ? "Serial" : "串口",
     protocolRDP: isEnglish ? "Windows Remote Desktop" : "Windows 远程桌面",
-    protocolWebRTC: "WebRTC",
     protocolVNC: "VNC",
     protocolSSHDesc: isEnglish ? "Secure shell" : "安全终端",
     protocolMOSHDesc: isEnglish ? "Roaming shell" : "漫游终端",
@@ -241,9 +335,6 @@ export function createConnectionEditorLabels(isEnglish: boolean): ConnectionEdit
     protocolRloginDesc: isEnglish ? "Legacy login" : "传统登录",
     protocolSerialDesc: isEnglish ? "Serial console" : "串口控制台",
     protocolRDPDesc: isEnglish ? "Remote desktop" : "远程桌面",
-    protocolWebRTCDesc: isEnglish
-      ? "Wayland + PipeWire + H264 desktop stream"
-      : "Wayland + PipeWire + H264 桌面流",
     protocolVNCDesc: isEnglish ? "Viewer profile" : "查看器配置",
     general: isEnglish ? "General" : "常规",
     options: isEnglish ? "Options" : "选项",
@@ -259,7 +350,6 @@ export function createConnectionEditorLabels(isEnglish: boolean): ConnectionEdit
     terminal: isEnglish ? "Terminal" : "终端",
     proxy: isEnglish ? "Proxy Server" : "代理服务器",
     rdp: isEnglish ? "Windows Desktop" : "Windows 桌面",
-    webrtc: "WebRTC",
     vnc: "VNC",
     name: isEnglish ? "Name" : "名称",
     host: isEnglish ? "Host / Device" : "主机 / 设备",
@@ -312,12 +402,14 @@ export function createConnectionEditorLabels(isEnglish: boolean): ConnectionEdit
     rdpColorDepth: isEnglish ? "Color Depth" : "色深",
     rdpAudioMode: isEnglish ? "Audio Mode" : "音频模式",
     rdpAdminMode: isEnglish ? "Admin Session" : "管理员会话",
-    webrtcDisplayServer: isEnglish ? "Display Server" : "显示服务",
-    webrtcCaptureSource: isEnglish ? "Capture Source" : "采集源",
-    webrtcVideoCodec: isEnglish ? "Video Codec" : "视频编码",
-    webrtcTransport: isEnglish ? "Transport" : "传输方式",
-    webrtcWsPath: isEnglish ? "WebSocket Path" : "WebSocket 路径",
-    webrtcAccessToken: isEnglish ? "Access Token" : "访问令牌",
+    rdpBackupTargets: isEnglish ? "Backup Targets" : "备份目标",
+    rdpConnectTimeoutMs: isEnglish ? "Connect Timeout" : "连接超时",
+    rdpDynamicResize: isEnglish ? "Dynamic Resize" : "动态分辨率",
+    rdpHealthCheckMs: isEnglish ? "Health Check" : "健康检查",
+    rdpLegacySecurity: isEnglish ? "Legacy RDP Security" : "旧版 RDP 安全",
+    rdpPrinterRedirect: isEnglish ? "Printer Redirect" : "打印机重定向",
+    rdpTargetFps: isEnglish ? "Target FPS" : "目标 FPS",
+    rdpTlsValidation: isEnglish ? "TLS Validation" : "TLS 校验",
     cancel: isEnglish ? "Cancel" : "取消",
     save: isEnglish ? "Save" : "保存",
     required: isEnglish ? "Please fill in required fields." : "请填写必填项。",
@@ -342,9 +434,6 @@ export function createConnectionEditorLabels(isEnglish: boolean): ConnectionEdit
     sectionHintRDP: isEnglish
       ? "Configure RDP account, resolution and desktop capabilities."
       : "配置 RDP 账号、分辨率和桌面能力。",
-    sectionHintWebRTC: isEnglish
-      ? "Configure the Wayland + PipeWire + H264 + WebSocket desktop stream pipeline."
-      : "配置 Wayland + PipeWire + H264 + WebSocket 桌面流链路。",
     sectionHintVNC: isEnglish
       ? "Configure VNC authentication and viewer preferences."
       : "配置 VNC 认证和查看器偏好。",
@@ -390,12 +479,6 @@ export function createProtocolItems(labels: ConnectionEditorLabels): ProtocolIte
       icon: Monitor,
     },
     {
-      id: "webrtc",
-      label: labels.protocolWebRTC,
-      description: labels.protocolWebRTCDesc,
-      icon: Monitor,
-    },
-    {
       id: "vnc",
       label: labels.protocolVNC,
       description: labels.protocolVNCDesc,
@@ -428,7 +511,6 @@ export function resolveSectionHint(
     terminal: labels.sectionHintTerminal,
     proxy: labels.sectionHintSSH,
     rdp: labels.sectionHintRDP,
-    webrtc: labels.sectionHintWebRTC,
     vnc: labels.sectionHintVNC,
     vncGeneral: labels.sectionHintVNC,
     vncSecurity: labels.sectionHintVNC,
@@ -461,10 +543,6 @@ export function normalizeSubmitDraft(
     return null;
   }
 
-  if (draft.protocol === "webrtc" && !draft.webrtcAccessToken.trim()) {
-    return null;
-  }
-
   void labels;
   return {
     ...draft,
@@ -479,16 +557,11 @@ export function normalizeSubmitDraft(
       : supportsSshPrivateKey && draft.sshAuthMode === "privateKey"
         ? "privateKey"
         : "password",
-    username:
-      draft.protocol === "serial" || draft.protocol === "webrtc"
-        ? ""
-        : draft.username.trim(),
+    username: draft.protocol === "serial" ? "" : draft.username.trim(),
     password:
       supportsSshPrivateKey && draft.sshAuthMode === "privateKey"
         ? ""
-        : draft.protocol === "webrtc"
-          ? ""
-          : draft.password,
+        : draft.password,
     privateKey: supportsSshPrivateKey && draft.sshAuthMode === "privateKey"
       ? draft.privateKey
       : "",
@@ -519,15 +592,6 @@ export function normalizeSubmitDraft(
     tunnelEnabled: false,
     tunnelHost: "",
     tunnelPort: 22,
-    rdpResolution:
-      draft.protocol === "rdp"
-        ? draft.rdpResolution.trim() || "1920x1080"
-        : "1920x1080",
-    rdpFullscreen: draft.protocol === "rdp" ? draft.rdpFullscreen : false,
-    rdpMapClipboard: draft.protocol === "rdp" ? draft.rdpMapClipboard : true,
-    rdpLocalDrives: draft.protocol === "rdp" ? draft.rdpLocalDrives : false,
-    rdpSmartAcceleration:
-      draft.protocol === "rdp" ? draft.rdpSmartAcceleration : true,
     sshAgentForward:
       draft.protocol === "ssh" || draft.protocol === "mosh"
         ? draft.sshAgentForward
@@ -563,34 +627,50 @@ export function normalizeSubmitDraft(
       draft.protocol === "serial" ? draft.serialRtsOnConnect : true,
     serialDtrOnConnect:
       draft.protocol === "serial" ? draft.serialDtrOnConnect : true,
-    rdpDomain: draft.protocol === "rdp" ? draft.rdpDomain.trim() : "",
-    rdpColorDepth: draft.protocol === "rdp" ? draft.rdpColorDepth : "32",
-    rdpAudioMode: draft.protocol === "rdp" ? draft.rdpAudioMode : "redirect",
-    rdpAdminMode: draft.protocol === "rdp" ? draft.rdpAdminMode : false,
-    webrtcDisplayServer:
-      draft.protocol === "webrtc"
-        ? draft.webrtcDisplayServer.trim() || "GNOME (Wayland)"
-        : "GNOME (Wayland)",
-    webrtcCaptureSource:
-      draft.protocol === "webrtc"
-        ? draft.webrtcCaptureSource.trim() || "PipeWire"
-        : "PipeWire",
-    webrtcVideoCodec:
-      draft.protocol === "webrtc"
-        ? draft.webrtcVideoCodec.trim() || "H264"
-        : "H264",
-    webrtcTransport:
-      draft.protocol === "webrtc"
-        ? draft.webrtcTransport.trim() || "WebSocket"
-        : "WebSocket",
-    webrtcWsPath:
-      draft.protocol === "webrtc"
-        ? draft.webrtcWsPath.trim() || "/ws/desktop"
-        : "/ws/desktop",
-    webrtcAccessToken:
-      draft.protocol === "webrtc"
-        ? draft.webrtcAccessToken
-        : "",
+    rdp:
+      draft.protocol === "rdp"
+        ? {
+            resolution: draft.rdp.resolution.trim() || "1920x1080",
+            fullscreen: draft.rdp.fullscreen,
+            dynamicResize: draft.rdp.dynamicResize,
+            mapClipboard: draft.rdp.mapClipboard,
+            localDrives: draft.rdp.localDrives,
+            printerRedirect: draft.rdp.printerRedirect,
+            smartAcceleration: draft.rdp.smartAcceleration,
+            targetFps: Math.max(1, Math.min(144, Math.round(Number(draft.rdp.targetFps) || 30))),
+            domain: draft.rdp.domain.trim(),
+            backupTargets: draft.rdp.backupTargets.trim(),
+            colorDepth: draft.rdp.colorDepth,
+            audioMode: draft.rdp.audioMode,
+            adminMode: draft.rdp.adminMode,
+            securityMode: "autoSecure",
+            legacyRdpSecurityEnabled: draft.rdp.legacyRdpSecurityEnabled,
+            tlsValidation: draft.rdp.tlsValidation,
+            autoReconnect: draft.rdp.autoReconnect,
+            connectTimeoutMs: Math.max(1000, Math.min(60000, Math.round(Number(draft.rdp.connectTimeoutMs) || 8000))),
+            healthCheckMs: Math.max(1000, Math.min(60000, Math.round(Number(draft.rdp.healthCheckMs) || 5000))),
+          }
+        : {
+            securityMode: "autoSecure",
+            legacyRdpSecurityEnabled: false,
+            tlsValidation: "systemOrTrustStore",
+            resolution: "1920x1080",
+            fullscreen: false,
+            dynamicResize: true,
+            mapClipboard: true,
+            localDrives: false,
+            printerRedirect: false,
+            smartAcceleration: true,
+            targetFps: 30,
+            domain: "",
+            backupTargets: "",
+            colorDepth: "32",
+            audioMode: "redirect",
+            adminMode: false,
+            autoReconnect: true,
+            connectTimeoutMs: 8000,
+            healthCheckMs: 5000,
+          },
     vnc:
       draft.protocol === "vnc"
         ? normalizeVncConfig(draft.vnc)

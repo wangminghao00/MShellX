@@ -6,6 +6,7 @@ import { Input } from "@components/ui/input";
 import { ConnectionDetailsPanel } from "./connection-details-panel";
 import { ConnectionTree } from "./connection-tree";
 import type { ConnectionPageText } from "@models/connections/connection-page-text";
+import type { ConnectionProfile } from "@models/connections/connection-profile";
 import type { ConnectionNode } from "@models/connections/connection-types";
 
 type ConnectionsWorkbenchProps = {
@@ -34,6 +35,7 @@ type ConnectionsWorkbenchProps = {
   onDeleteSelected: () => void;
   checkedCount: number;
   selectedNode: ConnectionNode | null;
+  selectedProfile: ConnectionProfile | null;
   selectedChildrenCount: number;
   selectedDescendantsCount: number;
   hasClipboard: boolean;
@@ -67,6 +69,7 @@ export function ConnectionsWorkbench({
   onDeleteSelected,
   checkedCount,
   selectedNode,
+  selectedProfile,
   selectedChildrenCount,
   selectedDescendantsCount,
   hasClipboard,
@@ -167,6 +170,7 @@ export function ConnectionsWorkbench({
         <ConnectionDetailsPanel
           isEnglish={isEnglish}
           selectedNode={selectedNode}
+          selectedProfile={selectedProfile}
           selectedChildrenCount={selectedChildrenCount}
           selectedDescendantsCount={selectedDescendantsCount}
           hasClipboard={hasClipboard}

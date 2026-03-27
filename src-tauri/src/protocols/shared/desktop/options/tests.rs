@@ -396,6 +396,24 @@ fn rdp_options_normalize_nat_mode_defaults_to_off() {
     assert_eq!(options.nat_mode, "off");
 }
 
+#[test]
+fn rdp_options_parse_backup_targets_with_default_and_explicit_ports() {
+    let mut config = sample_config("1600x900");
+    config.port = 3390;
+    config.rdp_backup_targets =
+        "10.0.0.21, 10.0.0.22:3391, [2001:db8::5]:3392".to_string();
+
+    let options = RdpConnectOptions::from_connection(&config);
+
+    assert_eq!(options.backup_targets.len(), 3);
+    assert_eq!(options.backup_targets[0].host, "10.0.0.21");
+    assert_eq!(options.backup_targets[0].port, 3390);
+    assert_eq!(options.backup_targets[1].host, "10.0.0.22");
+    assert_eq!(options.backup_targets[1].port, 3391);
+    assert_eq!(options.backup_targets[2].host, "2001:db8::5");
+    assert_eq!(options.backup_targets[2].port, 3392);
+}
+
 fn sample_config(rdp_resolution: &str) -> ConnectionConfigNodeDto {
     ConnectionConfigNodeDto {
         id: "conn-1".to_string(),
@@ -449,6 +467,15 @@ fn sample_config(rdp_resolution: &str) -> ConnectionConfigNodeDto {
         rdp_color_depth: "32".to_string(),
         rdp_audio_mode: "redirect".to_string(),
         rdp_admin_mode: false,
+        rdp_dynamic_resize: true,
+        rdp_printer_redirect: false,
+        rdp_target_fps: 30,
+        rdp_backup_targets: String::new(),
+        rdp_auto_reconnect: true,
+        rdp_connect_timeout_ms: 8000,
+        rdp_health_check_ms: 5000,
+        rdp_legacy_security_enabled: false,
+        rdp_tls_validation: "systemOrTrustStore".to_string(),
         vnc: create_default_vnc_config(),
         transport_priority: "tcp,quic,relay".to_string(),
         quic_enabled: false,
@@ -457,11 +484,5 @@ fn sample_config(rdp_resolution: &str) -> ConnectionConfigNodeDto {
         turn_servers: String::new(),
         relay_endpoint: String::new(),
         relay_token: String::new(),
-        webrtc_display_server: "GNOME (Wayland)".to_string(),
-        webrtc_capture_source: "PipeWire".to_string(),
-        webrtc_video_codec: "H264".to_string(),
-        webrtc_transport: "WebSocket".to_string(),
-        webrtc_ws_path: "/ws/desktop".to_string(),
-        webrtc_access_token: String::new(),
     }
 }

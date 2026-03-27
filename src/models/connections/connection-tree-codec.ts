@@ -2,6 +2,7 @@ import type {
   ConnectionNode,
   ConnectionTreeExportPayload,
 } from "@models/connections/connection-types";
+import type { ConnectionProfile } from "@models/connections/connection-profile";
 import {
   createDefaultVncConfig,
   normalizeVncConfig,
@@ -91,14 +92,6 @@ function parseNode(raw: unknown): ConnectionNode | null {
     tunnelEnabled: normalizeBoolean(source.tunnelEnabled, false),
     tunnelHost: typeof source.tunnelHost === "string" ? normalizeHost(source.tunnelHost) : "",
     tunnelPort: normalizeTunnelPort(source.tunnelPort),
-    rdpResolution:
-      typeof source.rdpResolution === "string"
-        ? normalizeText(source.rdpResolution) || "1920x1080"
-        : "1920x1080",
-    rdpFullscreen: normalizeBoolean(source.rdpFullscreen, false),
-    rdpMapClipboard: normalizeBoolean(source.rdpMapClipboard, true),
-    rdpLocalDrives: normalizeBoolean(source.rdpLocalDrives, false),
-    rdpSmartAcceleration: normalizeBoolean(source.rdpSmartAcceleration, true),
     sshAgentForward: normalizeBoolean(source.sshAgentForward, false),
     sshCompression: normalizeBoolean(source.sshCompression, false),
     sshStrictHostKey: normalizeBoolean(source.sshStrictHostKey, false),
@@ -142,6 +135,14 @@ function parseNode(raw: unknown): ConnectionNode | null {
     serialLocalEcho: normalizeBoolean(source.serialLocalEcho, false),
     serialRtsOnConnect: normalizeBoolean(source.serialRtsOnConnect, true),
     serialDtrOnConnect: normalizeBoolean(source.serialDtrOnConnect, true),
+    rdpResolution:
+      typeof source.rdpResolution === "string"
+        ? normalizeText(source.rdpResolution) || "1920x1080"
+        : "1920x1080",
+    rdpFullscreen: normalizeBoolean(source.rdpFullscreen, false),
+    rdpMapClipboard: normalizeBoolean(source.rdpMapClipboard, true),
+    rdpLocalDrives: normalizeBoolean(source.rdpLocalDrives, false),
+    rdpSmartAcceleration: normalizeBoolean(source.rdpSmartAcceleration, true),
     rdpDomain: typeof source.rdpDomain === "string" ? source.rdpDomain.trim() : "",
     rdpColorDepth:
       source.rdpColorDepth === "16" || source.rdpColorDepth === "24"
@@ -152,30 +153,6 @@ function parseNode(raw: unknown): ConnectionNode | null {
         ? source.rdpAudioMode
         : "redirect",
     rdpAdminMode: normalizeBoolean(source.rdpAdminMode, false),
-    webrtcDisplayServer:
-      typeof source.webrtcDisplayServer === "string"
-        ? normalizeText(source.webrtcDisplayServer) || "GNOME (Wayland)"
-        : "GNOME (Wayland)",
-    webrtcCaptureSource:
-      typeof source.webrtcCaptureSource === "string"
-        ? normalizeText(source.webrtcCaptureSource) || "PipeWire"
-        : "PipeWire",
-    webrtcVideoCodec:
-      typeof source.webrtcVideoCodec === "string"
-        ? normalizeText(source.webrtcVideoCodec) || "H264"
-        : "H264",
-    webrtcTransport:
-      typeof source.webrtcTransport === "string"
-        ? normalizeText(source.webrtcTransport) || "WebSocket"
-        : "WebSocket",
-    webrtcWsPath:
-      typeof source.webrtcWsPath === "string"
-        ? normalizeText(source.webrtcWsPath) || "/ws/desktop"
-        : "/ws/desktop",
-    webrtcAccessToken:
-      typeof source.webrtcAccessToken === "string"
-        ? source.webrtcAccessToken
-        : "",
     vnc:
       source.vnc && typeof source.vnc === "object"
         ? normalizeVncConfig(source.vnc)
@@ -238,10 +215,12 @@ export function deserializeConnectionNodes(input: unknown): ConnectionNode[] {
 
 export function serializeConnectionNodes(
   nodes: ConnectionNode[],
+  profiles: ConnectionProfile[] = [],
 ): ConnectionTreeExportPayload {
   return {
-    version: 1,
+    version: 2,
     exportedAt: Date.now(),
     nodes,
+    profiles,
   };
 }
