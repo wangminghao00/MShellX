@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useSystemTopic } from "@hooks/runtime/use-system-topic";
 import { SYSTEM_TOPICS } from "@models/runtime/system-topics";
@@ -55,6 +55,8 @@ export function useSFTP(sessionId?: string) {
   const [currentPath, setCurrentPath] = useState("/");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const listRequestSeqRef = useRef(0);
+  const loadingOwnerSeqRef = useRef<number | null>(null);
   const allTransfers = useSftpTransferStore((state) => state.transfers);
   const setTransfers = useSftpTransferStore((state) => state.setTransfers);
   const { latest: latestSftpEvent } = useSystemTopic<SftpProgressPayload>(
@@ -94,19 +96,29 @@ export function useSFTP(sessionId?: string) {
       }
 
       const nextPath = normalizeRemotePath(path);
+      const requestSeq = ++listRequestSeqRef.current;
       const shouldToggleLoading = !options.silent;
       if (shouldToggleLoading) {
+        loadingOwnerSeqRef.current = requestSeq;
         setLoading(true);
+      } else if (loadingOwnerSeqRef.current !== null) {
+        loadingOwnerSeqRef.current = requestSeq;
       }
       if (!options.silent) {
         setError(null);
       }
       try {
         const result = ensureApiValue(await listRemoteDir(sessionId, nextPath));
+        if (requestSeq !== listRequestSeqRef.current) {
+          return false;
+        }
         setFiles(result);
         setCurrentPath(nextPath);
         return true;
       } catch (err) {
+        if (requestSeq !== listRequestSeqRef.current) {
+          return false;
+        }
         const message = err instanceof Error ? err.message : String(err);
         if (!options.silent) {
           setError(message);
@@ -114,7 +126,8 @@ export function useSFTP(sessionId?: string) {
         }
         return false;
       } finally {
-        if (shouldToggleLoading) {
+        if (loadingOwnerSeqRef.current === requestSeq) {
+          loadingOwnerSeqRef.current = null;
           setLoading(false);
         }
       }
@@ -329,8 +342,11 @@ export function useSFTP(sessionId?: string) {
 
   useEffect(() => {
     if (!sessionId) {
+      listRequestSeqRef.current += 1;
+      loadingOwnerSeqRef.current = null;
       setFiles([]);
       setCurrentPath("/");
+      setLoading(false);
       setError(null);
       return;
     }

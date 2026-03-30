@@ -70,8 +70,6 @@ export function WorkspaceFilePanel({
   const splitPanelRef = useRef<HTMLDivElement | null>(null);
   const fileNameQueryInputRef = useRef<HTMLInputElement | null>(null);
   const inlineCreateCommittingRef = useRef(false);
-  const currentPathRef = useRef("/");
-  const lastSyncedTerminalCwdRef = useRef<string | null>(null);
   const appendTransferRecord = useWorkspaceTransferRecord(connection?.sessionId);
   const labels = useMemo(
     () => buildWorkspaceFilePanelLabels(t, MAX_EDITABLE_FILE_SIZE),
@@ -146,31 +144,24 @@ export function WorkspaceFilePanel({
   }, [clampTreePanelWidth, connection?.sessionId, error]);
   useEffect(() => {
     setPathInput(currentPath);
-    currentPathRef.current = currentPath;
   }, [currentPath]);
-  useEffect(() => {
-    lastSyncedTerminalCwdRef.current = null;
-  }, [connection?.sessionId]);
   useEffect(() => {
     const targetCwd = connection?.cwdPath ? normalizeRemotePath(connection.cwdPath) : null;
     if (!connection?.sessionId || !targetCwd || panelMode !== "files") {
       return;
     }
-    if (targetCwd === lastSyncedTerminalCwdRef.current) {
-      return;
-    }
-    if (targetCwd === currentPathRef.current) {
-      lastSyncedTerminalCwdRef.current = targetCwd;
-      setPathInput(targetCwd);
-      return;
-    }
     void listDir(targetCwd, { silent: true }).then((success) => {
       if (success) {
-        lastSyncedTerminalCwdRef.current = targetCwd;
         setPathInput(targetCwd);
       }
     });
-  }, [connection?.cwdPath, connection?.sessionId, listDir, panelMode]);
+  }, [
+    connection?.cwdPath,
+    connection?.cwdSyncVersion,
+    connection?.sessionId,
+    listDir,
+    panelMode,
+  ]);
   useEffect(() => {
     setSelectedPaths((prev) => prev.filter((path) => files.some((file) => file.path === path)));
     setContextMenu(null);
@@ -308,6 +299,26 @@ export function WorkspaceFilePanel({
   useEffect(() => {
     handlersRef.current = handlers;
   }, [handlers]);
+  useEffect(() => {
+    const targetCwd = connection?.cwdPath ? normalizeRemotePath(connection.cwdPath) : null;
+    if (!connection?.sessionId || !targetCwd || panelMode !== "files") {
+      return;
+    }
+    const ancestors = buildAncestorPaths(targetCwd);
+    setExpandedDirectories((prev) => Array.from(new Set([...prev, ...ancestors])));
+    ancestors.forEach((path) => {
+      const node = directoryTree[path];
+      if (!node?.loaded && !node?.loading) {
+        void handlersRef.current.fetchDirectoryTree(path);
+      }
+    });
+  }, [
+    connection?.cwdPath,
+    connection?.cwdSyncVersion,
+    connection?.sessionId,
+    directoryTree,
+    panelMode,
+  ]);
   useEffect(() => {
     setDirectoryTree({
       "/": { path: "/", name: "/", children: [], loaded: false, loading: false },

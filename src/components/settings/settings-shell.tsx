@@ -2,13 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import {
-  Bot,
-  HelpCircle,
-  Palette,
-  Settings2,
-  TerminalSquare,
-} from "lucide-react";
+import { Bot, HelpCircle, Palette, Settings2, TerminalSquare } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { motion } from "framer-motion";
 import { cn } from "@utils/cn";
@@ -89,7 +83,7 @@ export function SettingsShell({
           <div className="app-surface-card-strong flex h-full flex-col rounded-[22px] p-3">
             <div className="flex items-center gap-3 px-2 py-2">
               <div className="app-surface-dense flex h-9 w-9 items-center justify-center rounded-xl border-[color:var(--theme-border-primary)] text-[color:var(--theme-accent-primary)]">
-                <Palette className="h-[18px] w-[18px]" />
+                <Settings2 className="h-[18px] w-[18px]" />
               </div>
               <div>
                 <div className="text-sm font-medium text-[color:var(--theme-text-primary)]">{t("settings.settingsLabel")}</div>

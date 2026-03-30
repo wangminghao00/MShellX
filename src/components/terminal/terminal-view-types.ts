@@ -11,6 +11,13 @@ export type TerminalEventSnapshot = {
   events: ShellEventPayload[];
 };
 
+export type PendingWorkingDirectorySync =
+  | {
+      source: "cd" | "pwd";
+      expectedPath?: string | null;
+    }
+  | null;
+
 export type ConnectionStatus =
   | "connecting"
   | "connected"
@@ -33,7 +40,7 @@ export type TerminalViewProps = {
   initialWorkingDirectory?: string;
   homeDirectory?: string;
   onCdCommand?: (targetPath: string | null) => void;
-  onPwdCommand?: () => void;
+  onPwdCommand?: (currentPath: string) => void;
   onSessionMissing?: (sessionId: string, message: string) => void;
 };
 

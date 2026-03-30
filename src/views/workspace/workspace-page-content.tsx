@@ -28,7 +28,6 @@ type TerminalTab = WorkspaceTerminalTab;
 
 type WorkspacePageContentProps = {
   active?: boolean;
-  preloaded?: boolean;
 };
 
 export function WorkspacePageContent({
@@ -362,7 +361,6 @@ export function WorkspacePageContent({
       clearRecentConnections={clearRecentConnections}
       reconnectActiveTerminal={reconnectActiveTerminal}
       disconnectActiveTerminal={disconnectActiveTerminal}
-      refreshTerminalWorkingDirectory={refreshTerminalWorkingDirectory}
       connectionOs={selectedNode.os}
     />
   );

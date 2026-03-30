@@ -14,6 +14,7 @@ export type WorkspaceConnection = {
   ip: string;
   sessionId?: string;
   cwdPath?: string;
+  cwdSyncVersion?: number;
   status?:
     | "idle"
     | "connecting"

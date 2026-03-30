@@ -13,6 +13,10 @@ const TERMINAL_REPORT_PATTERNS = [
   /\x1b\[[0-9;?]*\$y/g,
   /\x1b\[[0-9;?]*\$r/g,
 ];
+const TERMINAL_ANSI_PATTERNS = [
+  /\x1b\[[0-9;?]*[ -/]*[@-~]/g,
+  /\x1b[@-Z\\-_]/g,
+];
 
 export function extractPromptTail(history: string) {
   const lines = history.split(/\r?\n/);
@@ -90,6 +94,18 @@ export function stripTerminalReportSequences(data: string) {
   return next;
 }
 
+export function stripTerminalAnsiSequences(data: string) {
+  if (!data.includes("\u001b")) {
+    return data;
+  }
+
+  let next = stripTerminalReportSequences(data);
+  for (const pattern of TERMINAL_ANSI_PATTERNS) {
+    next = next.replace(pattern, "");
+  }
+  return next;
+}
+
 export function resolveWorkingDirectoryFromCommand(
   commandLine: string,
   currentDir: string,
@@ -114,4 +130,42 @@ export function resolveWorkingDirectoryFromCommand(
     return normalizeRemotePath(rawTarget);
   }
   return normalizeRemotePath(`${currentDir || "/"}\/${rawTarget}`);
+}
+
+export function resolveWorkingDirectoryFromPromptLine(
+  line: string,
+  homeDir: string,
+) {
+  const trimmed = stripTerminalAnsiSequences(line).trim();
+  if (!trimmed) return null;
+
+  const matched = trimmed.match(/^[^@\s]+@[^:\s]+:(.+?)[#$]\s*$/);
+  if (!matched) return null;
+
+  const rawPath = matched[1]?.trim();
+  if (!rawPath) return null;
+  if (rawPath === "~") {
+    return normalizeRemotePath(homeDir || "/");
+  }
+  if (rawPath.startsWith("~/")) {
+    return normalizeRemotePath(`${homeDir || "/"}\/${rawPath.slice(2)}`);
+  }
+  if (rawPath.startsWith("/")) {
+    return normalizeRemotePath(rawPath);
+  }
+  return null;
+}
+
+export function resolveWorkingDirectoryFromPromptBuffer(
+  buffer: string,
+  homeDir: string,
+) {
+  const lines = buffer.split(/\r?\n/).slice(-8).reverse();
+  for (const line of lines) {
+    const resolved = resolveWorkingDirectoryFromPromptLine(line, homeDir);
+    if (resolved) {
+      return resolved;
+    }
+  }
+  return null;
 }

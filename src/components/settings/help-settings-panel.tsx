@@ -119,7 +119,7 @@ export function HelpSettingsPanel() {
                 type="button"
                 size="sm"
                 className="w-full rounded-full"
-                onClick={() => router.push("/settings/system")}
+                onClick={() => router.push("/settings/monitor")}
               >
                 {t("helpSettings.logsPanel")}
               </Button>
@@ -128,7 +128,7 @@ export function HelpSettingsPanel() {
                 size="sm"
                 variant="outline"
                 className="w-full rounded-full"
-                onClick={() => router.push("/settings/system")}
+                onClick={() => router.push("/settings/monitor")}
               >
                 {t("helpSettings.systemMonitor")}
               </Button>

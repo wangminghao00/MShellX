@@ -84,7 +84,7 @@ type WorkspaceRightPanelContentProps = {
   ) => void;
   recordActiveTerminalCommand: (command: string) => void;
   handleActiveTerminalCdCommand: (targetPath: string | null) => void;
-  handleActiveTerminalPwdCommand: () => void;
+  handleActiveTerminalPwdCommand: (currentPath: string) => void;
   handleTerminalSessionMissing: (sessionId: string, message: string) => void;
   onReconnectActive: () => void;
   onDisconnectActive: () => void;
@@ -94,6 +94,7 @@ type WorkspaceRightPanelContentProps = {
     ip: string;
     sessionId?: string;
     cwdPath?: string;
+    cwdSyncVersion?: number;
   } | null;
   scriptSessionTargets: Array<{ sessionId: string; label: string }>;
   activeCommandHistory: Array<{ id: string; command: string; recordedAt: number }>;
@@ -169,7 +170,6 @@ export function WorkspaceRightPanelContent({
         {showHomeCard ? (
           <WorkspaceHomeCard
             t={t}
-            isEnglish={isEnglish}
             transition={transition}
             innerContainerRef={innerContainerRef}
             innerLeftWidth={innerLeftWidth}
@@ -279,15 +279,7 @@ export function WorkspaceRightPanelContent({
                         initialStatus={
                           activeTerminal.status === "idle"
                             ? "connecting"
-                            : activeTerminal.status === "reconnecting"
-                              ? "reconnecting"
-                              : activeTerminal.status === "degraded"
-                                ? "degraded"
-                                : activeTerminal.status === "error"
-                                  ? "error"
-                                  : activeTerminal.status === "connected"
-                                    ? "connected"
-                            : "connecting"
+                            : (activeTerminal.status ?? "connecting")
                         }
                         layoutVersion={`${filePanelCollapsed ? "collapsed" : "expanded"}:${filePanelHeight ?? "auto"}`}
                         searchOpen={activeTerminalSearchState.isOpen}

@@ -29,10 +29,7 @@ import {
   SHELL_PANEL_MIN,
   type WorkspaceRightPanelProps,
 } from "@models/workspace/workspace-right-panel-types";
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(Math.max(value, min), max);
-}
+import { clamp } from "@models/workspace/workspace-page-model";
 
 type WorkspaceOverlay =
   | "none"
@@ -75,7 +72,6 @@ export function WorkspaceRightPanel({
   onOpenSystemInfo,
   onOpenProcessManager,
   connectionOs,
-  refreshTerminalWorkingDirectory,
 }: WorkspaceRightPanelProps) {
   const transition = useTransition();
   const defaultDownloadPath = useConfigStore(
@@ -278,13 +274,11 @@ export function WorkspaceRightPanel({
     pasteToActiveTerminal,
     applyHistoryCommand,
   } = useWorkspaceRightPanelSession({
-    active,
     terminals,
     activeTerminalId,
     setTerminals,
     t,
     getTerminalHandle,
-    refreshTerminalWorkingDirectory,
   });
   const updateSessionToolsAnchor = useCallback(() => {
     const rect = sessionToolsButtonRef.current?.getBoundingClientRect();

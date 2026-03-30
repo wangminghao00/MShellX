@@ -39,7 +39,7 @@ function renderNode({
     return (
       <div
         key={node.id}
-        className="ws-tree-node group flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-[color:color-mix(in_srgb,var(--theme-bg-hover)_70%,transparent)] transition-colors"
+        className="ws-tree-node group flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1.5 text-sm hover:bg-[color:color-mix(in_srgb,var(--theme-bg-hover)_70%,transparent)] transition-colors"
         style={{ paddingLeft: indent }}
         onDoubleClick={() =>
           onConnect({ ...node, ip: node.ip ?? selectedNodeIp })
@@ -68,7 +68,9 @@ function renderNode({
         title={t("workspace.doubleClickConnect")}
       >
         {nodeGuide}
-        <Server className="ws-text-accent h-4 w-4" />
+        {/* 占位符与文件夹的箭头对齐 */}
+        <span className="h-4 w-4 shrink-0" />
+        <Server className="ws-text-accent h-4 w-4 shrink-0" />
         <span className="ws-text-primary truncate text-sm font-medium">
           {node.name}
         </span>
@@ -79,19 +81,22 @@ function renderNode({
   return (
     <div key={node.id}>
       <div
-        className="ws-tree-node group flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-[color:color-mix(in_srgb,var(--theme-bg-hover)_70%,transparent)] transition-colors"
+        className="ws-tree-node group flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1.5 text-sm hover:bg-[color:color-mix(in_srgb,var(--theme-bg-hover)_70%,transparent)] transition-colors"
         onClick={() => onToggleFolder(node.id)}
         style={{ paddingLeft: indent }}
       >
         {nodeGuide}
-        {hasChildren ? (
-          isExpanded ? (
-            <ChevronDown className="ws-text-muted h-4 w-4" />
-          ) : (
-            <ChevronRight className="ws-text-muted h-4 w-4" />
-          )
-        ) : null}
-        <Folder className="ws-text-accent h-4 w-4" />
+        {/* 箭头与图标紧贴，无额外间隔 */}
+        <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+          {hasChildren ? (
+            isExpanded ? (
+              <ChevronDown className="ws-text-muted h-3.5 w-3.5" />
+            ) : (
+              <ChevronRight className="ws-text-muted h-3.5 w-3.5" />
+            )
+          ) : null}
+        </span>
+        <Folder className="ws-text-accent h-4 w-4 shrink-0" />
         <span
           className={cn(
             "font-medium",

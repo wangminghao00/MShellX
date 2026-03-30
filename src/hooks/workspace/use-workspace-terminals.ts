@@ -184,6 +184,7 @@ export function useWorkspaceTerminals({
             ? {
                 ...terminal,
                 cwdPath: cwd,
+                cwdSyncVersion: Date.now(),
                 homePath: terminal.homePath ?? cwd,
               }
             : terminal,
