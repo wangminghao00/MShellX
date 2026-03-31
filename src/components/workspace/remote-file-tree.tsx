@@ -1,5 +1,4 @@
-import { ChevronRight, Folder, LoaderCircle } from "lucide-react";
-import { Button } from "@components/ui/button";
+import { Folder, LoaderCircle } from "lucide-react";
 import { cn } from "@utils/cn";
 import type {
   DirectoryNode,
@@ -35,6 +34,8 @@ export function RemoteFileTree({
   onOpenContextMenu,
 }: RemoteFileTreeProps) {
   const enableVirtualization = visibleDirectoryPaths.length > 100;
+  const TREE_INDENT = 12;
+  const TREE_DISCLOSURE_SLOT = 14;
 
   const renderRow = (path: string) => {
     const node = directoryTree[path];
@@ -71,44 +72,52 @@ export function RemoteFileTree({
           onDropFilesToDirectory(path, event.dataTransfer.files);
         }}
       >
-        {depth > 0 ? (
-          <div className="pointer-events-none absolute bottom-0 left-3 top-0 w-px bg-[linear-gradient(180deg,transparent,color-mix(in_srgb,var(--theme-border)_80%,transparent),transparent)]" />
-        ) : null}
         <div
           className={cn(
-            "relative flex h-[32px] items-center gap-0.5 rounded-lg py-1.5 pr-2 pl-0 text-xs transition-all duration-200 hover:bg-[color:var(--theme-bg-hover)]",
+            "relative flex h-7 items-center rounded-md pr-2 text-xs transition-all duration-200 hover:bg-[color:color-mix(in_srgb,var(--theme-bg-hover)_72%,transparent)]",
             isDragTarget
               ? "z-10 scale-[1.01] border border-[color:color-mix(in_srgb,var(--theme-accent-primary)_36%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-accent-primary)_14%,var(--theme-bg-secondary))] shadow-[0_8px_24px_color-mix(in_srgb,var(--theme-accent-primary)_16%,transparent)]"
               : "",
             isActive
-              ? "bg-[color:color-mix(in_srgb,var(--theme-accent-primary)_10%,var(--theme-bg-secondary))] text-[color:var(--theme-text-primary)]"
+              ? "bg-[color:color-mix(in_srgb,var(--theme-accent-primary)_8%,var(--theme-bg-secondary))] text-[color:var(--theme-text-primary)]"
               : "text-[color:var(--theme-text-secondary)]",
           )}
-          style={{ paddingLeft: `${depth * 14}px` }}
+          style={{ paddingLeft: `${8 + depth * TREE_INDENT}px` }}
           data-sftp-drop-target="dir"
           data-sftp-drop-path={path}
         >
-          <Button
-            variant="ghost"
-            size="icon-sm"
+          <button
+            type="button"
             onClick={() => void onToggleDirectory(path)}
-            className="flex h-[18px] w-[18px] items-center justify-center rounded-md p-0 text-[color:var(--theme-text-secondary)] transition hover:bg-[color:var(--theme-bg-hover)] hover:text-[color:var(--theme-text-primary)]"
+            className="flex h-[14px] shrink-0 items-center justify-center rounded-sm border-0 bg-transparent p-0 text-[color:color-mix(in_srgb,var(--theme-text-secondary)_90%,transparent)] outline-none transition hover:text-[color:var(--theme-text-primary)]"
+            style={{ width: `${TREE_DISCLOSURE_SLOT}px` }}
           >
             {node.loading ? (
-              <LoaderCircle className="h-3 w-3 animate-spin" />
+              <LoaderCircle className="h-[9px] w-[9px] animate-spin" strokeWidth={1.6} />
             ) : hasChildren ? (
-              <ChevronRight
-                className={cn("h-3 w-3 transition-transform", isExpanded ? "rotate-90" : "")}
-              />
+              <svg
+                viewBox="0 0 10 10"
+                aria-hidden="true"
+                className={cn("h-[7px] w-[7px] transition-transform", isExpanded ? "rotate-90" : "")}
+              >
+                <path
+                  d="M3 2.25L7 5L3 7.75"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.1"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
             ) : (
-              <span className="h-3 w-3" />
+              <span className="block h-[7px] w-[7px]" />
             )}
-          </Button>
+          </button>
 
-          <Button
-            variant="ghost"
+          <button
+            type="button"
             onClick={() => void onNavigate(path)}
-            className="flex h-auto min-w-0 flex-1 items-center justify-start gap-1.5 p-0 text-left"
+            className="flex min-w-0 flex-1 items-center justify-start gap-1.5 border-0 bg-transparent p-0 text-left font-normal text-inherit outline-none"
           >
             <Folder
               className={cn(
@@ -119,8 +128,10 @@ export function RemoteFileTree({
                 isDragTarget ? "scale-110 text-[var(--theme-accent-primary)]" : "",
               )}
             />
-            <span className="truncate">{path === "/" ? "/" : node.name}</span>
-          </Button>
+            <span className="truncate text-[13px] font-normal leading-none tracking-[0.01em]">
+              {path === "/" ? "/" : node.name}
+            </span>
+          </button>
 
           {isDragTarget ? (
             <div className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-full border border-[color:color-mix(in_srgb,var(--theme-accent-primary)_28%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-accent-primary)_14%,var(--theme-bg-secondary)_86%)] px-2 py-0.5 text-[10px] font-medium text-[var(--theme-accent-primary)] shadow-[var(--app-panel-shadow)]">
@@ -128,9 +139,6 @@ export function RemoteFileTree({
             </div>
           ) : null}
 
-          {isActive ? (
-            <div className="h-1.5 w-1.5 rounded-full bg-[var(--theme-accent-primary)] shadow-[0_0_18px_var(--theme-accent-primary)]" />
-          ) : null}
         </div>
       </div>
     );

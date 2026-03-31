@@ -25,6 +25,7 @@ export const enUSConnectionDetailsMessages = {
     "capabilities": "Capabilities",
     "folderSummary": "Folder Summary",
     "connectionSummary": "Connection Summary",
+    "modifyHint": "Review runtime-facing fields, credentials and protocol capabilities before connecting.",
     "createFolder": "New Folder",
     "createConfig": "New Connection",
     "edit": "Edit Fields",
@@ -37,6 +38,15 @@ export const enUSConnectionDetailsMessages = {
     "disabled": "Disabled",
     "fullScreen": "Fullscreen",
     "windowed": "Windowed",
-    "folder": "Folder"
+    "folder": "Folder",
+    "backupTargets": "Backup Targets",
+    "targetFps": "Target FPS",
+    "tlsValidation": "TLS Validation",
+    "dynamicResize": "Dynamic Resize",
+    "printerRedirect": "Printer Redirect",
+    "autoReconnect": "Auto Reconnect",
+    "connectTimeout": "Connect Timeout",
+    "healthCheck": "Health Check",
+    "legacySecurity": "Legacy Security"
   }
 } as const;

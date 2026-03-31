@@ -9,9 +9,10 @@ use std::io::Write;
 use super::{VncRuntimePolicy, VncSessionRequest};
 use crate::services::vnc::protocol::{
     PixelFormat, TightDecoder, VNC_ENCODING_COMPRESS_LEVEL_0, VNC_ENCODING_COPY_RECT,
-    VNC_ENCODING_CORRE, VNC_ENCODING_CURSOR, VNC_ENCODING_DESKTOP_SIZE, VNC_ENCODING_HEXTILE,
-    VNC_ENCODING_LAST_RECT, VNC_ENCODING_POINTER_POS, VNC_ENCODING_QUALITY_LEVEL_0,
-    VNC_ENCODING_RAW, VNC_ENCODING_RRE, VNC_ENCODING_TIGHT, VNC_ENCODING_ZLIB, VNC_ENCODING_ZRLE,
+    VNC_ENCODING_CORRE, VNC_ENCODING_CURSOR, VNC_ENCODING_DESKTOP_SIZE,
+    VNC_ENCODING_EXTENDED_DESKTOP_SIZE, VNC_ENCODING_HEXTILE, VNC_ENCODING_LAST_RECT,
+    VNC_ENCODING_POINTER_POS, VNC_ENCODING_QUALITY_LEVEL_0, VNC_ENCODING_RAW, VNC_ENCODING_RRE,
+    VNC_ENCODING_TIGHT, VNC_ENCODING_ZLIB, VNC_ENCODING_ZRLE,
 };
 
 fn sample_request() -> VncSessionRequest {
@@ -134,6 +135,17 @@ fn requested_encodings_keep_local_cursor_runtime_compatible() {
             VNC_ENCODING_LAST_RECT,
         ]
     );
+}
+
+#[test]
+fn requested_encodings_include_extended_desktop_size_when_dynamic_resolution_is_enabled() {
+    let mut request = sample_request();
+    request.dynamic_resolution = true;
+
+    let encodings = request.requested_encodings();
+
+    assert!(encodings.contains(&VNC_ENCODING_EXTENDED_DESKTOP_SIZE));
+    assert!(encodings.contains(&VNC_ENCODING_DESKTOP_SIZE));
 }
 
 #[test]

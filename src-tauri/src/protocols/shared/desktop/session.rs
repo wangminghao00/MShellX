@@ -1,7 +1,4 @@
-use std::sync::{
-    atomic::{AtomicU64, Ordering},
-    Arc,
-};
+use std::sync::Arc;
 
 use dashmap::DashMap;
 use tokio::sync::RwLock;
@@ -10,11 +7,11 @@ use crate::errors::{AppError, Result};
 use crate::utils;
 
 use super::{
-    DesktopBandwidthMode, DesktopCapabilities, DesktopChannelState, DesktopConnectionState,
-    DesktopFailureKind, DesktopFrameRecordKindV2, DesktopPerformanceProfile,
-    DesktopRecoveryAction, DesktopRendererInfo, DesktopRouteState, DesktopSecurityMetadata,
-    DesktopSessionMetadata, DesktopSessionMetrics, DesktopSessionSnapshot, DesktopTransportStats,
-    DesktopViewerPressureState, DesktopWorkerState,
+    DesktopBandwidthMode, DesktopCapabilities, DesktopChannelState, DesktopCompanionState,
+    DesktopConnectionState, DesktopFailureKind, DesktopFrameRecordKindV2,
+    DesktopPerformanceProfile, DesktopRecoveryAction, DesktopRendererInfo, DesktopRouteState,
+    DesktopRemoteResizeMode, DesktopSecurityMetadata, DesktopSessionMetadata, DesktopSessionMetrics,
+    DesktopSessionSnapshot, DesktopTransportStats, DesktopViewerPressureState, DesktopWorkerState,
 };
 
 const VIEWER_BACKPRESSURE_DEGRADED_THRESHOLD: u32 = 8;
@@ -48,6 +45,7 @@ pub struct DesktopSession {
     pub last_failure_kind: Option<DesktopFailureKind>,
     pub action_required: Option<DesktopRecoveryAction>,
     pub clipboard_text: Option<String>,
+    pub companion: DesktopCompanionState,
     pub(crate) viewer_pressure_clear_streak: u8,
     pub(crate) last_frontend_dropped_frames: u64,
 }
@@ -61,25 +59,6 @@ pub struct DesktopSessionHandle {
 #[derive(Debug, Clone, Default)]
 pub struct DesktopSessionRegistry {
     sessions: Arc<DashMap<String, DesktopSessionHandle>>,
-}
-
-#[derive(Debug, Clone)]
-pub struct DesktopEventSequence {
-    seq: Arc<AtomicU64>,
-}
-
-impl Default for DesktopEventSequence {
-    fn default() -> Self {
-        Self {
-            seq: Arc::new(AtomicU64::new(0)),
-        }
-    }
-}
-
-impl DesktopEventSequence {
-    pub fn next(&self) -> u64 {
-        self.seq.fetch_add(1, Ordering::SeqCst) + 1
-    }
 }
 
 impl DesktopSession {
@@ -107,6 +86,7 @@ impl DesktopSession {
             last_failure_kind: self.last_failure_kind,
             action_required: self.action_required,
             clipboard_text: self.clipboard_text.clone(),
+            companion: self.companion.clone(),
         }
     }
 }
@@ -188,10 +168,21 @@ impl DesktopSessionHandle {
         guard.clipboard_text = clipboard;
     }
 
+    pub async fn update_companion(&self, companion: DesktopCompanionState) {
+        let mut guard = self.inner.write().await;
+        guard.companion = companion;
+    }
+
     pub async fn update_security(&self, security: Option<DesktopSecurityMetadata>) {
         let mut guard = self.inner.write().await;
         guard.negotiated_security = security.as_ref().map(|value| value.security_label.clone());
         guard.metadata.security = security;
+    }
+
+    pub async fn update_remote_resize_mode(&self, mode: DesktopRemoteResizeMode) {
+        let mut guard = self.inner.write().await;
+        guard.capabilities.remote_resize = !matches!(mode, DesktopRemoteResizeMode::Disabled);
+        guard.capabilities.remote_resize_mode = mode;
     }
 
     pub async fn update_failure_context(
@@ -416,9 +407,6 @@ impl DesktopSessionHandle {
         guard.surface_generation = 0;
         guard.worker_state = DesktopWorkerState::Running;
         guard.state = DesktopConnectionState::Ready;
-        guard.last_error = None;
-        guard.last_failure_kind = None;
-        guard.action_required = None;
         guard.viewer_pressure_clear_streak = 0;
         guard.last_frontend_dropped_frames = guard.transport.viewer_dropped_frames;
     }

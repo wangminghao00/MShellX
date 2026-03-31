@@ -83,7 +83,7 @@ function shouldPassDesktopKey(
     return false;
   }
   const key = event.key.toLowerCase();
-  if (key === "tab" || key.startsWith("f")) {
+  if (key === "tab" || /^f\d{1,2}$/i.test(event.key)) {
     return false;
   }
   return true;

@@ -149,6 +149,59 @@ pub(crate) async fn send_framebuffer_update_request(
     Ok(())
 }
 
+pub(crate) async fn send_set_desktop_size(
+    stream: &mut VncStream,
+    width: u16,
+    height: u16,
+) -> Result<()> {
+    let payload = encode_set_desktop_size_message(width, height);
+    stream
+        .write_all(&payload)
+        .await
+        .map_err(|error| AppError::Other(format!("Write VNC set-desktop-size payload failed: {error}")))?;
+    Ok(())
+}
+
+pub(crate) fn encode_set_desktop_size_message(width: u16, height: u16) -> Vec<u8> {
+    let mut payload = Vec::with_capacity(20);
+    payload.push(251);
+    payload.push(0);
+    payload.extend_from_slice(&width.to_be_bytes());
+    payload.extend_from_slice(&height.to_be_bytes());
+    payload.push(1);
+    payload.extend_from_slice(&[0, 0, 0]);
+    payload.extend_from_slice(&0_u32.to_be_bytes());
+    payload.extend_from_slice(&0_u16.to_be_bytes());
+    payload.extend_from_slice(&0_u16.to_be_bytes());
+    payload.extend_from_slice(&width.to_be_bytes());
+    payload.extend_from_slice(&height.to_be_bytes());
+    payload.extend_from_slice(&0_u32.to_be_bytes());
+    payload
+}
+
+#[cfg(test)]
+mod tests {
+    use super::encode_set_desktop_size_message;
+
+    #[test]
+    fn set_desktop_size_message_encodes_single_screen_layout() {
+        let encoded = encode_set_desktop_size_message(1920, 1080);
+
+        assert_eq!(encoded[0], 251);
+        assert_eq!(encoded[1], 0);
+        assert_eq!(&encoded[2..4], &1920_u16.to_be_bytes());
+        assert_eq!(&encoded[4..6], &1080_u16.to_be_bytes());
+        assert_eq!(encoded[6], 1);
+        assert_eq!(&encoded[7..10], &[0, 0, 0]);
+        assert_eq!(&encoded[10..14], &0_u32.to_be_bytes());
+        assert_eq!(&encoded[14..16], &0_u16.to_be_bytes());
+        assert_eq!(&encoded[16..18], &0_u16.to_be_bytes());
+        assert_eq!(&encoded[18..20], &1920_u16.to_be_bytes());
+        assert_eq!(&encoded[20..22], &1080_u16.to_be_bytes());
+        assert_eq!(&encoded[22..26], &0_u32.to_be_bytes());
+    }
+}
+
 pub(super) async fn send_set_pixel_format(
     stream: &mut VncStream,
     pixel_format: &PixelFormat,

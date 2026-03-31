@@ -1,9 +1,6 @@
 use crate::api::response::{ApiLocale, ApiResponse};
 use crate::errors::{AppError, Result};
 
-pub(crate) const MIN_DESKTOP_TARGET_FPS: u16 = 1;
-pub(crate) const MAX_DESKTOP_TARGET_FPS: u16 = 60;
-
 pub(crate) fn resolve_api_locale(locale: Option<String>) -> ApiLocale {
     ApiLocale::parse(locale)
 }
@@ -65,10 +62,6 @@ pub(crate) fn normalize_required_string(value: String, field: &str) -> Result<St
     let trimmed = value.trim();
     require_non_blank(trimmed, field)?;
     Ok(trimmed.to_string())
-}
-
-pub(crate) fn normalize_target_fps(target_fps: u16) -> u16 {
-    target_fps.clamp(MIN_DESKTOP_TARGET_FPS, MAX_DESKTOP_TARGET_FPS)
 }
 
 pub(crate) fn require_positive_dimension(value: u16, field: &str) -> Result<u16> {

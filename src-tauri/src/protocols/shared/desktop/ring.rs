@@ -40,6 +40,9 @@ pub enum DesktopFrameData {
         lease: Option<DesktopFrameSlotLease>,
         descriptor: DesktopFrameSlotDescriptor,
     },
+    Owned {
+        bytes: Bytes,
+    },
 }
 
 #[derive(Debug)]
@@ -74,7 +77,9 @@ impl DesktopFrameRing {
                         queued_kind,
                         DesktopFrameRecordKindV2::SurfaceReset
                             | DesktopFrameRecordKindV2::FullFrame
+                            | DesktopFrameRecordKindV2::FullFrameChunk
                             | DesktopFrameRecordKindV2::PatchBatch
+                            | DesktopFrameRecordKindV2::FrameEnd
                     )
                 });
             }
@@ -82,10 +87,15 @@ impl DesktopFrameRing {
                 self.drop_matching(|queued_kind| {
                     matches!(
                         queued_kind,
-                        DesktopFrameRecordKindV2::FullFrame | DesktopFrameRecordKindV2::PatchBatch
+                        DesktopFrameRecordKindV2::FullFrame
+                            | DesktopFrameRecordKindV2::FullFrameChunk
+                            | DesktopFrameRecordKindV2::PatchBatch
+                            | DesktopFrameRecordKindV2::FrameEnd
                     )
                 });
             }
+            DesktopFrameRecordKindV2::FrameEnd => {}
+            DesktopFrameRecordKindV2::FullFrameChunk => {}
             DesktopFrameRecordKindV2::CursorShape => {
                 self.drop_matching(|queued_kind| {
                     matches!(queued_kind, DesktopFrameRecordKindV2::CursorShape)
@@ -145,12 +155,43 @@ impl DesktopFrameRing {
     pub fn has_pending_renderable(&self) -> bool {
         self.entries.iter().any(|entry| {
             matches!(
+                    entry.descriptor.kind,
+                    DesktopFrameRecordKindV2::SurfaceReset
+                        | DesktopFrameRecordKindV2::FullFrame
+                        | DesktopFrameRecordKindV2::FullFrameChunk
+                        | DesktopFrameRecordKindV2::PatchBatch
+                        | DesktopFrameRecordKindV2::FrameEnd
+                )
+            })
+    }
+
+    pub fn has_pending_priority_renderable(&self) -> bool {
+        self.entries.iter().any(|entry| {
+            matches!(
                 entry.descriptor.kind,
                 DesktopFrameRecordKindV2::SurfaceReset
                     | DesktopFrameRecordKindV2::FullFrame
-                    | DesktopFrameRecordKindV2::PatchBatch
+                    | DesktopFrameRecordKindV2::FullFrameChunk
+                    | DesktopFrameRecordKindV2::FrameEnd
             )
         })
+    }
+
+    pub fn clear_renderables(&mut self) {
+        self.drop_matching(|queued_kind| {
+            matches!(
+                queued_kind,
+                DesktopFrameRecordKindV2::SurfaceReset
+                    | DesktopFrameRecordKindV2::FullFrame
+                    | DesktopFrameRecordKindV2::FullFrameChunk
+                    | DesktopFrameRecordKindV2::PatchBatch
+                    | DesktopFrameRecordKindV2::FrameEnd
+            )
+        });
+    }
+
+    pub fn clear_patch_batches(&mut self) {
+        self.drop_matching(|queued_kind| matches!(queued_kind, DesktopFrameRecordKindV2::PatchBatch));
     }
 
     pub fn record_drop(&mut self, count: u64) {
@@ -177,6 +218,8 @@ impl DesktopFrameRing {
             DesktopFrameRecordKindV2::CursorShape,
             DesktopFrameRecordKindV2::PatchBatch,
             DesktopFrameRecordKindV2::SurfaceReset,
+            DesktopFrameRecordKindV2::FrameEnd,
+            DesktopFrameRecordKindV2::FullFrameChunk,
             DesktopFrameRecordKindV2::FullFrame,
         ] {
             if let Some(index) = self
@@ -198,12 +241,14 @@ impl DesktopFrameData {
     pub fn len(&self) -> usize {
         match self {
             Self::Slot { descriptor, .. } => descriptor.len,
+            Self::Owned { bytes } => bytes.len(),
         }
     }
 
     pub fn slot_descriptor(&self) -> Option<DesktopFrameSlotDescriptor> {
         match self {
             Self::Slot { descriptor, .. } => Some(*descriptor),
+            Self::Owned { .. } => None,
         }
     }
 
@@ -230,15 +275,17 @@ impl DesktopFrameData {
                 let _ = pool.release(lease);
                 bytes
             }
+            Self::Owned { bytes } => Ok(bytes.clone()),
         }
     }
 }
 
 impl Drop for DesktopFrameData {
     fn drop(&mut self) {
-        let Self::Slot { pool, lease, .. } = self;
-        if let Some(lease) = lease.take() {
-            let _ = pool.release(lease);
+        if let Self::Slot { pool, lease, .. } = self {
+            if let Some(lease) = lease.take() {
+                let _ = pool.release(lease);
+            }
         }
     }
 }
@@ -380,5 +427,55 @@ mod tests {
 
         assert_eq!(ring.len(), 1);
         assert_eq!(ring.stats().dropped_frames, 1);
+    }
+
+    #[test]
+    fn patch_batches_are_not_treated_as_priority_renderables() {
+        let pool = DesktopFrameSlotPool::new(4, 16).unwrap();
+        let mut ring = DesktopFrameRing::new(8);
+        ring.push(
+            DesktopFrameRecordKindV2::PatchBatch,
+            slot_frame(&pool, &[1]),
+        );
+
+        assert!(ring.has_pending_renderable());
+        assert!(!ring.has_pending_priority_renderable());
+    }
+
+    #[test]
+    fn clear_patch_batches_preserves_priority_records_and_cursor() {
+        let pool = DesktopFrameSlotPool::new(8, 16).unwrap();
+        let mut ring = DesktopFrameRing::new(8);
+        ring.push(
+            DesktopFrameRecordKindV2::CursorShape,
+            slot_frame(&pool, &[1]),
+        );
+        ring.push(
+            DesktopFrameRecordKindV2::PatchBatch,
+            slot_frame(&pool, &[2]),
+        );
+        ring.push(
+            DesktopFrameRecordKindV2::SurfaceReset,
+            slot_frame(&pool, &[3]),
+        );
+        ring.push(
+            DesktopFrameRecordKindV2::PatchBatch,
+            slot_frame(&pool, &[4]),
+        );
+
+        ring.clear_patch_batches();
+
+        let queued_kinds = ring
+            .descriptors()
+            .into_iter()
+            .map(|entry| entry.kind)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            queued_kinds,
+            vec![
+                DesktopFrameRecordKindV2::CursorShape,
+                DesktopFrameRecordKindV2::SurfaceReset,
+            ]
+        );
     }
 }

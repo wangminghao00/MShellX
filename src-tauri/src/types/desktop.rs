@@ -145,6 +145,8 @@ pub struct DesktopSessionOpenConnectionRequest {
 #[serde(rename_all = "camelCase")]
 pub struct DesktopSessionViewerConfigDto {
     pub launch_window_mode: String,
+    pub launch_width: u16,
+    pub launch_height: u16,
     pub scaling_mode: String,
     pub scale_percent: u16,
     pub preserve_aspect_ratio: bool,
@@ -191,6 +193,72 @@ pub struct DesktopSessionDescriptorDto {
 #[serde(rename_all = "camelCase")]
 pub struct DesktopReconnectRequest {
     pub session_id: String,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopCompanionChatRequest {
+    pub session_id: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopCompanionFileSeedDto {
+    pub name: String,
+    pub size: u64,
+    pub mime_type: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopCompanionStageFilesRequest {
+    pub session_id: String,
+    pub files: Vec<DesktopCompanionFileSeedDto>,
+    pub legacy_mode: bool,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopCompanionRemoveFileRequest {
+    pub session_id: String,
+    pub file_id: String,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopCompanionToolRequest {
+    pub session_id: String,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopCompanionRecordingRequest {
+    pub session_id: String,
+    pub recording: bool,
+}
+
+#[derive(Debug, Clone)]
+pub enum DesktopSessionAction {
+    Pointer(DesktopPointerRequest),
+    Key(DesktopKeyRequest),
+    Clipboard(DesktopClipboardRequest),
+    Refresh(DesktopRefreshRequest),
+    Resize(DesktopResizeRequest),
+    Pause(DesktopDisplayPauseRequest),
+    Profile(DesktopProfileRequest),
+    TargetFps(DesktopTargetFpsRequest),
+    Bandwidth(DesktopBandwidthModeRequest),
+    ViewerMetrics(DesktopViewerStatsRequest),
+    CompanionChat(DesktopCompanionChatRequest),
+    CompanionStageFiles(DesktopCompanionStageFilesRequest),
+    CompanionRemoveFile(DesktopCompanionRemoveFileRequest),
+    CompanionScreenshot(DesktopCompanionToolRequest),
+    CompanionPrintPreview(DesktopCompanionToolRequest),
+    CompanionRecording(DesktopCompanionRecordingRequest),
+    Close {
+        session_id: String,
+    },
 }
 
 #[cfg(test)]
@@ -242,6 +310,8 @@ mod tests {
             display_name: "VNC".to_string(),
             viewer: Some(DesktopSessionViewerConfigDto {
                 launch_window_mode: "maximized".to_string(),
+                launch_width: 1440,
+                launch_height: 900,
                 scaling_mode: "custom".to_string(),
                 scale_percent: 150,
                 preserve_aspect_ratio: true,
@@ -277,6 +347,8 @@ mod tests {
 
         assert_eq!(encoded["sessionId"], json!("desktop-3"));
         assert_eq!(encoded["viewer"]["launchWindowMode"], json!("maximized"));
+        assert_eq!(encoded["viewer"]["launchWidth"], json!(1440));
+        assert_eq!(encoded["viewer"]["launchHeight"], json!(900));
         assert_eq!(encoded["viewer"]["scalePercent"], json!(150));
         assert_eq!(encoded["viewer"]["showToolbar"], json!(true));
         assert_eq!(encoded["viewer"]["viewOnly"], json!(true));

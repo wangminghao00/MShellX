@@ -8,8 +8,9 @@ use tauri::AppHandle;
 use crate::errors::{AppError, Result};
 use crate::infrastructure::desktop_realtime::DesktopRealtimeSender;
 use crate::protocols::shared::desktop::{
-    DesktopBandwidthMode, DesktopEventData, DesktopEventPublisher, DesktopPerformanceProfile,
-    DesktopProtocol, DesktopViewerControlEventV2, DesktopViewerPressureTransition,
+    DesktopBandwidthMode, DesktopPerformanceProfile, DesktopRemoteResizeMode,
+    DesktopViewerControlEventV2,
+    DesktopViewerPressureTransition,
 };
 
 use self::control_profile::apply_profile_to_vnc_request;
@@ -125,7 +126,18 @@ impl VncClient {
             .sync_frontend_viewer_metrics(queue_depth, dropped_frames, renderer_backend)
             .await;
         if matches!(transition, DesktopViewerPressureTransition::EnteredRecovery) {
-            let _ = self.push_viewer_recovery_frame(session_id).await;
+            let drag_active = self
+                .runtime
+                .get(session_id)
+                .map(|entry| entry.interaction.is_interactive_drag_active())
+                .unwrap_or(false);
+            if drag_active {
+                if let Some(state) = self.runtime.get(session_id) {
+                    state.interaction.defer_recovery_frame();
+                }
+            } else {
+                let _ = self.push_viewer_recovery_frame(session_id).await;
+            }
         }
         if self.viewers.is_attached(session_id) {
             let _ = self.push_viewer_metrics(session_id).await;
@@ -133,7 +145,7 @@ impl VncClient {
         Ok(())
     }
 
-    async fn push_viewer_recovery_frame(&self, session_id: &str) -> Result<()> {
+    pub(crate) async fn push_viewer_recovery_frame(&self, session_id: &str) -> Result<()> {
         let state = self
             .runtime
             .get(session_id)
@@ -175,6 +187,7 @@ impl VncClient {
             .runtime
             .get(session_id)
             .ok_or_else(|| AppError::SessionNotFound(session_id.to_string()))?;
+        state.interaction.note_pointer_event(buttons);
         state
             .input_tx
             .send(VncInputEvent::Pointer { x, y, buttons })
@@ -211,7 +224,7 @@ impl VncClient {
 
     pub async fn set_clipboard(
         &self,
-        app: &AppHandle,
+        _app: &AppHandle,
         session_id: &str,
         text: Option<String>,
     ) -> Result<()> {
@@ -235,24 +248,13 @@ impl VncClient {
             .map_err(|_| AppError::Other("VNC session input channel closed".to_string()))?;
         let session = self.sessions.get(session_id)?;
         session.update_clipboard(text.clone()).await;
-        let publisher = DesktopEventPublisher::new(app.clone());
-        publisher.emit(
-            session_id,
-            DesktopProtocol::Vnc,
-            "clipboard",
-            None,
-            DesktopEventData {
-                clipboard: text.clone(),
-                ..DesktopEventData::default()
-            },
-        );
         let _ = self.push_viewer_clipboard(session_id, text).await;
         Ok(())
     }
 
     pub async fn resize(
         &self,
-        app: &AppHandle,
+        _app: &AppHandle,
         session_id: &str,
         width: u16,
         height: u16,
@@ -268,39 +270,36 @@ impl VncClient {
         self.requests.insert(session_id.to_string(), request);
 
         let session = self.sessions.get(session_id)?;
-        session.update_dimensions(width, height).await;
-        let publisher = DesktopEventPublisher::new(app.clone());
-        let status_message = if dynamic_resolution {
-            format!(
-                "DynamicResolution requested a {width}x{height} viewport; MShellX applied the viewport target and refreshed the session"
+        let resize_mode = session.snapshot().await.capabilities.remote_resize_mode;
+        let status_message = if dynamic_resolution
+            && matches!(
+                resize_mode,
+                DesktopRemoteResizeMode::Protocol | DesktopRemoteResizeMode::Probing
             )
+        {
+            format!("Requested VNC server resize to {width}x{height}; waiting for remote confirmation")
         } else {
+            session.update_dimensions(width, height).await;
             format!(
                 "VNC remote framebuffer stays server-sized; viewport requested {width}x{height}"
             )
         };
-        publisher.emit(
-            session_id,
-            DesktopProtocol::Vnc,
-            "status",
-            None,
-            DesktopEventData {
-                message: Some(status_message.clone()),
-                ..DesktopEventData::default()
-            },
-        );
         let _ = self
             .push_viewer_status(session_id, Some(status_message))
             .await;
         if let Some(state) = self.runtime.get(session_id) {
-            let _ = state.input_tx.send(VncInputEvent::Refresh { full: true });
+            let _ = if dynamic_resolution {
+                state.input_tx.send(VncInputEvent::Resize { width, height })
+            } else {
+                state.input_tx.send(VncInputEvent::Refresh { full: true })
+            };
         }
         Ok(())
     }
 
     pub async fn set_fullscreen(
         &self,
-        app: &AppHandle,
+        _app: &AppHandle,
         session_id: &str,
         fullscreen: bool,
     ) -> Result<()> {
@@ -314,21 +313,6 @@ impl VncClient {
 
         let session = self.sessions.get(session_id)?;
         session.update_fullscreen(fullscreen).await;
-        let publisher = DesktopEventPublisher::new(app.clone());
-        publisher.emit(
-            session_id,
-            DesktopProtocol::Vnc,
-            "status",
-            None,
-            DesktopEventData {
-                message: Some(if fullscreen {
-                    "Desktop surface entered fullscreen mode".to_string()
-                } else {
-                    "Desktop surface exited fullscreen mode".to_string()
-                }),
-                ..DesktopEventData::default()
-            },
-        );
         let _ = self
             .push_viewer_status(
                 session_id,
@@ -342,7 +326,7 @@ impl VncClient {
         Ok(())
     }
 
-    pub async fn refresh(&self, app: &AppHandle, session_id: &str, full: bool) -> Result<()> {
+    pub async fn refresh(&self, _app: &AppHandle, session_id: &str, full: bool) -> Result<()> {
         let state = self
             .runtime
             .get(session_id)
@@ -351,21 +335,6 @@ impl VncClient {
             .input_tx
             .send(VncInputEvent::Refresh { full })
             .map_err(|_| AppError::Other("VNC session input channel closed".to_string()))?;
-        let publisher = DesktopEventPublisher::new(app.clone());
-        publisher.emit(
-            session_id,
-            DesktopProtocol::Vnc,
-            "status",
-            None,
-            DesktopEventData {
-                message: Some(if full {
-                    "Requested full VNC framebuffer refresh".to_string()
-                } else {
-                    "Requested incremental VNC framebuffer refresh".to_string()
-                }),
-                ..DesktopEventData::default()
-            },
-        );
         let _ = self
             .push_viewer_status(
                 session_id,
@@ -381,7 +350,7 @@ impl VncClient {
 
     pub async fn set_display_paused(
         &self,
-        app: &AppHandle,
+        _app: &AppHandle,
         session_id: &str,
         paused: bool,
     ) -> Result<()> {
@@ -394,22 +363,6 @@ impl VncClient {
                 .send(VncInputEvent::Pause { paused })
                 .map_err(|_| AppError::Other("VNC session input channel closed".to_string()))?;
         }
-
-        let publisher = DesktopEventPublisher::new(app.clone());
-        publisher.emit(
-            session_id,
-            DesktopProtocol::Vnc,
-            "status",
-            None,
-            DesktopEventData {
-                message: Some(if paused {
-                    "VNC display updates paused".to_string()
-                } else {
-                    "VNC display updates resumed".to_string()
-                }),
-                ..DesktopEventData::default()
-            },
-        );
         let _ = self
             .push_viewer_status(
                 session_id,
@@ -425,7 +378,7 @@ impl VncClient {
 
     pub async fn set_target_fps(
         &self,
-        app: &AppHandle,
+        _app: &AppHandle,
         session_id: &str,
         target_fps: u16,
     ) -> Result<()> {
@@ -447,18 +400,6 @@ impl VncClient {
                 .send(VncInputEvent::SetTargetFps { fps: target_fps })
                 .map_err(|_| AppError::Other("VNC session input channel closed".to_string()))?;
         }
-
-        let publisher = DesktopEventPublisher::new(app.clone());
-        publisher.emit(
-            session_id,
-            DesktopProtocol::Vnc,
-            "status",
-            None,
-            DesktopEventData {
-                message: Some(format!("VNC target FPS updated to {target_fps}")),
-                ..DesktopEventData::default()
-            },
-        );
         let _ = self
             .push_viewer_status(
                 session_id,
@@ -489,7 +430,7 @@ impl VncClient {
 
     pub async fn configure_bandwidth(
         &self,
-        app: &AppHandle,
+        _app: &AppHandle,
         session_id: &str,
         bandwidth_mode: DesktopBandwidthMode,
         bandwidth_limit_kib: u32,
@@ -523,28 +464,6 @@ impl VncClient {
                 })
                 .map_err(|_| AppError::Other("VNC session input channel closed".to_string()))?;
         }
-
-        let publisher = DesktopEventPublisher::new(app.clone());
-        publisher.emit(
-            session_id,
-            DesktopProtocol::Vnc,
-            "status",
-            None,
-            DesktopEventData {
-                message: Some(match bandwidth_mode {
-                    DesktopBandwidthMode::Unlimited => {
-                        "VNC bandwidth mode set to unlimited".to_string()
-                    }
-                    DesktopBandwidthMode::Auto => {
-                        "VNC bandwidth mode set to auto-detect".to_string()
-                    }
-                    DesktopBandwidthMode::Manual => {
-                        format!("VNC bandwidth mode set to manual ({applied_limit} KiB/s)")
-                    }
-                }),
-                ..DesktopEventData::default()
-            },
-        );
         let _ = self
             .push_viewer_status(
                 session_id,

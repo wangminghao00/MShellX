@@ -3,8 +3,6 @@
 import type { DesktopFrameRecordV2 } from "@services/api/desktop-sessions";
 
 const DESKTOP_FRAME_RECORD_VERSION = 3;
-const MAX_PENDING_RECORDS = 12;
-const FALLBACK_KEEP_RECORDS = 4;
 
 export type DesktopCursorShapeRecordV2 = Extract<
   DesktopFrameRecordV2,
@@ -61,6 +59,25 @@ export function parseDesktopFrameRecordV2(buffer: ArrayBuffer): DesktopFrameReco
   }
 
   if (kind === 3) {
+    const width = readU16(view, 22);
+    const height = readU16(view, 24);
+    const totalLength = readU32(view, 26);
+    const offset = readU32(view, 30);
+    const byteLength = readU32(view, 34);
+    return {
+      version: 3,
+      sequence,
+      surfaceGeneration,
+      kind: "full-frame-chunk",
+      width,
+      height,
+      totalLength,
+      offset,
+      rgba: new Uint8Array(buffer, 38, byteLength),
+    };
+  }
+
+  if (kind === 4) {
     const surfaceWidth = readU16(view, 22);
     const surfaceHeight = readU16(view, 24);
     const patchCount = readU16(view, 26);
@@ -102,7 +119,7 @@ export function parseDesktopFrameRecordV2(buffer: ArrayBuffer): DesktopFrameReco
     };
   }
 
-  if (kind === 4) {
+  if (kind === 5) {
     const x = readU16(view, 22);
     const y = readU16(view, 24);
     const hotspotX = readU16(view, 26);
@@ -124,6 +141,17 @@ export function parseDesktopFrameRecordV2(buffer: ArrayBuffer): DesktopFrameReco
       height,
       visible,
       rgba: new Uint8Array(buffer, 39, byteLength),
+    };
+  }
+
+  if (kind === 6) {
+    const frameKindCode = view.getUint8(22);
+    return {
+      version: 3,
+      sequence,
+      surfaceGeneration,
+      kind: "frame-end",
+      frameKind: frameKindCode === 2 ? "full-frame" : "full-frame",
     };
   }
 
@@ -524,6 +552,10 @@ export class DesktopGlRenderer {
       }
       return;
     }
+
+    if (record.kind === "full-frame-chunk" || record.kind === "frame-end") {
+      return;
+    }
   }
 
   private ensureSurface(width: number, height: number) {
@@ -572,131 +604,3 @@ export class DesktopGlRenderer {
   }
 }
 
-export class DesktopRenderCoordinator {
-  private queue: DesktopFrameRecordV2[] = [];
-  private animationFrame: number | null = null;
-  private droppedRecords = 0;
-  private cursorListener: ((cursor: DesktopCursorShapeRecordV2) => void) | null = null;
-  private lastSequence = 0;
-  private lastSurfaceGeneration = 0;
-  private awaitingRecoveryAnchor = false;
-
-  constructor(private readonly renderer: DesktopGlRenderer) {}
-
-  enqueueBytes(buffer: ArrayBuffer) {
-    const record = parseDesktopFrameRecordV2(buffer);
-    if (record.surfaceGeneration < this.lastSurfaceGeneration) {
-      this.droppedRecords += 1;
-      return;
-    }
-    if (record.surfaceGeneration > this.lastSurfaceGeneration) {
-      this.queue = this.queue.filter((queued) => queued.kind === "cursor-shape");
-      this.awaitingRecoveryAnchor = false;
-      this.lastSurfaceGeneration = record.surfaceGeneration;
-      this.lastSequence = 0;
-    }
-    const isAnchor =
-      record.kind === "surface-reset" || record.kind === "full-frame";
-    const hasGap =
-      record.kind !== "cursor-shape" &&
-      this.lastSequence > 0 &&
-      record.sequence > this.lastSequence + 1;
-    if (hasGap && !isAnchor) {
-      this.droppedRecords += 1;
-      this.awaitingRecoveryAnchor = true;
-      return;
-    }
-    if (record.kind === "cursor-shape") {
-      this.queue = this.queue.filter((queued) => queued.kind !== "cursor-shape");
-      this.queue.push(record);
-    } else {
-      if (this.awaitingRecoveryAnchor && isAnchor) {
-        this.queue = this.queue.filter((queued) => queued.kind === "cursor-shape");
-        this.awaitingRecoveryAnchor = false;
-      }
-      if (this.awaitingRecoveryAnchor && !isAnchor) {
-        this.droppedRecords += 1;
-        return;
-      }
-      this.queue.push(record);
-      this.lastSequence = Math.max(this.lastSequence, record.sequence);
-      this.trimQueue();
-    }
-    if (this.animationFrame === null) {
-      this.animationFrame = window.requestAnimationFrame(() => {
-        this.animationFrame = null;
-        this.flush();
-      });
-    }
-  }
-
-  private trimQueue() {
-    if (this.queue.length < MAX_PENDING_RECORDS) {
-      return;
-    }
-    let keepFrom = 0;
-    for (let index = this.queue.length - 1; index >= 0; index -= 1) {
-      const kind = this.queue[index]?.kind;
-      if (kind === "full-frame" || kind === "surface-reset") {
-        keepFrom = index;
-        break;
-      }
-    }
-    if (keepFrom > 0) {
-      this.droppedRecords += keepFrom;
-      this.queue = this.queue.slice(keepFrom);
-      return;
-    }
-
-    const keepCount = Math.min(FALLBACK_KEEP_RECORDS, this.queue.length);
-    this.droppedRecords += this.queue.length - keepCount;
-    this.queue = this.queue.slice(-keepCount);
-  }
-
-  private flush() {
-    const records = this.queue.splice(0, this.queue.length);
-    let hasRenderableRecord = false;
-    for (const record of records) {
-      if (record.kind === "cursor-shape") {
-        this.cursorListener?.(record);
-        continue;
-      }
-      hasRenderableRecord = true;
-      this.renderer.applyRecord(record, false);
-    }
-    if (hasRenderableRecord) {
-      this.renderer.draw();
-    }
-    if (this.queue.length > 0 && this.animationFrame === null) {
-      this.animationFrame = window.requestAnimationFrame(() => {
-        this.animationFrame = null;
-        this.flush();
-      });
-    }
-  }
-
-  setImageSmoothing(enabled: boolean) {
-    this.renderer.setImageSmoothing(enabled);
-  }
-
-  setCursorListener(listener: ((cursor: DesktopCursorShapeRecordV2) => void) | null) {
-    this.cursorListener = listener;
-  }
-
-  getStats() {
-    return {
-      droppedRecords: this.droppedRecords,
-      queuedRecords: this.queue.length,
-      surface: this.renderer.getSurfaceSize(),
-    };
-  }
-
-  destroy() {
-    if (this.animationFrame !== null) {
-      window.cancelAnimationFrame(this.animationFrame);
-      this.animationFrame = null;
-    }
-    this.queue = [];
-    this.renderer.destroy();
-  }
-}

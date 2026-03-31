@@ -2,21 +2,18 @@ use base64::Engine as _;
 use tauri::Manager;
 
 use crate::api::response::ApiResponse;
-use crate::api::tauri::support::{normalize_target_fps, ok_empty, ok_local, resolve_api_locale};
+use crate::api::tauri::support::{ok_empty, ok_local, resolve_api_locale};
 use crate::bootstrap::AppContext;
 use crate::errors::Result;
 use crate::protocols::shared::desktop::DesktopSessionSnapshot;
 use crate::services::vnc::{VncCustomCaCertificateRecord, VncTrustedFingerprintRecord};
 use crate::types::{
-    DesktopBandwidthModeRequest, DesktopClipboardRequest, DesktopDisplayPauseRequest,
-    DesktopFullscreenRequest, DesktopKeyRequest, DesktopPointerRequest, DesktopProfileRequest,
-    DesktopReconnectRequest, DesktopRefreshRequest, DesktopResizeRequest,
-    DesktopSessionDescriptorDto, DesktopSessionOpenConnectionRequest, DesktopTargetFpsRequest,
-    DesktopViewerStatsRequest, DesktopVncCustomCaImportRequest, DesktopVncFingerprintRequest,
+    DesktopReconnectRequest, DesktopSessionDescriptorDto, DesktopSessionOpenConnectionRequest,
+    DesktopVncCustomCaImportRequest, DesktopVncFingerprintRequest,
 };
 
 #[tauri::command]
-pub async fn desktop_sessions_open_connection(
+pub async fn desktop_open(
     window: tauri::WebviewWindow,
     request: DesktopSessionOpenConnectionRequest,
     locale: Option<String>,
@@ -33,179 +30,7 @@ pub async fn desktop_sessions_open_connection(
 }
 
 #[tauri::command]
-pub async fn desktop_sessions_send_pointer(
-    request: DesktopPointerRequest,
-    app_handle: tauri::AppHandle,
-    locale: Option<String>,
-    context: tauri::State<'_, AppContext>,
-) -> Result<ApiResponse<()>> {
-    ok_empty(
-        locale,
-        context
-            .desktop_sessions()
-            .send_pointer(&app_handle, request)
-            .await,
-    )
-}
-
-#[tauri::command]
-pub async fn desktop_sessions_send_key(
-    request: DesktopKeyRequest,
-    app_handle: tauri::AppHandle,
-    locale: Option<String>,
-    context: tauri::State<'_, AppContext>,
-) -> Result<ApiResponse<()>> {
-    ok_empty(
-        locale,
-        context
-            .desktop_sessions()
-            .send_key(&app_handle, request)
-            .await,
-    )
-}
-
-#[tauri::command]
-pub async fn desktop_sessions_set_clipboard(
-    request: DesktopClipboardRequest,
-    app_handle: tauri::AppHandle,
-    locale: Option<String>,
-    context: tauri::State<'_, AppContext>,
-) -> Result<ApiResponse<()>> {
-    ok_empty(
-        locale,
-        context
-            .desktop_sessions()
-            .set_clipboard(&app_handle, request)
-            .await,
-    )
-}
-
-#[tauri::command]
-pub async fn desktop_sessions_resize(
-    request: DesktopResizeRequest,
-    app_handle: tauri::AppHandle,
-    locale: Option<String>,
-    context: tauri::State<'_, AppContext>,
-) -> Result<ApiResponse<()>> {
-    ok_empty(
-        locale,
-        context
-            .desktop_sessions()
-            .resize(&app_handle, request)
-            .await,
-    )
-}
-
-#[tauri::command]
-pub async fn desktop_sessions_refresh(
-    request: DesktopRefreshRequest,
-    app_handle: tauri::AppHandle,
-    locale: Option<String>,
-    context: tauri::State<'_, AppContext>,
-) -> Result<ApiResponse<()>> {
-    ok_empty(
-        locale,
-        context
-            .desktop_sessions()
-            .refresh(&app_handle, request)
-            .await,
-    )
-}
-
-#[tauri::command]
-pub async fn desktop_sessions_set_fullscreen(
-    request: DesktopFullscreenRequest,
-    app_handle: tauri::AppHandle,
-    locale: Option<String>,
-    context: tauri::State<'_, AppContext>,
-) -> Result<ApiResponse<()>> {
-    ok_empty(
-        locale,
-        context
-            .desktop_sessions()
-            .set_fullscreen(&app_handle, request)
-            .await,
-    )
-}
-
-#[tauri::command]
-pub async fn desktop_sessions_set_display_paused(
-    request: DesktopDisplayPauseRequest,
-    app_handle: tauri::AppHandle,
-    locale: Option<String>,
-    context: tauri::State<'_, AppContext>,
-) -> Result<ApiResponse<()>> {
-    ok_empty(
-        locale,
-        context
-            .desktop_sessions()
-            .set_display_paused(&app_handle, request)
-            .await,
-    )
-}
-
-#[tauri::command]
-pub async fn desktop_sessions_set_profile(
-    request: DesktopProfileRequest,
-    locale: Option<String>,
-    context: tauri::State<'_, AppContext>,
-) -> Result<ApiResponse<()>> {
-    ok_empty(
-        locale,
-        context.desktop_sessions().set_profile(request).await,
-    )
-}
-
-#[tauri::command]
-pub async fn desktop_sessions_set_target_fps(
-    mut request: DesktopTargetFpsRequest,
-    app_handle: tauri::AppHandle,
-    locale: Option<String>,
-    context: tauri::State<'_, AppContext>,
-) -> Result<ApiResponse<()>> {
-    request.target_fps = normalize_target_fps(request.target_fps);
-    ok_empty(
-        locale,
-        context
-            .desktop_sessions()
-            .set_target_fps(&app_handle, request)
-            .await,
-    )
-}
-
-#[tauri::command]
-pub async fn desktop_sessions_configure_bandwidth(
-    request: DesktopBandwidthModeRequest,
-    app_handle: tauri::AppHandle,
-    locale: Option<String>,
-    context: tauri::State<'_, AppContext>,
-) -> Result<ApiResponse<()>> {
-    ok_empty(
-        locale,
-        context
-            .desktop_sessions()
-            .configure_bandwidth(&app_handle, request)
-            .await,
-    )
-}
-
-#[tauri::command]
-pub async fn desktop_sessions_report_viewer_stats(
-    request: DesktopViewerStatsRequest,
-    locale: Option<String>,
-    context: tauri::State<'_, AppContext>,
-) -> Result<ApiResponse<()>> {
-    ok_empty(
-        locale,
-        context
-            .desktop_sessions()
-            .report_viewer_stats(request)
-            .await,
-    )
-}
-
-#[tauri::command]
-pub async fn desktop_sessions_snapshot(
+pub async fn desktop_snapshot(
     session_id: String,
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
@@ -217,7 +42,7 @@ pub async fn desktop_sessions_snapshot(
 }
 
 #[tauri::command]
-pub async fn desktop_sessions_reconnect(
+pub async fn desktop_reconnect(
     request: DesktopReconnectRequest,
     app_handle: tauri::AppHandle,
     locale: Option<String>,
@@ -233,7 +58,7 @@ pub async fn desktop_sessions_reconnect(
 }
 
 #[tauri::command]
-pub async fn desktop_sessions_close(
+pub async fn desktop_close(
     session_id: String,
     app_handle: tauri::AppHandle,
     locale: Option<String>,
@@ -249,7 +74,7 @@ pub async fn desktop_sessions_close(
 }
 
 #[tauri::command]
-pub async fn desktop_sessions_trust_vnc_fingerprint(
+pub async fn desktop_trust_approve(
     session_id: String,
     app_handle: tauri::AppHandle,
     locale: Option<String>,
@@ -265,7 +90,7 @@ pub async fn desktop_sessions_trust_vnc_fingerprint(
 }
 
 #[tauri::command]
-pub async fn desktop_sessions_list_vnc_fingerprints(
+pub async fn desktop_trust_list(
     session_id: String,
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
@@ -280,7 +105,7 @@ pub async fn desktop_sessions_list_vnc_fingerprints(
 }
 
 #[tauri::command]
-pub async fn desktop_sessions_revoke_vnc_fingerprint(
+pub async fn desktop_trust_revoke(
     request: DesktopVncFingerprintRequest,
     app_handle: tauri::AppHandle,
     locale: Option<String>,
@@ -296,7 +121,7 @@ pub async fn desktop_sessions_revoke_vnc_fingerprint(
 }
 
 #[tauri::command]
-pub async fn desktop_sessions_import_vnc_custom_ca(
+pub async fn desktop_ca_import(
     request: DesktopVncCustomCaImportRequest,
     app_handle: tauri::AppHandle,
     locale: Option<String>,
@@ -315,7 +140,7 @@ pub async fn desktop_sessions_import_vnc_custom_ca(
 }
 
 #[tauri::command]
-pub async fn desktop_sessions_list_vnc_custom_cas(
+pub async fn desktop_ca_list(
     session_id: String,
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
@@ -330,7 +155,7 @@ pub async fn desktop_sessions_list_vnc_custom_cas(
 }
 
 #[tauri::command]
-pub async fn desktop_sessions_revoke_vnc_custom_ca(
+pub async fn desktop_ca_revoke(
     request: DesktopVncFingerprintRequest,
     app_handle: tauri::AppHandle,
     locale: Option<String>,

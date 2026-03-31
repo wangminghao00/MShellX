@@ -7,7 +7,7 @@ import {
 } from "@services/desktop/desktop-gl-renderer";
 import type { DesktopFrameRecordV2 } from "@services/api/desktop-sessions";
 
-const MAX_PENDING_RECORDS = 16;
+const MAX_PENDING_RECORDS = 48;
 const CANVAS_2D_CONTEXT_OPTIONS: CanvasRenderingContext2DSettings = {
   alpha: false,
   desynchronized: true,
@@ -233,6 +233,10 @@ export class VncStandaloneRenderer {
       }
       return;
     }
+
+    if (record.kind === "full-frame-chunk" || record.kind === "frame-end") {
+      return;
+    }
   }
 
   draw() {
@@ -285,6 +289,15 @@ export class VncStandaloneRenderCoordinator {
   private recoveryNoticeEmitted = false;
   private lastSequence = 0;
   private lastSurfaceGeneration = 0;
+  private assemblingFullFrame:
+    | {
+        width: number;
+        height: number;
+        totalLength: number;
+        buffer: Uint8Array;
+        written: number;
+      }
+    | null = null;
 
   constructor(
     private readonly renderer: VncStandaloneRenderer,
@@ -301,16 +314,76 @@ export class VncStandaloneRenderCoordinator {
       this.queue = this.queue.filter((queued) => queued.kind === "cursor-shape");
       this.lastSurfaceGeneration = record.surfaceGeneration;
       this.lastSequence = 0;
+      this.assemblingFullFrame = null;
     }
 
-    const isRecoveryAnchor = record.kind === "full-frame";
-    const hasPendingRenderableRecord = this.queue.some(
-      (queued) => queued.kind !== "cursor-shape",
+    const pendingChunkSequence = this.queue.some(
+      (queued) =>
+        queued.kind === "full-frame-chunk" || queued.kind === "frame-end",
     );
+    const hasQueuedPatchBatch = this.queue.some(
+      (queued) => queued.kind === "patch-batch",
+    );
+    const hasQueuedPriorityRenderable = this.queue.some((queued) =>
+      queued.kind === "surface-reset" ||
+      queued.kind === "full-frame" ||
+      queued.kind === "full-frame-chunk" ||
+      queued.kind === "frame-end",
+    );
+    const isRecoveryAnchor =
+      record.kind === "full-frame" ||
+      record.kind === "full-frame-chunk" ||
+      record.kind === "frame-end";
+    const hasPendingRenderableRecord = this.queue.some((queued) => {
+      if (queued.kind === "cursor-shape") {
+        return false;
+      }
+      if (
+        queued.kind === "full-frame-chunk" ||
+        queued.kind === "frame-end"
+      ) {
+        return !pendingChunkSequence;
+      }
+      return true;
+    });
     const hasGap =
       record.kind !== "cursor-shape" &&
       this.lastSequence > 0 &&
       record.sequence > this.lastSequence + 1;
+
+    if (record.kind === "full-frame-chunk") {
+      if (!pendingChunkSequence) {
+        this.queue = this.queue.filter((queued) => queued.kind === "cursor-shape");
+      }
+      this.queue.push(record);
+      this.lastSequence = Math.max(this.lastSequence, record.sequence);
+      this.trimQueue();
+      this.scheduleFlush();
+      return;
+    }
+
+    if (record.kind === "frame-end") {
+      if (!pendingChunkSequence && !this.awaitingRecoveryAnchor) {
+        this.droppedRecords += 1;
+        return;
+      }
+      this.queue.push(record);
+      this.lastSequence = Math.max(this.lastSequence, record.sequence);
+      this.scheduleFlush();
+      return;
+    }
+
+    if (
+      record.kind === "patch-batch" &&
+      !pendingChunkSequence &&
+      !hasQueuedPriorityRenderable &&
+      hasQueuedPatchBatch
+    ) {
+      this.replaceQueuedPatchBatches(record);
+      this.lastSequence = Math.max(this.lastSequence, record.sequence);
+      this.scheduleFlush();
+      return;
+    }
 
     if (record.kind !== "cursor-shape" && hasPendingRenderableRecord) {
       this.dropQueuedRenderableRecords();
@@ -352,12 +425,7 @@ export class VncStandaloneRenderCoordinator {
       this.trimQueue();
     }
 
-    if (this.animationFrame === null) {
-      this.animationFrame = window.requestAnimationFrame(() => {
-        this.animationFrame = null;
-        this.flush();
-      });
-    }
+    this.scheduleFlush();
   }
 
   setCursorListener(listener: ((cursor: DesktopCursorShapeRecordV2) => void) | null) {
@@ -382,6 +450,7 @@ export class VncStandaloneRenderCoordinator {
       this.animationFrame = null;
     }
     this.queue = [];
+    this.assemblingFullFrame = null;
     this.renderer.destroy();
   }
 
@@ -406,10 +475,15 @@ export class VncStandaloneRenderCoordinator {
 
     const renderRecords = this.queue.filter((record) => record.kind !== "cursor-shape");
     if (renderRecords.every((record) => record.kind === "patch-batch")) {
-      this.droppedRecords += renderRecords.length;
-      this.queue = this.queue.filter((record) => record.kind === "cursor-shape");
-      this.awaitingRecoveryAnchor = true;
-      this.emitRecoveryNotice();
+      const latestPatch = renderRecords[renderRecords.length - 1] ?? null;
+      const keep: DesktopFrameRecordV2[] = this.queue.filter(
+        (record) => record.kind === "cursor-shape",
+      );
+      if (latestPatch) {
+        keep.push(latestPatch);
+      }
+      this.droppedRecords += this.queue.length - keep.length;
+      this.queue = keep;
       return;
     }
   }
@@ -422,6 +496,22 @@ export class VncStandaloneRenderCoordinator {
         this.cursorListener?.(record);
         continue;
       }
+      if (record.kind === "full-frame-chunk") {
+        this.acceptFullFrameChunk(record);
+        continue;
+      }
+      if (record.kind === "frame-end") {
+        if (this.commitAssembledFullFrame()) {
+          hasRenderableRecord = true;
+          this.awaitingRecoveryAnchor = false;
+          this.recoveryNoticeEmitted = false;
+        } else {
+          this.droppedRecords += 1;
+          this.awaitingRecoveryAnchor = true;
+          this.emitRecoveryNotice();
+        }
+        continue;
+      }
       hasRenderableRecord = true;
       this.renderer.applyRecord(record, false);
     }
@@ -430,11 +520,18 @@ export class VncStandaloneRenderCoordinator {
     }
 
     if (this.queue.length > 0 && this.animationFrame === null) {
-      this.animationFrame = window.requestAnimationFrame(() => {
-        this.animationFrame = null;
-        this.flush();
-      });
+      this.scheduleFlush();
     }
+  }
+
+  private scheduleFlush() {
+    if (this.animationFrame !== null) {
+      return;
+    }
+    this.animationFrame = window.requestAnimationFrame(() => {
+      this.animationFrame = null;
+      this.flush();
+    });
   }
 
   private dropQueuedRenderableRecords() {
@@ -443,11 +540,65 @@ export class VncStandaloneRenderCoordinator {
     this.droppedRecords += before - this.queue.length;
   }
 
+  private replaceQueuedPatchBatches(record: Extract<DesktopFrameRecordV2, { kind: "patch-batch" }>) {
+    const before = this.queue.length;
+    this.queue = this.queue.filter((queued) => queued.kind !== "patch-batch");
+    this.droppedRecords += before - this.queue.length;
+    this.queue.push(record);
+  }
+
   private emitRecoveryNotice() {
     if (this.recoveryNoticeEmitted) {
       return;
     }
     this.recoveryNoticeEmitted = true;
     this.onRecoveryNeeded?.();
+  }
+
+  private acceptFullFrameChunk(
+    record: Extract<DesktopFrameRecordV2, { kind: "full-frame-chunk" }>,
+  ) {
+    const nextAssembly =
+      this.assemblingFullFrame &&
+      this.assemblingFullFrame.width === record.width &&
+      this.assemblingFullFrame.height === record.height &&
+      this.assemblingFullFrame.totalLength === record.totalLength
+        ? this.assemblingFullFrame
+        : {
+            width: record.width,
+            height: record.height,
+            totalLength: record.totalLength,
+            buffer: new Uint8Array(record.totalLength),
+            written: 0,
+          };
+    const end = record.offset + record.rgba.byteLength;
+    if (end > nextAssembly.totalLength) {
+      this.assemblingFullFrame = null;
+      return;
+    }
+    nextAssembly.buffer.set(record.rgba, record.offset);
+    nextAssembly.written = Math.max(nextAssembly.written, end);
+    this.assemblingFullFrame = nextAssembly;
+  }
+
+  private commitAssembledFullFrame() {
+    const assembly = this.assemblingFullFrame;
+    this.assemblingFullFrame = null;
+    if (!assembly || assembly.written < assembly.totalLength) {
+      return false;
+    }
+    this.renderer.applyRecord(
+      {
+        version: 3,
+        sequence: 0,
+        surfaceGeneration: this.lastSurfaceGeneration,
+        kind: "full-frame",
+        width: assembly.width,
+        height: assembly.height,
+        rgba: assembly.buffer,
+      },
+      false,
+    );
+    return true;
   }
 }

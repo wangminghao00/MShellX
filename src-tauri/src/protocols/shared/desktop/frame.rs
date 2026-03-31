@@ -8,8 +8,10 @@ const DESKTOP_FRAME_HEADER_LEN: usize = 22;
 pub enum DesktopFrameRecordKindV2 {
     SurfaceReset,
     FullFrame,
+    FullFrameChunk,
     PatchBatch,
     CursorShape,
+    FrameEnd,
 }
 
 #[derive(Debug, Clone)]
@@ -41,6 +43,13 @@ pub enum DesktopFrameRecordRef<'a> {
         height: u16,
         rgba: &'a [u8],
     },
+    FullFrameChunk {
+        width: u16,
+        height: u16,
+        total_len: u32,
+        offset: u32,
+        rgba: &'a [u8],
+    },
     PatchBatch {
         surface_width: u16,
         surface_height: u16,
@@ -56,6 +65,9 @@ pub enum DesktopFrameRecordRef<'a> {
         visible: bool,
         rgba: &'a [u8],
     },
+    FrameEnd {
+        frame_kind: DesktopFrameRecordKindV2,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -67,6 +79,13 @@ pub enum DesktopFrameRecordV2 {
     FullFrame {
         width: u16,
         height: u16,
+        rgba: Vec<u8>,
+    },
+    FullFrameChunk {
+        width: u16,
+        height: u16,
+        total_len: u32,
+        offset: u32,
         rgba: Vec<u8>,
     },
     PatchBatch {
@@ -84,6 +103,9 @@ pub enum DesktopFrameRecordV2 {
         visible: bool,
         rgba: Vec<u8>,
     },
+    FrameEnd {
+        frame_kind: DesktopFrameRecordKindV2,
+    },
 }
 
 impl DesktopFrameRecordV2 {
@@ -92,8 +114,10 @@ impl DesktopFrameRecordV2 {
         match self {
             Self::SurfaceReset { .. } => DesktopFrameRecordKindV2::SurfaceReset,
             Self::FullFrame { .. } => DesktopFrameRecordKindV2::FullFrame,
+            Self::FullFrameChunk { .. } => DesktopFrameRecordKindV2::FullFrameChunk,
             Self::PatchBatch { .. } => DesktopFrameRecordKindV2::PatchBatch,
             Self::CursorShape { .. } => DesktopFrameRecordKindV2::CursorShape,
+            Self::FrameEnd { .. } => DesktopFrameRecordKindV2::FrameEnd,
         }
     }
 
@@ -102,6 +126,7 @@ impl DesktopFrameRecordV2 {
         match self {
             Self::SurfaceReset { .. } => DESKTOP_FRAME_HEADER_LEN + 4,
             Self::FullFrame { rgba, .. } => DESKTOP_FRAME_HEADER_LEN + 8 + rgba.len(),
+            Self::FullFrameChunk { rgba, .. } => DESKTOP_FRAME_HEADER_LEN + 16 + rgba.len(),
             Self::PatchBatch { patches, .. } => {
                 DESKTOP_FRAME_HEADER_LEN
                     + 6
@@ -111,6 +136,7 @@ impl DesktopFrameRecordV2 {
                         .sum::<usize>()
             }
             Self::CursorShape { rgba, .. } => DESKTOP_FRAME_HEADER_LEN + 17 + rgba.len(),
+            Self::FrameEnd { .. } => DESKTOP_FRAME_HEADER_LEN + 1,
         }
     }
 
@@ -148,6 +174,21 @@ impl DesktopFrameRecordV2 {
             } => {
                 offset = write_u16(bytes, offset, *width);
                 offset = write_u16(bytes, offset, *height);
+                offset = write_u32(bytes, offset, rgba.len() as u32);
+                bytes[offset..offset + rgba.len()].copy_from_slice(rgba);
+                offset += rgba.len();
+            }
+            Self::FullFrameChunk {
+                width,
+                height,
+                total_len,
+                offset: chunk_offset,
+                rgba,
+            } => {
+                offset = write_u16(bytes, offset, *width);
+                offset = write_u16(bytes, offset, *height);
+                offset = write_u32(bytes, offset, *total_len);
+                offset = write_u32(bytes, offset, *chunk_offset);
                 offset = write_u32(bytes, offset, rgba.len() as u32);
                 bytes[offset..offset + rgba.len()].copy_from_slice(rgba);
                 offset += rgba.len();
@@ -192,6 +233,10 @@ impl DesktopFrameRecordV2 {
                 bytes[offset..offset + rgba.len()].copy_from_slice(rgba);
                 offset += rgba.len();
             }
+            Self::FrameEnd { frame_kind } => {
+                bytes[offset] = frame_kind.kind_code();
+                offset += 1;
+            }
         }
 
         offset
@@ -209,8 +254,10 @@ impl DesktopFrameRecordV2 {
         match self {
             Self::SurfaceReset { .. } => 1,
             Self::FullFrame { .. } => 2,
-            Self::PatchBatch { .. } => 3,
-            Self::CursorShape { .. } => 4,
+            Self::FullFrameChunk { .. } => 3,
+            Self::PatchBatch { .. } => 4,
+            Self::CursorShape { .. } => 5,
+            Self::FrameEnd { .. } => 6,
         }
     }
 
@@ -218,6 +265,7 @@ impl DesktopFrameRecordV2 {
         match self {
             Self::SurfaceReset { .. } => 4,
             Self::FullFrame { rgba, .. } => 8 + rgba.len(),
+            Self::FullFrameChunk { rgba, .. } => 16 + rgba.len(),
             Self::PatchBatch { patches, .. } => {
                 6 + patches
                     .iter()
@@ -225,6 +273,7 @@ impl DesktopFrameRecordV2 {
                     .sum::<usize>()
             }
             Self::CursorShape { rgba, .. } => 17 + rgba.len(),
+            Self::FrameEnd { .. } => 1,
         }
     }
 }
@@ -248,8 +297,10 @@ impl<'a> DesktopFrameRecordRef<'a> {
         match self {
             Self::SurfaceReset { .. } => DesktopFrameRecordKindV2::SurfaceReset,
             Self::FullFrame { .. } => DesktopFrameRecordKindV2::FullFrame,
+            Self::FullFrameChunk { .. } => DesktopFrameRecordKindV2::FullFrameChunk,
             Self::PatchBatch { .. } => DesktopFrameRecordKindV2::PatchBatch,
             Self::CursorShape { .. } => DesktopFrameRecordKindV2::CursorShape,
+            Self::FrameEnd { .. } => DesktopFrameRecordKindV2::FrameEnd,
         }
     }
 
@@ -258,6 +309,7 @@ impl<'a> DesktopFrameRecordRef<'a> {
         match self {
             Self::SurfaceReset { .. } => DESKTOP_FRAME_HEADER_LEN + 4,
             Self::FullFrame { rgba, .. } => DESKTOP_FRAME_HEADER_LEN + 8 + rgba.len(),
+            Self::FullFrameChunk { rgba, .. } => DESKTOP_FRAME_HEADER_LEN + 16 + rgba.len(),
             Self::PatchBatch { patches, .. } => {
                 DESKTOP_FRAME_HEADER_LEN
                     + 6
@@ -267,6 +319,7 @@ impl<'a> DesktopFrameRecordRef<'a> {
                         .sum::<usize>()
             }
             Self::CursorShape { rgba, .. } => DESKTOP_FRAME_HEADER_LEN + 17 + rgba.len(),
+            Self::FrameEnd { .. } => DESKTOP_FRAME_HEADER_LEN + 1,
         }
     }
 
@@ -299,6 +352,21 @@ impl<'a> DesktopFrameRecordRef<'a> {
             } => {
                 offset = write_u16(bytes, offset, *width);
                 offset = write_u16(bytes, offset, *height);
+                offset = write_u32(bytes, offset, rgba.len() as u32);
+                bytes[offset..offset + rgba.len()].copy_from_slice(rgba);
+                offset += rgba.len();
+            }
+            Self::FullFrameChunk {
+                width,
+                height,
+                total_len,
+                offset: chunk_offset,
+                rgba,
+            } => {
+                offset = write_u16(bytes, offset, *width);
+                offset = write_u16(bytes, offset, *height);
+                offset = write_u32(bytes, offset, *total_len);
+                offset = write_u32(bytes, offset, *chunk_offset);
                 offset = write_u32(bytes, offset, rgba.len() as u32);
                 bytes[offset..offset + rgba.len()].copy_from_slice(rgba);
                 offset += rgba.len();
@@ -343,6 +411,10 @@ impl<'a> DesktopFrameRecordRef<'a> {
                 bytes[offset..offset + rgba.len()].copy_from_slice(rgba);
                 offset += rgba.len();
             }
+            Self::FrameEnd { frame_kind } => {
+                bytes[offset] = frame_kind.kind_code();
+                offset += 1;
+            }
         }
 
         offset
@@ -352,8 +424,10 @@ impl<'a> DesktopFrameRecordRef<'a> {
         match self {
             Self::SurfaceReset { .. } => 1,
             Self::FullFrame { .. } => 2,
-            Self::PatchBatch { .. } => 3,
-            Self::CursorShape { .. } => 4,
+            Self::FullFrameChunk { .. } => 3,
+            Self::PatchBatch { .. } => 4,
+            Self::CursorShape { .. } => 5,
+            Self::FrameEnd { .. } => 6,
         }
     }
 
@@ -361,6 +435,7 @@ impl<'a> DesktopFrameRecordRef<'a> {
         match self {
             Self::SurfaceReset { .. } => 4,
             Self::FullFrame { rgba, .. } => 8 + rgba.len(),
+            Self::FullFrameChunk { rgba, .. } => 16 + rgba.len(),
             Self::PatchBatch { patches, .. } => {
                 6 + patches
                     .iter()
@@ -368,6 +443,21 @@ impl<'a> DesktopFrameRecordRef<'a> {
                     .sum::<usize>()
             }
             Self::CursorShape { rgba, .. } => 17 + rgba.len(),
+            Self::FrameEnd { .. } => 1,
+        }
+    }
+}
+
+impl DesktopFrameRecordKindV2 {
+    #[must_use]
+    pub fn kind_code(self) -> u8 {
+        match self {
+            Self::SurfaceReset => 1,
+            Self::FullFrame => 2,
+            Self::FullFrameChunk => 3,
+            Self::PatchBatch => 4,
+            Self::CursorShape => 5,
+            Self::FrameEnd => 6,
         }
     }
 }
@@ -439,7 +529,7 @@ mod tests {
         assert_eq!(encoded[0], DESKTOP_FRAME_RECORD_VERSION);
         assert_eq!(u64::from_le_bytes(encoded[1..9].try_into().unwrap()), 2);
         assert_eq!(u64::from_le_bytes(encoded[9..17].try_into().unwrap()), 9);
-        assert_eq!(encoded[17], 3);
+        assert_eq!(encoded[17], 4);
         assert_eq!(u16::from_le_bytes(encoded[22..24].try_into().unwrap()), 4);
         assert_eq!(u16::from_le_bytes(encoded[24..26].try_into().unwrap()), 3);
         assert_eq!(u16::from_le_bytes(encoded[26..28].try_into().unwrap()), 1);
@@ -464,7 +554,7 @@ mod tests {
         assert_eq!(encoded[0], DESKTOP_FRAME_RECORD_VERSION);
         assert_eq!(u64::from_le_bytes(encoded[1..9].try_into().unwrap()), 5);
         assert_eq!(u64::from_le_bytes(encoded[9..17].try_into().unwrap()), 11);
-        assert_eq!(encoded[17], 4);
+        assert_eq!(encoded[17], 5);
         assert_eq!(u16::from_le_bytes(encoded[22..24].try_into().unwrap()), 12);
         assert_eq!(u16::from_le_bytes(encoded[24..26].try_into().unwrap()), 34);
         assert_eq!(u16::from_le_bytes(encoded[30..32].try_into().unwrap()), 3);

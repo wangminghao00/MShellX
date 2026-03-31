@@ -236,6 +236,28 @@ fn encode_plain_auth_credentials_prefixes_lengths() {
 }
 
 #[test]
+fn extended_desktop_size_payload_parser_accepts_complete_single_screen_payload() {
+    let payload = [
+        0, 0, 0, 1, // id
+        0, 0, // x
+        0, 0, // y
+        0x07, 0x80, // width 1920
+        0x04, 0x38, // height 1080
+        0, 0, 0, 0, // flags
+    ];
+
+    parse_extended_desktop_size_payload(1, &payload).expect("payload should parse");
+}
+
+#[test]
+fn extended_desktop_size_payload_parser_rejects_truncated_payload() {
+    let error = parse_extended_desktop_size_payload(1, &[0; 12])
+        .expect_err("truncated payload should fail");
+
+    assert!(error.to_string().contains("Invalid VNC extended desktop payload"));
+}
+
+#[test]
 fn key_to_keysym_maps_named_and_ascii_keys() {
     assert_eq!(key_to_keysym("Enter"), 0xFF0D);
     assert_eq!(key_to_keysym("A"), u32::from(b'A'));

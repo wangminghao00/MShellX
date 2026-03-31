@@ -78,6 +78,14 @@
     "section": "security",
     "launch": true
   },
+  "DesktopSize": {
+    "type": "enum",
+    "default": "1440x864",
+    "group": "display",
+    "section": "general",
+    "launch": true,
+    "enumValues": ["1280x768", "1440x864", "1600x960", "1920x1152"]
+  },
   "DynamicResolution": {
     "type": "boolean",
     "default": false,

@@ -1,7 +1,9 @@
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::api::tauri::port_forwards::{PortForwardStartRequest, PortForwardStopRequest};
+use crate::api::tauri::port_forwards::{
+    PortForwardReplaceRequest, PortForwardStartRequest, PortForwardStopRequest,
+};
 use crate::api::tauri::support::{ensure_non_blank, normalize_required_string};
 use crate::bootstrap::DaemonContext;
 use crate::core::runtime_session::PortForwardRequest;
@@ -21,6 +23,14 @@ struct RemoteExecArgs {
 struct SessionPathArgs {
     session_id: String,
     path: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SessionFileWriteArgs {
+    session_id: String,
+    path: String,
+    content: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -137,6 +147,19 @@ pub(super) async fn handle_remote(
                 .await?;
             Ok(Value::Null)
         }),
+        "remote_fs_create_file" => Some({
+            let args: SessionPathArgs =
+                serde_json::from_value(payload.clone()).map_err(|error| {
+                    AppError::Other(format!("Decode remote_fs_create_file args failed: {error}"))
+                })?;
+            let session_id = normalize_required_string(args.session_id, "session_id")?;
+            ensure_non_blank(&args.path, "path")?;
+            context
+                .remote_fs()
+                .create_file(&session_id, &args.path)
+                .await?;
+            Ok(Value::Null)
+        }),
         "remote_fs_delete" => Some({
             let args: SessionDeleteArgs =
                 serde_json::from_value(payload.clone()).map_err(|error| {
@@ -161,6 +184,28 @@ pub(super) async fn handle_remote(
             context
                 .remote_fs()
                 .rename(&session_id, &args.old_path, &args.new_path)
+                .await?;
+            Ok(Value::Null)
+        }),
+        "remote_fs_read_file" => Some({
+            let args: SessionPathArgs =
+                serde_json::from_value(payload.clone()).map_err(|error| {
+                    AppError::Other(format!("Decode remote_fs_read_file args failed: {error}"))
+                })?;
+            let session_id = normalize_required_string(args.session_id, "session_id")?;
+            ensure_non_blank(&args.path, "path")?;
+            to_value(context.remote_fs().read_file(&session_id, &args.path).await?)
+        }),
+        "remote_fs_write_file" => Some({
+            let args: SessionFileWriteArgs =
+                serde_json::from_value(payload.clone()).map_err(|error| {
+                    AppError::Other(format!("Decode remote_fs_write_file args failed: {error}"))
+                })?;
+            let session_id = normalize_required_string(args.session_id, "session_id")?;
+            ensure_non_blank(&args.path, "path")?;
+            context
+                .remote_fs()
+                .write_file(&session_id, &args.path, &args.content)
                 .await?;
             Ok(Value::Null)
         }),
@@ -310,6 +355,27 @@ pub(super) async fn handle_remote(
                 .stop(&session_id, &forward_id)
                 .await?;
             Ok(Value::Null)
+        }),
+        "port_forwards_replace" => Some({
+            let request: PortForwardReplaceRequest = request(payload)?;
+            let session_id = normalize_required_string(request.session_id, "session_id")?;
+            let forward_id = normalize_required_string(request.forward_id, "forward_id")?;
+            to_value(
+                context
+                    .port_forwards()
+                    .replace(
+                        &session_id,
+                        &forward_id,
+                        request.direction,
+                        PortForwardRequest {
+                            local_host: request.local_host,
+                            local_port: request.local_port,
+                            remote_host: request.remote_host,
+                            remote_port: request.remote_port,
+                        },
+                    )
+                    .await?,
+            )
         }),
         "port_forwards_list" => Some({
             let session_id =

@@ -25,6 +25,7 @@ export const zhCNConnectionDetailsMessages = {
     "capabilities": "功能",
     "folderSummary": "文件夹摘要",
     "connectionSummary": "连接摘要",
+    "modifyHint": "连接前请先核对运行时字段、凭据和协议能力。",
     "createFolder": "新建文件夹",
     "createConfig": "新建连接",
     "edit": "编辑字段",
@@ -37,6 +38,15 @@ export const zhCNConnectionDetailsMessages = {
     "disabled": "禁用",
     "fullScreen": "全屏",
     "windowed": "窗口",
-    "folder": "文件夹"
+    "folder": "文件夹",
+    "backupTargets": "备份目标",
+    "targetFps": "目标 FPS",
+    "tlsValidation": "TLS 校验",
+    "dynamicResize": "动态分辨率",
+    "printerRedirect": "打印机重定向",
+    "autoReconnect": "自动重连",
+    "connectTimeout": "连接超时",
+    "healthCheck": "健康检查",
+    "legacySecurity": "旧版安全"
   }
 } as const;

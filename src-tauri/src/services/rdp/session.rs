@@ -5,10 +5,10 @@ use crate::errors::{AppError, Result};
 use crate::host::supports_rdp_cred_ssp;
 use crate::protocols::shared::desktop::{
     DesktopBandwidthMode, DesktopCapabilities, DesktopChannelState, DesktopConnectionRequest,
-    DesktopConnectionState, DesktopEventData, DesktopEventPublisher, DesktopProtocol,
-    DesktopRendererInfo, DesktopSecurityMetadata, DesktopSession, DesktopSessionHandle,
-    DesktopSessionMetadata, DesktopSessionMetrics, DesktopSessionSnapshot, DesktopTransportStats,
-    DesktopWorkerRuntimeKind, DesktopWorkerState, RdpConnectOptions,
+    DesktopConnectionState, DesktopProtocol, DesktopRemoteResizeMode, DesktopRendererInfo,
+    DesktopSecurityMetadata, DesktopSession, DesktopSessionHandle, DesktopSessionMetadata,
+    DesktopSessionMetrics, DesktopSessionSnapshot, DesktopTransportStats, DesktopWorkerRuntimeKind,
+    DesktopWorkerState, RdpConnectOptions,
 };
 use crate::utils;
 
@@ -128,6 +128,7 @@ impl RdpClient {
             last_failure_kind: None,
             action_required: None,
             clipboard_text: None,
+            companion: crate::protocols::shared::desktop::DesktopCompanionState::default(),
             viewer_pressure_clear_streak: 0,
             last_frontend_dropped_frames: 0,
         });
@@ -167,7 +168,7 @@ impl RdpClient {
         self.run_probe(app, session_id, session, request).await
     }
 
-    pub async fn close_session(&self, app: &AppHandle, session_id: &str) -> Result<()> {
+    pub async fn close_session(&self, _app: &AppHandle, session_id: &str) -> Result<()> {
         if let Some((_, state)) = self.runtime.remove(session_id) {
             let _ = state.input_tx.send(RdpInputEvent::Close);
             let _ = state
@@ -179,17 +180,6 @@ impl RdpClient {
                 .update_state(DesktopConnectionState::Disconnected, None)
                 .await;
             session.update_viewer_attached(false).await;
-            let publisher = DesktopEventPublisher::new(app.clone());
-            publisher.emit(
-                session_id,
-                DesktopProtocol::Rdp,
-                "status",
-                Some(DesktopConnectionState::Disconnected),
-                DesktopEventData {
-                    message: Some("RDP session closed".to_string()),
-                    ..DesktopEventData::default()
-                },
-            );
             let _ = self
                 .push_viewer_status(session_id, Some("RDP session closed".to_string()))
                 .await;
@@ -217,30 +207,12 @@ impl RdpClient {
         session: DesktopSessionHandle,
         request: DesktopConnectionRequest,
     ) -> Result<()> {
-        let publisher = DesktopEventPublisher::new(app.clone());
-        let capabilities = build_capabilities(
-            request.clipboard,
-            request.local_drive_mapping,
-            request.smart_acceleration,
-            request.dynamic_resize,
-        );
         session
             .update_route_label(Some(route_label(&request)))
             .await;
         session
             .update_route_kind(route_kind(&request).to_string())
             .await;
-        publisher.emit(
-            session_id,
-            DesktopProtocol::Rdp,
-            "status",
-            Some(DesktopConnectionState::Connecting),
-            DesktopEventData {
-                message: Some(connect_status_message(&request)),
-                capabilities: Some(capabilities.clone()),
-                ..DesktopEventData::default()
-            },
-        );
         let _ = self
             .push_viewer_status(session_id, Some(connect_status_message(&request)))
             .await;
@@ -339,20 +311,6 @@ impl RdpClient {
                     )
                     .await;
                 });
-                publisher.emit(
-                    session_id,
-                    DesktopProtocol::Rdp,
-                    "status",
-                    Some(DesktopConnectionState::Ready),
-                    DesktopEventData {
-                        message: Some(format!(
-                            "RDP negotiation ready ({})",
-                            selected.probe.security_protocol
-                        )),
-                        capabilities: Some(capabilities),
-                        ..DesktopEventData::default()
-                    },
-                );
             }
             Err(error) => {
                 let message = error.to_string();
@@ -363,17 +321,6 @@ impl RdpClient {
                 let _ = self
                     .push_viewer_status(session_id, Some(message.clone()))
                     .await;
-                publisher.emit(
-                    session_id,
-                    DesktopProtocol::Rdp,
-                    "error",
-                    Some(DesktopConnectionState::Error),
-                    DesktopEventData {
-                        message: Some(message),
-                        capabilities: Some(capabilities),
-                        ..DesktopEventData::default()
-                    },
-                );
             }
         }
 
@@ -561,6 +508,11 @@ fn build_capabilities(
     DesktopCapabilities {
         clipboard,
         remote_resize: dynamic_resize,
+        remote_resize_mode: if dynamic_resize {
+            DesktopRemoteResizeMode::Protocol
+        } else {
+            DesktopRemoteResizeMode::Disabled
+        },
         viewer_scale: true,
         pointer_input: true,
         keyboard_input: true,

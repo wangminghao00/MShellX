@@ -1,4 +1,3 @@
-mod events;
 mod frame;
 mod models;
 mod options;
@@ -7,16 +6,19 @@ mod session;
 mod slots;
 mod supervisor;
 
-pub use self::events::{DesktopEventData, DesktopEventPublisher};
 pub use self::frame::{
     DesktopFramePatchRecordV2, DesktopFramePatchRef, DesktopFrameRecordKindV2,
     DesktopFrameRecordRef, DesktopFrameRecordV2, DESKTOP_FRAME_RECORD_VERSION,
 };
 pub use self::models::{
     DesktopCapabilities, DesktopChannelState, DesktopConnectionRequest, DesktopConnectionState,
+    DesktopCompanionChatMessage, DesktopCompanionSharedFile, DesktopCompanionState,
+    DesktopCompanionToolState,
     DesktopCursorMetadata, DesktopEndpointTarget, DesktopEventPayload, DesktopFailureKind,
     DesktopFramePatch, DesktopPerformanceProfile, DesktopProtocol, DesktopRecoveryAction,
+    DesktopRemoteResizeMode,
     DesktopRendererInfo, DesktopRouteState, DesktopSecurityMetadata, DesktopSessionMetadata,
+    DesktopSessionMetadataDelta,
     DesktopSessionMetrics, DesktopSessionSnapshot, DesktopTransportStats,
     DesktopViewerPressureState,
     DesktopViewerControlEventV2, DesktopViewerControlKind, DesktopWorkerState,

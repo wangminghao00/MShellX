@@ -21,7 +21,6 @@ import { configDraftFromNode } from "@models/connections/connection-tree";
 import { getConnection, updateConnectionConfig } from "@services/api/connections";
 import {
   closeDesktopSession,
-  getDesktopSessionSnapshot,
   openDesktopSession,
   type DesktopProtocol,
   type DesktopSessionDescriptor,
@@ -102,6 +101,8 @@ function DesktopSessionScreenContent() {
   const passwordRetryInFlightRef = useRef(false);
   const closeRequestUnlistenRef = useRef<(() => void) | null>(null);
   const closeWindowRef = useRef<(() => Promise<void>) | null>(null);
+  const openAttemptRef = useRef(0);
+  const mountedRef = useRef(true);
 
   const connectionId = searchParams.get("connectionId")?.trim() ?? "";
   const protocol = parseProtocol(searchParams.get("protocol"));
@@ -166,15 +167,33 @@ function DesktopSessionScreenContent() {
     closeWindowRef.current = closeWindow;
   }, [closeWindow]);
 
-  const releaseSession = useCallback(async () => {
-    if (!descriptor?.sessionId || releasingRef.current) {
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      openAttemptRef.current += 1;
+      openingRef.current = false;
+    };
+  }, []);
+
+  const closeSessionSilently = useCallback(async (sessionId?: string | null) => {
+    if (!sessionId) {
+      return;
+    }
+    await closeDesktopSession(sessionId)
+      .then(ensureApiSuccess)
+      .catch(() => undefined);
+  }, []);
+
+  const releaseSessionInBackground = useCallback((sessionId?: string | null) => {
+    if (!sessionId || releasingRef.current) {
       return;
     }
     releasingRef.current = true;
-    await closeDesktopSession(descriptor.sessionId)
+    void closeDesktopSession(sessionId)
       .then(ensureApiSuccess)
       .catch(() => undefined);
-  }, [descriptor?.sessionId]);
+  }, []);
 
   const promptForPassword = useCallback(async () => {
     return new Promise<PasswordPromptResult>((resolve) => {
@@ -231,37 +250,72 @@ function DesktopSessionScreenContent() {
       if (!protocol || !connectionId) {
         return null;
       }
+      const attemptId = openAttemptRef.current + 1;
+      openAttemptRef.current = attemptId;
       openingRef.current = true;
       setHeaderSnapshot(null);
       setErrorMessage(null);
       setShowPasswordRetry(false);
-      const response = await openDesktopSession({
-        connectionId,
-        protocol,
-        passwordOverride,
-      });
-      openingRef.current = false;
-      if (isApiSuccess(response)) {
-        const nextDescriptor = ensureApiValue(response);
-        setDescriptor(nextDescriptor);
-        debugDesktopSession("open-success", {
-          sessionId: nextDescriptor.sessionId,
-          protocol: nextDescriptor.protocol,
-          connectionId: nextDescriptor.connectionId,
+      try {
+        const response = await openDesktopSession({
+          connectionId,
+          protocol,
+          passwordOverride,
         });
-        return nextDescriptor;
-      }
+        const isCurrentAttempt =
+          mountedRef.current && openAttemptRef.current === attemptId;
+        if (isApiSuccess(response)) {
+          const nextDescriptor = ensureApiValue(response);
+          if (!isCurrentAttempt) {
+            debugDesktopSession("open-stale-success", {
+              sessionId: nextDescriptor.sessionId,
+              protocol: nextDescriptor.protocol,
+              connectionId: nextDescriptor.connectionId,
+            });
+            await closeSessionSilently(nextDescriptor.sessionId);
+            return null;
+          }
+          setDescriptor(nextDescriptor);
+          debugDesktopSession("open-success", {
+            sessionId: nextDescriptor.sessionId,
+            protocol: nextDescriptor.protocol,
+            connectionId: nextDescriptor.connectionId,
+          });
+          return nextDescriptor;
+        }
 
-      const message = response.msg || `API error ${response.code}`;
-      setErrorMessage(message);
-      setShowPasswordRetry(isAuthenticationFailureResponse(response));
-      debugDesktopSession("open-error", {
-        code: response.code,
-        message,
-      });
-      return null;
+        const message = response.msg || `API error ${response.code}`;
+        if (!isCurrentAttempt) {
+          debugDesktopSession("open-stale-error", {
+            code: response.code,
+            message,
+          });
+          return null;
+        }
+        setErrorMessage(message);
+        setShowPasswordRetry(isAuthenticationFailureResponse(response));
+        debugDesktopSession("open-error", {
+          code: response.code,
+          message,
+        });
+        return null;
+      } catch (error) {
+        if (!(mountedRef.current && openAttemptRef.current === attemptId)) {
+          return null;
+        }
+        const message = error instanceof Error ? error.message : String(error);
+        setErrorMessage(message);
+        debugDesktopSession("open-exception", {
+          message,
+        });
+        return null;
+      } finally {
+        if (openAttemptRef.current === attemptId) {
+          openingRef.current = false;
+        }
+      }
     },
-    [connectionId, protocol],
+    [closeSessionSilently, connectionId, protocol],
   );
 
   const retryWithPassword = useCallback(
@@ -319,9 +373,31 @@ function DesktopSessionScreenContent() {
     if (!confirmed) {
       return;
     }
-    await releaseSession();
+    releaseSessionInBackground(descriptor?.sessionId);
     await closeWindow();
-  }, [closeWindow, confirmCloseDesktopWindow, releaseSession]);
+  }, [closeWindow, confirmCloseDesktopWindow, descriptor?.sessionId, releaseSessionInBackground]);
+
+  const handleDesktopSnapshot = useCallback((snapshot: DesktopSessionSnapshot | null) => {
+    if (!snapshot) {
+      return;
+    }
+    setHeaderSnapshot(snapshot);
+    if (
+      snapshot.state === "connected" ||
+      snapshot.state === "ready" ||
+      snapshot.state === "degraded"
+    ) {
+      setShowPasswordRetry(false);
+      return;
+    }
+    if (
+      (snapshot.state === "error" || snapshot.state === "disconnected") &&
+      (requiresPasswordRetry(snapshot) || isAuthenticationFailureMessage(snapshot.lastError))
+    ) {
+      setErrorMessage(snapshot.lastError ?? null);
+      setShowPasswordRetry(true);
+    }
+  }, []);
 
   useEffect(() => {
     debugDesktopSession("page-mounted", {
@@ -334,94 +410,8 @@ function DesktopSessionScreenContent() {
     if (!protocol || !connectionId || openingRef.current || descriptor || errorMessage) {
       return;
     }
-
-    let cancelled = false;
-    void attemptOpenDesktopSession()
-      .then(async (nextDescriptor) => {
-        if (!nextDescriptor || !cancelled) {
-          return;
-        }
-        await closeDesktopSession(nextDescriptor.sessionId)
-          .then(ensureApiSuccess)
-          .catch(() => undefined);
-      })
-      .catch((error) => {
-        if (!cancelled) {
-          setErrorMessage(error instanceof Error ? error.message : String(error));
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
+    void attemptOpenDesktopSession();
   }, [attemptOpenDesktopSession, connectionId, descriptor, errorMessage, protocol]);
-
-  useEffect(() => {
-    if (!descriptor?.sessionId) {
-      return;
-    }
-
-    let cancelled = false;
-    const poll = async () => {
-      try {
-        const response = await getDesktopSessionSnapshot(descriptor.sessionId);
-        if (!isApiSuccess(response)) {
-          if (!cancelled && response.code === 3001) {
-            debugDesktopSession("snapshot-session-missing", {
-              sessionId: descriptor.sessionId,
-              connectionId,
-              protocol,
-            });
-            await reopenDetachedSession();
-          }
-          return;
-        }
-        const snapshot = ensureApiValue(response);
-        if (!cancelled) {
-          handleSnapshot(snapshot);
-        }
-      } catch {
-        // Ignore transient startup read errors.
-      }
-    };
-
-      const handleSnapshot = (snapshot: DesktopSessionSnapshot) => {
-      setHeaderSnapshot(snapshot);
-      if (
-        snapshot.state === "connected" ||
-        snapshot.state === "ready" ||
-        snapshot.state === "degraded"
-      ) {
-        setShowPasswordRetry(false);
-        return;
-      }
-
-      if (
-        (snapshot.state === "error" || snapshot.state === "disconnected") &&
-        (requiresPasswordRetry(snapshot) ||
-          isAuthenticationFailureMessage(snapshot.lastError))
-      ) {
-        setErrorMessage(snapshot.lastError ?? null);
-        setShowPasswordRetry(true);
-      }
-    };
-
-    void poll();
-    const timer = window.setInterval(() => {
-      void poll();
-    }, 1200);
-
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, [
-    connectionId,
-    descriptor?.sessionId,
-    passwordStoreOffer,
-    protocol,
-    reopenDetachedSession,
-  ]);
 
   useEffect(() => {
     if (!showPasswordRetry || passwordPrompt || passwordRetryInFlightRef.current) {
@@ -592,18 +582,6 @@ function DesktopSessionScreenContent() {
   );
 
   useEffect(() => {
-    if (descriptor?.viewer?.launchWindowMode !== "maximized" || typeof window === "undefined") {
-      return;
-    }
-    if (!("__TAURI_INTERNALS__" in window)) {
-      return;
-    }
-    void import("@tauri-apps/api/window")
-      .then(({ getCurrentWindow }) => getCurrentWindow().maximize())
-      .catch(() => undefined);
-  }, [descriptor?.viewer?.launchWindowMode]);
-
-  useEffect(() => {
     if (!descriptor?.sessionId) {
       return;
     }
@@ -622,7 +600,7 @@ function DesktopSessionScreenContent() {
             if (!confirmed) {
               return;
             }
-            await releaseSession();
+            releaseSessionInBackground(descriptor?.sessionId);
             await closeWindowRef.current?.();
           });
         })
@@ -642,10 +620,10 @@ function DesktopSessionScreenContent() {
     }
 
     const handleBeforeUnload = () => {
-      void releaseSession();
+      releaseSessionInBackground(descriptor?.sessionId);
     };
     const handlePageHide = () => {
-      void releaseSession();
+      releaseSessionInBackground(descriptor?.sessionId);
     };
     window.addEventListener("beforeunload", handleBeforeUnload);
     window.addEventListener("pagehide", handlePageHide);
@@ -653,7 +631,11 @@ function DesktopSessionScreenContent() {
       window.removeEventListener("beforeunload", handleBeforeUnload);
       window.removeEventListener("pagehide", handlePageHide);
     };
-  }, [confirmCloseDesktopWindow, descriptor?.sessionId, releaseSession]);
+  }, [
+    confirmCloseDesktopWindow,
+    descriptor?.sessionId,
+    releaseSessionInBackground,
+  ]);
 
   if (!protocol || !connectionId) {
     return renderDesktopFrame(
@@ -765,11 +747,11 @@ function DesktopSessionScreenContent() {
         protocol={protocol}
         viewerConfig={descriptor.viewer ?? null}
         vncParams={descriptor.vncParams ?? null}
+        onSnapshotChange={handleDesktopSnapshot}
         onReconnect={() => reopenDetachedSession()}
         onDisconnect={() => {
-          void releaseSession().finally(() => {
-            void closeWindow();
-          });
+          releaseSessionInBackground(descriptor.sessionId);
+          return closeWindow();
         }}
       />
     </div>,

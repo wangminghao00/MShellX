@@ -146,7 +146,7 @@ impl DesktopSupervisor {
 #[cfg(test)]
 mod tests {
     use super::{DesktopSupervisor, DesktopWorkerRuntimeKind};
-    use crate::protocols::shared::desktop::DesktopProtocol;
+    use crate::protocols::shared::desktop::{DesktopProtocol, DesktopRemoteResizeMode};
     use crate::protocols::shared::desktop::{
         DesktopCapabilities, DesktopConnectionState, DesktopPerformanceProfile,
         DesktopRendererInfo, DesktopSession, DesktopSessionHandle, DesktopSessionMetadata,
@@ -178,6 +178,7 @@ mod tests {
             capabilities: DesktopCapabilities {
                 clipboard: true,
                 remote_resize: true,
+                remote_resize_mode: DesktopRemoteResizeMode::Protocol,
                 viewer_scale: true,
                 pointer_input: true,
                 keyboard_input: true,
@@ -211,6 +212,7 @@ mod tests {
             last_failure_kind: None,
             action_required: None,
             clipboard_text: None,
+            companion: crate::protocols::shared::desktop::DesktopCompanionState::default(),
             viewer_pressure_clear_streak: 0,
             last_frontend_dropped_frames: 0,
         })

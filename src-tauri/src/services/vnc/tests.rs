@@ -1,7 +1,7 @@
 use super::{
     connect_status_message, format_proxy_authority, frame_request_period, is_session_stalled,
     route_label, socks5_reply_message, stall_check_period, stalled_session_message,
-    BandwidthLimiter, AUTO_BANDWIDTH_MIN_KIB_PER_SEC,
+    BandwidthLimiter, VncInteractionState, AUTO_BANDWIDTH_MIN_KIB_PER_SEC,
 };
 use crate::protocols::shared::desktop::{
     DesktopBandwidthMode, DesktopDisplaySize, DesktopPerformanceProfile, DesktopProxyOptions,
@@ -9,7 +9,9 @@ use crate::protocols::shared::desktop::{
     VncEncryptionPolicy, VncLaunchWindowMode, VncPreferredEncoding, VncScalingMode, VncTlsMode,
 };
 use crate::services::vnc::config::VncSessionRequest;
+use crate::utils;
 use std::time::Duration;
+use std::sync::atomic::Ordering;
 use tokio::time::Instant;
 
 #[test]
@@ -215,4 +217,31 @@ fn socks5_reply_messages_cover_common_failures() {
         "connection refused by destination host"
     );
     assert_eq!(socks5_reply_message(0x08), "address type not supported");
+}
+
+#[test]
+fn interactive_drag_state_tracks_recent_pressed_pointer() {
+    let state = VncInteractionState::default();
+    state.note_pointer_event(1);
+
+    assert!(state.is_interactive_drag_active());
+
+    state.note_pointer_event(0);
+    assert!(!state.is_interactive_drag_active());
+}
+
+#[test]
+fn deferred_recovery_waits_for_drag_window_to_clear() {
+    let state = VncInteractionState::default();
+    state.note_pointer_event(1);
+    state.defer_recovery_frame();
+
+    assert!(!state.take_deferred_recovery_frame_if_ready());
+
+    state.last_pointer_buttons.store(0, Ordering::Relaxed);
+    state
+        .deferred_recovery_at_ms
+        .store(utils::unix_timestamp_ms().saturating_sub(200), Ordering::Relaxed);
+
+    assert!(state.take_deferred_recovery_frame_if_ready());
 }

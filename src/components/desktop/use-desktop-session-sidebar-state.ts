@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import type { DesktopSocketClientMessage } from "@services/api/desktop-realtime";
 import {
+  type DesktopSessionSnapshot,
   importVncCustomCa,
   listVncCustomCas,
   listVncFingerprints,
@@ -29,24 +31,28 @@ function encodeArrayBufferToBase64(buffer: ArrayBuffer) {
 type UseDesktopSessionSidebarStateArgs = {
   protocol: "vnc" | "rdp";
   sessionId: string;
+  snapshot: DesktopSessionSnapshot | null;
   legacyFileTransfer: boolean;
   pushEventLog: (message: string | null | undefined) => void;
   setStatusMessage: (message: string) => void;
+  sendCommand: (frame: DesktopSocketClientMessage) => Promise<void>;
 };
 
 export function useDesktopSessionSidebarState({
   protocol,
   sessionId,
+  snapshot,
   legacyFileTransfer,
   pushEventLog,
   setStatusMessage,
+  sendCommand,
 }: UseDesktopSessionSidebarStateArgs) {
   const [chatDraft, setChatDraft] = useState("");
-  const [chatMessages, setChatMessages] = useState<SessionChatMessage[]>([]);
-  const [sharedFiles, setSharedFiles] = useState<SessionSharedFile[]>([]);
   const [trustedFingerprints, setTrustedFingerprints] = useState<VncTrustedFingerprint[]>([]);
   const [customCaCertificates, setCustomCaCertificates] = useState<VncCustomCaCertificate[]>([]);
   const [trustBusy, setTrustBusy] = useState(false);
+  const chatMessages: SessionChatMessage[] = snapshot?.companion?.chatMessages ?? [];
+  const sharedFiles: SessionSharedFile[] = snapshot?.companion?.sharedFiles ?? [];
 
   const reportTrustError = useCallback((error: unknown) => {
     const message = error instanceof Error ? error.message : String(error);
@@ -191,35 +197,35 @@ export function useDesktopSessionSidebarState({
     if (!textValue) {
       return;
     }
-    setChatMessages((current) => [
-      {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        text: textValue,
-        createdAt: Date.now(),
-      },
-      ...current,
-    ]);
+    void sendCommand({
+      type: "companion.chat.send",
+      text: textValue,
+    }).catch(reportTrustError);
     setChatDraft("");
-  }, [chatDraft]);
+  }, [chatDraft, reportTrustError, sendCommand]);
 
   const onStageFiles = useCallback((files: FileList | null) => {
     if (!files || files.length === 0) {
       return;
     }
     const nextFiles = Array.from(files).map((file) => ({
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       name: file.name,
       size: file.size,
-      type: file.type,
+      mimeType: file.type || null,
     }));
-    setSharedFiles((current) =>
-      legacyFileTransfer ? [...nextFiles.slice(0, 1), ...current] : [...nextFiles, ...current],
-    );
-  }, [legacyFileTransfer]);
+    void sendCommand({
+      type: "companion.files.stage",
+      files: legacyFileTransfer ? nextFiles.slice(0, 1) : nextFiles,
+      legacyMode: legacyFileTransfer,
+    }).catch(reportTrustError);
+  }, [legacyFileTransfer, reportTrustError, sendCommand]);
 
   const onRemoveSharedFile = useCallback((id: string) => {
-    setSharedFiles((current) => current.filter((file) => file.id !== id));
-  }, []);
+    void sendCommand({
+      type: "companion.files.remove",
+      fileId: id,
+    }).catch(reportTrustError);
+  }, [reportTrustError, sendCommand]);
 
   return {
     chatDraft,

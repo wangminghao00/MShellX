@@ -134,15 +134,15 @@ export function ConnectionDetailsPanel({
     fullScreen: t("connectionDetails.fullScreen"),
     windowed: t("connectionDetails.windowed"),
     folder: t("connectionDetails.folder"),
-    backupTargets: isEnglish ? "Backup Targets" : "备份目标",
-    targetFps: isEnglish ? "Target FPS" : "目标 FPS",
-    tlsValidation: isEnglish ? "TLS Validation" : "TLS 校验",
-    dynamicResize: isEnglish ? "Dynamic Resize" : "动态分辨率",
-    printerRedirect: isEnglish ? "Printer Redirect" : "打印机重定向",
-    autoReconnect: isEnglish ? "Auto Reconnect" : "自动重连",
-    connectTimeout: isEnglish ? "Connect Timeout" : "连接超时",
-    healthCheck: isEnglish ? "Health Check" : "健康检查",
-    legacySecurity: isEnglish ? "Legacy Security" : "旧版安全",
+    backupTargets: t("connectionDetails.backupTargets"),
+    targetFps: t("connectionDetails.targetFps"),
+    tlsValidation: t("connectionDetails.tlsValidation"),
+    dynamicResize: t("connectionDetails.dynamicResize"),
+    printerRedirect: t("connectionDetails.printerRedirect"),
+    autoReconnect: t("connectionDetails.autoReconnect"),
+    connectTimeout: t("connectionDetails.connectTimeout"),
+    healthCheck: t("connectionDetails.healthCheck"),
+    legacySecurity: t("connectionDetails.legacySecurity"),
   };
 
   if (!selectedNode) {
@@ -184,17 +184,17 @@ export function ConnectionDetailsPanel({
     ? getAuthModeLabel(
         selectedNode.protocol,
         resolveNodeAuthMode(selectedNode),
-        isEnglish,
+        t,
       )
     : text.none;
   const endpoint = config
-    ? getProtocolEndpointSummary(selectedNode, isEnglish)
+    ? getProtocolEndpointSummary(selectedNode, t)
     : folder
       ? text.folder
       : text.none;
   const proxySummary =
     config && selectedNode.proxyType !== "none"
-      ? `${selectedNode.proxyType.toUpperCase()} 閻?${selectedNode.proxyHost || "--"}:${selectedNode.proxyPort}`
+      ? `${selectedNode.proxyType.toUpperCase()} · ${selectedNode.proxyHost || "--"}:${selectedNode.proxyPort}`
       : text.none;
   const tunnelSummary =
     config &&
@@ -203,7 +203,7 @@ export function ConnectionDetailsPanel({
       ? `${selectedNode.tunnelHost || "--"}:${selectedNode.tunnelPort}`
       : text.none;
   const capabilityTags = config
-    ? getProtocolCapabilityTags(selectedNode.protocol, isEnglish)
+    ? getProtocolCapabilityTags(selectedNode.protocol, t)
     : [];
   const connectable = config
     ? isRuntimeConnectableProtocol(selectedNode.protocol)
@@ -229,7 +229,7 @@ export function ConnectionDetailsPanel({
                 {folder
                   ? text.folder
                   : config
-                    ? getProtocolLabel(selectedNode.protocol, isEnglish)
+                    ? getProtocolLabel(selectedNode.protocol, t)
                     : text.none}
               </span>
             </div>
@@ -325,7 +325,7 @@ export function ConnectionDetailsPanel({
               <DetailField label={text.name} value={selectedNode.name} />
               <DetailField
                 label={text.protocol}
-                value={getProtocolLabel(selectedNode.protocol, isEnglish)}
+                value={getProtocolLabel(selectedNode.protocol, t)}
               />
               <DetailField label={text.endpoint} value={endpoint} mono />
               <DetailField

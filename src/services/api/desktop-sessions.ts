@@ -70,6 +70,8 @@ export type DesktopSessionDescriptor = {
   resolvedVncParams?: Record<string, unknown> | null;
   viewer?: {
     launchWindowMode: VncLaunchWindowMode;
+    launchWidth: number;
+    launchHeight: number;
     scalingMode: VncScalingMode;
     scalePercent: number;
     preserveAspectRatio: boolean;
@@ -121,6 +123,32 @@ export type DesktopChannelState = {
   ready: boolean;
 };
 
+export type DesktopRemoteResizeMode = "disabled" | "probing" | "fallback" | "protocol";
+
+export type DesktopCompanionChatMessage = {
+  id: string;
+  text: string;
+  createdAt: number;
+};
+
+export type DesktopCompanionSharedFile = {
+  id: string;
+  name: string;
+  size: number;
+  mimeType?: string | null;
+};
+
+export type DesktopCompanionState = {
+  chatMessages: DesktopCompanionChatMessage[];
+  sharedFiles: DesktopCompanionSharedFile[];
+  tools: {
+    isRecording: boolean;
+    lastScreenshotAt?: number | null;
+    lastPrintPreviewAt?: number | null;
+    lastRecordingSavedAt?: number | null;
+  };
+};
+
 export type DesktopSessionSnapshot = {
   metadata: {
     sessionId: string;
@@ -155,6 +183,7 @@ export type DesktopSessionSnapshot = {
   capabilities: {
     clipboard: boolean;
     remoteResize: boolean;
+    remoteResizeMode: DesktopRemoteResizeMode;
     viewerScale: boolean;
     pointerInput: boolean;
     keyboardInput: boolean;
@@ -186,7 +215,10 @@ export type DesktopSessionSnapshot = {
   lastFailureKind?: DesktopFailureKind | null;
   actionRequired?: DesktopRecoveryAction | null;
   clipboardText?: string | null;
+  companion: DesktopCompanionState;
 };
+
+export type DesktopSessionMetadataDelta = Partial<DesktopSessionSnapshot["metadata"]>;
 
 export type DesktopViewerControlEventV2 = {
   version: number;
@@ -201,10 +233,13 @@ export type DesktopViewerControlEventV2 = {
     | "clipboard"
     | "bell"
     | "workerState"
-    | "cursor";
+    | "cursor"
+    | "companion"
+    ;
   state?: RuntimeSessionState | null;
   message?: string | null;
   snapshot?: DesktopSessionSnapshot | null;
+  metadata?: DesktopSessionMetadataDelta | null;
   capabilities?: DesktopSessionSnapshot["capabilities"] | null;
   trust?: DesktopSessionSnapshot["metadata"]["security"] | null;
   clipboard?: string | null;
@@ -212,6 +247,9 @@ export type DesktopViewerControlEventV2 = {
   renderer?: DesktopRendererInfo | null;
   transport?: DesktopTransportStats | null;
   cursor?: DesktopCursorMetadata | null;
+  lastFailureKind?: DesktopFailureKind | null;
+  actionRequired?: DesktopRecoveryAction | null;
+  companion?: DesktopCompanionState | null;
 };
 
 export type DesktopFrameRecordV2 =
@@ -230,6 +268,17 @@ export type DesktopFrameRecordV2 =
       kind: "full-frame";
       width: number;
       height: number;
+      rgba: Uint8Array;
+    }
+  | {
+      version: 3;
+      sequence: number;
+      surfaceGeneration: number;
+      kind: "full-frame-chunk";
+      width: number;
+      height: number;
+      totalLength: number;
+      offset: number;
       rgba: Uint8Array;
     }
   | {
@@ -260,6 +309,13 @@ export type DesktopFrameRecordV2 =
       height: number;
       visible: boolean;
       rgba: Uint8Array;
+    }
+  | {
+      version: 3;
+      sequence: number;
+      surfaceGeneration: number;
+      kind: "frame-end";
+      frameKind: "full-frame";
     };
 
 export type VncTrustedFingerprint = {
@@ -282,104 +338,32 @@ export function openDesktopSession(request: {
   protocol: DesktopProtocol;
   passwordOverride?: string | null;
 }) {
-  return tauriInvoke<DesktopSessionDescriptor>(
-    "desktop_sessions_open_connection",
-    {
-      request,
-    },
-  );
+  return tauriInvoke<DesktopSessionDescriptor>("desktop_open", { request });
 }
 
 export function closeDesktopSession(sessionId: string) {
-  return tauriInvoke("desktop_sessions_close", {
+  return tauriInvoke("desktop_close", {
     sessionId,
   });
 }
 
-export function sendDesktopPointer(request: {
-  sessionId: string;
-  x: number;
-  y: number;
-  buttons: number;
-}) {
-  return tauriInvoke("desktop_sessions_send_pointer", { request });
-}
-
-export function sendDesktopKey(request: { sessionId: string; key: string; down: boolean }) {
-  return tauriInvoke("desktop_sessions_send_key", { request });
-}
-
-export function setDesktopClipboard(request: { sessionId: string; text: string | null }) {
-  return tauriInvoke("desktop_sessions_set_clipboard", { request });
-}
-
-export function resizeDesktopSession(request: {
-  sessionId: string;
-  width: number;
-  height: number;
-}) {
-  return tauriInvoke("desktop_sessions_resize", { request });
-}
-
-export function refreshDesktopSession(request: { sessionId: string; full?: boolean }) {
-  return tauriInvoke("desktop_sessions_refresh", { request });
-}
-
-export function setDesktopFullscreen(request: { sessionId: string; fullscreen: boolean }) {
-  return tauriInvoke("desktop_sessions_set_fullscreen", { request });
-}
-
-export function setDesktopDisplayPaused(request: { sessionId: string; paused: boolean }) {
-  return tauriInvoke("desktop_sessions_set_display_paused", { request });
-}
-
-export function setDesktopPerformanceProfile(request: {
-  sessionId: string;
-  profile: DesktopPerformanceProfile;
-}) {
-  return tauriInvoke("desktop_sessions_set_profile", { request });
-}
-
-export function setDesktopTargetFps(request: { sessionId: string; targetFps: number }) {
-  return tauriInvoke("desktop_sessions_set_target_fps", { request });
-}
-
-export function configureDesktopBandwidth(request: {
-  sessionId: string;
-  bandwidthMode: "auto" | "manual" | "unlimited";
-  bandwidthLimitKib?: number;
-}) {
-  return tauriInvoke("desktop_sessions_configure_bandwidth", { request });
-}
-
-export function reportDesktopViewerStats(request: {
-  sessionId: string;
-  queuedRecords: number;
-  droppedRecords: number;
-}) {
-  return tauriInvoke("desktop_sessions_report_viewer_stats", { request });
-}
-
 export function getDesktopSessionSnapshot(sessionId: string) {
-  return tauriInvoke<DesktopSessionSnapshot>("desktop_sessions_snapshot", { sessionId });
+  return tauriInvoke<DesktopSessionSnapshot>("desktop_snapshot", { sessionId });
 }
 
 export function trustVncFingerprint(sessionId: string) {
-  return tauriInvoke("desktop_sessions_trust_vnc_fingerprint", { sessionId });
+  return tauriInvoke("desktop_trust_approve", { sessionId });
 }
 
 export function listVncFingerprints(sessionId: string) {
-  return tauriInvoke<VncTrustedFingerprint[]>(
-    "desktop_sessions_list_vnc_fingerprints",
-    { sessionId }
-  );
+  return tauriInvoke<VncTrustedFingerprint[]>("desktop_trust_list", { sessionId });
 }
 
 export function revokeVncFingerprint(request: {
   sessionId: string;
   fingerprintSha256: string;
 }) {
-  return tauriInvoke("desktop_sessions_revoke_vnc_fingerprint", { request });
+  return tauriInvoke("desktop_trust_revoke", { request });
 }
 
 export function importVncCustomCa(request: {
@@ -387,28 +371,22 @@ export function importVncCustomCa(request: {
   displayName: string;
   certificateBase64: string;
 }) {
-  return tauriInvoke<VncCustomCaCertificate[]>(
-    "desktop_sessions_import_vnc_custom_ca",
-    { request }
-  );
+  return tauriInvoke<VncCustomCaCertificate[]>("desktop_ca_import", { request });
 }
 
 export function listVncCustomCas(sessionId: string) {
-  return tauriInvoke<VncCustomCaCertificate[]>(
-    "desktop_sessions_list_vnc_custom_cas",
-    { sessionId }
-  );
+  return tauriInvoke<VncCustomCaCertificate[]>("desktop_ca_list", { sessionId });
 }
 
 export function revokeVncCustomCa(request: {
   sessionId: string;
   fingerprintSha256: string;
 }) {
-  return tauriInvoke("desktop_sessions_revoke_vnc_custom_ca", { request });
+  return tauriInvoke("desktop_ca_revoke", { request });
 }
 
 export function reconnectDesktopSession(sessionId: string) {
-  return tauriInvoke<DesktopSessionDescriptor>("desktop_sessions_reconnect", {
+  return tauriInvoke<DesktopSessionDescriptor>("desktop_reconnect", {
     request: { sessionId },
   });
 }

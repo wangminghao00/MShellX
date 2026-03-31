@@ -1,33 +1,27 @@
 import { toast } from "sonner";
 import type { SftpFileInfo } from "@models/runtime/sftp";
-import { runRemoteCommand } from "@services/api/remote-exec";
 import { ensureApiSuccess, ensureApiValue } from "@services/client/tauri-client";
-import { listRemoteDir, uploadRemoteEntries } from "@services/api/remote-fs";
-import type { DirectoryNode, SortKey } from "@models/workspace/remote-files-shared";
+import {
+  createRemoteFile,
+  listRemoteDir,
+  readRemoteFile,
+  uploadRemoteEntries,
+  writeRemoteFile,
+} from "@services/api/remote-fs";
+import {
+  type DirectoryNode,
+  type SortKey,
+} from "@models/workspace/remote-files-shared";
+import { formatFileSize, formatModified } from "@utils/file-format";
 import {
   buildAncestorPaths,
-  formatFileSize,
-  formatModified,
   getRemotePathName,
+  joinRemotePath,
   normalizeRemotePath,
   sortDirectoryPaths,
-} from "@models/workspace/remote-files-shared";
-import {
-  MAX_EDITABLE_FILE_SIZE,
-} from "@models/workspace/workspace-file-panel-shared";
+} from "@utils/workspace-path";
+import { MAX_EDITABLE_FILE_SIZE } from "@models/workspace/workspace-file-panel-shared";
 import type { WorkspaceFilePanelHandlersContext } from "./workspace-file-panel-ops-types";
-
-function quoteShellPath(path: string) {
-  return `'${path.replace(/'/g, `"'"'`)}'`;
-}
-
-function ensureExecSuccess(result: import("@services/api/remote-exec").RemoteExecResult) {
-  if ((result.exitCode ?? 0) === 0) {
-    return result;
-  }
-  const detail = result.stderr.trim() || result.combined.trim() || `Exit code ${result.exitCode ?? -1}`;
-  throw new Error(detail);
-}
 
 function joinLocalPath(basePath: string, fileName: string) {
   const trimmedBase = basePath.trim();
@@ -47,15 +41,6 @@ function joinLocalPath(basePath: string, fileName: string) {
   const separator = trimmedBase.includes("\\") ? "\\" : "/";
   const normalizedBase = trimmedBase.replace(/[\\/]+$/, "");
   return `${normalizedBase}${separator}${trimmedName}`;
-}
-
-function joinRemotePath(basePath: string, name: string) {
-  const base = normalizeRemotePath(basePath);
-  const trimmedName = name.trim().replace(/^\/+|\/+$/g, "");
-  if (!trimmedName) {
-    return base;
-  }
-  return base === "/" ? `/${trimmedName}` : `${base}/${trimmedName}`;
 }
 
 export function createWorkspaceFilePanelHandlers(ctx: WorkspaceFilePanelHandlersContext) {
@@ -93,10 +78,7 @@ export function createWorkspaceFilePanelHandlers(ctx: WorkspaceFilePanelHandlers
     const targetBase = normalizeRemotePath(basePath);
     const targetPath =
       targetBase === "/" ? `/${name}` : `${targetBase}/${name}`;
-    await runRemoteCommand(
-      ctx.connectionSessionId,
-      `touch ${quoteShellPath(targetPath)}`,
-    ).then(ensureApiValue).then(ensureExecSuccess);
+    ensureApiSuccess(await createRemoteFile(ctx.connectionSessionId, targetPath));
     if (targetBase !== ctx.currentPath) {
       await fetchDirectoryTree(targetBase);
     }
@@ -209,14 +191,6 @@ export function createWorkspaceFilePanelHandlers(ctx: WorkspaceFilePanelHandlers
     if (!ctx.connectionSessionId) return;
     const name = localPath.split(/[\\/]/).filter(Boolean).pop() ?? "upload";
     const remotePath = joinRemotePath(ctx.currentPath, name);
-    ctx.appendTransferRecord({
-      direction: "upload",
-      path: remotePath,
-      status: "running",
-      total: 0,
-      transferred: 0,
-      localPath,
-    });
     await ctx.upload(localPath, remotePath);
     await ctx.refresh();
   };
@@ -247,14 +221,6 @@ export function createWorkspaceFilePanelHandlers(ctx: WorkspaceFilePanelHandlers
     if (!basePath) return;
 
     const targetPath = joinLocalPath(basePath, fileName);
-    ctx.appendTransferRecord({
-      direction: "download",
-      path: remotePath,
-      status: "running",
-      total: 0,
-      transferred: 0,
-      localPath: targetPath,
-    });
     await ctx.download(remotePath, targetPath);
   };
 
@@ -272,21 +238,25 @@ export function createWorkspaceFilePanelHandlers(ctx: WorkspaceFilePanelHandlers
     if (!ctx.remoteFileEditor || !ctx.connectionSessionId) return;
     const editor = ctx.remoteFileEditor;
     ctx.setRemoteFileEditor((prev) => (prev ? { ...prev, saving: true } : prev));
-    await runRemoteCommand(
-      ctx.connectionSessionId,
-      `cat > ${quoteShellPath(editor.path)} <<'MSHELLX_EOF'\n${editor.content}\nMSHELLX_EOF`,
-    ).then(ensureApiValue).then(ensureExecSuccess);
-    ctx.setRemoteFileEditor((prev) =>
-      prev
-        ? {
-            ...prev,
-            saving: false,
-            dirty: false,
-          }
-        : prev,
-    );
-    toast.success(ctx.labels.editorSaveSuccess);
-    await ctx.refresh();
+    try {
+      await writeRemoteFile(ctx.connectionSessionId, editor.path, editor.content).then(
+        ensureApiSuccess,
+      );
+      ctx.setRemoteFileEditor((prev) =>
+        prev
+          ? {
+              ...prev,
+              saving: false,
+              dirty: false,
+            }
+          : prev,
+      );
+      toast.success(ctx.labels.editorSaveSuccess);
+      await ctx.refresh();
+    } catch (error) {
+      ctx.setRemoteFileEditor((prev) => (prev ? { ...prev, saving: false } : prev));
+      throw error;
+    }
   };
 
   const openRemoteFileEditor = async (file: SftpFileInfo) => {
@@ -303,19 +273,28 @@ export function createWorkspaceFilePanelHandlers(ctx: WorkspaceFilePanelHandlers
       loading: true,
       saving: false,
     });
-    const output = await runRemoteCommand(
-      ctx.connectionSessionId,
-      `cat ${quoteShellPath(file.path)}`,
-    ).then(ensureApiValue).then(ensureExecSuccess);
-    ctx.setRemoteFileEditor({
-      path: normalizeRemotePath(file.path),
-      name: file.name,
-      content: output.stdout,
-      dirty: false,
-      loading: false,
-      saving: false,
-    });
-    toast.success(ctx.labels.editorOpenSuccess);
+    try {
+      const output = ensureApiValue(
+        await readRemoteFile(ctx.connectionSessionId, normalizeRemotePath(file.path)),
+      );
+      ctx.setRemoteFileEditor({
+        path: normalizeRemotePath(file.path),
+        name: file.name,
+        content: output.content,
+        dirty: false,
+        loading: false,
+        saving: false,
+      });
+      toast.success(ctx.labels.editorOpenSuccess);
+    } catch (error) {
+      ctx.setRemoteFileEditor(null);
+      const message = error instanceof Error ? error.message : String(error);
+      if (message.toLowerCase().includes("utf-8")) {
+        toast.error(ctx.labels.editorUnsupportedEncoding);
+        return;
+      }
+      toast.error(message);
+    }
   };
 
   const showRemoteFileStat = async (path: string) => {

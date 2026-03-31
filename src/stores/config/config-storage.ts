@@ -1,5 +1,5 @@
 import type { AppConfig } from "@models/config/schema";
-import { invoke } from "@tauri-apps/api/core";
+import { ensureApiSuccess, ensureApiValue, tauriInvoke } from "@services/client/tauri-client";
 
 const LEGACY_CONFIG_STORAGE_KEY = "mshellx-config";
 const LEGACY_CONFIG_VERSION = 25;
@@ -90,14 +90,21 @@ export async function getStoredAppConfig() {
   if (!isTauriRuntime()) {
     return null;
   }
-  return invoke<AppConfig | null>("config_get", { locale: resolveStorageLocale() });
+  const response = await tauriInvoke<AppConfig | null>("config_get", {
+    locale: resolveStorageLocale(),
+  });
+  return ensureApiSuccess(response);
 }
 
 export async function setStoredAppConfig(config: AppConfig) {
   if (!isTauriRuntime()) {
     return config;
   }
-  return invoke<AppConfig>("config_set", { config, locale: resolveStorageLocale() });
+  const response = await tauriInvoke<AppConfig>("config_set", {
+    config,
+    locale: resolveStorageLocale(),
+  });
+  return ensureApiValue(response);
 }
 
 export function readLegacyPersistedConfigState() {

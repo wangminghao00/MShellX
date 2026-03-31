@@ -7,6 +7,7 @@ mod runtime_worker;
 
 use std::sync::{Arc, RwLock as StdRwLock};
 use std::time::Instant as StdInstant;
+use std::collections::VecDeque;
 
 use dashmap::DashMap;
 use tauri::AppHandle;
@@ -15,8 +16,8 @@ use tokio::time::{interval, Instant, MissedTickBehavior};
 
 use crate::errors::AppError;
 use crate::protocols::shared::desktop::{
-    DesktopConnectionState, DesktopEventData, DesktopEventPublisher, DesktopProtocol,
-    DesktopSessionHandle, DesktopSupervisor, DesktopSupervisorLease, VncPreferredEncoding,
+    DesktopConnectionState, DesktopRemoteResizeMode, DesktopSessionHandle, DesktopSupervisor,
+    DesktopSupervisorLease, VncPreferredEncoding,
 };
 
 pub(super) use self::helpers::security_from_observation;
@@ -31,13 +32,15 @@ use super::config::VncSessionRequest;
 use super::framebuffer::VncFramebuffer;
 use super::protocol::{
     handle_framebuffer_update, handle_server_cut_text, handle_set_color_map_entries,
-    send_framebuffer_update_request,
+    send_framebuffer_update_request, send_set_desktop_size,
     send_set_encodings, write_client_cut_text, write_key_event, write_pointer_event, TightDecoder,
     VncSessionInit, ZlibDecoder, ZrleDecoder,
 };
 use super::render::{frame_request_period, prepare_frame_update, send_prepared_frame};
-use super::{VncClient, VncInputEvent, VncSessionState};
+use super::{VncClient, VncInputEvent, VncInteractionState, VncSessionState};
 const VIEWER_METRICS_PUSH_PERIOD: std::time::Duration = std::time::Duration::from_millis(400);
+const REMOTE_RESIZE_PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
+const DEFERRED_RECOVERY_CHECK_PERIOD: std::time::Duration = std::time::Duration::from_millis(60);
 
 pub(super) async fn run_vnc_loop(
     client: VncClient,
@@ -57,8 +60,8 @@ pub(super) async fn run_vnc_loop(
     cursor_shape_record: Arc<
         StdRwLock<Option<crate::protocols::shared::desktop::DesktopFrameRecordV2>>,
     >,
+    interaction: Arc<VncInteractionState>,
 ) {
-    let publisher = DesktopEventPublisher::new(app.clone());
     let mut stream = init.stream;
     let pixel_format = init.pixel_format;
     let mut zlib_decoder = ZlibDecoder::new();
@@ -66,6 +69,8 @@ pub(super) async fn run_vnc_loop(
     let mut tight_decoder = TightDecoder::new();
     let mut frame_request_interval = interval(frame_request_period(request.policy.target_fps));
     frame_request_interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let mut deferred_recovery_interval = interval(DEFERRED_RECOVERY_CHECK_PERIOD);
+    deferred_recovery_interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut keepalive_probe_interval = interval(request.policy.keepalive_interval);
     keepalive_probe_interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut stall_check_interval =
@@ -98,6 +103,8 @@ pub(super) async fn run_vnc_loop(
     let mut last_metrics_push = Instant::now()
         .checked_sub(VIEWER_METRICS_PUSH_PERIOD)
         .unwrap_or_else(Instant::now);
+    let mut remote_resize_probe_deadline: Option<Instant> = None;
+    let mut pending_inputs = VecDeque::new();
 
     if request.send_initial_clipboard && request.allow_client_clipboard {
         if let Some(text) = session.snapshot().await.clipboard_text {
@@ -111,11 +118,22 @@ pub(super) async fn run_vnc_loop(
 
     loop {
         tokio::select! {
+            _ = deferred_recovery_interval.tick() => {
+                let recovering = matches!(
+                    session.snapshot().await.transport.viewer_pressure_state,
+                    crate::protocols::shared::desktop::DesktopViewerPressureState::Recovering
+                );
+                if interaction.take_deferred_recovery_frame_if_ready()
+                    && recovering
+                    && client.viewers.is_attached(&session_id)
+                {
+                    let _ = client.push_viewer_recovery_frame(&session_id).await;
+                }
+            }
             _ = stall_check_interval.tick() => {
                 if helpers::is_session_stalled(last_server_activity, Instant::now(), request.policy.stall_timeout) {
                     session.mark_stall().await;
                     handle_runtime_error(
-                        &publisher,
                         &client.viewers,
                         &supervisor,
                         &lease,
@@ -130,6 +148,28 @@ pub(super) async fn run_vnc_loop(
                 }
             }
             _ = keepalive_probe_interval.tick() => {
+                if let Some(deadline) = remote_resize_probe_deadline {
+                    if Instant::now() >= deadline
+                        && matches!(
+                            session.snapshot().await.capabilities.remote_resize_mode,
+                            DesktopRemoteResizeMode::Probing
+                        )
+                    {
+                        session
+                            .update_remote_resize_mode(DesktopRemoteResizeMode::Fallback)
+                            .await;
+                        let _ = client
+                            .push_viewer_status(
+                                &session_id,
+                                Some(
+                                    "VNC server did not confirm protocol resize support; using viewport fallback"
+                                        .to_string(),
+                                ),
+                            )
+                            .await;
+                        remote_resize_probe_deadline = None;
+                    }
+                }
                 if display_paused
                     || awaiting_frame_response
                     || last_server_activity.elapsed() < request.policy.keepalive_interval
@@ -154,7 +194,6 @@ pub(super) async fn run_vnc_loop(
                     snapshot.metadata.height,
                 ).await {
                     handle_runtime_error(
-                        &publisher,
                         &client.viewers,
                         &supervisor,
                         &lease,
@@ -171,10 +210,32 @@ pub(super) async fn run_vnc_loop(
                 awaiting_frame_response = true;
                 pending_full_refresh = false;
             }
-            maybe_input = input_rx.recv() => {
+            maybe_input = async {
+                if let Some(input) = pending_inputs.pop_front() {
+                    Some(input)
+                } else {
+                    input_rx.recv().await
+                }
+            } => {
                 let Some(input) = maybe_input else { break; };
                 let result = match input {
                     VncInputEvent::Pointer { x, y, buttons } => {
+                        let mut merged_pointer = (x, y, buttons);
+                        let mut coalesced_moves = 0_u64;
+                        while let Ok(next_input) = input_rx.try_recv() {
+                            match next_input {
+                                VncInputEvent::Pointer { x, y, buttons } => {
+                                    merged_pointer = (x, y, buttons);
+                                    coalesced_moves = coalesced_moves.saturating_add(1);
+                                }
+                                other => {
+                                    pending_inputs.push_back(other);
+                                    break;
+                                }
+                            }
+                        }
+                        interaction.record_coalesced_pointer_moves(coalesced_moves);
+                        let (x, y, buttons) = merged_pointer;
                         let result = write_pointer_event(&mut stream, x, y, buttons).await;
                         if result.is_ok() && !display_paused {
                             request_pending = true;
@@ -204,6 +265,38 @@ pub(super) async fn run_vnc_loop(
                             request_pending = true;
                             pending_full_refresh = pending_full_refresh || full;
                             frame_request_interval.reset_immediately();
+                            Ok(())
+                        }
+                    }
+                    VncInputEvent::Resize { width, height } => {
+                        if request.dynamic_resolution {
+                            let mode = session.snapshot().await.capabilities.remote_resize_mode;
+                            let result = match mode {
+                                DesktopRemoteResizeMode::Protocol
+                                | DesktopRemoteResizeMode::Probing => {
+                                    let result =
+                                        send_set_desktop_size(&mut stream, width, height).await;
+                                    if result.is_ok() {
+                                        if matches!(mode, DesktopRemoteResizeMode::Probing) {
+                                            remote_resize_probe_deadline =
+                                                Some(Instant::now() + REMOTE_RESIZE_PROBE_TIMEOUT);
+                                        }
+                                        request_pending = true;
+                                        pending_full_refresh = true;
+                                        frame_request_interval.reset_immediately();
+                                    }
+                                    result
+                                }
+                                DesktopRemoteResizeMode::Fallback | DesktopRemoteResizeMode::Disabled => {
+                                    request_pending = true;
+                                    pending_full_refresh = true;
+                                    frame_request_interval.reset_immediately();
+                                    Ok(())
+                                }
+                            }
+                            ;
+                            result
+                        } else {
                             Ok(())
                         }
                     }
@@ -272,7 +365,6 @@ pub(super) async fn run_vnc_loop(
 
                 if let Err(error) = result {
                     handle_runtime_error(
-                        &publisher,
                         &client.viewers,
                         &supervisor,
                         &lease,
@@ -302,10 +394,11 @@ pub(super) async fn run_vnc_loop(
                         ).await {
                             Ok(update) => {
                                 awaiting_frame_response = false;
+                                let interactive_drag_active = interaction.is_interactive_drag_active();
                                 let force_full_frame = matches!(
                                     session.snapshot().await.transport.viewer_pressure_state,
                                     crate::protocols::shared::desktop::DesktopViewerPressureState::Recovering
-                                );
+                                ) && !interactive_drag_active;
                                 let prepared = (|| -> std::result::Result<_, AppError> {
                                     let mut framebuffer_guard = framebuffer.write().map_err(|_| {
                                         AppError::Other(
@@ -325,6 +418,7 @@ pub(super) async fn run_vnc_loop(
                                         current_cursor_region,
                                         has_raster_frame,
                                         force_full_frame,
+                                        interactive_drag_active,
                                     )?;
                                     let prepared_cursor = prepare_local_cursor_update(
                                         &framebuffer_guard,
@@ -335,8 +429,50 @@ pub(super) async fn run_vnc_loop(
                                 })();
                                 match prepared {
                                     Ok((prepared_frame, prepared_cursor)) => {
+                                        if interactive_drag_active
+                                            && matches!(
+                                                prepared_frame.frame,
+                                                super::render::PreparedVncFrameKind::FullFrame { .. }
+                                            )
+                                        {
+                                            interaction.note_full_frame_during_drag();
+                                        }
+                                        if update.extended_desktop_size
+                                            && request.dynamic_resolution
+                                            && !matches!(
+                                                session.snapshot().await.capabilities.remote_resize_mode,
+                                                DesktopRemoteResizeMode::Protocol
+                                            )
+                                        {
+                                            session
+                                                .update_remote_resize_mode(DesktopRemoteResizeMode::Protocol)
+                                                .await;
+                                            remote_resize_probe_deadline = None;
+                                            let _ = client
+                                                .push_viewer_status(
+                                                    &session_id,
+                                                    Some(
+                                                        "VNC server confirmed protocol-based dynamic resize support"
+                                                            .to_string(),
+                                                    ),
+                                                )
+                                                .await;
+                                        }
                                         if let Some((width, height)) = update.desktop_size {
+                                            let previous = session.snapshot().await.metadata;
                                             session.update_dimensions(width, height).await;
+                                            if has_raster_frame
+                                                && (previous.width != width || previous.height != height)
+                                            {
+                                                let _ = client
+                                                    .push_viewer_status(
+                                                        &session_id,
+                                                        Some(format!(
+                                                            "VNC server resized surface to {width}x{height}"
+                                                        )),
+                                                    )
+                                                    .await;
+                                            }
                                         }
                                         let payload_bytes_result = if display_paused {
                                             session
@@ -514,16 +650,6 @@ pub(super) async fn run_vnc_loop(
                                     Some("VNC server requested attention".to_string()),
                                 )
                                 .await;
-                            publisher.emit(
-                                &session_id,
-                                DesktopProtocol::Vnc,
-                                "bell",
-                                None,
-                                DesktopEventData {
-                                    message: Some("VNC server requested attention".to_string()),
-                                    ..DesktopEventData::default()
-                                },
-                            );
                         }
                         Ok(())
                     }
@@ -548,16 +674,6 @@ pub(super) async fn run_vnc_loop(
                                     let _ = client
                                         .push_viewer_clipboard(&session_id, Some(text.clone()))
                                         .await;
-                                    publisher.emit(
-                                        &session_id,
-                                        DesktopProtocol::Vnc,
-                                        "clipboard",
-                                        None,
-                                        DesktopEventData {
-                                            clipboard: Some(text),
-                                            ..DesktopEventData::default()
-                                        },
-                                    );
                                     Ok(())
                                 }
                             }
@@ -569,7 +685,6 @@ pub(super) async fn run_vnc_loop(
 
                 if let Err(error) = read_result {
                     handle_runtime_error(
-                        &publisher,
                         &client.viewers,
                         &supervisor,
                         &lease,
@@ -600,16 +715,6 @@ pub(super) async fn run_vnc_loop(
         let _ = client
             .push_viewer_status(&session_id, Some("VNC session closed".to_string()))
             .await;
-        publisher.emit(
-            &session_id,
-            DesktopProtocol::Vnc,
-            "status",
-            Some(DesktopConnectionState::Disconnected),
-            DesktopEventData {
-                message: Some("VNC session closed".to_string()),
-                ..DesktopEventData::default()
-            },
-        );
     }
     if ended_with_error && is_active {
         if request.auto_reconnect {

@@ -5,7 +5,7 @@ use crate::errors::Result;
 use crate::infrastructure::desktop_realtime::DesktopWebSocketRuntimeConfig;
 
 #[tauri::command]
-pub async fn desktop_realtime_get_config(
+pub async fn desktop_realtime_config(
     window: tauri::WebviewWindow,
     session_id: String,
     locale: Option<String>,

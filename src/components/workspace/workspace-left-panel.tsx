@@ -274,17 +274,19 @@ export function WorkspaceLeftPanel({
                 <div
                   key={proc.pid}
                   title={proc.name}
-                  className="grid grid-cols-[minmax(0,2.5fr)_minmax(3.2rem,0.8fr)_minmax(2.6rem,0.6fr)] items-center gap-2 rounded-lg border border-[color:color-mix(in_srgb,var(--theme-border-primary)_46%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_52%,transparent)] px-2 py-1 text-xs"
+                  className="flex items-center gap-2 rounded-lg border border-[color:color-mix(in_srgb,var(--theme-border-primary)_46%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_52%,transparent)] px-2 py-1 text-xs"
                 >
-                  <span className="min-w-0 truncate text-left text-[var(--theme-text-primary)]">
+                  <span className="min-w-0 flex-1 truncate text-left text-[var(--theme-text-primary)]">
                     {proc.name}
                   </span>
-                  <span className="truncate text-right tabular-nums text-[10px] font-medium text-[var(--ws-chart-rx)]">
-                    {proc.memory}
-                  </span>
-                  <span className="truncate text-right tabular-nums text-[10px] font-medium text-[var(--ws-chart-tx)]">
-                    {proc.cpu}%
-                  </span>
+                  <div className="flex shrink-0 items-center gap-2 whitespace-nowrap">
+                    <span className="text-right tabular-nums text-[10px] font-medium text-[var(--ws-chart-rx)]">
+                      {proc.memory}
+                    </span>
+                    <span className="w-[3.25rem] text-right tabular-nums text-[10px] font-medium text-[var(--ws-chart-tx)]">
+                      {proc.cpu}%
+                    </span>
+                  </div>
                 </div>
               ))
             ) : (

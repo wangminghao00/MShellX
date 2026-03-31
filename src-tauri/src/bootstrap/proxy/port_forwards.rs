@@ -3,7 +3,7 @@ use std::sync::Arc;
 use serde_json::json;
 
 use crate::api::response::{ApiLocale, ApiResponse};
-use crate::core::runtime_session::PortForwardRequest;
+use crate::core::runtime_session::{PortForwardDirection, PortForwardRequest};
 use crate::daemon::DaemonClient;
 use crate::errors::Result;
 use crate::services::ssh::PortForwardInfo;
@@ -75,6 +75,32 @@ impl PortForwardsProxyService {
             locale,
             "port_forwards_stop",
             json!({ "request": { "sessionId": session_id, "forwardId": forward_id } }),
+        )
+    }
+
+    pub async fn replace(
+        &self,
+        locale: ApiLocale,
+        session_id: &str,
+        forward_id: &str,
+        direction: PortForwardDirection,
+        request: PortForwardRequest,
+    ) -> Result<ApiResponse<PortForwardInfo>> {
+        invoke(
+            &self.client,
+            locale,
+            "port_forwards_replace",
+            json!({
+                "request": {
+                    "sessionId": session_id,
+                    "forwardId": forward_id,
+                    "direction": direction,
+                    "localHost": request.local_host,
+                    "localPort": request.local_port,
+                    "remoteHost": request.remote_host,
+                    "remotePort": request.remote_port,
+                }
+            }),
         )
     }
 

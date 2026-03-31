@@ -1,8 +1,11 @@
 use crate::core::runtime_session::RuntimeSessionRegistry;
 use crate::errors::Result;
-use crate::protocols::shared::sftp::{SftpFileInfo, TransferStatus, TransferTaskStatus};
+use crate::protocols::shared::sftp::{
+    SftpFileInfo, SftpTextFile, TransferStatus, TransferTaskStatus,
+};
 use std::path::{Path, PathBuf};
 use tokio::fs;
+use tokio::task::JoinSet;
 
 #[derive(Clone)]
 pub struct RemoteFileSystemApplicationService {
@@ -27,6 +30,10 @@ impl RemoteFileSystemApplicationService {
         self.registry.remote_fs(session_id)?.create_dir(path).await
     }
 
+    pub async fn create_file(&self, session_id: &str, path: &str) -> Result<()> {
+        self.registry.remote_fs(session_id)?.create_file(path).await
+    }
+
     pub async fn delete(&self, session_id: &str, path: &str, is_dir: bool) -> Result<()> {
         let remote_fs = self.registry.remote_fs(session_id)?;
         delete_remote_entry_tree(remote_fs, path, is_dir).await
@@ -36,6 +43,17 @@ impl RemoteFileSystemApplicationService {
         self.registry
             .remote_fs(session_id)?
             .rename(old_path, new_path)
+            .await
+    }
+
+    pub async fn read_file(&self, session_id: &str, path: &str) -> Result<SftpTextFile> {
+        self.registry.remote_fs(session_id)?.read_file(path).await
+    }
+
+    pub async fn write_file(&self, session_id: &str, path: &str, content: &str) -> Result<()> {
+        self.registry
+            .remote_fs(session_id)?
+            .write_file(path, content)
             .await
     }
 
@@ -138,17 +156,14 @@ impl RemoteFileSystemApplicationService {
         let remote_fs = self.registry.remote_fs(session_id)?;
         let local_target_dir = PathBuf::from(local_target_dir);
         fs::create_dir_all(&local_target_dir).await?;
-
-        for remote_path in remote_paths {
-            download_entry_tree(
-                remote_fs.clone(),
-                remote_path,
-                &local_target_dir,
-                task_id_prefix,
-            )
-            .await?;
-        }
-
+        let tasks = collect_download_tasks(
+            remote_fs.clone(),
+            remote_paths,
+            &local_target_dir,
+            task_id_prefix,
+        )
+        .await?;
+        run_download_tasks(remote_fs, tasks).await?;
         Ok(())
     }
 
@@ -160,12 +175,8 @@ impl RemoteFileSystemApplicationService {
     ) -> Result<()> {
         let remote_fs = self.registry.remote_fs(session_id)?;
         ensure_remote_dir(remote_fs.clone(), remote_target_dir).await?;
-
-        for local_path in local_paths {
-            let local_path = PathBuf::from(local_path);
-            upload_entry_tree(remote_fs.clone(), &local_path, remote_target_dir).await?;
-        }
-
+        let tasks = collect_upload_tasks(remote_fs.clone(), local_paths, remote_target_dir).await?;
+        run_upload_tasks(remote_fs, tasks).await?;
         Ok(())
     }
 
@@ -185,12 +196,16 @@ impl RemoteFileSystemApplicationService {
     }
 }
 
-async fn upload_entry_tree(
+async fn collect_upload_tasks(
     remote_fs: std::sync::Arc<dyn crate::core::runtime_session::RemoteFileSystemPort>,
-    local_path: &Path,
+    local_paths: &[String],
     remote_target_dir: &str,
-) -> Result<()> {
-    let mut stack = vec![(local_path.to_path_buf(), remote_target_dir.to_string())];
+) -> Result<Vec<(PathBuf, String)>> {
+    let mut stack = local_paths
+        .iter()
+        .map(|path| (PathBuf::from(path), remote_target_dir.to_string()))
+        .collect::<Vec<_>>();
+    let mut uploads = Vec::new();
 
     while let Some((current_local_path, current_remote_dir)) = stack.pop() {
         let metadata = match fs::symlink_metadata(&current_local_path).await {
@@ -227,64 +242,99 @@ async fn upload_entry_tree(
         }
 
         if metadata.is_file() {
-            remote_fs
-                .upload(
-                    &current_local_path.to_string_lossy(),
-                    &remote_target_path,
-                    None,
-                )
-                .await?;
+            uploads.push((current_local_path, remote_target_path));
         }
+    }
+
+    Ok(uploads)
+}
+
+async fn collect_download_tasks(
+    remote_fs: std::sync::Arc<dyn crate::core::runtime_session::RemoteFileSystemPort>,
+    remote_paths: &[String],
+    local_target_dir: &Path,
+    task_id_prefix: Option<&str>,
+) -> Result<Vec<(String, PathBuf, String)>> {
+    let mut downloads = Vec::new();
+
+    for remote_path in remote_paths {
+        let info = remote_fs.stat(remote_path).await?;
+        let root_name = get_remote_name(remote_path);
+        let root_local_path = local_target_dir.join(root_name);
+
+        if info.is_dir {
+            fs::create_dir_all(&root_local_path).await?;
+            let mut stack = vec![(remote_path.to_string(), root_local_path)];
+            while let Some((current_remote, current_local)) = stack.pop() {
+                fs::create_dir_all(&current_local).await?;
+                let children = remote_fs.list_dir(&current_remote).await?;
+                for child in children {
+                    let child_local = current_local.join(&child.name);
+                    if child.is_dir {
+                        stack.push((child.path, child_local));
+                    } else {
+                        let task_id = task_id_prefix
+                            .map(|prefix| format!("{prefix}:{}", child.path))
+                            .unwrap_or_else(|| format!("download:{}", child.path));
+                        downloads.push((child.path, child_local, task_id));
+                    }
+                }
+            }
+        } else {
+            let task_id = task_id_prefix
+                .map(|prefix| format!("{prefix}:{}", info.path))
+                .unwrap_or_else(|| format!("download:{}", info.path));
+            downloads.push((info.path, root_local_path, task_id));
+        }
+    }
+
+    Ok(downloads)
+}
+
+async fn run_upload_tasks(
+    remote_fs: std::sync::Arc<dyn crate::core::runtime_session::RemoteFileSystemPort>,
+    uploads: Vec<(PathBuf, String)>,
+) -> Result<()> {
+    let mut tasks = JoinSet::new();
+
+    for (local_path, remote_path) in uploads {
+        let remote_fs = remote_fs.clone();
+        let local_path_string = local_path.to_string_lossy().to_string();
+        tasks.spawn(async move {
+            remote_fs.upload(&local_path_string, &remote_path, None).await
+        });
+    }
+
+    while let Some(result) = tasks.join_next().await {
+        let task_result =
+            result.map_err(|error| crate::errors::AppError::Other(format!("Upload task join failed: {error}")))?;
+        task_result?;
     }
 
     Ok(())
 }
 
-async fn download_entry_tree(
+async fn run_download_tasks(
     remote_fs: std::sync::Arc<dyn crate::core::runtime_session::RemoteFileSystemPort>,
-    remote_path: &str,
-    local_target_dir: &Path,
-    task_id_prefix: Option<&str>,
+    downloads: Vec<(String, PathBuf, String)>,
 ) -> Result<()> {
-    let info = remote_fs.stat(remote_path).await?;
-    let root_name = get_remote_name(remote_path);
-    let root_local_path = local_target_dir.join(root_name);
+    let mut tasks = JoinSet::new();
 
-    if info.is_dir {
-        fs::create_dir_all(&root_local_path).await?;
-        let mut stack = vec![(remote_path.to_string(), root_local_path)];
-        while let Some((current_remote, current_local)) = stack.pop() {
-            fs::create_dir_all(&current_local).await?;
-            let children = remote_fs.list_dir(&current_remote).await?;
-            for child in children {
-                let child_local = current_local.join(&child.name);
-                if child.is_dir {
-                    stack.push((child.path, child_local));
-                } else {
-                    let task_id = task_id_prefix
-                        .map(|prefix| format!("{prefix}:{}", child.path))
-                        .unwrap_or_else(|| format!("download:{}", child.path));
-                    remote_fs
-                        .download(
-                            &child.path,
-                            child_local.to_string_lossy().as_ref(),
-                            Some(task_id.as_str()),
-                        )
-                        .await?;
-                }
-            }
-        }
-    } else {
-        let task_id = task_id_prefix
-            .map(|prefix| format!("{prefix}:{}", info.path))
-            .unwrap_or_else(|| format!("download:{}", info.path));
-        remote_fs
-            .download(
-                &info.path,
-                root_local_path.to_string_lossy().as_ref(),
-                Some(task_id.as_str()),
-            )
-            .await?;
+    for (remote_path, local_path, task_id) in downloads {
+        let remote_fs = remote_fs.clone();
+        let local_path_string = local_path.to_string_lossy().to_string();
+        tasks.spawn(async move {
+            remote_fs
+                .download(&remote_path, &local_path_string, Some(task_id.as_str()))
+                .await
+        });
+    }
+
+    while let Some(result) = tasks.join_next().await {
+        let task_result = result.map_err(|error| {
+            crate::errors::AppError::Other(format!("Download task join failed: {error}"))
+        })?;
+        task_result?;
     }
 
     Ok(())
@@ -356,14 +406,20 @@ async fn delete_remote_entry_tree(
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
 
     use async_trait::async_trait;
+    use tokio::time::{sleep, Duration};
 
-    use super::delete_remote_entry_tree;
-    use crate::core::runtime_session::RemoteFileSystemPort;
+    use super::{delete_remote_entry_tree, RemoteFileSystemApplicationService};
+    use crate::core::runtime_session::{
+        RemoteFileSystemPort, RuntimeSessionCapability, RuntimeSessionControlPort,
+        RuntimeSessionDescriptor, RuntimeSessionRegistration, RuntimeSessionRegistry,
+        RuntimeSessionType,
+    };
     use crate::errors::{AppError, Result};
-    use crate::protocols::shared::sftp::{SftpFileInfo, TransferTaskStatus};
+    use crate::protocols::shared::sftp::{SftpFileInfo, SftpTextFile, TransferTaskStatus};
 
     #[derive(Clone)]
     struct MockRemoteFs {
@@ -399,6 +455,12 @@ mod tests {
             )))
         }
 
+        async fn create_file(&self, path: &str) -> Result<()> {
+            Err(AppError::Other(format!(
+                "Unexpected create_file call for {path}"
+            )))
+        }
+
         async fn delete(&self, path: &str, is_dir: bool) -> Result<()> {
             self.deleted
                 .lock()
@@ -410,6 +472,18 @@ mod tests {
         async fn rename(&self, old_path: &str, new_path: &str) -> Result<()> {
             Err(AppError::Other(format!(
                 "Unexpected rename call for {old_path} -> {new_path}"
+            )))
+        }
+
+        async fn read_file(&self, path: &str) -> Result<SftpTextFile> {
+            Err(AppError::Other(format!(
+                "Unexpected read_file call for {path}"
+            )))
+        }
+
+        async fn write_file(&self, path: &str, content: &str) -> Result<()> {
+            Err(AppError::Other(format!(
+                "Unexpected write_file call for {path} ({content})"
             )))
         }
 
@@ -442,6 +516,266 @@ mod tests {
         fn clear_finished_transfers(&self) -> Result<usize> {
             Ok(0)
         }
+    }
+
+    #[derive(Clone, Default)]
+    struct RecordingRemoteFs {
+        created_files: Arc<Mutex<Vec<String>>>,
+        read_files: Arc<HashMap<String, SftpTextFile>>,
+        written_files: Arc<Mutex<Vec<(String, String)>>>,
+    }
+
+    #[async_trait]
+    impl RemoteFileSystemPort for RecordingRemoteFs {
+        async fn list_dir(&self, path: &str) -> Result<Vec<SftpFileInfo>> {
+            Err(AppError::Other(format!("Unexpected list_dir call for {path}")))
+        }
+
+        async fn stat(&self, path: &str) -> Result<SftpFileInfo> {
+            Err(AppError::Other(format!("Unexpected stat call for {path}")))
+        }
+
+        async fn create_dir(&self, path: &str) -> Result<()> {
+            Err(AppError::Other(format!("Unexpected create_dir call for {path}")))
+        }
+
+        async fn create_file(&self, path: &str) -> Result<()> {
+            self.created_files
+                .lock()
+                .expect("create file log should lock")
+                .push(path.to_string());
+            Ok(())
+        }
+
+        async fn delete(&self, path: &str, is_dir: bool) -> Result<()> {
+            Err(AppError::Other(format!(
+                "Unexpected delete call for {path} ({is_dir})"
+            )))
+        }
+
+        async fn rename(&self, old_path: &str, new_path: &str) -> Result<()> {
+            Err(AppError::Other(format!(
+                "Unexpected rename call for {old_path} -> {new_path}"
+            )))
+        }
+
+        async fn read_file(&self, path: &str) -> Result<SftpTextFile> {
+            self.read_files
+                .get(path)
+                .cloned()
+                .ok_or_else(|| AppError::Other(format!("Missing mock file content: {path}")))
+        }
+
+        async fn write_file(&self, path: &str, content: &str) -> Result<()> {
+            self.written_files
+                .lock()
+                .expect("write file log should lock")
+                .push((path.to_string(), content.to_string()));
+            Ok(())
+        }
+
+        async fn upload(
+            &self,
+            local_path: &str,
+            remote_path: &str,
+            task_id: Option<&str>,
+        ) -> Result<()> {
+            Err(AppError::Other(format!(
+                "Unexpected upload call for {local_path} -> {remote_path} ({task_id:?})"
+            )))
+        }
+
+        async fn download(
+            &self,
+            remote_path: &str,
+            local_path: &str,
+            task_id: Option<&str>,
+        ) -> Result<()> {
+            Err(AppError::Other(format!(
+                "Unexpected download call for {remote_path} -> {local_path} ({task_id:?})"
+            )))
+        }
+
+        fn list_transfer_tasks(&self) -> Result<Vec<TransferTaskStatus>> {
+            Ok(Vec::new())
+        }
+
+        fn clear_finished_transfers(&self) -> Result<usize> {
+            Ok(0)
+        }
+    }
+
+    #[derive(Clone)]
+    struct ConcurrentTransferRemoteFs {
+        tree: Arc<HashMap<String, Vec<SftpFileInfo>>>,
+        uploads: Arc<Mutex<Vec<(String, String)>>>,
+        downloads: Arc<Mutex<Vec<(String, String)>>>,
+        active_uploads: Arc<AtomicUsize>,
+        active_downloads: Arc<AtomicUsize>,
+        max_uploads: Arc<AtomicUsize>,
+        max_downloads: Arc<AtomicUsize>,
+    }
+
+    impl ConcurrentTransferRemoteFs {
+        fn new(tree: HashMap<String, Vec<SftpFileInfo>>) -> Self {
+            Self {
+                tree: Arc::new(tree),
+                uploads: Arc::new(Mutex::new(Vec::new())),
+                downloads: Arc::new(Mutex::new(Vec::new())),
+                active_uploads: Arc::new(AtomicUsize::new(0)),
+                active_downloads: Arc::new(AtomicUsize::new(0)),
+                max_uploads: Arc::new(AtomicUsize::new(0)),
+                max_downloads: Arc::new(AtomicUsize::new(0)),
+            }
+        }
+    }
+
+    fn update_max(target: &AtomicUsize, candidate: usize) {
+        let mut current = target.load(Ordering::SeqCst);
+        while candidate > current {
+            match target.compare_exchange(current, candidate, Ordering::SeqCst, Ordering::SeqCst) {
+                Ok(_) => return,
+                Err(next) => current = next,
+            }
+        }
+    }
+
+    #[async_trait]
+    impl RemoteFileSystemPort for ConcurrentTransferRemoteFs {
+        async fn list_dir(&self, path: &str) -> Result<Vec<SftpFileInfo>> {
+            self.tree
+                .get(path)
+                .cloned()
+                .ok_or_else(|| AppError::Other(format!("Missing mock directory: {path}")))
+        }
+
+        async fn stat(&self, path: &str) -> Result<SftpFileInfo> {
+            if let Some((_, children)) = self
+                .tree
+                .iter()
+                .find(|(_, children)| children.iter().any(|child| child.path == path))
+            {
+                if let Some(child) = children.iter().find(|child| child.path == path) {
+                    return Ok(child.clone());
+                }
+            }
+
+            self.tree
+                .get(path)
+                .map(|_| mock_dir(path))
+                .ok_or_else(|| AppError::Other(format!("Missing stat entry: {path}")))
+        }
+
+        async fn create_dir(&self, _path: &str) -> Result<()> {
+            Ok(())
+        }
+
+        async fn create_file(&self, path: &str) -> Result<()> {
+            Err(AppError::Other(format!("Unexpected create_file call for {path}")))
+        }
+
+        async fn delete(&self, path: &str, is_dir: bool) -> Result<()> {
+            Err(AppError::Other(format!(
+                "Unexpected delete call for {path} ({is_dir})"
+            )))
+        }
+
+        async fn rename(&self, old_path: &str, new_path: &str) -> Result<()> {
+            Err(AppError::Other(format!(
+                "Unexpected rename call for {old_path} -> {new_path}"
+            )))
+        }
+
+        async fn read_file(&self, path: &str) -> Result<SftpTextFile> {
+            Err(AppError::Other(format!("Unexpected read_file call for {path}")))
+        }
+
+        async fn write_file(&self, path: &str, content: &str) -> Result<()> {
+            Err(AppError::Other(format!(
+                "Unexpected write_file call for {path} ({content})"
+            )))
+        }
+
+        async fn upload(
+            &self,
+            local_path: &str,
+            remote_path: &str,
+            _task_id: Option<&str>,
+        ) -> Result<()> {
+            let active = self.active_uploads.fetch_add(1, Ordering::SeqCst) + 1;
+            update_max(&self.max_uploads, active);
+            sleep(Duration::from_millis(40)).await;
+            self.uploads
+                .lock()
+                .expect("upload log should lock")
+                .push((local_path.to_string(), remote_path.to_string()));
+            self.active_uploads.fetch_sub(1, Ordering::SeqCst);
+            Ok(())
+        }
+
+        async fn download(
+            &self,
+            remote_path: &str,
+            local_path: &str,
+            _task_id: Option<&str>,
+        ) -> Result<()> {
+            let active = self.active_downloads.fetch_add(1, Ordering::SeqCst) + 1;
+            update_max(&self.max_downloads, active);
+            sleep(Duration::from_millis(40)).await;
+            self.downloads
+                .lock()
+                .expect("download log should lock")
+                .push((remote_path.to_string(), local_path.to_string()));
+            self.active_downloads.fetch_sub(1, Ordering::SeqCst);
+            Ok(())
+        }
+
+        fn list_transfer_tasks(&self) -> Result<Vec<TransferTaskStatus>> {
+            Ok(Vec::new())
+        }
+
+        fn clear_finished_transfers(&self) -> Result<usize> {
+            Ok(0)
+        }
+    }
+
+    #[derive(Clone, Default)]
+    struct NoopControlPort;
+
+    #[async_trait]
+    impl RuntimeSessionControlPort for NoopControlPort {
+        async fn close(&self) -> Result<()> {
+            Ok(())
+        }
+
+        async fn reconnect(&self) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    fn build_service(
+        remote_fs: Arc<dyn RemoteFileSystemPort>,
+    ) -> RemoteFileSystemApplicationService {
+        let registry = RuntimeSessionRegistry::new();
+        registry
+            .register(RuntimeSessionRegistration {
+                descriptor: RuntimeSessionDescriptor {
+                    session_id: "session-1".to_string(),
+                    session_type: RuntimeSessionType::Ssh,
+                    capabilities: vec![RuntimeSessionCapability::RemoteFs],
+                    connection_id: None,
+                    host: Some("127.0.0.1".to_string()),
+                    port: Some(22),
+                    display_name: "mock".to_string(),
+                },
+                control: Arc::new(NoopControlPort),
+                terminal: None,
+                remote_exec: None,
+                remote_fs: Some(remote_fs),
+                port_forward: None,
+            })
+            .expect("runtime session should register");
+        RemoteFileSystemApplicationService::new(registry)
     }
 
     fn mock_file(path: &str) -> SftpFileInfo {
@@ -500,5 +834,117 @@ mod tests {
                 ("/var".to_string(), true),
             ]
         );
+    }
+
+    #[tokio::test]
+    async fn file_api_methods_delegate_to_remote_fs_port() {
+        let mock = RecordingRemoteFs {
+            read_files: Arc::new(HashMap::from([(
+                "/tmp/demo.txt".to_string(),
+                SftpTextFile {
+                    content: "demo".to_string(),
+                    size: 4,
+                },
+            )])),
+            ..RecordingRemoteFs::default()
+        };
+        let created = mock.created_files.clone();
+        let written = mock.written_files.clone();
+        let service = build_service(Arc::new(mock));
+
+        service
+            .create_file("session-1", "/tmp/demo.txt")
+            .await
+            .expect("create file should delegate");
+        let payload = service
+            .read_file("session-1", "/tmp/demo.txt")
+            .await
+            .expect("read file should delegate");
+        service
+            .write_file("session-1", "/tmp/demo.txt", "updated")
+            .await
+            .expect("write file should delegate");
+
+        assert_eq!(
+            created.lock().expect("create log should lock").clone(),
+            vec!["/tmp/demo.txt".to_string()]
+        );
+        assert_eq!(payload.content, "demo");
+        assert_eq!(payload.size, 4);
+        assert_eq!(
+            written.lock().expect("write log should lock").clone(),
+            vec![("/tmp/demo.txt".to_string(), "updated".to_string())]
+        );
+    }
+
+    #[tokio::test]
+    async fn download_entries_dispatches_multiple_downloads_concurrently() {
+        let mock = ConcurrentTransferRemoteFs::new(HashMap::from([(
+            "/batch".to_string(),
+            vec![mock_file("/batch/a.txt"), mock_file("/batch/b.txt")],
+        )]));
+        let downloads = mock.downloads.clone();
+        let max_downloads = mock.max_downloads.clone();
+        let service = build_service(Arc::new(mock));
+
+        let target_dir = std::env::temp_dir().join(format!(
+            "mshellx-download-test-{}",
+            crate::utils::generate_id()
+        ));
+        service
+            .download_entries(
+                "session-1",
+                &["/batch".to_string()],
+                target_dir.to_string_lossy().as_ref(),
+                Some("batch"),
+            )
+            .await
+            .expect("batch download should succeed");
+
+        assert_eq!(
+            downloads.lock().expect("download log should lock").len(),
+            2
+        );
+        assert!(
+            max_downloads.load(Ordering::SeqCst) >= 2,
+            "expected concurrent downloads, observed max concurrency {}",
+            max_downloads.load(Ordering::SeqCst)
+        );
+        let _ = std::fs::remove_dir_all(&target_dir);
+    }
+
+    #[tokio::test]
+    async fn upload_entries_dispatches_multiple_uploads_concurrently() {
+        let mock = ConcurrentTransferRemoteFs::new(HashMap::new());
+        let uploads = mock.uploads.clone();
+        let max_uploads = mock.max_uploads.clone();
+        let service = build_service(Arc::new(mock));
+
+        let root_dir = std::env::temp_dir().join(format!(
+            "mshellx-upload-test-{}",
+            crate::utils::generate_id()
+        ));
+        std::fs::create_dir_all(&root_dir).expect("temp upload root should exist");
+        let folder = root_dir.join("payload");
+        std::fs::create_dir_all(&folder).expect("temp upload folder should exist");
+        std::fs::write(folder.join("a.txt"), b"a").expect("first temp file should write");
+        std::fs::write(folder.join("b.txt"), b"b").expect("second temp file should write");
+
+        service
+            .upload_entries(
+                "session-1",
+                &[folder.to_string_lossy().to_string()],
+                "/remote",
+            )
+            .await
+            .expect("batch upload should succeed");
+
+        assert_eq!(uploads.lock().expect("upload log should lock").len(), 2);
+        assert!(
+            max_uploads.load(Ordering::SeqCst) >= 2,
+            "expected concurrent uploads, observed max concurrency {}",
+            max_uploads.load(Ordering::SeqCst)
+        );
+        let _ = std::fs::remove_dir_all(&root_dir);
     }
 }

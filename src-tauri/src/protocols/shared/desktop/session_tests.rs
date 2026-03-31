@@ -3,7 +3,7 @@ use super::{
     DesktopSession, DesktopSessionHandle, DesktopSessionMetadata, DesktopSessionMetrics,
     DesktopTransportStats, DesktopWorkerState,
 };
-use crate::protocols::shared::desktop::DesktopProtocol;
+use crate::protocols::shared::desktop::{DesktopProtocol, DesktopRemoteResizeMode};
 use crate::types::DesktopBandwidthMode;
 
 fn sample_session() -> DesktopSessionHandle {
@@ -30,6 +30,7 @@ fn sample_session() -> DesktopSessionHandle {
         capabilities: DesktopCapabilities {
             clipboard: true,
             remote_resize: true,
+            remote_resize_mode: DesktopRemoteResizeMode::Protocol,
             viewer_scale: true,
             pointer_input: true,
             keyboard_input: true,
@@ -59,13 +60,14 @@ fn sample_session() -> DesktopSessionHandle {
         surface_generation: 0,
         last_frame_seq: 0,
         last_frame_at: 0,
-        last_error: None,
-        last_failure_kind: None,
-        action_required: None,
-        clipboard_text: None,
-        viewer_pressure_clear_streak: 0,
-        last_frontend_dropped_frames: 0,
-    })
+            last_error: None,
+            last_failure_kind: None,
+            action_required: None,
+            clipboard_text: None,
+            companion: crate::protocols::shared::desktop::DesktopCompanionState::default(),
+            viewer_pressure_clear_streak: 0,
+            last_frontend_dropped_frames: 0,
+        })
 }
 
 #[tokio::test]

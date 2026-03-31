@@ -1,6 +1,7 @@
 "use client";
 
 import type { ConnectionStatus } from "./terminal-view-types";
+import { normalizeRemotePath } from "@utils/workspace-path";
 
 export const initializedShellSessions = new Set<string>();
 export const CONNECTION_STATUS_TIMEOUT_MS = 15000;
@@ -44,27 +45,6 @@ export function mapInitialStatus(
     return status;
   }
   return "disconnected";
-}
-
-export function normalizeRemotePath(path: string) {
-  const trimmed = path.trim().replace(/\\/g, "/");
-  if (!trimmed) return "/";
-  const isAbsolute = trimmed.startsWith("/");
-  const segments = trimmed.split("/").filter(Boolean);
-  const normalized: string[] = [];
-
-  for (const segment of segments) {
-    if (segment === ".") continue;
-    if (segment === "..") {
-      normalized.pop();
-      continue;
-    }
-    normalized.push(segment);
-  }
-
-  const joined = normalized.join("/");
-  if (!joined) return "/";
-  return isAbsolute ? `/${joined}` : joined;
 }
 
 function stripWrappingQuotes(value: string) {

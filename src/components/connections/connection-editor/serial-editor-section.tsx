@@ -15,7 +15,7 @@ interface SerialEditorSectionProps extends ProtocolSectionProps {
   activeSection: SectionId;
 }
 
-export function SerialEditorSection({ draft, setDraft, labels, isEnglish, checkboxClassName }: SerialEditorSectionProps) {
+export function SerialEditorSection({ draft, setDraft, labels, checkboxClassName }: SerialEditorSectionProps) {
   return (
     <div className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
@@ -26,7 +26,7 @@ export function SerialEditorSection({ draft, setDraft, labels, isEnglish, checkb
 
         <label className="space-y-1.5 sm:col-span-2">
           <span className={connectionEditorTypography.label}>{labels.host}<RequiredMark /></span>
-          <Input value={draft.host} onChange={(e) => setDraft((prev) => ({ ...prev, host: e.target.value }))} placeholder={isEnglish ? "Device path: COM3 or /dev/ttyUSB0" : "设备路径：COM3 或 /dev/ttyUSB0"} />
+          <Input value={draft.host} onChange={(e) => setDraft((prev) => ({ ...prev, host: e.target.value }))} placeholder={labels.serialHostPlaceholder} />
         </label>
 
         <label className="space-y-1.5">
@@ -96,11 +96,11 @@ export function SerialEditorSection({ draft, setDraft, labels, isEnglish, checkb
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="none">{isEnglish ? "None" : "无"}</SelectItem>
-                <SelectItem value="odd">{isEnglish ? "Odd" : "奇校验"}</SelectItem>
-                <SelectItem value="even">{isEnglish ? "Even" : "偶校验"}</SelectItem>
-                <SelectItem value="mark">{isEnglish ? "Mark" : "标记"}</SelectItem>
-                <SelectItem value="space">{isEnglish ? "Space" : "空格"}</SelectItem>
+                <SelectItem value="none">{labels.serialParityNone}</SelectItem>
+                <SelectItem value="odd">{labels.serialParityOdd}</SelectItem>
+                <SelectItem value="even">{labels.serialParityEven}</SelectItem>
+                <SelectItem value="mark">{labels.serialParityMark}</SelectItem>
+                <SelectItem value="space">{labels.serialParitySpace}</SelectItem>
               </SelectContent>
             </Select>
           </label>
@@ -112,7 +112,7 @@ export function SerialEditorSection({ draft, setDraft, labels, isEnglish, checkb
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="none">{isEnglish ? "None" : "无"}</SelectItem>
+                <SelectItem value="none">{labels.serialFlowControlNone}</SelectItem>
                 <SelectItem value="xon-xoff">XON/XOFF</SelectItem>
                 <SelectItem value="rts-cts">RTS/CTS</SelectItem>
                 <SelectItem value="dsr-dtr">DSR/DTR</SelectItem>
@@ -122,7 +122,7 @@ export function SerialEditorSection({ draft, setDraft, labels, isEnglish, checkb
 
           <label className="space-y-1.5 sm:col-span-2">
             <span className={connectionEditorTypography.label}>{labels.remark}</span>
-            <Input value={draft.remark} onChange={(e) => setDraft((prev) => ({ ...prev, remark: e.target.value }))} placeholder={isEnglish ? "Serial console note" : "串口控制台备注"} />
+            <Input value={draft.remark} onChange={(e) => setDraft((prev) => ({ ...prev, remark: e.target.value }))} placeholder={labels.serialRemarkPlaceholder} />
           </label>
 
           <label className={cn("inline-flex items-center gap-2", connectionEditorTypography.body, "text-[var(--theme-text-primary)]")}>

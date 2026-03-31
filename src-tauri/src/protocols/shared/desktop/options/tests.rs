@@ -26,6 +26,7 @@ fn vnc_options_trim_empty_password_to_none() {
         .insert("Password".to_string(), serde_json::json!("   "));
     let options = VncConnectOptions::from_connection(&config);
 
+    assert_eq!(options.display, DesktopDisplaySize::new(1440, 864));
     assert_eq!(options.username, None);
     assert_eq!(options.password, None);
     assert_eq!(options.proxy, None);
@@ -46,6 +47,7 @@ fn vnc_options_auto_auth_does_not_forward_username() {
 
     let options = VncConnectOptions::from_connection(&config);
 
+    assert_eq!(options.display, DesktopDisplaySize::new(1440, 864));
     assert_eq!(options.auth_mode, VncAuthMode::Auto);
     assert_eq!(options.username, None);
 }
@@ -207,6 +209,10 @@ fn vnc_options_apply_vnc_specific_preferences() {
         "AuthCertificate".to_string(),
         serde_json::json!("custom-ca.pem"),
     );
+    config
+        .vnc
+        .params
+        .insert("DesktopSize".to_string(), serde_json::json!("1920x1152"));
     config.proxy_type = "socks5".to_string();
     config.proxy_host = "127.0.0.2".to_string();
     config.proxy_port = 1081;
@@ -215,6 +221,7 @@ fn vnc_options_apply_vnc_specific_preferences() {
 
     let options = VncConnectOptions::from_connection(&config);
 
+    assert_eq!(options.display, DesktopDisplaySize::new(1920, 1152));
     assert_eq!(options.username.as_deref(), Some("admin"));
     assert!(options.view_only);
     assert!(!options.shared_session);
@@ -283,6 +290,19 @@ fn vnc_options_apply_vnc_specific_preferences() {
             password: Some("proxy-pass".to_string()),
         })
     );
+}
+
+#[test]
+fn vnc_options_fall_back_to_default_display_size_when_desktop_size_is_invalid() {
+    let mut config = sample_config("1600x900");
+    config
+        .vnc
+        .params
+        .insert("DesktopSize".to_string(), serde_json::json!("bad-size"));
+
+    let options = VncConnectOptions::from_connection(&config);
+
+    assert_eq!(options.display, DesktopDisplaySize::new(1440, 864));
 }
 
 #[test]

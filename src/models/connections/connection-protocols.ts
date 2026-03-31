@@ -1,3 +1,4 @@
+import type { TranslateFn } from "@i18n/messages";
 import type { ConnectionProtocol } from "@models/connections/connection-types";
 
 export type ProtocolFamily =
@@ -14,10 +15,6 @@ export interface ConnectionProtocolMeta {
   family: ProtocolFamily;
   category: ProtocolCategory;
   defaultPort: number;
-  labelEn: string;
-  labelZh: string;
-  descEn: string;
-  descZh: string;
   usernameRequired: boolean;
   interactiveSupported: boolean;
 }
@@ -28,10 +25,6 @@ export const CONNECTION_PROTOCOLS: readonly ConnectionProtocolMeta[] = [
     family: "ssh",
     category: "shell",
     defaultPort: 22,
-    labelEn: "SSH",
-    labelZh: "SSH",
-    descEn: "Secure shell",
-    descZh: "安全终端",
     usernameRequired: true,
     interactiveSupported: true,
   },
@@ -40,10 +33,6 @@ export const CONNECTION_PROTOCOLS: readonly ConnectionProtocolMeta[] = [
     family: "ssh",
     category: "shell",
     defaultPort: 60001,
-    labelEn: "MOSH",
-    labelZh: "MOSH",
-    descEn: "Mobile shell",
-    descZh: "移动终端",
     usernameRequired: true,
     interactiveSupported: false,
   },
@@ -52,10 +41,6 @@ export const CONNECTION_PROTOCOLS: readonly ConnectionProtocolMeta[] = [
     family: "telnet",
     category: "shell",
     defaultPort: 23,
-    labelEn: "Telnet",
-    labelZh: "Telnet",
-    descEn: "Legacy remote terminal",
-    descZh: "Legacy remote terminal",
     usernameRequired: true,
     interactiveSupported: false,
   },
@@ -64,10 +49,6 @@ export const CONNECTION_PROTOCOLS: readonly ConnectionProtocolMeta[] = [
     family: "rlogin",
     category: "shell",
     defaultPort: 513,
-    labelEn: "Rlogin",
-    labelZh: "Rlogin",
-    descEn: "Legacy Unix remote login",
-    descZh: "Legacy Unix remote login",
     usernameRequired: true,
     interactiveSupported: false,
   },
@@ -76,10 +57,6 @@ export const CONNECTION_PROTOCOLS: readonly ConnectionProtocolMeta[] = [
     family: "serial",
     category: "shell",
     defaultPort: 9600,
-    labelEn: "Serial",
-    labelZh: "Serial",
-    descEn: "Direct serial / COM session",
-    descZh: "Direct serial / COM session",
     usernameRequired: false,
     interactiveSupported: false,
   },
@@ -88,10 +65,6 @@ export const CONNECTION_PROTOCOLS: readonly ConnectionProtocolMeta[] = [
     family: "rdp",
     category: "desktop",
     defaultPort: 3389,
-    labelEn: "RDP",
-    labelZh: "RDP",
-    descEn: "Remote desktop",
-    descZh: "远程桌面",
     usernameRequired: true,
     interactiveSupported: false,
   },
@@ -100,10 +73,6 @@ export const CONNECTION_PROTOCOLS: readonly ConnectionProtocolMeta[] = [
     family: "vnc",
     category: "desktop",
     defaultPort: 5900,
-    labelEn: "VNC",
-    labelZh: "VNC",
-    descEn: "Virtual network console",
-    descZh: "图形控制台",
     usernameRequired: false,
     interactiveSupported: false,
   },
@@ -117,14 +86,53 @@ export function getProtocolMeta(protocol: ConnectionProtocol): ConnectionProtoco
   return PROTOCOL_META_MAP.get(protocol) ?? PROTOCOL_META_MAP.get("ssh")!;
 }
 
-export function getProtocolLabel(protocol: ConnectionProtocol, isEnglish: boolean): string {
-  const meta = getProtocolMeta(protocol);
-  return isEnglish ? meta.labelEn : meta.labelZh;
+function protocolLabelKey(protocol: ConnectionProtocol): string {
+  switch (protocol) {
+    case "ssh":
+      return "connectionEditor.protocolSSH";
+    case "mosh":
+      return "connectionEditor.protocolMOSH";
+    case "telnet":
+      return "connectionEditor.protocolTelnet";
+    case "rlogin":
+      return "connectionEditor.protocolRlogin";
+    case "serial":
+      return "connectionEditor.protocolSerial";
+    case "rdp":
+      return "connectionEditor.protocolRDP";
+    case "vnc":
+      return "connectionEditor.protocolVNC";
+  }
 }
 
-export function getProtocolDescription(protocol: ConnectionProtocol, isEnglish: boolean): string {
-  const meta = getProtocolMeta(protocol);
-  return isEnglish ? meta.descEn : meta.descZh;
+function protocolDescriptionKey(protocol: ConnectionProtocol): string {
+  switch (protocol) {
+    case "ssh":
+      return "connectionEditor.protocolSSHDesc";
+    case "mosh":
+      return "connectionEditor.protocolMOSHDesc";
+    case "telnet":
+      return "connectionEditor.protocolTelnetDesc";
+    case "rlogin":
+      return "connectionEditor.protocolRloginDesc";
+    case "serial":
+      return "connectionEditor.protocolSerialDesc";
+    case "rdp":
+      return "connectionEditor.protocolRDPDesc";
+    case "vnc":
+      return "connectionEditor.protocolVNCDesc";
+  }
+}
+
+export function getProtocolLabel(protocol: ConnectionProtocol, t: TranslateFn): string {
+  return t(protocolLabelKey(protocol));
+}
+
+export function getProtocolDescription(
+  protocol: ConnectionProtocol,
+  t: TranslateFn,
+): string {
+  return t(protocolDescriptionKey(protocol));
 }
 
 export function isSshLikeProtocol(protocol: ConnectionProtocol): boolean {

@@ -13,7 +13,7 @@ use crate::db;
 use crate::errors::{AppError, Result};
 use crate::utils;
 
-use super::progress::emit_sftp_progress;
+use super::progress::{clear_progress_checkpoint, emit_sftp_progress};
 use super::provider::SftpProvider;
 use super::retry::with_transfer_retry;
 
@@ -41,6 +41,7 @@ fn begin_transfer(task_id: &str) -> Arc<AtomicBool> {
 
 fn end_transfer(task_id: &str) {
     cancel_flags().remove(task_id);
+    clear_progress_checkpoint(task_id);
 }
 
 fn ensure_not_cancelled(flag: &AtomicBool) -> Result<()> {
@@ -415,6 +416,7 @@ fn persist_transfer_bootstrap(task_id: &str, session_id: &str, direction: &str, 
 }
 
 fn mark_transfer_status(task_id: &str, status: &str, error: &str) {
+    clear_progress_checkpoint(task_id);
     let now = utils::unix_timestamp_ms() as i64;
     let _ = db::execute(
         "UPDATE transfer_task_state

@@ -13,9 +13,8 @@ import { Input } from "@components/ui/input";
 import { FixedSizeVirtualList } from "@components/ui/fixed-size-virtual-list";
 import type { SftpFileInfo } from "@models/runtime/sftp";
 import { cn } from "@utils/cn";
+import { formatFileSize, formatModified } from "@utils/file-format";
 import {
-  formatFileSize,
-  formatModified,
   iconForFile,
   type FilePanelLabels,
 } from "@models/workspace/remote-files-shared";
@@ -28,7 +27,6 @@ type RemoteFileListProps = {
   filteredFiles: SftpFileInfo[];
   selectedPaths: string[];
   loading: boolean;
-  selectedCount: number;
   showCurrentDirectoryDropHint: boolean;
   onPathInputChange: (value: string) => void;
   onNameQueryChange: (value: string) => void;
@@ -61,7 +59,6 @@ export function RemoteFileList({
   filteredFiles,
   selectedPaths,
   loading,
-  selectedCount,
   showCurrentDirectoryDropHint,
   onPathInputChange,
   onNameQueryChange,
@@ -142,19 +139,12 @@ export function RemoteFileList({
 
   return (
     <div className="relative flex min-h-0 flex-col bg-transparent">
-      <div className="app-surface-dense shrink-0 rounded-none border-x-0 border-t-0">
+      <div className="shrink-0 rounded-none border-b border-[color:color-mix(in_srgb,var(--theme-border-primary)_62%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_14%,transparent)]">
         <div className="flex items-center justify-between px-3 py-1.5">
-          <div className="flex items-center gap-1.5">
-            <div className="text-[11px] font-medium uppercase tracking-[0.18em] text-[color:var(--theme-text-secondary)]">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <div className="shrink-0 whitespace-nowrap text-[12px] font-medium text-[color:var(--theme-text-secondary)]">
               {labels.fileList}
             </div>
-            {selectedCount > 0 ? (
-              <span className="rounded-full border border-[color:color-mix(in_srgb,var(--theme-accent-primary)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-accent-primary)_12%,transparent)] px-1.5 py-0.5 text-[9px] text-[color:var(--theme-text-primary)]">
-                {selectedCount} {labels.selected}
-              </span>
-            ) : null}
-          </div>
-          <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5">
             <Input
               value={pathInput}
               onChange={(event) => onPathInputChange(event.target.value)}
@@ -162,15 +152,17 @@ export function RemoteFileList({
                 if (event.key === "Enter") void onNavigatePath();
               }}
               placeholder={labels.path}
-              className="h-6 min-w-[14rem] flex-1 rounded-md px-2 text-xs"
+              className="h-6 w-[18rem] min-w-[9.25rem] rounded-md px-2 text-xs"
             />
             <Input
               ref={nameQueryInputRef}
               value={nameQuery}
               onChange={(event) => onNameQueryChange(event.target.value)}
               placeholder={labels.filter}
-              className="h-6 min-w-[10rem] rounded-md px-2 text-xs"
+              className="h-6 w-[6.75rem] min-w-[6.75rem] rounded-md px-2 text-xs"
             />
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
             <Button
               variant="ghost"
               size="icon-sm"

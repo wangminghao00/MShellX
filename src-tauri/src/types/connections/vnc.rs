@@ -260,6 +260,13 @@ mod tests {
         assert_eq!(
             config
                 .params
+                .get("DesktopSize")
+                .and_then(serde_json::Value::as_str),
+            Some("1440x864")
+        );
+        assert_eq!(
+            config
+                .params
                 .get("PreferredEncoding")
                 .and_then(serde_json::Value::as_str),
             Some("Auto")

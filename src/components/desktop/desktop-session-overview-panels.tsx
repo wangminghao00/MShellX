@@ -201,6 +201,20 @@ export function DesktopSessionOverviewPanels({
       value: channelSummary,
       breakAll: true,
     },
+    {
+      label: "Remote Resize",
+      value: snapshot?.capabilities.remoteResize
+        ? snapshot?.capabilities.remoteResizeMode ?? "fallback"
+        : "disabled",
+      tone: resolveStateTone(
+        snapshot?.capabilities.remoteResizeMode === "protocol"
+          ? "ready"
+          : snapshot?.capabilities.remoteResizeMode === "fallback" ||
+              snapshot?.capabilities.remoteResizeMode === "probing"
+            ? "pending"
+            : "off",
+      ),
+    },
   ];
 
   const telemetryRows: SidebarInfoRow[] = [
@@ -277,6 +291,23 @@ export function DesktopSessionOverviewPanels({
       label: t("desktopSessionSidebar.lastError"),
       value: snapshot?.lastError ?? "--",
       breakAll: true,
+    },
+    {
+      label: "Recording",
+      value: snapshot?.companion.tools.isRecording ? "active" : "idle",
+      tone: resolveStateTone(snapshot?.companion.tools.isRecording ? "running" : "off"),
+    },
+    {
+      label: "Last Screenshot",
+      value: snapshot?.companion.tools.lastScreenshotAt
+        ? formatHeartbeat(snapshot.companion.tools.lastScreenshotAt, t)
+        : "--",
+    },
+    {
+      label: "Last Print",
+      value: snapshot?.companion.tools.lastPrintPreviewAt
+        ? formatHeartbeat(snapshot.companion.tools.lastPrintPreviewAt, t)
+        : "--",
     },
   ];
 
@@ -445,7 +476,7 @@ export function DesktopSessionOverviewPanels({
                           </div>
                           <div className="text-[11px] text-[color:var(--theme-text-secondary)]">
                             {formatBytes(file.size)}
-                            {file.type ? ` / ${file.type}` : ""}
+                            {file.mimeType ? ` / ${file.mimeType}` : ""}
                           </div>
                         </div>
                         <Button

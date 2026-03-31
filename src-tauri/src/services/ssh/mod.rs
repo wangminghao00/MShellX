@@ -11,7 +11,7 @@ mod sftp_provider;
 mod shell;
 mod types;
 
-pub use crate::protocols::shared::sftp::{SftpFileInfo, TransferTaskStatus};
+pub use crate::protocols::shared::sftp::{SftpFileInfo, SftpTextFile, TransferTaskStatus};
 pub use client::SshClient;
 pub use known_hosts::{SshKnownHostTarget, SshKnownHosts};
 pub use types::{PortForwardInfo, SshConnectionOptions};

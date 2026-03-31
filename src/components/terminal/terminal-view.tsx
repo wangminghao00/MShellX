@@ -5,6 +5,7 @@ import { useConfigStore } from "@stores/config/use-config-store";
 import { DEFAULT_CONFIG } from "@models/config";
 import { appWebSocketClient } from "@services/client/app-websocket-client";
 import { cn } from "@utils/cn";
+import { normalizeRemotePath } from "@utils/workspace-path";
 import { useI18n } from "@hooks/app/use-i18n";
 import { useShallow } from "zustand/react/shallow";
 import {
@@ -26,7 +27,6 @@ import type {
 import {
   initializedShellSessions,
   mapInitialStatus,
-  normalizeRemotePath,
   shouldBootstrapTerminal,
 } from "./terminal-view-utils";
 import { finalizeTerminalBootstrap } from "./terminal-bootstrap";

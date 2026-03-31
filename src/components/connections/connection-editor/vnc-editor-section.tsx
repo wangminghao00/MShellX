@@ -2,6 +2,13 @@
 
 import { useMemo } from "react";
 import { Input } from "@components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@components/ui/select";
 import { cn } from "@utils/cn";
 import { defaultPortByProtocol } from "@models/connections/connection-tree";
 import {
@@ -24,6 +31,9 @@ interface VncEditorSectionProps extends ProtocolSectionProps {
 
 const SECTION_MAP: Record<SectionId, string | null> = {
   ssh: null,
+  sshGeneral: null,
+  sshAuth: null,
+  sshNetwork: null,
   mosh: null,
   telnet: null,
   rlogin: null,
@@ -57,6 +67,8 @@ const VNC_GROUP_LABELS = {
   recording: { en: "Recording", zh: "录制" },
   session: { en: "Session", zh: "会话" },
 } as const;
+
+const DEDICATED_VNC_PARAM_KEYS = new Set(["DesktopSize"]);
 
 function updateParam(
   setDraft: VncEditorSectionProps["setDraft"],
@@ -112,6 +124,9 @@ export function isVncParamModified(
 export function getVisibleVncParamKeys(activeSection: SectionId) {
   const manifestSection = SECTION_MAP[activeSection];
   return vncParamKeys.filter((paramKey) => {
+    if (DEDICATED_VNC_PARAM_KEYS.has(paramKey)) {
+      return false;
+    }
     const entry = vncParamsManifest[paramKey];
     if (!entry) {
       return false;
@@ -300,12 +315,16 @@ export function VncEditorSection({
   }, [visibleParamKeys]);
 
   const sectionTitle = getSectionTitle(activeSection, labels);
+  const desktopSizeValue = String(
+    draft.vnc.params.DesktopSize ?? vncParamsManifest.DesktopSize?.default ?? "1440x864",
+  );
+  const desktopSizeOptions = vncParamsManifest.DesktopSize?.enumValues ?? [];
 
   return (
     <div className="space-y-4">
       <EditorCard title={sectionTitle}>
         {activeSection === "vncGeneral" ? (
-          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_120px]">
+          <div className="grid gap-3 md:grid-cols-2">
             <label className="space-y-1.5">
               <span className={connectionEditorTypography.label}>
                 {labels.name}
@@ -347,7 +366,26 @@ export function VncEditorSection({
               />
             </label>
 
-            <label className="space-y-1.5 md:col-span-2 lg:col-span-3">
+            <label className="space-y-1.5">
+              <span className={connectionEditorTypography.label}>{labels.resolution}</span>
+              <Select
+                value={desktopSizeValue}
+                onValueChange={(value) => updateParam(setDraft, "DesktopSize", value)}
+              >
+                <SelectTrigger className="h-10">
+                  <SelectValue placeholder={labels.resolution} />
+                </SelectTrigger>
+                <SelectContent>
+                  {desktopSizeOptions.map((option) => (
+                    <SelectItem key={option} value={option}>
+                      {option.replace("x", " x ")}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </label>
+
+            <label className="space-y-1.5 md:col-span-2">
               <span className={connectionEditorTypography.label}>{labels.remark}</span>
               <Input
                 className={connectionEditorUi.input}

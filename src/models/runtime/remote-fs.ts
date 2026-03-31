@@ -6,3 +6,8 @@ export type RemoteFileInfo = {
   permissions: number;
   modified: number;
 };
+
+export type RemoteTextFile = {
+  content: string;
+  size: number;
+};

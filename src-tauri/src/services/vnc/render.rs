@@ -29,6 +29,7 @@ pub(super) fn prepare_frame_update(
     current_cursor_region: Option<FramebufferRegion>,
     has_raster_frame: bool,
     force_full_frame: bool,
+    interactive_drag_active: bool,
 ) -> Result<PreparedVncFrame> {
     let damage_region = compose_damage_region(
         framebuffer,
@@ -42,7 +43,7 @@ pub(super) fn prepare_frame_update(
         || update.desktop_size.is_some()
         || damage_region.is_none()
         || damage_region
-            .map(|region| should_emit_full_frame(region, framebuffer))
+            .map(|region| should_emit_full_frame(region, framebuffer, interactive_drag_active))
             .unwrap_or(true);
 
     let (record, payload_bytes) = if use_full_frame {
@@ -184,9 +185,14 @@ fn compose_damage_region(
     damage_region
 }
 
-fn should_emit_full_frame(region: FramebufferRegion, framebuffer: &VncFramebuffer) -> bool {
+fn should_emit_full_frame(
+    region: FramebufferRegion,
+    framebuffer: &VncFramebuffer,
+    interactive_drag_active: bool,
+) -> bool {
     let full_area = framebuffer.full_region().area().max(1);
-    region.area() * 10 >= full_area * 6
+    let threshold = if interactive_drag_active { 9 } else { 6 };
+    region.area() * 10 >= full_area * threshold
 }
 
 fn build_placeholder_rgba(width: u16, height: u16) -> Vec<u8> {
@@ -223,6 +229,7 @@ mod tests {
             copy_rectangles: vec![],
             raw_bytes: 4,
             desktop_size: None,
+            extended_desktop_size: false,
             cursor_shape: None,
             cursor_position: None,
         }
@@ -238,6 +245,7 @@ mod tests {
             None,
             None,
             true,
+            false,
             false,
         )
         .expect("frame should prepare");
@@ -262,6 +270,7 @@ mod tests {
             None,
             true,
             true,
+            false,
         )
         .expect("recovery frame should prepare");
 

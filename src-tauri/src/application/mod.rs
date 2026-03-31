@@ -1,4 +1,6 @@
 mod connections;
+mod desktop_backend;
+mod desktop_core;
 mod desktop_sessions;
 mod logging;
 mod monitoring;

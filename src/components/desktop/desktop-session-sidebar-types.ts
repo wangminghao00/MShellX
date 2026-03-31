@@ -2,6 +2,8 @@
 
 import type { ReactNode } from "react";
 import type {
+  DesktopCompanionChatMessage,
+  DesktopCompanionSharedFile,
   DesktopRecoveryAction,
   DesktopSessionSnapshot,
   VncCustomCaCertificate,
@@ -14,18 +16,9 @@ export type ViewerStats = {
   surface: { width: number; height: number };
 };
 
-export type SessionChatMessage = {
-  id: string;
-  text: string;
-  createdAt: number;
-};
+export type SessionChatMessage = DesktopCompanionChatMessage;
 
-export type SessionSharedFile = {
-  id: string;
-  name: string;
-  size: number;
-  type: string;
-};
+export type SessionSharedFile = DesktopCompanionSharedFile;
 
 export type DesktopRuntimeEffective = {
   rendererBackend: string;

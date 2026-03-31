@@ -1,261 +1,70 @@
 "use client";
 
-import type { MutableRefObject } from "react";
-import {
-  ArrowLeftRight,
-  ChevronDown,
-  ChevronUp,
-  ClipboardCopy,
-  ClipboardPaste,
-  History,
-  Plug,
-  Unplug,
-} from "lucide-react";
 import { Button } from "@components/ui/button";
-import type { WorkspaceCommandHistoryEntry } from "@models/workspace/workspace-model";
-import { WorkspacePortForwardPanel } from "./workspace-port-forward-panel";
-import { WorkspaceFileSelectionActions } from "./workspace-file-selection-actions";
 import type { buildWorkspaceFilePanelLabels } from "@models/workspace/workspace-file-panel-labels";
+import {
+  WorkspaceTerminalCommandStrip,
+  type WorkspaceTerminalCommandStripProps,
+} from "./workspace-terminal-command-strip";
 
 type WorkspaceFilePanelLabels = ReturnType<typeof buildWorkspaceFilePanelLabels>;
 
 type WorkspaceFilePanelToolbarProps = {
-  isEnglish: boolean;
   labels: WorkspaceFilePanelLabels;
-  collapsed: boolean;
-  onToggleCollapsed: () => void;
   panelMode: "files" | "scripts";
   setPanelMode: (mode: "files" | "scripts") => void;
-  onBatchDownload: () => void;
-  onBatchDelete: () => void;
-  selectedCount: number;
-  sessionId?: string;
-  connectionStatus?:
-    | "idle"
-    | "connecting"
-    | "connected"
-    | "reconnecting"
-    | "degraded"
-    | "disconnected"
-    | "error";
-  onReconnect?: () => void;
-  onDisconnect?: () => void;
-  onCopyTerminalSelection?: () => void;
-  onPasteToTerminal?: () => void;
-  historyPanelOpen: boolean;
-  setHistoryPanelOpen: (open: boolean | ((value: boolean) => boolean)) => void;
-  commandHistory: WorkspaceCommandHistoryEntry[];
-  onApplyHistoryCommand?: (command: string, submit?: boolean) => void;
-  historyLayerRef: MutableRefObject<HTMLDivElement | null>;
-  portForwardOpen: boolean;
-  setPortForwardOpen: (open: boolean | ((value: boolean) => boolean)) => void;
-  portForwardLayerRef: MutableRefObject<HTMLDivElement | null>;
+  terminalCommandStripProps?: WorkspaceTerminalCommandStripProps | null;
 };
 
 export function WorkspaceFilePanelToolbar({
-  isEnglish,
   labels,
-  collapsed,
-  onToggleCollapsed,
   panelMode,
   setPanelMode,
-  onBatchDownload,
-  onBatchDelete,
-  selectedCount,
-  sessionId,
-  connectionStatus,
-  onReconnect,
-  onDisconnect,
-  onCopyTerminalSelection,
-  onPasteToTerminal,
-  historyPanelOpen,
-  setHistoryPanelOpen,
-  commandHistory,
-  onApplyHistoryCommand,
-  historyLayerRef,
-  portForwardOpen,
-  setPortForwardOpen,
-  portForwardLayerRef,
+  terminalCommandStripProps,
 }: WorkspaceFilePanelToolbarProps) {
-  const canUseTerminalActions = Boolean(sessionId);
-  const connectedLike =
-    connectionStatus === "connected" ||
-    connectionStatus === "connecting" ||
-    connectionStatus === "reconnecting" ||
-    connectionStatus === "degraded";
-  const connectionButtonTitle = connectedLike
-    ? labels.disconnect
-    : labels.reconnect;
-  const connectionAction = connectedLike ? onDisconnect : onReconnect;
-  const connectionDisabled = connectedLike
-    ? (!sessionId || !onDisconnect)
-    : !onReconnect;
-
   return (
     <div className="app-surface-dense flex shrink-0 flex-col gap-1 rounded-none border-x-0 border-t-0 px-3 py-1.5">
-      <div className="flex flex-wrap items-center justify-between gap-1">
-        <div>
-          <div className="app-surface-card inline-flex items-center rounded-lg p-0.5">
-            <Button
-              type="button"
-              size="sm"
-              variant={panelMode === "files" ? "secondary" : "ghost"}
-              className="h-6 min-w-[68px] px-2 text-[11px]"
-              onClick={() => setPanelMode("files")}
-            >
-              {labels.filesTab}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={panelMode === "scripts" ? "secondary" : "ghost"}
-              className="h-6 min-w-[68px] px-2 text-[11px]"
-              onClick={() => setPanelMode("scripts")}
-            >
-              {labels.scriptsTab}
-            </Button>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-1">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <div className="inline-flex items-center gap-1">
           <Button
-            variant="ghost"
-            size="icon-sm"
-            title={connectionButtonTitle}
-            onClick={connectionAction}
-            disabled={connectionDisabled}
-            className="h-6 w-6 text-[11px]"
+            type="button"
+            size="sm"
+            variant={panelMode === "files" ? "secondary" : "ghost"}
+            className={[
+              "h-6 min-w-[60px] rounded-md px-2 text-[11px] shadow-none",
+              panelMode === "files"
+                ? "border border-[color:color-mix(in_srgb,var(--theme-border-primary)_44%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_18%,transparent)]"
+                : "border border-transparent bg-transparent",
+            ].join(" ")}
+            onClick={() => setPanelMode("files")}
           >
-            {connectedLike ? <Unplug className="h-3 w-3" /> : <Plug className="h-3 w-3" />}
+            {labels.filesTab}
           </Button>
           <Button
-            variant="ghost"
-            size="icon-sm"
-            title={labels.copyTerminalSelection}
-            onClick={onCopyTerminalSelection}
-            disabled={!canUseTerminalActions || !onCopyTerminalSelection}
-            className="h-6 w-6 text-[11px]"
+            type="button"
+            size="sm"
+            variant={panelMode === "scripts" ? "secondary" : "ghost"}
+            className={[
+              "h-6 min-w-[60px] rounded-md px-2 text-[11px] shadow-none",
+              panelMode === "scripts"
+                ? "border border-[color:color-mix(in_srgb,var(--theme-border-primary)_44%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_18%,transparent)]"
+                : "border border-transparent bg-transparent",
+            ].join(" ")}
+            onClick={() => setPanelMode("scripts")}
           >
-            <ClipboardCopy className="h-3 w-3" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            title={labels.pasteToTerminal}
-            onClick={onPasteToTerminal}
-            disabled={!canUseTerminalActions || !onPasteToTerminal}
-            className="h-6 w-6 text-[11px]"
-          >
-            <ClipboardPaste className="h-3 w-3" />
-          </Button>
-          <div className="relative" ref={historyLayerRef}>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              title={labels.terminalHistory}
-              onClick={() => setHistoryPanelOpen((value) => !value)}
-              disabled={!canUseTerminalActions || !onApplyHistoryCommand}
-              className="h-6 w-6 text-[11px]"
-            >
-              <History className="h-3 w-3" />
-            </Button>
-            {historyPanelOpen ? (
-              <div className="app-surface-floating absolute right-0 top-10 z-30 w-[28rem] max-w-[calc(100vw-2rem)] rounded-xl p-2">
-                <div className="mb-2 text-[11px] font-medium uppercase tracking-[0.12em] text-[color:var(--theme-text-secondary)]">
-                  {labels.terminalHistory}
-                </div>
-                <div className="max-h-64 space-y-1 overflow-y-auto pr-1">
-                  {commandHistory.length > 0 ? (
-                    commandHistory.map((entry) => (
-                      <div key={entry.id} className="app-surface-dense flex items-start gap-2 rounded-lg px-2 py-2">
-                        <button
-                          type="button"
-                          className="min-w-0 flex-1 text-left text-xs text-[color:var(--theme-text-primary)]"
-                          onClick={() => {
-                            onApplyHistoryCommand?.(entry.command, false);
-                            setHistoryPanelOpen(false);
-                          }}
-                          title={entry.command}
-                        >
-                          <div className="truncate font-medium">{entry.command}</div>
-                          <div className="mt-1 text-[10px] text-[color:var(--theme-text-secondary)]">
-                            {new Date(entry.recordedAt).toLocaleTimeString()}
-                          </div>
-                        </button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 px-2 text-[10px]"
-                          onClick={() => {
-                            onApplyHistoryCommand?.(entry.command, false);
-                            setHistoryPanelOpen(false);
-                          }}
-                        >
-                          {labels.pasteCommand}
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          className="h-7 px-2 text-[10px]"
-                          onClick={() => {
-                            onApplyHistoryCommand?.(entry.command, true);
-                            setHistoryPanelOpen(false);
-                          }}
-                        >
-                          {labels.runCommand}
-                        </Button>
-                      </div>
-                    ))
-                  ) : (
-                    <div className="px-2 py-4 text-xs text-[color:var(--theme-text-secondary)]">
-                      {labels.historyEmpty}
-                    </div>
-                  )}
-                </div>
-              </div>
-            ) : null}
-          </div>
-          <div className="relative" ref={portForwardLayerRef}>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              title={labels.forward}
-              onClick={() => setPortForwardOpen((value) => !value)}
-              disabled={!sessionId}
-              className="h-6 w-6 text-[11px]"
-            >
-              <ArrowLeftRight className="h-3 w-3" />
-            </Button>
-            {portForwardOpen ? (
-              <div className="absolute right-0 top-10 z-30 w-[26rem] max-w-[calc(100vw-3rem)]">
-                <WorkspacePortForwardPanel isEnglish={isEnglish} sessionId={sessionId} />
-              </div>
-            ) : null}
-          </div>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            title={collapsed ? labels.expandPanel : labels.collapsePanel}
-            onClick={onToggleCollapsed}
-            className="h-6 w-6 text-[11px]"
-          >
-            {collapsed ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+            {labels.scriptsTab}
           </Button>
         </div>
-      </div>
-      {!collapsed ? (
-      <div className="flex flex-wrap items-center gap-1">
-        {panelMode === "files" ? (
-          <WorkspaceFileSelectionActions
-            labels={labels}
-            selectedCount={selectedCount}
-            onBatchDownload={onBatchDownload}
-            onBatchDelete={onBatchDelete}
-          />
+
+        {terminalCommandStripProps ? (
+          <div className="ml-auto flex min-w-0 flex-1 justify-end">
+            <WorkspaceTerminalCommandStrip
+              {...terminalCommandStripProps}
+              className="max-w-full"
+            />
+          </div>
         ) : null}
       </div>
-      ) : null}
     </div>
   );
 }

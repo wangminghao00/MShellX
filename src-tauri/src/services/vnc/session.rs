@@ -6,8 +6,8 @@ use tokio::sync::mpsc;
 
 use crate::errors::{AppError, Result};
 use crate::protocols::shared::desktop::{
-    DesktopConnectionState, DesktopEventData, DesktopEventPublisher, DesktopFailureKind,
-    DesktopProtocol, DesktopRecoveryAction, DesktopRendererInfo, DesktopSecurityMetadata,
+    DesktopConnectionState, DesktopFailureKind, DesktopProtocol, DesktopRecoveryAction,
+    DesktopRendererInfo, DesktopSecurityMetadata,
     DesktopSession, DesktopSessionHandle, DesktopSessionMetadata, DesktopSessionMetrics,
     DesktopSessionSnapshot, DesktopTransportStats, DesktopWorkerRuntimeKind, DesktopWorkerState,
     VncConnectOptions,
@@ -21,7 +21,10 @@ use super::protocol::{handshake_vnc, VncSessionInit};
 use super::render::emit_placeholder_frame;
 use super::runtime::{run_vnc_loop, schedule_auto_reconnect, security_from_observation};
 use super::transport::{connect_status_message, connect_vnc_transport, route_kind, route_label};
-use super::{VncClient, VncInputEvent, VncSessionInfo, VncSessionState, VncStartOutcome};
+use super::{
+    VncClient, VncInputEvent, VncInteractionState, VncSessionInfo, VncSessionState,
+    VncStartOutcome,
+};
 
 impl VncClient {
     pub async fn connect(
@@ -102,6 +105,7 @@ impl VncClient {
             last_failure_kind: None,
             action_required: None,
             clipboard_text: None,
+            companion: crate::protocols::shared::desktop::DesktopCompanionState::default(),
             viewer_pressure_clear_streak: 0,
             last_frontend_dropped_frames: 0,
         });
@@ -165,7 +169,7 @@ impl VncClient {
         Ok(())
     }
 
-    pub async fn close_session(&self, app: &AppHandle, session_id: &str) -> Result<()> {
+    pub async fn close_session(&self, _app: &AppHandle, session_id: &str) -> Result<()> {
         if let Some((_, state)) = self.runtime.remove(session_id) {
             let _ = state.input_tx.send(VncInputEvent::Close);
         }
@@ -174,17 +178,6 @@ impl VncClient {
                 .update_state(DesktopConnectionState::Disconnected, None)
                 .await;
             session.update_viewer_attached(false).await;
-            let publisher = DesktopEventPublisher::new(app.clone());
-            publisher.emit(
-                session_id,
-                DesktopProtocol::Vnc,
-                "status",
-                Some(DesktopConnectionState::Disconnected),
-                DesktopEventData {
-                    message: Some("VNC session closed".to_string()),
-                    ..DesktopEventData::default()
-                },
-            );
             let _ = self
                 .push_viewer_status(session_id, Some("VNC session closed".to_string()))
                 .await;
@@ -211,8 +204,6 @@ impl VncClient {
         session: DesktopSessionHandle,
         request: VncSessionRequest,
     ) -> Result<VncStartOutcome> {
-        let publisher = DesktopEventPublisher::new(app.clone());
-        let capabilities = request.desktop_capabilities();
         session
             .update_state(DesktopConnectionState::Connecting, None)
             .await;
@@ -224,17 +215,6 @@ impl VncClient {
         let _ = self
             .push_viewer_status(&session_id, Some(connect_status_message(&request)))
             .await;
-        publisher.emit(
-            &session_id,
-            DesktopProtocol::Vnc,
-            "status",
-            Some(DesktopConnectionState::Connecting),
-            DesktopEventData {
-                message: Some(connect_status_message(&request)),
-                capabilities: Some(capabilities.clone()),
-                ..DesktopEventData::default()
-            },
-        );
 
         let stream = match connect_vnc_transport(&request).await {
             Ok(stream) => stream,
@@ -242,11 +222,9 @@ impl VncClient {
                 let message = error.to_string();
                 let outcome = self
                     .handle_start_failure(
-                        &publisher,
                         &session_id,
                         &session,
                         &request,
-                        &capabilities,
                         &message,
                         None,
                     )
@@ -266,11 +244,9 @@ impl VncClient {
                 let trust_observation = self.take_trust_observation(&request);
                 let outcome = self
                     .handle_start_failure(
-                        &publisher,
                         &session_id,
                         &session,
                         &request,
-                        &capabilities,
                         &message,
                         trust_observation.as_ref(),
                     )
@@ -323,6 +299,7 @@ impl VncClient {
         let cursor_metadata = Arc::new(StdRwLock::new(None));
         let cursor_shape_record = Arc::new(StdRwLock::new(None));
         let framebuffer = Arc::new(StdRwLock::new(VncFramebuffer::new(init.width, init.height)));
+        let interaction = Arc::new(VncInteractionState::default());
         self.runtime.insert(
             session_id.clone(),
             VncSessionState {
@@ -332,6 +309,7 @@ impl VncClient {
                 cursor_shape_record: cursor_shape_record.clone(),
                 framebuffer: framebuffer.clone(),
                 cursor_mode: request.cursor_mode,
+                interaction: interaction.clone(),
             },
         );
         let _ = self
@@ -340,19 +318,6 @@ impl VncClient {
                 Some(format!("VNC runtime {} activated", lease.generation)),
             )
             .await;
-
-        let publisher = DesktopEventPublisher::new(app.clone());
-        publisher.emit(
-            &session_id,
-            DesktopProtocol::Vnc,
-            "status",
-            Some(DesktopConnectionState::Ready),
-            DesktopEventData {
-                message: Some("Desktop runtime connected".to_string()),
-                capabilities: Some(request.desktop_capabilities()),
-                ..DesktopEventData::default()
-            },
-        );
 
         let runtime = self.runtime.clone();
         let app = app.clone();
@@ -373,6 +338,7 @@ impl VncClient {
                 framebuffer,
                 cursor_metadata,
                 cursor_shape_record,
+                interaction,
             )
             .await;
         });
@@ -382,11 +348,9 @@ impl VncClient {
 
     async fn handle_start_failure(
         &self,
-        publisher: &DesktopEventPublisher,
         session_id: &str,
         session: &DesktopSessionHandle,
         request: &VncSessionRequest,
-        capabilities: &crate::protocols::shared::desktop::DesktopCapabilities,
         raw_message: &str,
         trust_observation: Option<&crate::services::vnc::VncTrustObservation>,
     ) -> VncStartOutcome {
@@ -416,17 +380,6 @@ impl VncClient {
             &[("Error", message.clone())],
         )
         .await;
-        publisher.emit(
-            session_id,
-            DesktopProtocol::Vnc,
-            "error",
-            Some(DesktopConnectionState::Error),
-            DesktopEventData {
-                message: Some(message.clone()),
-                capabilities: Some(capabilities.clone()),
-                ..DesktopEventData::default()
-            },
-        );
         let _ = self.push_viewer_status(session_id, Some(message.clone())).await;
         if matches!(kind, DesktopFailureKind::Trust) {
             let _ = self.push_viewer_trust(session_id).await;

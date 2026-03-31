@@ -3,8 +3,8 @@ use tauri::AppHandle;
 use crate::errors::{AppError, Result};
 use crate::infrastructure::desktop_realtime::DesktopRealtimeSender;
 use crate::protocols::shared::desktop::{
-    DesktopBandwidthMode, DesktopEventData, DesktopEventPublisher, DesktopPerformanceProfile,
-    DesktopProtocol, DesktopViewerControlEventV2,
+    DesktopBandwidthMode, DesktopCompanionState, DesktopPerformanceProfile,
+    DesktopViewerControlEventV2,
 };
 
 use super::local_runtime::RdpLocalRuntimeCommand;
@@ -137,6 +137,19 @@ impl RdpClient {
         )
     }
 
+    pub(crate) async fn push_viewer_companion(
+        &self,
+        session_id: &str,
+        companion: DesktopCompanionState,
+    ) -> Result<()> {
+        let mut snapshot = self.sessions.get(session_id)?.snapshot().await;
+        snapshot.companion = companion;
+        self.viewers.send_control(
+            session_id,
+            DesktopViewerControlEventV2::companion(snapshot),
+        )
+    }
+
     pub(crate) fn send_runtime_command(
         &self,
         session_id: &str,
@@ -192,7 +205,7 @@ impl RdpClient {
 
     pub async fn set_clipboard(
         &self,
-        app: &AppHandle,
+        _app: &AppHandle,
         session_id: &str,
         text: Option<String>,
     ) -> Result<()> {
@@ -203,19 +216,8 @@ impl RdpClient {
                 .map_err(|_| AppError::Other("RDP session input channel closed".to_string()));
         }
         let session = self.sessions.get(session_id)?;
-        let publisher = DesktopEventPublisher::new(app.clone());
         session.update_clipboard(text.clone()).await;
         session.mark_deferred_control().await;
-        publisher.emit(
-            session_id,
-            DesktopProtocol::Rdp,
-            "clipboard",
-            None,
-            DesktopEventData {
-                clipboard: text.clone(),
-                ..DesktopEventData::default()
-            },
-        );
         let _ = self.push_viewer_clipboard(session_id, text).await;
         let _ = self
             .push_viewer_status(session_id, Some("Clipboard synchronized".to_string()))
@@ -303,7 +305,7 @@ impl RdpClient {
 
     pub async fn set_display_paused(
         &self,
-        app: &AppHandle,
+        _app: &AppHandle,
         session_id: &str,
         paused: bool,
     ) -> Result<()> {
@@ -316,22 +318,6 @@ impl RdpClient {
                 .send(RdpInputEvent::Pause { paused })
                 .map_err(|_| AppError::Other("RDP session input channel closed".to_string()))?;
         }
-
-        let publisher = DesktopEventPublisher::new(app.clone());
-        publisher.emit(
-            session_id,
-            DesktopProtocol::Rdp,
-            "status",
-            None,
-            DesktopEventData {
-                message: Some(if paused {
-                    "RDP display updates paused".to_string()
-                } else {
-                    "RDP display updates resumed".to_string()
-                }),
-                ..DesktopEventData::default()
-            },
-        );
         let _ = self
             .push_viewer_status(
                 session_id,
@@ -347,7 +333,7 @@ impl RdpClient {
 
     pub async fn set_target_fps(
         &self,
-        app: &AppHandle,
+        _app: &AppHandle,
         session_id: &str,
         target_fps: u16,
     ) -> Result<()> {
@@ -365,18 +351,6 @@ impl RdpClient {
             let _ = self
                 .send_runtime_command(session_id, RdpLocalRuntimeCommand::UpdateRequest(request));
         }
-
-        let publisher = DesktopEventPublisher::new(app.clone());
-        publisher.emit(
-            session_id,
-            DesktopProtocol::Rdp,
-            "status",
-            None,
-            DesktopEventData {
-                message: Some(format!("RDP target FPS preference updated to {target_fps}")),
-                ..DesktopEventData::default()
-            },
-        );
         let _ = self
             .push_viewer_status(
                 session_id,
@@ -407,7 +381,7 @@ impl RdpClient {
 
     pub async fn configure_bandwidth(
         &self,
-        app: &AppHandle,
+        _app: &AppHandle,
         session_id: &str,
         bandwidth_mode: DesktopBandwidthMode,
         bandwidth_limit_kib: u32,
@@ -430,28 +404,6 @@ impl RdpClient {
                 0
             })
             .await;
-
-        let publisher = DesktopEventPublisher::new(app.clone());
-        publisher.emit(
-            session_id,
-            DesktopProtocol::Rdp,
-            "status",
-            None,
-            DesktopEventData {
-                message: Some(match bandwidth_mode {
-                    DesktopBandwidthMode::Unlimited => {
-                        "RDP bandwidth mode set to unlimited".to_string()
-                    }
-                    DesktopBandwidthMode::Auto => {
-                        "RDP bandwidth mode set to auto-detect".to_string()
-                    }
-                    DesktopBandwidthMode::Manual => {
-                        format!("RDP bandwidth mode set to manual ({bandwidth_limit_kib} KiB/s)")
-                    }
-                }),
-                ..DesktopEventData::default()
-            },
-        );
         let _ = self
             .push_viewer_status(
                 session_id,

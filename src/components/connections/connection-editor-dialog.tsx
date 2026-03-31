@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@components/ui/dialog";
 import { Button } from "@components/ui/button";
 import { AnimatedFadeIn } from "@components/ui/animated";
+import { useI18n } from "@hooks/app/use-i18n";
 import { defaultPortByProtocol, isConfigNode } from "@models/connections/connection-tree";
 import { cn } from "@utils/cn";
 import type { ConnectionProfile } from "@models/connections/connection-profile";
@@ -21,6 +22,7 @@ import { MoshEditorSection } from "./connection-editor/mosh-editor-section";
 import { RdpEditorSection } from "./connection-editor/rdp-editor-section";
 import { SerialEditorSection } from "./connection-editor/serial-editor-section";
 import { SshEditorSection } from "./connection-editor/ssh-editor-section";
+import { ProxyEditorSection } from "./connection-editor/proxy-editor-section";
 import {
   clampPort,
   connectionEditorSaveIcon as SaveIcon,
@@ -42,7 +44,6 @@ import {
   type ProtocolSectionProps,
   type SectionId,
 } from "./connection-editor/shared";
-import { ProxyEditorSection } from "./connection-editor/proxy-editor-section";
 import {
   getVisibleVncParamKeys,
   isVncParamModified,
@@ -95,6 +96,7 @@ function ConnectionEditorDialogBody({
   onOpenChange,
   onSubmit,
 }: ConnectionEditorDialogProps) {
+  const { t } = useI18n();
   const editingConfig = isConfigNode(node) ? node : null;
   const [draft, setDraft] = useState<ConnectionConfigDraft>(() =>
     createDraftFromNode(editingConfig),
@@ -105,9 +107,6 @@ function ConnectionEditorDialogBody({
   );
 
   useEffect(() => {
-    setDraft(createDraftFromNode(editingConfig));
-    setProfile(null);
-
     if (!editingConfig) {
       return;
     }
@@ -127,7 +126,7 @@ function ConnectionEditorDialogBody({
     };
   }, [editingConfig]);
 
-  const labels = useMemo(() => createConnectionEditorLabels(isEnglish), [isEnglish]);
+  const labels = useMemo(() => createConnectionEditorLabels(t), [t]);
   const protocols = useMemo<ProtocolItem[]>(
     () => createProtocolItems(labels),
     [labels],

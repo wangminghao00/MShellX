@@ -1,7 +1,7 @@
 use tauri::AppHandle;
 
 use crate::errors::Result;
-use crate::protocols::shared::sftp::{self, SftpFileInfo};
+use crate::protocols::shared::sftp::{self, SftpFileInfo, SftpTextFile};
 
 use super::client::SshClient;
 
@@ -29,6 +29,14 @@ pub(crate) async fn sftp_create_dir(
     sftp::create_dir(client, session_id, path).await
 }
 
+pub(crate) async fn sftp_create_file(
+    client: &SshClient,
+    session_id: &str,
+    path: &str,
+) -> Result<()> {
+    sftp::create_file(client, session_id, path).await
+}
+
 pub(crate) async fn sftp_delete(
     client: &SshClient,
     session_id: &str,
@@ -45,6 +53,23 @@ pub(crate) async fn sftp_rename(
     new_path: &str,
 ) -> Result<()> {
     sftp::rename(client, session_id, old_path, new_path).await
+}
+
+pub(crate) async fn sftp_read_file(
+    client: &SshClient,
+    session_id: &str,
+    path: &str,
+) -> Result<SftpTextFile> {
+    sftp::read_file(client, session_id, path).await
+}
+
+pub(crate) async fn sftp_write_file(
+    client: &SshClient,
+    session_id: &str,
+    path: &str,
+    content: &str,
+) -> Result<()> {
+    sftp::write_file(client, session_id, path, content).await
 }
 
 pub(crate) async fn sftp_upload(

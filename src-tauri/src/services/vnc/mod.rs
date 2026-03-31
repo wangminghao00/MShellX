@@ -14,6 +14,7 @@ mod trust_store;
 
 use std::sync::Arc;
 use std::sync::RwLock as StdRwLock;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 
 use dashmap::DashMap;
 use tokio::sync::mpsc;
@@ -44,6 +45,72 @@ pub use self::trust_store::{
 };
 use crate::protocols::shared::desktop::DesktopPerformanceProfile;
 use crate::protocols::shared::desktop::VncPreferredEncoding;
+use crate::utils;
+
+const INTERACTIVE_DRAG_WINDOW_MS: u64 = 120;
+
+#[derive(Debug, Default)]
+struct VncInteractionState {
+    last_pointer_event_at_ms: AtomicU64,
+    last_pointer_buttons: AtomicU8,
+    coalesced_pointer_moves: AtomicU64,
+    deferred_recovery_frame: AtomicBool,
+    deferred_recovery_at_ms: AtomicU64,
+    full_frames_during_drag: AtomicU64,
+}
+
+impl VncInteractionState {
+    fn note_pointer_event(&self, buttons: u8) {
+        self.last_pointer_event_at_ms
+            .store(utils::unix_timestamp_ms(), Ordering::Relaxed);
+        self.last_pointer_buttons.store(buttons, Ordering::Relaxed);
+    }
+
+    fn is_interactive_drag_active(&self) -> bool {
+        let last_buttons = self.last_pointer_buttons.load(Ordering::Relaxed);
+        if last_buttons == 0 {
+            return false;
+        }
+        let now = utils::unix_timestamp_ms();
+        let last_at = self.last_pointer_event_at_ms.load(Ordering::Relaxed);
+        now.saturating_sub(last_at) <= INTERACTIVE_DRAG_WINDOW_MS
+    }
+
+    fn record_coalesced_pointer_moves(&self, count: u64) {
+        if count == 0 {
+            return;
+        }
+        self.coalesced_pointer_moves
+            .fetch_add(count, Ordering::Relaxed);
+    }
+
+    fn defer_recovery_frame(&self) {
+        self.deferred_recovery_frame.store(true, Ordering::Relaxed);
+        self.deferred_recovery_at_ms
+            .store(utils::unix_timestamp_ms(), Ordering::Relaxed);
+    }
+
+    fn take_deferred_recovery_frame_if_ready(&self) -> bool {
+        if !self.deferred_recovery_frame.load(Ordering::Relaxed) {
+            return false;
+        }
+        if self.is_interactive_drag_active() {
+            return false;
+        }
+        let now = utils::unix_timestamp_ms();
+        let deferred_at = self.deferred_recovery_at_ms.load(Ordering::Relaxed);
+        if now.saturating_sub(deferred_at) < INTERACTIVE_DRAG_WINDOW_MS {
+            return false;
+        }
+        self.deferred_recovery_frame
+            .swap(false, Ordering::Relaxed)
+    }
+
+    fn note_full_frame_during_drag(&self) {
+        self.full_frames_during_drag
+            .fetch_add(1, Ordering::Relaxed);
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct VncSessionInfo {
@@ -66,6 +133,10 @@ enum VncInputEvent {
     },
     Refresh {
         full: bool,
+    },
+    Resize {
+        width: u16,
+        height: u16,
     },
     Pause {
         paused: bool,
@@ -94,6 +165,7 @@ struct VncSessionState {
     cursor_shape_record: Arc<StdRwLock<Option<DesktopFrameRecordV2>>>,
     framebuffer: Arc<StdRwLock<VncFramebuffer>>,
     cursor_mode: VncCursorMode,
+    interaction: Arc<VncInteractionState>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

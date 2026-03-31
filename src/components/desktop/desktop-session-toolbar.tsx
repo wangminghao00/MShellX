@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   Camera,
   ClipboardCopy,
@@ -323,7 +323,7 @@ function DesktopSessionLogDialog({
   open,
   onOpenChange,
   title,
-  description,
+  description: _description,
   emptyLabel,
   eventLog,
   searchPlaceholder,
@@ -335,12 +335,17 @@ function DesktopSessionLogDialog({
   onClearEventLog,
 }: DesktopSessionLogDialogProps) {
   const [query, setQuery] = useState("");
+  void _description;
 
-  useEffect(() => {
-    if (!open) {
-      setQuery("");
-    }
-  }, [open]);
+  const handleOpenChange = useCallback(
+    (nextOpen: boolean) => {
+      if (!nextOpen) {
+        setQuery("");
+      }
+      onOpenChange(nextOpen);
+    },
+    [onOpenChange],
+  );
 
   const normalizedQuery = query.trim().toLocaleLowerCase();
   const filteredEventLog = useMemo(() => {
@@ -378,7 +383,7 @@ function DesktopSessionLogDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="app-surface-overlay flex h-[min(72vh,34rem)] !w-[calc(100vw-2rem)] sm:!w-[43.333rem] flex-col overflow-hidden sm:h-[34rem] !max-w-[43.333rem] rounded-[18px] p-0 text-[color:var(--theme-text-primary)]">
         <div className="border-b border-[color:var(--theme-border-primary)] px-4 py-4 pr-12">
           <DialogTitle className="text-sm font-semibold">{title}</DialogTitle>

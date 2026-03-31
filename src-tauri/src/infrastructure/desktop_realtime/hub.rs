@@ -10,14 +10,16 @@ use tokio::sync::{mpsc, Notify};
 
 use crate::errors::{AppError, Result};
 use crate::protocols::shared::desktop::{
-    DesktopFrameData, DesktopFrameRecordRef, DesktopFrameRecordV2, DesktopFrameRing,
-    DesktopFrameRingEntry, DesktopFrameRingStats, DesktopFrameSlotError, DesktopFrameSlotLease,
-    DesktopFrameSlotPool, DesktopSessionHandle, DesktopViewerControlEventV2,
+    DesktopFrameData, DesktopFramePatchRecordV2, DesktopFrameRecordKindV2, DesktopFrameRecordRef,
+    DesktopFrameRecordV2, DesktopFrameRing, DesktopFrameRingEntry, DesktopFrameRingStats,
+    DesktopFrameSlotError, DesktopFrameSlotLease, DesktopFrameSlotPool, DesktopSessionHandle,
+    DesktopViewerControlEventV2,
 };
 
 const DESKTOP_FRAME_SLOT_COUNT: usize = 4;
 const DESKTOP_FRAME_SLOT_CAPACITY: usize = 16 * 1024 * 1024;
-const DESKTOP_MAX_PENDING_FRAME_RECORDS: usize = 8;
+const DESKTOP_FRAME_CHUNK_BYTES: usize = 1024 * 1024;
+const DESKTOP_MAX_PENDING_FRAME_RECORDS: usize = 40;
 
 #[derive(Debug, Clone)]
 pub enum DesktopRealtimeOutboundMessage {
@@ -225,6 +227,15 @@ impl DesktopRealtimeFrameQueue {
         record: &DesktopFrameRecordV2,
         surface_generation: u64,
     ) -> Result<DesktopFrameRingStats> {
+        if matches!(record, DesktopFrameRecordV2::FullFrame { .. }) {
+            return self.enqueue_full_frame_record(record, surface_generation);
+        }
+        if matches!(record, DesktopFrameRecordV2::PatchBatch { .. })
+            && (record.encoded_len() > frame_slots.slot_capacity()
+                || record.encoded_len() > DESKTOP_FRAME_CHUNK_BYTES)
+        {
+            return self.enqueue_large_patch_batch_record(record, surface_generation);
+        }
         loop {
             let mut guard =
                 self.inner.state.lock().map_err(|_| {
@@ -236,10 +247,12 @@ impl DesktopRealtimeFrameQueue {
                 ));
             }
             if matches!(record.kind(), crate::protocols::shared::desktop::DesktopFrameRecordKindV2::PatchBatch)
-                && guard.ring.has_pending_renderable()
             {
-                guard.ring.record_drop(1);
-                return Ok(guard.ring.stats());
+                if guard.ring.has_pending_priority_renderable() {
+                    guard.ring.record_drop(1);
+                    return Ok(guard.ring.stats());
+                }
+                guard.ring.clear_patch_batches();
             }
 
             let next_sequence = guard.ring.next_sequence_hint();
@@ -280,6 +293,15 @@ impl DesktopRealtimeFrameQueue {
         record: &DesktopFrameRecordRef<'_>,
         surface_generation: u64,
     ) -> Result<DesktopFrameRingStats> {
+        if matches!(record, DesktopFrameRecordRef::FullFrame { .. }) {
+            return self.enqueue_full_frame_record_ref(record, surface_generation);
+        }
+        if matches!(record, DesktopFrameRecordRef::PatchBatch { .. })
+            && (record.encoded_len() > frame_slots.slot_capacity()
+                || record.encoded_len() > DESKTOP_FRAME_CHUNK_BYTES)
+        {
+            return self.enqueue_large_patch_batch_record_ref(record, surface_generation);
+        }
         loop {
             let mut guard =
                 self.inner.state.lock().map_err(|_| {
@@ -291,10 +313,12 @@ impl DesktopRealtimeFrameQueue {
                 ));
             }
             if matches!(record.kind(), crate::protocols::shared::desktop::DesktopFrameRecordKindV2::PatchBatch)
-                && guard.ring.has_pending_renderable()
             {
-                guard.ring.record_drop(1);
-                return Ok(guard.ring.stats());
+                if guard.ring.has_pending_priority_renderable() {
+                    guard.ring.record_drop(1);
+                    return Ok(guard.ring.stats());
+                }
+                guard.ring.clear_patch_batches();
             }
 
             let next_sequence = guard.ring.next_sequence_hint();
@@ -327,6 +351,220 @@ impl DesktopRealtimeFrameQueue {
                 }
             }
         }
+    }
+
+    fn enqueue_full_frame_record(
+        &self,
+        record: &DesktopFrameRecordV2,
+        surface_generation: u64,
+    ) -> Result<DesktopFrameRingStats> {
+        let DesktopFrameRecordV2::FullFrame {
+            width,
+            height,
+            rgba,
+        } = record
+        else {
+            return Err(AppError::Other(
+                "Desktop realtime full-frame enqueue expected a full-frame record".to_string(),
+            ));
+        };
+        self.enqueue_full_frame_chunks(*width, *height, rgba, surface_generation)
+    }
+
+    fn enqueue_full_frame_record_ref(
+        &self,
+        record: &DesktopFrameRecordRef<'_>,
+        surface_generation: u64,
+    ) -> Result<DesktopFrameRingStats> {
+        let DesktopFrameRecordRef::FullFrame {
+            width,
+            height,
+            rgba,
+        } = record
+        else {
+            return Err(AppError::Other(
+                "Desktop realtime full-frame enqueue expected a full-frame ref".to_string(),
+            ));
+        };
+        self.enqueue_full_frame_chunks(*width, *height, rgba, surface_generation)
+    }
+
+    fn enqueue_full_frame_chunks(
+        &self,
+        width: u16,
+        height: u16,
+        rgba: &[u8],
+        surface_generation: u64,
+    ) -> Result<DesktopFrameRingStats> {
+        let row_bytes = usize::from(width).saturating_mul(4);
+        if row_bytes == 0 {
+            return Err(AppError::Other(
+                "Desktop realtime full-frame chunking requires a non-zero width".to_string(),
+            ));
+        }
+        let rows_per_chunk = (DESKTOP_FRAME_CHUNK_BYTES / row_bytes).max(1);
+        let total_len = u32::try_from(rgba.len()).map_err(|_| {
+            AppError::Other("Desktop realtime full-frame exceeds supported chunk length".to_string())
+        })?;
+
+        let mut guard =
+            self.inner
+                .state
+                .lock()
+                .map_err(|_| AppError::Other("Desktop realtime queue lock poisoned".to_string()))?;
+        if guard.closed {
+            return Err(AppError::Other(
+                "Desktop realtime frame queue is closed".to_string(),
+            ));
+        }
+        guard.ring.clear_renderables();
+
+        for row_start in (0..usize::from(height)).step_by(rows_per_chunk) {
+            let row_count = rows_per_chunk.min(usize::from(height) - row_start);
+            let offset = row_start * row_bytes;
+            let len = row_count * row_bytes;
+            let chunk = DesktopFrameRecordV2::FullFrameChunk {
+                width,
+                height,
+                total_len,
+                offset: u32::try_from(offset).map_err(|_| {
+                    AppError::Other(
+                        "Desktop realtime full-frame chunk offset exceeds supported range"
+                            .to_string(),
+                    )
+                })?,
+                rgba: rgba[offset..offset + len].to_vec(),
+            };
+            self.push_owned_record(&mut guard, &chunk, surface_generation);
+        }
+
+        let end = DesktopFrameRecordV2::FrameEnd {
+            frame_kind: DesktopFrameRecordKindV2::FullFrame,
+        };
+        self.push_owned_record(&mut guard, &end, surface_generation);
+        let stats = guard.ring.stats();
+        drop(guard);
+        self.inner.notify.notify_one();
+        Ok(stats)
+    }
+
+    fn enqueue_large_patch_batch_record(
+        &self,
+        record: &DesktopFrameRecordV2,
+        surface_generation: u64,
+    ) -> Result<DesktopFrameRingStats> {
+        let DesktopFrameRecordV2::PatchBatch {
+            surface_width,
+            surface_height,
+            patches,
+        } = record
+        else {
+            return Err(AppError::Other(
+                "Desktop realtime large patch enqueue expected patch-batch record".to_string(),
+            ));
+        };
+        self.enqueue_patch_fragments(
+            *surface_width,
+            *surface_height,
+            patches.as_slice(),
+            surface_generation,
+        )
+    }
+
+    fn enqueue_large_patch_batch_record_ref(
+        &self,
+        record: &DesktopFrameRecordRef<'_>,
+        surface_generation: u64,
+    ) -> Result<DesktopFrameRingStats> {
+        let DesktopFrameRecordRef::PatchBatch {
+            surface_width,
+            surface_height,
+            patches,
+        } = record
+        else {
+            return Err(AppError::Other(
+                "Desktop realtime large patch enqueue expected patch-batch ref".to_string(),
+            ));
+        };
+        let owned = patches
+            .iter()
+            .map(|patch| DesktopFramePatchRecordV2 {
+                x: patch.x,
+                y: patch.y,
+                width: patch.width,
+                height: patch.height,
+                rgba: patch.rgba.to_vec(),
+            })
+            .collect::<Vec<_>>();
+        self.enqueue_patch_fragments(*surface_width, *surface_height, &owned, surface_generation)
+    }
+
+    fn enqueue_patch_fragments(
+        &self,
+        surface_width: u16,
+        surface_height: u16,
+        patches: &[DesktopFramePatchRecordV2],
+        surface_generation: u64,
+    ) -> Result<DesktopFrameRingStats> {
+        let mut guard =
+            self.inner
+                .state
+                .lock()
+                .map_err(|_| AppError::Other("Desktop realtime queue lock poisoned".to_string()))?;
+        if guard.closed {
+            return Err(AppError::Other(
+                "Desktop realtime frame queue is closed".to_string(),
+            ));
+        }
+        if guard.ring.has_pending_priority_renderable() {
+            guard.ring.record_drop(1);
+            return Ok(guard.ring.stats());
+        }
+        guard.ring.clear_patch_batches();
+
+        let max_patch_payload = DESKTOP_FRAME_CHUNK_BYTES.saturating_sub(22 + 6 + 12).max(1024);
+        for patch in patches {
+            let patch_row_bytes = usize::from(patch.width).saturating_mul(4);
+            if patch_row_bytes == 0 {
+                continue;
+            }
+            let rows_per_fragment = (max_patch_payload / patch_row_bytes).max(1);
+            for row_start in (0..usize::from(patch.height)).step_by(rows_per_fragment) {
+                let row_count = rows_per_fragment.min(usize::from(patch.height) - row_start);
+                let offset = row_start * patch_row_bytes;
+                let len = row_count * patch_row_bytes;
+                let fragment = DesktopFrameRecordV2::PatchBatch {
+                    surface_width,
+                    surface_height,
+                    patches: vec![DesktopFramePatchRecordV2 {
+                        x: patch.x,
+                        y: patch.y.saturating_add(u16::try_from(row_start).unwrap_or(u16::MAX)),
+                        width: patch.width,
+                        height: u16::try_from(row_count).unwrap_or(u16::MAX),
+                        rgba: patch.rgba[offset..offset + len].to_vec(),
+                    }],
+                };
+                self.push_owned_record(&mut guard, &fragment, surface_generation);
+            }
+        }
+        let stats = guard.ring.stats();
+        drop(guard);
+        self.inner.notify.notify_one();
+        Ok(stats)
+    }
+
+    fn push_owned_record(
+        &self,
+        guard: &mut DesktopRealtimeFrameQueueState,
+        record: &DesktopFrameRecordV2,
+        surface_generation: u64,
+    ) {
+        let next_sequence = guard.ring.next_sequence_hint();
+        let data = DesktopFrameData::Owned {
+            bytes: Bytes::from(record.encode(next_sequence, surface_generation)),
+        };
+        let descriptor = guard.ring.push(record.kind(), data);
+        debug_assert_eq!(descriptor.sequence, next_sequence);
     }
 
     async fn next_frame(&self) -> Option<(DesktopFrameRingEntry, DesktopFrameRingStats)> {
@@ -409,7 +647,7 @@ mod tests {
     use super::{DesktopRealtimeOutboundMessage, DesktopRealtimeSessionHub};
     use crate::protocols::shared::desktop::{
         DesktopCapabilities, DesktopConnectionState, DesktopFrameRecordV2,
-        DesktopPerformanceProfile, DesktopProtocol, DesktopRendererInfo, DesktopSession,
+        DesktopPerformanceProfile, DesktopProtocol, DesktopRemoteResizeMode, DesktopRendererInfo, DesktopSession,
         DesktopSessionHandle, DesktopSessionMetadata, DesktopSessionMetrics, DesktopTransportStats,
         DesktopViewerControlEventV2, DesktopWorkerState,
     };
@@ -439,6 +677,7 @@ mod tests {
             capabilities: DesktopCapabilities {
                 clipboard: true,
                 remote_resize: true,
+                remote_resize_mode: DesktopRemoteResizeMode::Protocol,
                 viewer_scale: true,
                 pointer_input: true,
                 keyboard_input: true,
@@ -472,6 +711,7 @@ mod tests {
             last_failure_kind: None,
             action_required: None,
             clipboard_text: None,
+            companion: crate::protocols::shared::desktop::DesktopCompanionState::default(),
             viewer_pressure_clear_streak: 0,
             last_frontend_dropped_frames: 0,
         })
@@ -531,6 +771,47 @@ mod tests {
             }
             other => panic!("unexpected outbound message: {other:?}"),
         }
+    }
+
+    #[tokio::test]
+    async fn oversized_full_frame_is_chunked_and_terminated() {
+        let hub = DesktopRealtimeSessionHub::default();
+        let session = sample_session("session-frame-chunked");
+        let (sender, mut receiver) = mpsc::unbounded_channel();
+        hub.attach("session-frame-chunked".to_string(), session, sender);
+
+        let record = DesktopFrameRecordV2::FullFrame {
+            width: 1024,
+            height: 320,
+            rgba: vec![7_u8; 1024 * 320 * 4],
+        };
+        hub.send_frame_record("session-frame-chunked", &record)
+            .await
+            .unwrap();
+
+        let mut binary_payloads = Vec::new();
+        loop {
+            let message = timeout(Duration::from_secs(1), receiver.recv())
+                .await
+                .unwrap()
+                .unwrap();
+            match message {
+                DesktopRealtimeOutboundMessage::Binary(bytes) => {
+                    let kind_code = bytes.get(17).copied().unwrap_or_default();
+                    binary_payloads.push(kind_code);
+                    if kind_code == 6 {
+                        break;
+                    }
+                }
+                other => panic!("unexpected outbound message: {other:?}"),
+            }
+        }
+
+        assert!(binary_payloads.len() > 1);
+        assert_eq!(binary_payloads.last().copied(), Some(6));
+        assert!(binary_payloads[..binary_payloads.len() - 1]
+            .iter()
+            .all(|kind_code| *kind_code == 3));
     }
 
     #[tokio::test]

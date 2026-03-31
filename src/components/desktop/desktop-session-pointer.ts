@@ -1,12 +1,15 @@
 import { resolveRemoteDesktopPoint } from "./desktop-session-helpers";
 import { ignoreDesktopSessionGone } from "./desktop-session-errors";
 
-const DRAG_POINTER_FLUSH_MS = 4;
-const MOVE_POINTER_FLUSH_MS = 8;
-
 export type DesktopPointerPayload = {
   x: number;
   y: number;
+  buttons: number;
+};
+
+export type DesktopPendingPointerPayload = {
+  clientX: number;
+  clientY: number;
   buttons: number;
 };
 
@@ -37,18 +40,49 @@ function cancelQueuedPointerFlush(params: {
 }
 
 function flushPendingPointer(params: {
-  pendingPointerRef: React.MutableRefObject<DesktopPointerPayload | null>;
+  pendingPointerRef: React.MutableRefObject<DesktopPendingPointerPayload | null>;
   lastPointerSentRef: React.MutableRefObject<DesktopPointerPayload | null>;
+  canvas: HTMLCanvasElement | null;
+  remoteWidth: number;
+  remoteHeight: number;
+  cornerSnapThreshold: number;
   sendPointer: (payload: DesktopPointerPayload) => Promise<void>;
 }) {
-  const { pendingPointerRef, lastPointerSentRef, sendPointer } = params;
+  const {
+    pendingPointerRef,
+    lastPointerSentRef,
+    canvas,
+    remoteWidth,
+    remoteHeight,
+    cornerSnapThreshold,
+    sendPointer,
+  } = params;
   const pending = pendingPointerRef.current;
   pendingPointerRef.current = null;
-  if (!pending || isSamePointerPayload(lastPointerSentRef.current, pending)) {
+  if (!pending) {
     return;
   }
-  lastPointerSentRef.current = pending;
-  void sendPointer(pending).catch(ignoreDesktopSessionGone);
+  const point = resolveRemoteDesktopPoint({
+    canvas,
+    remoteWidth,
+    remoteHeight,
+    clientX: pending.clientX,
+    clientY: pending.clientY,
+  });
+  if (!point) {
+    return;
+  }
+  const payload = snapPointerToCorner(
+    { ...point, buttons: pending.buttons },
+    remoteWidth,
+    remoteHeight,
+    cornerSnapThreshold,
+  );
+  if (isSamePointerPayload(lastPointerSentRef.current, payload)) {
+    return;
+  }
+  lastPointerSentRef.current = payload;
+  void sendPointer(payload).catch(ignoreDesktopSessionGone);
 }
 
 function snapPointerToCorner(
@@ -72,7 +106,7 @@ function snapPointerToCorner(
 }
 
 export function clearQueuedDesktopPointerSend(params: {
-  pendingPointerRef: React.MutableRefObject<DesktopPointerPayload | null>;
+  pendingPointerRef: React.MutableRefObject<DesktopPendingPointerPayload | null>;
   pointerFlushFrameRef: React.MutableRefObject<number | null>;
   pointerFlushTimeoutRef: React.MutableRefObject<number | null>;
   lastPointerSentRef: React.MutableRefObject<DesktopPointerPayload | null>;
@@ -104,7 +138,7 @@ export function queueDesktopPointerSend(params: {
   clientY: number;
   buttons: number;
   mode: DesktopPointerSendMode;
-  pendingPointerRef: React.MutableRefObject<DesktopPointerPayload | null>;
+  pendingPointerRef: React.MutableRefObject<DesktopPendingPointerPayload | null>;
   pointerFlushFrameRef: React.MutableRefObject<number | null>;
   pointerFlushTimeoutRef: React.MutableRefObject<number | null>;
   lastPointerSentRef: React.MutableRefObject<DesktopPointerPayload | null>;
@@ -116,7 +150,6 @@ export function queueDesktopPointerSend(params: {
     canvas,
     remoteWidth,
     remoteHeight,
-    pointerEventIntervalMs,
     cornerSnapThreshold,
     clientX,
     clientY,
@@ -128,24 +161,24 @@ export function queueDesktopPointerSend(params: {
     lastPointerSentRef,
     sendPointer,
   } = params;
+  void params.pointerEventIntervalMs;
 
   if (!sessionInteractive || !pointerInput) return;
-  const point = resolveRemoteDesktopPoint({
-    canvas,
-    remoteWidth,
-    remoteHeight,
-    clientX,
-    clientY,
-  });
-  if (!point) return;
-
-  const payload = snapPointerToCorner(
-    { ...point, buttons },
-    remoteWidth,
-    remoteHeight,
-    cornerSnapThreshold,
-  );
   if (mode === "immediate") {
+    const point = resolveRemoteDesktopPoint({
+      canvas,
+      remoteWidth,
+      remoteHeight,
+      clientX,
+      clientY,
+    });
+    if (!point) return;
+    const payload = snapPointerToCorner(
+      { ...point, buttons },
+      remoteWidth,
+      remoteHeight,
+      cornerSnapThreshold,
+    );
     cancelQueuedPointerFlush({
       pointerFlushFrameRef,
       pointerFlushTimeoutRef,
@@ -160,30 +193,33 @@ export function queueDesktopPointerSend(params: {
   }
 
   if (
-    isSamePointerPayload(lastPointerSentRef.current, payload) ||
-    isSamePointerPayload(pendingPointerRef.current, payload)
+    pendingPointerRef.current?.clientX === clientX &&
+    pendingPointerRef.current?.clientY === clientY &&
+    pendingPointerRef.current?.buttons === buttons
   ) {
     return;
   }
 
-  pendingPointerRef.current = payload;
-  const throttledIntervalMs =
-    pointerEventIntervalMs > 0
-      ? pointerEventIntervalMs
-      : buttons !== 0
-        ? DRAG_POINTER_FLUSH_MS
-        : MOVE_POINTER_FLUSH_MS;
-  if (pointerFlushTimeoutRef.current !== null) {
+  pendingPointerRef.current = {
+    clientX,
+    clientY,
+    buttons,
+  };
+  if (pointerFlushFrameRef.current !== null) {
     return;
   }
-  pointerFlushTimeoutRef.current = window.setTimeout(() => {
-    pointerFlushTimeoutRef.current = null;
+  pointerFlushFrameRef.current = window.requestAnimationFrame(() => {
+    pointerFlushFrameRef.current = null;
     flushPendingPointer({
       pendingPointerRef,
       lastPointerSentRef,
+      canvas,
+      remoteWidth,
+      remoteHeight,
+      cornerSnapThreshold,
       sendPointer,
     });
-  }, throttledIntervalMs);
+  });
 }
 
 export function sendDesktopKeyCombo(

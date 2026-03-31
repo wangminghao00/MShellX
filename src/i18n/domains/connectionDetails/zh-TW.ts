@@ -25,6 +25,7 @@ export const zhTWConnectionDetailsMessages = {
     "capabilities": "功能",
     "folderSummary": "資料夾摘要",
     "connectionSummary": "連線摘要",
+    "modifyHint": "連線前請先核對執行期欄位、憑證與協議能力。",
     "createFolder": "新增資料夾",
     "createConfig": "新增連線",
     "edit": "編輯欄位",
@@ -37,6 +38,15 @@ export const zhTWConnectionDetailsMessages = {
     "disabled": "停用",
     "fullScreen": "全螢幕",
     "windowed": "視窗",
-    "folder": "資料夾"
+    "folder": "資料夾",
+    "backupTargets": "備援目標",
+    "targetFps": "目標 FPS",
+    "tlsValidation": "TLS 驗證",
+    "dynamicResize": "動態解析度",
+    "printerRedirect": "印表機重新導向",
+    "autoReconnect": "自動重連",
+    "connectTimeout": "連線逾時",
+    "healthCheck": "健康檢查",
+    "legacySecurity": "舊版安全性"
   }
 } as const;

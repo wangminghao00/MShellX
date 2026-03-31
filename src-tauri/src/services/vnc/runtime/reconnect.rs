@@ -2,8 +2,7 @@ use tauri::AppHandle;
 use tokio::time::sleep;
 
 use crate::protocols::shared::desktop::{
-    DesktopConnectionState, DesktopEventData, DesktopEventPublisher, DesktopFailureKind,
-    DesktopProtocol, DesktopSessionHandle,
+    DesktopConnectionState, DesktopFailureKind, DesktopSessionHandle,
 };
 
 use super::super::config::VncSessionRequest;
@@ -17,7 +16,6 @@ pub(crate) fn schedule_auto_reconnect(
     request: VncSessionRequest,
 ) {
     tokio::spawn(async move {
-        let publisher = DesktopEventPublisher::new(app.clone());
         let reconnect_budget = request.policy.reconnect_backoff.clone();
 
         for (attempt_index, delay) in reconnect_budget.iter().enumerate() {
@@ -43,17 +41,6 @@ pub(crate) fn schedule_auto_reconnect(
             let _ = client
                 .push_viewer_status(&session_id, Some(reconnect_message.clone()))
                 .await;
-            publisher.emit(
-                &session_id,
-                DesktopProtocol::Vnc,
-                "status",
-                Some(DesktopConnectionState::Reconnecting),
-                DesktopEventData {
-                    message: Some(reconnect_message),
-                    capabilities: Some(request.desktop_capabilities()),
-                    ..DesktopEventData::default()
-                },
-            );
 
             sleep(*delay).await;
 
@@ -86,17 +73,6 @@ pub(crate) fn schedule_auto_reconnect(
                     let _ = client
                         .push_viewer_status(&session_id, Some(message.clone()))
                         .await;
-                    publisher.emit(
-                        &session_id,
-                        DesktopProtocol::Vnc,
-                        "status",
-                        Some(DesktopConnectionState::Error),
-                        DesktopEventData {
-                            message: Some(message),
-                            capabilities: Some(request.desktop_capabilities()),
-                            ..DesktopEventData::default()
-                        },
-                    );
                     return;
                 }
                 Ok(VncStartOutcome::Failed {
@@ -110,17 +86,6 @@ pub(crate) fn schedule_auto_reconnect(
                     let _ = client
                         .push_viewer_status(&session_id, Some(message.clone()))
                         .await;
-                    publisher.emit(
-                        &session_id,
-                        DesktopProtocol::Vnc,
-                        "status",
-                        Some(DesktopConnectionState::Error),
-                        DesktopEventData {
-                            message: Some(message),
-                            capabilities: Some(request.desktop_capabilities()),
-                            ..DesktopEventData::default()
-                        },
-                    );
                     return;
                 }
                 Ok(VncStartOutcome::Failed {
@@ -144,17 +109,6 @@ pub(crate) fn schedule_auto_reconnect(
                             Some(format!("Reconnect attempt failed: {message}")),
                         )
                         .await;
-                    publisher.emit(
-                        &session_id,
-                        DesktopProtocol::Vnc,
-                        "status",
-                        Some(DesktopConnectionState::Reconnecting),
-                        DesktopEventData {
-                            message: Some(format!("Reconnect attempt failed: {message}")),
-                            capabilities: Some(request.desktop_capabilities()),
-                            ..DesktopEventData::default()
-                        },
-                    );
                 }
             }
         }
@@ -176,16 +130,5 @@ pub(crate) fn schedule_auto_reconnect(
         let _ = client
             .push_viewer_status(&session_id, Some(message.clone()))
             .await;
-        publisher.emit(
-            &session_id,
-            DesktopProtocol::Vnc,
-            "error",
-            Some(DesktopConnectionState::Error),
-            DesktopEventData {
-                message: Some(message),
-                capabilities: Some(request.desktop_capabilities()),
-                ..DesktopEventData::default()
-            },
-        );
     });
 }

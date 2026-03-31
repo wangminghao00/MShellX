@@ -18,21 +18,18 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@components/ui/button";
-import {
-  cancelRemoteTransfer,
-  clearFinishedRemoteTransfers,
-  downloadRemoteFile,
-  uploadRemoteFile,
-} from "@services/api/remote-fs";
-import { ensureApiSuccess } from "@services/client/tauri-client";
-import { useSftpTransferStore } from "@stores/transfer/use-sftp-transfer-store";
+import { useSftpTransferController } from "@hooks/runtime/use-sftp-transfer-controller";
 import type { SftpTransfer } from "@models/runtime/sftp";
 import { cn } from "@utils/cn";
-import { formatFileSize, transferStatusLabel } from "@models/workspace/remote-files-shared";
+import { formatFileSize } from "@utils/file-format";
+import {
+  escapePowerShellSingleQuotes,
+  escapeShellSingleQuotes,
+  isWindowsTargetOs,
+} from "@utils/shell-command";
 import { useI18n } from "@hooks/app/use-i18n";
 
 type WorkspaceSessionToolsPanelProps = {
-  isEnglish: boolean;
   sessionId?: string;
   connectionName?: string;
   connectionIp?: string;
@@ -45,20 +42,8 @@ type WorkspaceSessionToolsPanelProps = {
   onRunTerminalCommand?: (command: string, submit?: boolean) => void;
 };
 
-function escapeShellSingleQuotes(value: string) {
-  return value.replace(/'/g, `'\"'\"'`);
-}
-
-function escapePowerShellSingleQuotes(value: string) {
-  return value.replace(/'/g, "''");
-}
-
-function isWindowsRemoteOs(value?: string) {
-  return typeof value === "string" && value.toLowerCase().includes("windows");
-}
-
 function buildTracerouteCommand(target: string, remoteOs?: string) {
-  if (isWindowsRemoteOs(remoteOs)) {
+  if (isWindowsTargetOs(remoteOs)) {
     const safeTarget = escapePowerShellSingleQuotes(target.trim() || "223.5.5.5");
     return `powershell -NoProfile -Command "$target='${safeTarget}'; if (Get-Command tracert -ErrorAction SilentlyContinue) { tracert -d -h 8 $target } elseif (Get-Command Test-NetConnection -ErrorAction SilentlyContinue) { Test-NetConnection -ComputerName $target -TraceRoute } elseif (Get-Command ping -ErrorAction SilentlyContinue) { ping -n 4 $target } else { Write-Output 'tracert/ping unavailable' }"`;
   }
@@ -78,11 +63,16 @@ export function WorkspaceSessionToolsPanel({
   onOpenPortForwardDialog,
   onRunTerminalCommand,
 }: WorkspaceSessionToolsPanelProps) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const router = useRouter();
   const [runningAction, setRunningAction] = useState<"traceroute" | null>(null);
-  const allTransfers = useSftpTransferStore((state) => state.transfers);
-  const setTransfers = useSftpTransferStore((state) => state.setTransfers);
+  const {
+    transfers,
+    retryTransfer,
+    clearCompletedTransfers,
+    cancelTransfer,
+    dismissTransfer,
+  } = useSftpTransferController(sessionId);
   const actionButtonClass =
     "h-8 justify-start rounded-lg border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] px-2.5 text-[11px] text-[color:var(--theme-text-primary)] hover:bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_86%,transparent)]";
 
@@ -104,6 +94,10 @@ export function WorkspaceSessionToolsPanel({
       dismiss: t("workspaceSessionTools.dismiss"),
       cancel: t("workspaceSessionTools.cancel"),
       runInTerminal: t("workspaceSessionTools.runInTerminal"),
+      statusRunning: t("workspaceSessionTools.statusRunning"),
+      statusCompleted: t("workspaceSessionTools.statusCompleted"),
+      statusFailed: t("workspaceSessionTools.statusFailed"),
+      statusCanceled: t("workspaceSessionTools.statusCanceled"),
     }),
     [t],
   );
@@ -118,14 +112,6 @@ export function WorkspaceSessionToolsPanel({
   const resolvedDownloadPath =
     defaultDownloadPath?.trim() ||
     t("workspaceSessionTools.askEveryTime");
-  const transfers = useMemo(
-    () =>
-      (sessionId
-        ? allTransfers.filter((item) => item.sessionId === sessionId)
-        : []
-      ).slice(0, 12),
-    [allTransfers, sessionId],
-  );
 
   const runInTerminal = async (
     action: "traceroute",
@@ -149,121 +135,36 @@ export function WorkspaceSessionToolsPanel({
       setRunningAction(null);
     }
   };
-  const clearCompleted = async () => {
-    if (!sessionId) {
-      return;
-    }
+
+  const handleClearCompleted = async () => {
     try {
-      ensureApiSuccess(await clearFinishedRemoteTransfers(sessionId));
-    } catch {
-      // Best effort backend cleanup; local store is still the source of truth for UI.
-    }
-    setTransfers((prev) =>
-      prev.filter(
-        (item) =>
-          item.sessionId !== sessionId || item.status === "running",
-      ),
-    );
-  };
-  const dismissTransfer = (id: string) => {
-    setTransfers((prev) => prev.filter((item) => item.id !== id));
-  };
-  const cancelTransfer = async (id: string) => {
-    if (!sessionId) {
-      return;
-    }
-    try {
-      ensureApiSuccess(await cancelRemoteTransfer(sessionId, id));
-      setTransfers((prev) =>
-        prev.map((item) =>
-          item.id === id
-            ? {
-                ...item,
-                status: "canceled",
-                error: null,
-                finishedAt: Date.now(),
-              }
-            : item,
-        ),
-      );
+      await clearCompletedTransfers();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
     }
   };
-  const retryTransfer = async (transfer: SftpTransfer) => {
-    if (!sessionId) {
-      return;
-    }
-    if (!transfer.localPath) {
-      toast.error(t("workspace.missingLocalPath"));
-      return;
-    }
-    const nextId = `${transfer.direction}:${sessionId}:${Date.now()}:${Math.random()
-      .toString(36)
-      .slice(2, 8)}:${transfer.remotePath}`;
-    const nextTransfer: SftpTransfer = {
-      ...transfer,
-      id: nextId,
-      progress: 0,
-      transferred: 0,
-      total: transfer.total,
-      status: "running",
-      error: null,
-      startedAt: Date.now(),
-      finishedAt: null,
-    };
-    setTransfers((prev) => [nextTransfer, ...prev].slice(0, 20));
+
+  const handleCancelTransfer = async (id: string) => {
     try {
-      if (transfer.direction === "upload") {
-        ensureApiSuccess(
-          await uploadRemoteFile(
-            sessionId,
-            transfer.localPath,
-            transfer.remotePath,
-            nextId,
-          ),
-        );
-      } else {
-        ensureApiSuccess(
-          await downloadRemoteFile(
-            sessionId,
-            transfer.remotePath,
-            transfer.localPath,
-            nextId,
-          ),
-        );
-      }
-      setTransfers((prev) =>
-        prev.map((item) =>
-          item.id === nextId
-            ? {
-                ...item,
-                status: "completed",
-                progress: 100,
-                error: null,
-                finishedAt: Date.now(),
-              }
-            : item,
-        ),
-      );
+      await cancelTransfer(id);
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      setTransfers((prev) =>
-        prev.map((item) =>
-          item.id === nextId
-            ? {
-                ...item,
-                status: message.toLowerCase().includes("cancel")
-                  ? "canceled"
-                  : "failed",
-                error: message,
-                finishedAt: Date.now(),
-              }
-            : item,
-        ),
-      );
-      toast.error(message);
+      toast.error(error instanceof Error ? error.message : String(error));
     }
+  };
+
+  const handleRetryTransfer = async (transfer: SftpTransfer) => {
+    try {
+      await retryTransfer(transfer);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const transferStatusLabel = (transfer: SftpTransfer) => {
+    if (transfer.status === "running") return labels.statusRunning;
+    if (transfer.status === "completed") return labels.statusCompleted;
+    if (transfer.status === "canceled") return labels.statusCanceled;
+    return labels.statusFailed;
   };
 
   return (
@@ -404,7 +305,7 @@ export function WorkspaceSessionToolsPanel({
               variant="ghost"
               size="sm"
               className="h-7 px-2 text-[11px]"
-              onClick={() => void clearCompleted()}
+              onClick={() => void handleClearCompleted()}
               disabled={!sessionId}
             >
               {labels.clearCompleted}
@@ -438,7 +339,7 @@ export function WorkspaceSessionToolsPanel({
                           variant="ghost"
                           size="icon-sm"
                           className="h-6 w-6"
-                          onClick={() => void cancelTransfer(transfer.id)}
+                          onClick={() => void handleCancelTransfer(transfer.id)}
                           title={labels.cancel}
                         >
                           <StopCircle className="h-3.5 w-3.5" />
@@ -450,7 +351,7 @@ export function WorkspaceSessionToolsPanel({
                           variant="ghost"
                           size="icon-sm"
                           className="h-6 w-6"
-                          onClick={() => void retryTransfer(transfer)}
+                          onClick={() => void handleRetryTransfer(transfer)}
                           title={labels.retry}
                         >
                           <RotateCcw className="h-3.5 w-3.5" />
@@ -471,7 +372,7 @@ export function WorkspaceSessionToolsPanel({
                     </div>
                   </div>
                   <div className="mb-1 flex items-center justify-between text-[10px] text-[color:var(--theme-text-secondary)]">
-                    <span>{transferStatusLabel(transfer, locale === "en-US")}</span>
+                    <span>{transferStatusLabel(transfer)}</span>
                     <span>
                       {formatFileSize(transfer.transferred)} /{" "}
                       {formatFileSize(transfer.total)}

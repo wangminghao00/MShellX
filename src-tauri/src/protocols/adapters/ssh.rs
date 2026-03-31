@@ -7,7 +7,9 @@ use crate::core::runtime_session::{
 use crate::core::terminal::TerminalEventSnapshot;
 use crate::errors::Result;
 use crate::infrastructure::realtime::WebSocketService;
-use crate::services::ssh::{PortForwardInfo, SftpFileInfo, SshClient, TransferTaskStatus};
+use crate::services::ssh::{
+    PortForwardInfo, SftpFileInfo, SftpTextFile, SshClient, TransferTaskStatus,
+};
 
 #[derive(Clone)]
 pub struct SshSessionAdapter {
@@ -82,6 +84,10 @@ impl RemoteFileSystemPort for SshSessionAdapter {
         self.client.sftp_create_dir(&self.session_id, path).await
     }
 
+    async fn create_file(&self, path: &str) -> Result<()> {
+        self.client.sftp_create_file(&self.session_id, path).await
+    }
+
     async fn delete(&self, path: &str, is_dir: bool) -> Result<()> {
         self.client
             .sftp_delete(&self.session_id, path, is_dir)
@@ -91,6 +97,16 @@ impl RemoteFileSystemPort for SshSessionAdapter {
     async fn rename(&self, old_path: &str, new_path: &str) -> Result<()> {
         self.client
             .sftp_rename(&self.session_id, old_path, new_path)
+            .await
+    }
+
+    async fn read_file(&self, path: &str) -> Result<SftpTextFile> {
+        self.client.sftp_read_file(&self.session_id, path).await
+    }
+
+    async fn write_file(&self, path: &str, content: &str) -> Result<()> {
+        self.client
+            .sftp_write_file(&self.session_id, path, content)
             .await
     }
 

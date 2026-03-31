@@ -4,14 +4,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getDesktopRealtimeConfig, type DesktopSocketClientMessage } from "@services/api/desktop-realtime";
 import {
   getDesktopSessionSnapshot,
-  resizeDesktopSession,
   type DesktopPerformanceProfile,
   type DesktopSessionDescriptor,
   type DesktopSessionSnapshot,
   type DesktopViewerControlEventV2,
 } from "@services/api/desktop-sessions";
 import { DesktopWebSocketClient } from "@services/client/desktop-websocket-client";
-import { ensureApiSuccess, ensureApiValue } from "@services/client/tauri-client";
+import { ensureApiValue } from "@services/client/tauri-client";
 import type { DesktopCursorShapeRecordV2 } from "@services/desktop/desktop-gl-renderer";
 import {
   VncRendererInitializationError,
@@ -19,9 +18,13 @@ import {
   VncStandaloneRenderer,
   VncStandaloneRenderCoordinator,
 } from "@services/desktop/vnc-renderer";
-import { ignoreDesktopSessionGone } from "./desktop-session-errors";
+import {
+  ignoreDesktopSessionGone,
+  isDesktopSessionGoneError,
+} from "./desktop-session-errors";
 import {
   clearQueuedDesktopPointerSend,
+  type DesktopPendingPointerPayload,
 } from "./desktop-session-pointer";
 import {
   drawDesktopCursorShape,
@@ -49,7 +52,6 @@ type UseVncViewerRuntimeArgs = {
   fullScreenChangeResolution: boolean;
   audioVolume: number;
   scaleMode: ScaleMode;
-  snapshotPollIntervalMs: number;
   managedPerformance: boolean;
   rendererBackendPreference: VncRendererBackendPreference;
   setRendererBackendPreference: React.Dispatch<React.SetStateAction<VncRendererBackendPreference>>;
@@ -68,7 +70,6 @@ export function useVncViewerRuntime({
   fullScreenChangeResolution,
   audioVolume,
   scaleMode,
-  snapshotPollIntervalMs,
   managedPerformance,
   rendererBackendPreference,
   setRendererBackendPreference,
@@ -106,10 +107,11 @@ export function useVncViewerRuntime({
   const autoRecordingStartedRef = useRef(false);
   const cursorShapeRef = useRef<DesktopCursorShapeRecordV2 | null>(null);
   const cursorStateRef = useRef<ViewerCursorState | null>(null);
-  const pendingPointerRef = useRef<{ x: number; y: number; buttons: number } | null>(null);
+  const pendingPointerRef = useRef<DesktopPendingPointerPayload | null>(null);
   const pointerFlushFrameRef = useRef<number | null>(null);
   const pointerFlushTimeoutRef = useRef<number | null>(null);
   const lastPointerSentRef = useRef<{ x: number; y: number; buttons: number } | null>(null);
+  const viewerStatsFrameRef = useRef<number | null>(null);
   const resizeDebounceRef = useRef<number | null>(null);
   const appliedSessionPrefsRef = useRef<string | null>(null);
   const appliedWindowRouteRef = useRef<string | null>(null);
@@ -164,6 +166,20 @@ export function useVncViewerRuntime({
     setViewerStats((current) => syncDesktopViewerStats(current, next));
   }, []);
 
+  const scheduleViewerStatsSync = useCallback(() => {
+    if (viewerStatsFrameRef.current !== null) {
+      return;
+    }
+    viewerStatsFrameRef.current = window.requestAnimationFrame(() => {
+      viewerStatsFrameRef.current = null;
+      const coordinator = coordinatorRef.current;
+      if (!coordinator) {
+        return;
+      }
+      syncViewerStatsState(coordinator.getStats());
+    });
+  }, [syncViewerStatsState]);
+
   const mergeSnapshotFields = useCallback((event: DesktopViewerControlEventV2) => {
     setSnapshot((current) => mergeDesktopSnapshotFields(current, event));
   }, []);
@@ -190,6 +206,16 @@ export function useVncViewerRuntime({
     }
   }, []);
 
+  const stopReconnectForSessionGone = useCallback((message: string) => {
+    if (!isDesktopSessionGoneError(message)) {
+      return false;
+    }
+    allowReconnectRef.current = false;
+    clearReconnectTimer();
+    desktopSocketRef.current?.close();
+    return true;
+  }, [clearReconnectTimer]);
+
   const sendCommand = useCallback(async (frame: DesktopSocketClientMessage) => {
     const client = desktopSocketRef.current;
     if (!client || client.getState() !== "open") {
@@ -203,6 +229,17 @@ export function useVncViewerRuntime({
     clearReconnectTimer();
     desktopSocketRef.current?.close();
   }, [clearReconnectTimer]);
+
+  const sendResizeCommand = useCallback(
+    async (width: number, height: number) => {
+      await sendCommand({
+        type: "session.resize",
+        width: Math.max(1, Math.round(width)),
+        height: Math.max(1, Math.round(height)),
+      });
+    },
+    [sendCommand],
+  );
 
   useEffect(() => {
     void getDesktopSessionSnapshot(sessionId)
@@ -249,7 +286,11 @@ export function useVncViewerRuntime({
   }, [launchVncParams, protocol, sessionId, viewerConfig]);
 
   useEffect(() => {
-    if (protocol !== "vnc" || !fullScreenChangeResolution) {
+    if (
+      protocol !== "vnc" ||
+      !fullScreenChangeResolution ||
+      !viewerConfig?.dynamicResolution
+    ) {
       return;
     }
 
@@ -270,7 +311,7 @@ export function useVncViewerRuntime({
           height: latestSnapshotRef.current.metadata.height,
         };
       }
-      void resizeDesktopSession({ sessionId, width, height }).catch(() => undefined);
+      void sendResizeCommand(width, height).catch(() => undefined);
     };
 
     const scheduleResizeToSurface = () => {
@@ -293,11 +334,10 @@ export function useVncViewerRuntime({
       if (!restore) {
         return;
       }
-      void resizeDesktopSession({
-        sessionId,
-        width: restore.width,
-        height: restore.height,
-      }).catch(() => undefined);
+      void sendResizeCommand(
+        restore.width,
+        restore.height,
+      ).catch(() => undefined);
     };
 
     document.addEventListener("fullscreenchange", handleFullscreenChange);
@@ -308,6 +348,8 @@ export function useVncViewerRuntime({
     fullScreenChangeResolution,
     protocol,
     sessionId,
+    sendResizeCommand,
+    viewerConfig?.dynamicResolution,
     viewerConfig?.launchWindowMode,
   ]);
 
@@ -411,17 +453,21 @@ export function useVncViewerRuntime({
           void connectDesktopSocket();
         }, SOCKET_RETRY_DELAY_MS);
       },
-      onControlEvent: (message) => {
+      onSnapshot: (message) => {
+        if (disposed) {
+          return;
+        }
+        syncSnapshot(message.snapshot);
+        if (coordinator) {
+          syncViewerStatsState(coordinator.getStats());
+        }
+      },
+      onDelta: (message) => {
         if (disposed) {
           return;
         }
         const event = message.event;
-        if (event.snapshot) {
-          syncSnapshot(event.snapshot);
-        } else {
-          mergeSnapshotFields(event);
-        }
-
+        mergeSnapshotFields(event);
         if (event.message) {
           setStatusMessage(event.message);
           pushEventLog(event.message);
@@ -445,7 +491,7 @@ export function useVncViewerRuntime({
           return;
         }
         coordinator.enqueueBytes(payload);
-        syncViewerStatsState(coordinator.getStats());
+        scheduleViewerStatsSync();
       },
       onError: (message) => {
         if (disposed) {
@@ -453,6 +499,7 @@ export function useVncViewerRuntime({
         }
         setStatusMessage(message);
         pushEventLog(message);
+        stopReconnectForSessionGone(message);
       },
     });
     desktopSocketRef.current = client;
@@ -475,6 +522,9 @@ export function useVncViewerRuntime({
         const message = error instanceof Error ? error.message : String(error);
         setStatusMessage(message);
         pushEventLog(message);
+        if (stopReconnectForSessionGone(message)) {
+          return;
+        }
         if (allowReconnectRef.current) {
           clearReconnectTimer();
           reconnectTimerRef.current = window.setTimeout(() => {
@@ -509,6 +559,10 @@ export function useVncViewerRuntime({
       }
       cursorShapeRef.current = null;
       cursorStateRef.current = null;
+      if (viewerStatsFrameRef.current !== null) {
+        window.cancelAnimationFrame(viewerStatsFrameRef.current);
+        viewerStatsFrameRef.current = null;
+      }
       setRendererBackend(null);
       drawCursorShape(null);
       syncCursorOverlay();
@@ -516,9 +570,9 @@ export function useVncViewerRuntime({
       coordinatorRef.current = null;
     };
   }, [
-    clearReconnectTimer,
-    drawCursorShape,
-    mergeSnapshotFields,
+      clearReconnectTimer,
+      drawCursorShape,
+      mergeSnapshotFields,
     pushEventLog,
     rendererBackendPreference,
     sessionId,
@@ -527,7 +581,9 @@ export function useVncViewerRuntime({
     setStatusMessage,
     syncCursorOverlay,
     syncSnapshot,
+    scheduleViewerStatsSync,
     syncViewerStatsState,
+    stopReconnectForSessionGone,
     viewerConfig,
     launchVncParams,
     protocol,
@@ -547,23 +603,8 @@ export function useVncViewerRuntime({
     ) {
       return;
     }
-    void sendCommand({ type: "pause", paused: false }).catch(() => undefined);
+    void sendCommand({ type: "session.pause", paused: false }).catch(() => undefined);
   }, [sendCommand, snapshot?.metadata.displayPaused, snapshot?.state, socketState]);
-
-  useEffect(() => {
-    const poll = window.setInterval(() => {
-      void getDesktopSessionSnapshot(sessionId)
-        .then(ensureApiValue)
-        .then((next) => {
-          syncSnapshot(next);
-          if (coordinatorRef.current) {
-            syncViewerStatsState(coordinatorRef.current.getStats());
-          }
-        })
-        .catch(() => undefined);
-    }, snapshotPollIntervalMs);
-    return () => window.clearInterval(poll);
-  }, [sessionId, snapshotPollIntervalMs, syncSnapshot, syncViewerStatsState]);
 
   useEffect(() => {
     if (socketState !== "open") {
@@ -571,7 +612,7 @@ export function useVncViewerRuntime({
     }
     const timer = window.setTimeout(() => {
       void sendCommand({
-        type: "viewerMetrics",
+        type: "viewer.metrics",
         queuedRecords: viewerStats.queuedRecords,
         droppedRecords: viewerStats.droppedRecords,
         rendererBackend: rendererBackend ?? undefined,
@@ -591,7 +632,7 @@ export function useVncViewerRuntime({
       return;
     }
     void sendCommand({
-      type: "viewerMetrics",
+      type: "viewer.metrics",
       queuedRecords: viewerStats.queuedRecords,
       droppedRecords: viewerStats.droppedRecords,
       rendererBackend: rendererBackend ?? undefined,
@@ -705,13 +746,13 @@ export function useVncViewerRuntime({
     });
     if (shouldApplyProfile) {
       void sendCommand({
-        type: "profile",
+        type: "session.profile",
         profile: effectiveDesktopProfile,
       }).catch((error) => setStatusMessage(String(error)));
     }
     if (shouldApplyTargetFps) {
       void sendCommand({
-        type: "targetFps",
+        type: "session.targetFps",
         targetFps: effectiveDesktopTargetFps,
       }).catch((error) => setStatusMessage(String(error)));
     }
@@ -734,6 +775,7 @@ export function useVncViewerRuntime({
       syncCursorOverlay();
       if (
         !entry ||
+        !viewerConfig?.dynamicResolution ||
         !snapshot?.capabilities.remoteResize ||
         (snapshot.state !== "connected" &&
           snapshot.state !== "ready" &&
@@ -746,13 +788,10 @@ export function useVncViewerRuntime({
       }
       resizeDebounceRef.current = window.setTimeout(() => {
         resizeDebounceRef.current = null;
-        void resizeDesktopSession({
-          sessionId,
-          width: Math.max(640, Math.round(entry.contentRect.width)),
-          height: Math.max(420, Math.round(entry.contentRect.height)),
-        })
-          .then(ensureApiSuccess)
-          .catch(() => undefined);
+        void sendResizeCommand(
+          Math.max(640, Math.round(entry.contentRect.width)),
+          Math.max(420, Math.round(entry.contentRect.height)),
+        ).catch(() => undefined);
       }, 200);
     });
     if (surfaceRef.current) {
@@ -765,11 +804,17 @@ export function useVncViewerRuntime({
         resizeDebounceRef.current = null;
       }
     };
-  }, [sessionId, snapshot?.capabilities.remoteResize, snapshot?.state, syncCursorOverlay]);
+  }, [
+    sendResizeCommand,
+    snapshot?.capabilities.remoteResize,
+    snapshot?.state,
+    syncCursorOverlay,
+    viewerConfig?.dynamicResolution,
+  ]);
 
   useEffect(() => {
     syncCursorOverlay();
-  });
+  }, [snapshot?.lastFrameAt, syncCursorOverlay]);
 
   useEffect(() => {
     coordinatorRef.current?.setImageSmoothing(scaleMode !== "actual");

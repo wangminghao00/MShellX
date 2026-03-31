@@ -13,6 +13,11 @@ export interface PortForwardStopOptions {
   forwardId: string;
 }
 
+export interface PortForwardReplaceRequest extends PortForwardStartOptions {
+  forwardId: string;
+  direction: "local" | "remote";
+}
+
 export interface PortForwardInfo {
   id: string;
   sessionId: string;
@@ -37,5 +42,9 @@ export function stopPortForward(request: PortForwardStopOptions) {
 
 export function listPortForwards(sessionId: string) {
   return tauriInvoke<PortForwardInfo[]>("port_forwards_list", { sessionId });
+}
+
+export function replacePortForward(request: PortForwardReplaceRequest) {
+  return tauriInvoke<PortForwardInfo>("port_forwards_replace", { request });
 }
 

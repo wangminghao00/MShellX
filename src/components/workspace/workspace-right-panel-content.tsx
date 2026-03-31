@@ -97,10 +97,11 @@ type WorkspaceRightPanelContentProps = {
     cwdSyncVersion?: number;
   } | null;
   scriptSessionTargets: Array<{ sessionId: string; label: string }>;
-  activeCommandHistory: Array<{ id: string; command: string; recordedAt: number }>;
   copyActiveTerminalSelection: () => void;
   pasteToActiveTerminal: () => void;
   applyHistoryCommand: (command: string, submit?: boolean) => void;
+  onOpenCommandHistory: () => void;
+  onOpenPortForwardDialog: () => void;
 };
 
 export function WorkspaceRightPanelContent({
@@ -146,10 +147,11 @@ export function WorkspaceRightPanelContent({
   onDisconnectActive,
   activeConnection,
   scriptSessionTargets,
-  activeCommandHistory,
   copyActiveTerminalSelection,
   pasteToActiveTerminal,
   applyHistoryCommand,
+  onOpenCommandHistory,
+  onOpenPortForwardDialog,
 }: WorkspaceRightPanelContentProps) {
   const router = useRouter();
   const activeTerminalSearchState = activeTerminal?.search ?? {
@@ -159,6 +161,11 @@ export function WorkspaceRightPanelContent({
     isOpen: false,
   };
   const activeTerminalSessionId = getWorkspaceTerminalSessionId(activeTerminal);
+  const showTerminalCommandStrip =
+    active &&
+    activeTerminal?.transferState !== "transferring" &&
+    isTerminalProtocol(activeTerminal?.protocol) &&
+    Boolean(activeTerminalSessionId);
 
   return (
     <div
@@ -361,6 +368,7 @@ export function WorkspaceRightPanelContent({
                       </div>
                     </div>
                   ) : null}
+
                 </div>
               </div>
 
@@ -395,12 +403,25 @@ export function WorkspaceRightPanelContent({
                   onToggleCollapsed={toggleFilePanelCollapsed}
                   connection={activeConnection}
                   sessionTargets={scriptSessionTargets}
-                  commandHistory={activeCommandHistory}
                   onReconnect={onReconnectActive}
-                  onDisconnect={onDisconnectActive}
-                  onCopyTerminalSelection={copyActiveTerminalSelection}
-                  onPasteToTerminal={pasteToActiveTerminal}
-                  onApplyHistoryCommand={applyHistoryCommand}
+                  terminalCommandStripProps={
+                    showTerminalCommandStrip
+                      ? {
+                          t,
+                          sessionId: activeTerminalSessionId ?? undefined,
+                          connectionStatus: activeTerminal?.status,
+                          onReconnect: onReconnectActive,
+                          onDisconnect: onDisconnectActive,
+                          onCopyTerminalSelection: copyActiveTerminalSelection,
+                          onPasteToTerminal: pasteToActiveTerminal,
+                          onApplyHistoryCommand: applyHistoryCommand,
+                          onOpenCommandHistory: onOpenCommandHistory,
+                          onOpenPortForwardDialog: onOpenPortForwardDialog,
+                          filePanelCollapsed,
+                          onToggleFilePanelCollapsed: toggleFilePanelCollapsed,
+                        }
+                      : null
+                  }
                 />
               </div>
             </div>

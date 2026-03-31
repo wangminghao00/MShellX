@@ -4,9 +4,8 @@ use dashmap::DashMap;
 
 use crate::infrastructure::desktop_realtime::DesktopRealtimeSessionHub;
 use crate::protocols::shared::desktop::{
-    DesktopConnectionState, DesktopEventData, DesktopEventPublisher, DesktopFailureKind,
-    DesktopProtocol, DesktopRecoveryAction, DesktopSecurityMetadata, DesktopSessionHandle,
-    DesktopSupervisor, DesktopSupervisorLease, DesktopViewerControlEventV2,
+    DesktopConnectionState, DesktopFailureKind, DesktopRecoveryAction, DesktopSecurityMetadata,
+    DesktopSessionHandle, DesktopSupervisor, DesktopSupervisorLease, DesktopViewerControlEventV2,
 };
 use crate::services::vnc::VncTrustObservation;
 
@@ -59,7 +58,6 @@ pub(crate) fn stalled_session_message(stall_timeout: std::time::Duration) -> Str
 }
 
 pub(super) async fn handle_runtime_error(
-    publisher: &DesktopEventPublisher,
     viewers: &DesktopRealtimeSessionHub,
     supervisor: &DesktopSupervisor,
     lease: &DesktopSupervisorLease,
@@ -93,16 +91,6 @@ pub(super) async fn handle_runtime_error(
             ),
         );
     }
-    publisher.emit(
-        session_id,
-        DesktopProtocol::Vnc,
-        "error",
-        Some(DesktopConnectionState::Error),
-        DesktopEventData {
-            message: Some(message),
-            ..DesktopEventData::default()
-        },
-    );
 }
 
 fn classify_runtime_failure(message: &str) -> (DesktopFailureKind, DesktopRecoveryAction) {

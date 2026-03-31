@@ -4,16 +4,17 @@ use serde_json::Value;
 
 use crate::protocols::shared::desktop::{
     DesktopBandwidthMode, DesktopCapabilities, DesktopConnectionRequest, DesktopProxyOptions,
-    VncAuthMode, VncColorLevel, VncConnectOptions, VncCursorMode, VncEncryptionPolicy,
-    VncPreferredEncoding,
+    DesktopRemoteResizeMode, VncAuthMode, VncColorLevel, VncConnectOptions, VncCursorMode,
+    VncEncryptionPolicy, VncPreferredEncoding,
 };
 
 use super::policy::VncRuntimePolicy;
 use crate::services::vnc::protocol::{
     PixelFormat, VNC_ENCODING_COMPRESS_LEVEL_0, VNC_ENCODING_COPY_RECT, VNC_ENCODING_CORRE,
-    VNC_ENCODING_CURSOR, VNC_ENCODING_DESKTOP_SIZE, VNC_ENCODING_HEXTILE, VNC_ENCODING_LAST_RECT,
-    VNC_ENCODING_POINTER_POS, VNC_ENCODING_QUALITY_LEVEL_0, VNC_ENCODING_RAW, VNC_ENCODING_RRE,
-    VNC_ENCODING_TIGHT, VNC_ENCODING_ZLIB, VNC_ENCODING_ZRLE,
+    VNC_ENCODING_CURSOR, VNC_ENCODING_DESKTOP_SIZE, VNC_ENCODING_EXTENDED_DESKTOP_SIZE,
+    VNC_ENCODING_HEXTILE, VNC_ENCODING_LAST_RECT, VNC_ENCODING_POINTER_POS,
+    VNC_ENCODING_QUALITY_LEVEL_0, VNC_ENCODING_RAW, VNC_ENCODING_RRE, VNC_ENCODING_TIGHT,
+    VNC_ENCODING_ZLIB, VNC_ENCODING_ZRLE,
 };
 
 #[derive(Debug, Clone)]
@@ -142,6 +143,11 @@ impl VncSessionRequest {
         DesktopCapabilities {
             clipboard: self.connection.clipboard,
             remote_resize: self.dynamic_resolution,
+            remote_resize_mode: if self.dynamic_resolution {
+                DesktopRemoteResizeMode::Probing
+            } else {
+                DesktopRemoteResizeMode::Disabled
+            },
             viewer_scale: true,
             pointer_input: !self.view_only,
             keyboard_input: !self.view_only,
@@ -217,6 +223,9 @@ impl VncSessionRequest {
                 encodings.push(VNC_ENCODING_CURSOR);
                 encodings.push(VNC_ENCODING_POINTER_POS);
             }
+        }
+        if self.dynamic_resolution {
+            encodings.push(VNC_ENCODING_EXTENDED_DESKTOP_SIZE);
         }
         encodings.push(VNC_ENCODING_DESKTOP_SIZE);
         encodings.push(VNC_ENCODING_LAST_RECT);

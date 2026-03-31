@@ -15,7 +15,7 @@ use crate::errors::Result;
 pub use provider::SftpProvider;
 pub use queue::{TransferQueue, TransferStatus, TransferTaskStatus};
 pub use transfer::cancel_transfer;
-pub use types::SftpFileInfo;
+pub use types::{SftpFileInfo, SftpTextFile};
 
 pub async fn list_dir<P>(provider: &P, session_id: &str, path: &str) -> Result<Vec<SftpFileInfo>>
 where
@@ -38,6 +38,13 @@ where
     ops::create_dir(provider, session_id, path).await
 }
 
+pub async fn create_file<P>(provider: &P, session_id: &str, path: &str) -> Result<()>
+where
+    P: SftpProvider + Sync,
+{
+    ops::create_file(provider, session_id, path).await
+}
+
 pub async fn delete<P>(provider: &P, session_id: &str, path: &str, is_dir: bool) -> Result<()>
 where
     P: SftpProvider + Sync,
@@ -50,6 +57,25 @@ where
     P: SftpProvider + Sync,
 {
     ops::rename(provider, session_id, old_path, new_path).await
+}
+
+pub async fn read_file<P>(provider: &P, session_id: &str, path: &str) -> Result<SftpTextFile>
+where
+    P: SftpProvider + Sync,
+{
+    ops::read_file(provider, session_id, path).await
+}
+
+pub async fn write_file<P>(
+    provider: &P,
+    session_id: &str,
+    path: &str,
+    content: &str,
+) -> Result<()>
+where
+    P: SftpProvider + Sync,
+{
+    ops::write_file(provider, session_id, path, content).await
 }
 
 pub async fn upload<P>(

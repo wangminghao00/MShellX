@@ -6,10 +6,12 @@ use crate::types::ConnectionConfigNodeDto;
 
 use super::common::{
     non_empty_secret, normalize_nat_mode, parse_endpoint_list, DesktopDisplaySize,
-    DEFAULT_DESKTOP_HEIGHT, DEFAULT_DESKTOP_WIDTH,
 };
 use super::proxy::{DesktopProxyOptions, DesktopProxyType};
 use crate::protocols::shared::desktop::{DesktopBandwidthMode, DesktopPerformanceProfile};
+
+const DEFAULT_VNC_DESKTOP_WIDTH: u16 = 1440;
+const DEFAULT_VNC_DESKTOP_HEIGHT: u16 = 864;
 
 #[derive(Debug, Clone)]
 pub struct VncConnectOptions {
@@ -347,7 +349,7 @@ impl VncConnectOptions {
                 "AuthCertificate",
             )),
             proxy: proxy_from_connection(config, params),
-            display: DesktopDisplaySize::new(DEFAULT_DESKTOP_WIDTH, DEFAULT_DESKTOP_HEIGHT),
+            display: parse_vnc_display_size(vnc_param_str(params, "DesktopSize")),
             launch_window_mode: if full_screen {
                 VncLaunchWindowMode::Maximized
             } else {
@@ -865,4 +867,18 @@ fn parse_string_list(value: &str) -> Vec<String> {
         .filter(|item| !item.is_empty())
         .map(ToOwned::to_owned)
         .collect()
+}
+
+fn parse_vnc_display_size(value: &str) -> DesktopDisplaySize {
+    let trimmed = value.trim();
+    let Some((width, height)) = trimmed.split_once('x') else {
+        return DesktopDisplaySize::new(DEFAULT_VNC_DESKTOP_WIDTH, DEFAULT_VNC_DESKTOP_HEIGHT);
+    };
+    let Ok(width) = width.trim().parse::<u16>() else {
+        return DesktopDisplaySize::new(DEFAULT_VNC_DESKTOP_WIDTH, DEFAULT_VNC_DESKTOP_HEIGHT);
+    };
+    let Ok(height) = height.trim().parse::<u16>() else {
+        return DesktopDisplaySize::new(DEFAULT_VNC_DESKTOP_WIDTH, DEFAULT_VNC_DESKTOP_HEIGHT);
+    };
+    DesktopDisplaySize::new(width, height)
 }

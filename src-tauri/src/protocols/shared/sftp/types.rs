@@ -11,6 +11,13 @@ pub struct SftpFileInfo {
     pub modified: u64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SftpTextFile {
+    pub content: String,
+    pub size: u64,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SftpProgressPayload {
@@ -27,7 +34,7 @@ pub struct SftpProgressPayload {
 mod tests {
     use serde_json::json;
 
-    use super::{SftpFileInfo, SftpProgressPayload};
+    use super::{SftpFileInfo, SftpProgressPayload, SftpTextFile};
 
     #[test]
     fn contract_sftp_file_info_serializes_camel_case_fields() {
@@ -71,5 +78,18 @@ mod tests {
         assert_eq!(encoded["progress"], json!(75));
         assert_eq!(encoded["transferred"], json!(750));
         assert_eq!(encoded["total"], json!(1000));
+    }
+
+    #[test]
+    fn contract_sftp_text_file_serializes_camel_case_fields() {
+        let payload = SftpTextFile {
+            content: "hello".to_string(),
+            size: 5,
+        };
+
+        let encoded = serde_json::to_value(payload).expect("sftp text file should encode");
+
+        assert_eq!(encoded["content"], json!("hello"));
+        assert_eq!(encoded["size"], json!(5));
     }
 }

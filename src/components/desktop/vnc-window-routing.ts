@@ -19,6 +19,9 @@ type WindowRoutingPlan = {
   note: string | null;
 };
 
+const DEFAULT_VNC_LAUNCH_WIDTH = 1440;
+const DEFAULT_VNC_LAUNCH_HEIGHT = 864;
+
 function isTauriRuntime() {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
@@ -152,6 +155,33 @@ function unionMonitorBounds(monitors: Monitor[], fullscreen: boolean): MonitorBo
   };
 }
 
+function resolveLaunchSize(viewerConfig: NonNullable<VncViewerConfig>) {
+  const width =
+    typeof viewerConfig.launchWidth === "number" && Number.isFinite(viewerConfig.launchWidth)
+      ? Math.max(1, Math.round(viewerConfig.launchWidth))
+      : DEFAULT_VNC_LAUNCH_WIDTH;
+  const height =
+    typeof viewerConfig.launchHeight === "number" && Number.isFinite(viewerConfig.launchHeight)
+      ? Math.max(1, Math.round(viewerConfig.launchHeight))
+      : DEFAULT_VNC_LAUNCH_HEIGHT;
+  return { width, height };
+}
+
+function clampWindowToWorkArea(monitor: Monitor, width: number, height: number): MonitorBounds {
+  const workArea = resolveMonitorBounds(monitor, false);
+  const clampedWidth = Math.max(1, Math.min(workArea.width, width));
+  const clampedHeight = Math.max(1, Math.min(workArea.height, height));
+  const x = workArea.x + Math.max(0, Math.round((workArea.width - clampedWidth) / 2));
+  const y = workArea.y + Math.max(0, Math.round((workArea.height - clampedHeight) / 2));
+
+  return {
+    x,
+    y,
+    width: clampedWidth,
+    height: clampedHeight,
+  };
+}
+
 function resolveRequestedMonitors(params: {
   viewerConfig: NonNullable<VncViewerConfig>;
   vncParams: VncParamMap;
@@ -167,7 +197,7 @@ function resolveRequestedMonitors(params: {
     readVncString(vncParams?.Monitor) || readVncString(vncParams?.SelectDesktop),
   );
 
-  if (useAllMonitors) {
+  if (launchFullscreen && useAllMonitors) {
     return {
       launchFullscreen,
       requested: monitors,
@@ -179,7 +209,7 @@ function resolveRequestedMonitors(params: {
   const requestedTokens =
     launchFullscreen && fullScreenMonitorTokens.length > 0
       ? fullScreenMonitorTokens
-      : scalingMonitorTokens.length > 0
+      : launchFullscreen && scalingMonitorTokens.length > 0
         ? scalingMonitorTokens
         : preferredMonitorTokens;
 
@@ -193,14 +223,25 @@ function resolveRequestedMonitors(params: {
   if (requested.length > 0) {
     return {
       launchFullscreen,
-      requested: dedupeMonitors(requested),
+      requested: launchFullscreen
+        ? dedupeMonitors(requested)
+        : dedupeMonitors(requested).slice(0, 1),
       unmatchedTokens,
       reason:
         launchFullscreen && fullScreenMonitorTokens.length > 0
           ? ("fullscreen-monitors" as const)
-          : scalingMonitorTokens.length > 0
+          : launchFullscreen && scalingMonitorTokens.length > 0
             ? ("scaling-monitors" as const)
             : ("preferred-monitor" as const),
+    };
+  }
+
+  if (!launchFullscreen && fallbackMonitor) {
+    return {
+      launchFullscreen,
+      requested: [fallbackMonitor],
+      unmatchedTokens,
+      reason: "fallback-window" as const,
     };
   }
 
@@ -237,9 +278,12 @@ function buildWindowRoutingPlan(params: {
 
   const multiMonitorSpan = selectedMonitors.length > 1;
   const fullscreen = resolved.launchFullscreen && !multiMonitorSpan;
-  const bounds = multiMonitorSpan
-    ? unionMonitorBounds(selectedMonitors, resolved.launchFullscreen)
-    : resolveMonitorBounds(selectedMonitors[0], fullscreen);
+  const launchSize = resolveLaunchSize(viewerConfig);
+  const bounds = fullscreen
+    ? resolveMonitorBounds(selectedMonitors[0], true)
+    : multiMonitorSpan
+      ? unionMonitorBounds(selectedMonitors, true)
+      : clampWindowToWorkArea(selectedMonitors[0], launchSize.width, launchSize.height);
   if (!bounds) {
     return null;
   }
@@ -272,10 +316,10 @@ function buildWindowRoutingPlan(params: {
     note = `${unmatchedPrefix}VNC viewer fell back to ${fallbackLabel} for fullscreen launch.`;
   } else if (resolved.launchFullscreen) {
     note = `${unmatchedPrefix}VNC viewer launched fullscreen on ${labels[0]}.`;
+  } else if (resolved.reason === "fallback-window" && fallbackLabel) {
+    note = `${unmatchedPrefix}VNC viewer opened at ${bounds.width}x${bounds.height} on ${fallbackLabel}.`;
   } else if (resolved.reason === "preferred-monitor") {
-    note = `${unmatchedPrefix}VNC viewer routed to ${labels[0]}.`;
-  } else if (resolved.reason === "scaling-monitors") {
-    note = `${unmatchedPrefix}VNC viewer sized itself to ${labels[0]} for scaling.`;
+    note = `${unmatchedPrefix}VNC viewer opened at ${bounds.width}x${bounds.height} on ${labels[0]}.`;
   }
 
   return {

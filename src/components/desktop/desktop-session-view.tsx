@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { ChevronLeft, LayoutPanelLeft } from "lucide-react";
 import { useAppDialog } from "@hooks/app/use-app-dialog";
-import { useConfigStore } from "@stores/config/use-config-store";
 import { useI18n } from "@hooks/app/use-i18n";
 import type {
   DesktopRecoveryAction,
@@ -25,6 +24,7 @@ import {
 import { DesktopSessionSurface } from "./desktop-session-surface";
 import { DesktopSessionToolbar } from "./desktop-session-toolbar";
 import { useDesktopSessionActions } from "./use-desktop-session-actions";
+import { useDesktopSessionCompanionTools } from "./use-desktop-session-companion-tools";
 import { sendDesktopKeyCombo } from "./desktop-session-pointer";
 import { useDesktopSessionSidebarState } from "./use-desktop-session-sidebar-state";
 import { useVncViewerRuntime } from "./use-vnc-viewer-runtime";
@@ -36,6 +36,7 @@ type DesktopSessionViewProps = {
   vncParams?: DesktopSessionDescriptor["vncParams"] | null;
   onReconnect?: () => void | Promise<void>;
   onDisconnect?: () => void | Promise<void>;
+  onSnapshotChange?: (snapshot: import("@services/api/desktop-sessions").DesktopSessionSnapshot | null) => void;
 };
 
 function readVncBoolean(value: unknown, fallback = false) {
@@ -85,10 +86,10 @@ export function DesktopSessionView({
   vncParams,
   onReconnect,
   onDisconnect,
+  onSnapshotChange,
 }: DesktopSessionViewProps) {
   const { t } = useI18n();
   const { confirm } = useAppDialog();
-  const lowPerfMode = useConfigStore((state) => state.config.lowPerfMode);
   const text = useMemo(() => getDesktopSessionText(t), [t]);
   const scaleMode: ScaleMode = viewerConfig?.scalingMode ?? "fit";
   const zoomInput = String(viewerConfig?.scalePercent ?? 125);
@@ -173,7 +174,6 @@ export function DesktopSessionView({
     fullScreenChangeResolution,
     audioVolume,
     scaleMode,
-    snapshotPollIntervalMs: lowPerfMode ? 12000 : 5000,
     managedPerformance,
     rendererBackendPreference,
     setRendererBackendPreference,
@@ -215,8 +215,13 @@ export function DesktopSessionView({
     rollingFps,
     rollingFpsIdle,
   } = runtime;
+  const effectiveRecording = snapshot?.companion.tools.isRecording ?? isRecording;
   const trustActionRequired: DesktopRecoveryAction | null =
     protocol === "vnc" ? snapshot?.actionRequired ?? null : null;
+
+  useEffect(() => {
+    onSnapshotChange?.(snapshot);
+  }, [onSnapshotChange, snapshot]);
 
   const {
     chatDraft,
@@ -236,9 +241,11 @@ export function DesktopSessionView({
   } = useDesktopSessionSidebarState({
     protocol,
     sessionId,
+    snapshot,
     legacyFileTransfer,
     pushEventLog,
     setStatusMessage,
+    sendCommand,
   });
 
   const rollingFpsLabel = useMemo(
@@ -270,12 +277,12 @@ export function DesktopSessionView({
         return;
       }
       try {
-        await sendCommand({ type: "close" });
+        void sendCommand({ type: "session.close" }).catch(() => undefined);
       } catch {
         // Ignore close failures during shutdown.
       }
       closeRealtimeSocket();
-      await onDisconnect?.();
+      void onDisconnect?.();
     })();
   }, [closeRealtimeSocket, confirmDisconnectIfNeeded, onDisconnect, sendCommand]);
 
@@ -303,9 +310,6 @@ export function DesktopSessionView({
     onTogglePause,
     onReconnectAction,
     onDisconnectAction,
-    onScreenshot,
-    onPrint,
-    onToggleRecording,
     handlePointerSend,
     handleWheelSend,
     handleKeyDownSend,
@@ -313,18 +317,13 @@ export function DesktopSessionView({
     onPushClipboard,
     releasePressedKeys,
   } = useDesktopSessionActions({
-    protocol,
     snapshot,
     sessionInteractive,
     displayPaused,
-    isRecording,
     targetFpsInput,
     bandwidthMode,
     bandwidthLimitInput,
     clipboardText,
-    recordingFrameRate,
-    scalePrintOutput,
-    defaultPrinterPreferred,
     pointerEventIntervalMs,
     pointerCornerSnapThreshold,
     scrollWheelThreshold,
@@ -337,19 +336,31 @@ export function DesktopSessionView({
     pointerFlushFrameRef,
     pointerFlushTimeoutRef,
     lastPointerSentRef,
-    mediaRecorderRef,
-    recordingChunksRef,
     pressedKeysRef,
     sendCommand,
     onReconnect: handleReconnectSession,
     onDisconnect: handleDisconnectSession,
     setProfileState,
     setStatusMessage,
+  });
+
+  const { onScreenshot, onPrint, onToggleRecording } = useDesktopSessionCompanionTools({
+    protocol,
+    sessionId,
+    isRecording: effectiveRecording,
+    recordingFrameRate,
+    scalePrintOutput,
+    defaultPrinterPreferred,
+    canvasRef,
+    mediaRecorderRef,
+    recordingChunksRef,
+    setStatusMessage,
     setIsRecording,
+    sendCommand,
   });
 
   useEffect(() => {
-    if (!recordAllSessions || isRecording || autoRecordingStartedRef.current) {
+    if (!recordAllSessions || effectiveRecording || autoRecordingStartedRef.current) {
       return;
     }
     if (!sessionInteractive || !canvasRef.current) {
@@ -357,7 +368,7 @@ export function DesktopSessionView({
     }
     markAutoRecordingStarted();
     onToggleRecording();
-  }, [autoRecordingStartedRef, canvasRef, isRecording, markAutoRecordingStarted, onToggleRecording, recordAllSessions, sessionInteractive]);
+  }, [autoRecordingStartedRef, canvasRef, effectiveRecording, markAutoRecordingStarted, onToggleRecording, recordAllSessions, sessionInteractive]);
 
   useEffect(() => {
     window.addEventListener("blur", releasePressedKeys);
@@ -405,7 +416,7 @@ export function DesktopSessionView({
         <DesktopSessionToolbar
           text={text}
           displayPaused={displayPaused}
-          isRecording={isRecording}
+          isRecording={effectiveRecording}
           recordingControlEnabled={recordingControlEnabled}
           eventLog={eventLog}
           onRefresh={onRefresh}
@@ -425,7 +436,7 @@ export function DesktopSessionView({
         <DesktopSessionToolbar
           text={text}
           displayPaused={displayPaused}
-          isRecording={isRecording}
+          isRecording={effectiveRecording}
           recordingControlEnabled={recordingControlEnabled}
           eventLog={eventLog}
           onRefresh={onRefresh}

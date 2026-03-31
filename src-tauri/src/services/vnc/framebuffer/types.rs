@@ -14,6 +14,7 @@ pub struct FramebufferUpdate {
     pub copy_rectangles: Vec<CopyRectangle>,
     pub raw_bytes: usize,
     pub desktop_size: Option<(u16, u16)>,
+    pub extended_desktop_size: bool,
     pub cursor_shape: Option<CursorShape>,
     pub cursor_position: Option<(u16, u16)>,
 }
