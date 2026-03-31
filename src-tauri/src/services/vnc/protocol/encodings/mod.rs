@@ -26,9 +26,10 @@ use self::zrle::read_zrle_rectangles;
 pub(crate) use self::zrle::{read_cursor_u8, read_zrle_tile};
 use super::{
     PixelFormat, TightDecoder, VncStream, ZlibDecoder, ZrleDecoder, VNC_ENCODING_COPY_RECT,
-    VNC_ENCODING_CORRE, VNC_ENCODING_CURSOR, VNC_ENCODING_DESKTOP_SIZE, VNC_ENCODING_HEXTILE,
-    VNC_ENCODING_LAST_RECT, VNC_ENCODING_POINTER_POS, VNC_ENCODING_RAW, VNC_ENCODING_RRE,
-    VNC_ENCODING_TIGHT, VNC_ENCODING_ZLIB, VNC_ENCODING_ZRLE,
+    VNC_ENCODING_CORRE, VNC_ENCODING_CURSOR, VNC_ENCODING_DESKTOP_SIZE,
+    VNC_ENCODING_EXTENDED_DESKTOP_SIZE, VNC_ENCODING_HEXTILE, VNC_ENCODING_LAST_RECT,
+    VNC_ENCODING_POINTER_POS, VNC_ENCODING_RAW, VNC_ENCODING_RRE, VNC_ENCODING_TIGHT,
+    VNC_ENCODING_ZLIB, VNC_ENCODING_ZRLE,
 };
 
 pub(crate) async fn handle_framebuffer_update(
@@ -52,6 +53,7 @@ pub(crate) async fn handle_framebuffer_update(
     let mut copy_rectangles = Vec::new();
     let mut raw_bytes = 0usize;
     let mut desktop_size = None;
+    let mut extended_desktop_size = false;
     let mut cursor_shape = None;
     let mut cursor_position = None;
 
@@ -126,6 +128,11 @@ pub(crate) async fn handle_framebuffer_update(
             VNC_ENCODING_DESKTOP_SIZE => {
                 desktop_size = Some((width, height));
             }
+            VNC_ENCODING_EXTENDED_DESKTOP_SIZE => {
+                read_extended_desktop_size(stream).await?;
+                desktop_size = Some((width, height));
+                extended_desktop_size = true;
+            }
             VNC_ENCODING_POINTER_POS => {
                 cursor_position = Some((x, y));
             }
@@ -147,6 +154,7 @@ pub(crate) async fn handle_framebuffer_update(
         copy_rectangles,
         raw_bytes,
         desktop_size,
+        extended_desktop_size,
         cursor_shape,
         cursor_position,
     })
@@ -175,6 +183,40 @@ async fn read_raw_rectangle(
         decoded_rgba: false,
         pixels: buffer,
     })
+}
+
+async fn read_extended_desktop_size(stream: &mut VncStream) -> Result<()> {
+    let screens = stream
+        .read_u8()
+        .await
+        .map_err(|error| AppError::Other(format!("Read VNC extended desktop screen count failed: {error}")))?;
+    let mut padding = [0_u8; 3];
+    stream
+        .read_exact(&mut padding)
+        .await
+        .map_err(|error| AppError::Other(format!("Read VNC extended desktop padding failed: {error}")))?;
+    let payload_len = usize::from(screens) * 16;
+    let mut payload = vec![0_u8; payload_len];
+    stream
+        .read_exact(&mut payload)
+        .await
+        .map_err(|error| AppError::Other(format!("Read VNC extended desktop payload failed: {error}")))?;
+    parse_extended_desktop_size_payload(screens, &payload)?;
+    Ok(())
+}
+
+pub(crate) fn parse_extended_desktop_size_payload(
+    screens: u8,
+    payload: &[u8],
+) -> Result<()> {
+    let expected_len = usize::from(screens) * 16;
+    if payload.len() != expected_len {
+        return Err(AppError::Other(format!(
+            "Invalid VNC extended desktop payload: expected {expected_len} bytes, got {}",
+            payload.len()
+        )));
+    }
+    Ok(())
 }
 
 async fn read_zlib_rectangle(

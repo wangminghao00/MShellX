@@ -1,4 +1,7 @@
-use crate::types::{ConnectionConfigDraftDto, ConnectionProtocol, SshAuthMode};
+use crate::types::{
+    create_default_vnc_config, normalize_vnc_config, ConnectionConfigDraftDto, ConnectionProtocol,
+    SshAuthMode,
+};
 
 pub(super) fn normalize_draft(mut draft: ConnectionConfigDraftDto) -> ConnectionConfigDraftDto {
     draft.name = draft.name.trim().to_string();
@@ -15,28 +18,21 @@ pub(super) fn normalize_draft(mut draft: ConnectionConfigDraftDto) -> Connection
     draft.rdp_domain = draft.rdp_domain.trim().to_string();
     draft.rdp_color_depth = blank_as(draft.rdp_color_depth, "32");
     draft.rdp_audio_mode = blank_as(draft.rdp_audio_mode, "redirect");
-    draft.vnc_labels = draft
-        .vnc_labels
-        .into_iter()
-        .map(|label| label.trim().to_string())
-        .filter(|label| !label.is_empty())
-        .collect();
+    draft.rdp_backup_targets = draft.rdp_backup_targets.trim().to_string();
+    draft.rdp_target_fps = draft.rdp_target_fps.clamp(1, 144);
+    draft.rdp_connect_timeout_ms = draft.rdp_connect_timeout_ms.clamp(1000, 60000);
+    draft.rdp_health_check_ms = draft.rdp_health_check_ms.clamp(1000, 60000);
+    draft.rdp_tls_validation = match draft.rdp_tls_validation.trim() {
+        "insecureNoValidation" => "insecureNoValidation".to_string(),
+        _ => "systemOrTrustStore".to_string(),
+    };
+    draft.vnc = normalize_vnc_config(draft.vnc);
     draft.mosh_predict_mode = blank_as(draft.mosh_predict_mode, "adaptive");
     draft.mosh_server_command = draft.mosh_server_command.trim().to_string();
     draft.mosh_udp_port_range = draft.mosh_udp_port_range.trim().to_string();
     draft.serial_stop_bits = blank_as(draft.serial_stop_bits, "1");
     draft.serial_parity = blank_as(draft.serial_parity, "none");
     draft.serial_flow_control = blank_as(draft.serial_flow_control, "none");
-    draft.vnc_auth_mode = blank_as(draft.vnc_auth_mode, "auto");
-    draft.vnc_security_policy = blank_as(draft.vnc_security_policy, "serverChoice");
-    draft.vnc_launch_window_mode = blank_as(draft.vnc_launch_window_mode, "normal");
-    draft.vnc_scaling_mode = blank_as(draft.vnc_scaling_mode, "fit");
-    draft.vnc_cursor_mode = blank_as(draft.vnc_cursor_mode, "remote");
-    draft.vnc_session_preset = blank_as(draft.vnc_session_preset, "wanBalanced");
-    draft.vnc_bandwidth_mode = blank_as(draft.vnc_bandwidth_mode, "auto");
-    draft.vnc_preferred_encoding = blank_as(draft.vnc_preferred_encoding, "auto");
-    draft.vnc_color_level = blank_as(draft.vnc_color_level, "full");
-    draft.vnc_tls_server_name = draft.vnc_tls_server_name.trim().to_string();
     draft.transport_priority = normalize_transport_priority_csv(&draft.transport_priority);
     draft.nat_mode = normalize_nat_mode(&draft.nat_mode);
     draft.stun_servers = normalize_endpoint_list_csv(&draft.stun_servers);
@@ -49,11 +45,6 @@ pub(super) fn normalize_draft(mut draft: ConnectionConfigDraftDto) -> Connection
     draft.serial_data_bits = draft.serial_data_bits.clamp(5, 8);
     draft.ssh_keepalive_seconds = draft.ssh_keepalive_seconds.clamp(0, 3600);
     draft.mosh_ssh_port = draft.mosh_ssh_port.clamp(1, 65535);
-    draft.vnc_scale_percent = draft.vnc_scale_percent.clamp(25, 300);
-    draft.vnc_target_fps = draft.vnc_target_fps.clamp(1, 60);
-    draft.vnc_bandwidth_limit_kib = draft.vnc_bandwidth_limit_kib.max(0);
-    draft.vnc_compression_level = draft.vnc_compression_level.clamp(0, 9);
-    draft.vnc_quality_level = draft.vnc_quality_level.clamp(0, 9);
 
     if draft.ssh_auth_mode == SshAuthMode::PrivateKey {
         draft.password.clear();
@@ -96,30 +87,22 @@ pub(super) fn normalize_draft(mut draft: ConnectionConfigDraftDto) -> Connection
         draft.rdp_color_depth = "32".to_string();
         draft.rdp_audio_mode = "redirect".to_string();
         draft.rdp_admin_mode = false;
+        draft.rdp_dynamic_resize = true;
+        draft.rdp_printer_redirect = false;
+        draft.rdp_target_fps = 30;
+        draft.rdp_backup_targets.clear();
+        draft.rdp_auto_reconnect = true;
+        draft.rdp_connect_timeout_ms = 8000;
+        draft.rdp_health_check_ms = 5000;
+        draft.rdp_legacy_security_enabled = false;
+        draft.rdp_tls_validation = "systemOrTrustStore".to_string();
     }
 
     if draft.protocol != ConnectionProtocol::Vnc {
-        draft.vnc_labels.clear();
-        draft.vnc_auth_mode = "auto".to_string();
-        draft.vnc_security_policy = "serverChoice".to_string();
-        draft.vnc_launch_window_mode = "normal".to_string();
-        draft.vnc_scaling_mode = "fit".to_string();
-        draft.vnc_scale_percent = 125;
-        draft.vnc_preserve_aspect_ratio = true;
-        draft.vnc_key_passthrough = true;
-        draft.vnc_cursor_mode = "remote".to_string();
-        draft.vnc_session_preset = "wanBalanced".to_string();
-        draft.vnc_target_fps = 30;
-        draft.vnc_bandwidth_mode = "auto".to_string();
-        draft.vnc_bandwidth_limit_kib = 0;
-        draft.vnc_preferred_encoding = "auto".to_string();
-        draft.vnc_color_level = "full".to_string();
-        draft.vnc_compression_level = 6;
-        draft.vnc_quality_level = 6;
-        draft.vnc_view_only = false;
-        draft.vnc_shared_session = true;
-        draft.vnc_map_clipboard = true;
-        draft.vnc_tls_server_name.clear();
+        draft.vnc = create_default_vnc_config();
+    } else {
+        draft.username.clear();
+        draft.password.clear();
     }
 
     if draft.protocol != ConnectionProtocol::Ssh && draft.protocol != ConnectionProtocol::Mosh {
@@ -192,4 +175,3 @@ fn normalize_endpoint_list_csv(value: &str) -> String {
         .collect::<Vec<_>>()
         .join(",")
 }
-

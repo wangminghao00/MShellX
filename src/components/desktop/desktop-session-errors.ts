@@ -6,6 +6,10 @@ export function isDesktopSessionGoneError(error: unknown) {
   return (
     normalized.includes("session not found") ||
     normalized.includes("runtime session not found") ||
+    normalized.includes("会话不存在") ||
+    normalized.includes("會話不存在") ||
+    normalized.includes("运行时会话不存在") ||
+    normalized.includes("運行時會話不存在") ||
     normalized.includes("desktop websocket is not connected") ||
     normalized.includes("websocket is not connected")
   );

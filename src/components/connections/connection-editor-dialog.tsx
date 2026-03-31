@@ -1,27 +1,34 @@
 "use client";
 
-import { useMemo, useState, type ReactElement } from "react";
+import { useEffect, useMemo, useState, type ReactElement } from "react";
+import { RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@components/ui/dialog";
 import { Button } from "@components/ui/button";
 import { AnimatedFadeIn } from "@components/ui/animated";
+import { useI18n } from "@hooks/app/use-i18n";
 import { defaultPortByProtocol, isConfigNode } from "@models/connections/connection-tree";
 import { cn } from "@utils/cn";
+import type { ConnectionProfile } from "@models/connections/connection-profile";
 import type {
   ConnectionConfigDraft,
   ConnectionNode,
   ConnectionProtocol,
 } from "@models/connections/connection-types";
+import { getConnectionProfile } from "@services/api/connections";
+import { ensureApiValue } from "@services/client/tauri-client";
 import { LegacyShellEditorSection } from "./connection-editor/legacy-shell-editor-section";
 import { MoshEditorSection } from "./connection-editor/mosh-editor-section";
 import { RdpEditorSection } from "./connection-editor/rdp-editor-section";
 import { SerialEditorSection } from "./connection-editor/serial-editor-section";
 import { SshEditorSection } from "./connection-editor/ssh-editor-section";
+import { ProxyEditorSection } from "./connection-editor/proxy-editor-section";
 import {
   clampPort,
   connectionEditorSaveIcon as SaveIcon,
   createConnectionEditorLabels,
   createDraftFromNode,
+  createDraftFromProfile,
   createProtocolItems,
   createSectionItems,
   defaultSectionByProtocol,
@@ -37,8 +44,12 @@ import {
   type ProtocolSectionProps,
   type SectionId,
 } from "./connection-editor/shared";
-import { ProxyEditorSection } from "./connection-editor/proxy-editor-section";
-import { VncEditorSection } from "./connection-editor/vnc-editor-section";
+import {
+  getVisibleVncParamKeys,
+  isVncParamModified,
+  resetVisibleVncParams,
+  VncEditorSection,
+} from "./connection-editor/vnc-editor-section";
 
 type ProtocolSectionComponentProps = ProtocolSectionProps & {
   activeSection: SectionId;
@@ -85,15 +96,37 @@ function ConnectionEditorDialogBody({
   onOpenChange,
   onSubmit,
 }: ConnectionEditorDialogProps) {
+  const { t } = useI18n();
   const editingConfig = isConfigNode(node) ? node : null;
   const [draft, setDraft] = useState<ConnectionConfigDraft>(() =>
     createDraftFromNode(editingConfig),
   );
+  const [profile, setProfile] = useState<ConnectionProfile | null>(null);
   const [activeSection, setActiveSection] = useState<SectionId>(
     defaultSectionByProtocol(editingConfig?.protocol ?? "ssh"),
   );
 
-  const labels = useMemo(() => createConnectionEditorLabels(isEnglish), [isEnglish]);
+  useEffect(() => {
+    if (!editingConfig) {
+      return;
+    }
+
+    let cancelled = false;
+    void getConnectionProfile(editingConfig.id)
+      .then(ensureApiValue)
+      .then((nextProfile) => {
+        if (cancelled) return;
+        setProfile(nextProfile);
+        setDraft(createDraftFromProfile(nextProfile));
+      })
+      .catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [editingConfig]);
+
+  const labels = useMemo(() => createConnectionEditorLabels(t), [t]);
   const protocols = useMemo<ProtocolItem[]>(
     () => createProtocolItems(labels),
     [labels],
@@ -147,10 +180,21 @@ function ConnectionEditorDialogBody({
   const sectionTitle = resolveSectionHint(resolvedActiveSection, labels);
   const ActiveProtocolSection = PROTOCOL_SECTION_COMPONENT[draft.protocol];
   const activeProtocol = protocols.find((item) => item.id === draft.protocol);
+  const visibleVncParamKeys = useMemo(
+    () => (draft.protocol === "vnc" ? getVisibleVncParamKeys(resolvedActiveSection) : []),
+    [draft.protocol, resolvedActiveSection],
+  );
+  const canResetVncSection = useMemo(
+    () =>
+      draft.protocol === "vnc" &&
+      visibleVncParamKeys.some((paramKey) => isVncParamModified(draft, paramKey)),
+    [draft, visibleVncParamKeys],
+  );
   const protocolSectionProps = {
     activeSection: resolvedActiveSection,
     draft,
     setDraft,
+    profile,
     labels: labels as ConnectionEditorLabels,
     checkboxClassName,
     isEnglish,
@@ -224,23 +268,38 @@ function ConnectionEditorDialogBody({
           <section className="flex min-h-[16rem] min-w-0 flex-col overflow-hidden rounded-[22px] border border-[color:color-mix(in_srgb,var(--theme-border-primary)_68%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_66%,transparent)] shadow-[0_8px_18px_color-mix(in_srgb,var(--theme-shadow-color)_6%,transparent)] backdrop-blur-[8px]">
             <div className="border-b border-[color:var(--theme-border-primary)] px-4 py-3 sm:px-4">
               <div className="space-y-4">
-                <div className="min-w-0">
-                  <p
-                    className={cn(
-                      "text-[var(--theme-text-primary)]",
-                      connectionEditorTypography.sectionTitle,
-                    )}
-                  >
-                    {activeProtocol?.label ?? draft.protocol.toUpperCase()}
-                  </p>
-                  <p
-                    className={cn(
-                      "mt-1 text-[var(--theme-text-secondary)]",
-                      connectionEditorTypography.hint,
-                    )}
-                  >
-                    {sectionTitle}
-                  </p>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p
+                      className={cn(
+                        "text-[var(--theme-text-primary)]",
+                        connectionEditorTypography.sectionTitle,
+                      )}
+                    >
+                      {activeProtocol?.label ?? draft.protocol.toUpperCase()}
+                    </p>
+                    <p
+                      className={cn(
+                        "mt-1 text-[var(--theme-text-secondary)]",
+                        connectionEditorTypography.hint,
+                      )}
+                    >
+                      {sectionTitle}
+                    </p>
+                  </div>
+                  {draft.protocol === "vnc" ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={!canResetVncSection}
+                      onClick={() => resetVisibleVncParams(setDraft, visibleVncParamKeys)}
+                      className="shrink-0"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                      {labels.reset}
+                    </Button>
+                  ) : null}
                 </div>
 
                 <div className="flex flex-wrap gap-2">

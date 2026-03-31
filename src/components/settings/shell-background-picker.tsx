@@ -75,7 +75,7 @@ export function ShellBackgroundPicker({
                 "relative overflow-hidden rounded-lg border transition-all",
                 isSelected
                   ? "border-[color:var(--theme-accent-primary)] ring-2 ring-[color:var(--theme-accent-primary)] ring-offset-1 ring-offset-[color:var(--theme-bg-primary)]"
-                  : "border-[color:var(--theme-border)] hover:border-[color:var(--theme-accent-primary)]"
+                  : "border-[color:var(--theme-border-primary)] hover:border-[color:var(--theme-accent-primary)]"
               )}
             >
               <div
@@ -103,7 +103,7 @@ export function ShellBackgroundPicker({
 
       {/* Custom Image Upload */}
       <div className="space-y-2">
-        <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-[color:var(--theme-border)] bg-[color:var(--theme-bg-secondary)] px-3 py-2.5 text-sm transition-all hover:border-[color:var(--theme-accent-primary)] hover:bg-[color:var(--theme-bg-tertiary)]">
+        <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-[color:var(--theme-border-primary)] bg-[color:var(--theme-bg-secondary)] px-3 py-2.5 text-sm transition-all hover:border-[color:var(--theme-accent-primary)] hover:bg-[color:var(--theme-bg-tertiary)]">
           <Upload className="h-4 w-4 text-[color:var(--theme-text-secondary)]" />
           <span className="text-[color:var(--theme-text-primary)]">
             {t("shellBackground.uploadCustom")}
@@ -124,7 +124,7 @@ export function ShellBackgroundPicker({
               "relative w-full overflow-hidden rounded-lg border transition-all",
               preset === "custom"
                 ? "border-[color:var(--theme-accent-primary)] ring-2 ring-[color:var(--theme-accent-primary)] ring-offset-1 ring-offset-[color:var(--theme-bg-primary)]"
-                : "border-[color:var(--theme-border)] hover:border-[color:var(--theme-accent-primary)]"
+                : "border-[color:var(--theme-border-primary)] hover:border-[color:var(--theme-accent-primary)]"
             )}
           >
             <div

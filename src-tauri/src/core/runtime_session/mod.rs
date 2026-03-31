@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::core::terminal::TerminalEventSnapshot;
 use crate::errors::{AppError, Result};
 use crate::protocols::shared::desktop::DesktopProxyOptions;
-use crate::protocols::shared::sftp::{SftpFileInfo, TransferTaskStatus};
+use crate::protocols::shared::sftp::{SftpFileInfo, SftpTextFile, TransferTaskStatus};
 use crate::services::ssh::PortForwardInfo;
 use crate::types::SshAuthMode;
 
@@ -50,6 +50,13 @@ pub struct PortForwardRequest {
     pub local_port: u16,
     pub remote_host: String,
     pub remote_port: u16,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PortForwardDirection {
+    Local,
+    Remote,
 }
 
 #[derive(Debug, Clone)]
@@ -106,8 +113,11 @@ pub trait RemoteFileSystemPort: Send + Sync {
     async fn list_dir(&self, path: &str) -> Result<Vec<SftpFileInfo>>;
     async fn stat(&self, path: &str) -> Result<SftpFileInfo>;
     async fn create_dir(&self, path: &str) -> Result<()>;
+    async fn create_file(&self, path: &str) -> Result<()>;
     async fn delete(&self, path: &str, is_dir: bool) -> Result<()>;
     async fn rename(&self, old_path: &str, new_path: &str) -> Result<()>;
+    async fn read_file(&self, path: &str) -> Result<SftpTextFile>;
+    async fn write_file(&self, path: &str, content: &str) -> Result<()>;
     async fn upload(
         &self,
         local_path: &str,

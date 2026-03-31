@@ -1,3 +1,6 @@
+import type { VncConfig } from "./vnc-params";
+import type { ConnectionProfile } from "./connection-profile";
+
 export type ConnectionProtocol =
   | "ssh"
   | "mosh"
@@ -9,26 +12,7 @@ export type ConnectionProtocol =
 
 export type SshAuthMode = "password" | "privateKey" | "keyboardInteractive";
 export type VncScalingMode = "fit" | "fill" | "actual" | "custom";
-export type VncAuthMode =
-  | "auto"
-  | "none"
-  | "vncPassword"
-  | "userPass"
-  | "realvncRa2"
-  | "realvncRa2ne"
-  | "ultraMsLogonII"
-  | "appleArd";
-export type VncSecurityPolicy =
-  | "serverChoice"
-  | "preferEncrypted"
-  | "requireEncrypted"
-  | "requireX509"
-  | "preferUnencrypted";
 export type VncLaunchWindowMode = "normal" | "maximized";
-export type VncSessionPreset = "lan1080p60" | "qhd60" | "wanBalanced" | "custom";
-export type VncBandwidthMode = "auto" | "manual" | "unlimited";
-export type VncPreferredEncoding = "auto" | "tight" | "zrle" | "hextile" | "raw";
-export type VncColorLevel = "full" | "high" | "medium" | "low";
 export type VncCursorMode = "remote" | "local" | "dot";
 
 export type ConnectionNodeKind = "folder" | "config";
@@ -93,27 +77,7 @@ export interface ConnectionConfigNode extends ConnectionNodeBase {
   rdpColorDepth: "16" | "24" | "32";
   rdpAudioMode: "redirect" | "local" | "mute";
   rdpAdminMode: boolean;
-  vncLabels: string[];
-  vncAuthMode: VncAuthMode;
-  vncSecurityPolicy: VncSecurityPolicy;
-  vncLaunchWindowMode: VncLaunchWindowMode;
-  vncScalingMode: VncScalingMode;
-  vncScalePercent: number;
-  vncPreserveAspectRatio: boolean;
-  vncKeyPassthrough: boolean;
-  vncCursorMode: VncCursorMode;
-  vncSessionPreset: VncSessionPreset;
-  vncTargetFps: number;
-  vncBandwidthMode: VncBandwidthMode;
-  vncBandwidthLimitKib: number;
-  vncPreferredEncoding: VncPreferredEncoding;
-  vncColorLevel: VncColorLevel;
-  vncCompressionLevel: number;
-  vncQualityLevel: number;
-  vncViewOnly: boolean;
-  vncSharedSession: boolean;
-  vncMapClipboard: boolean;
-  vncTlsServerName: string;
+  vnc: VncConfig;
 }
 
 export type ConnectionNode = ConnectionFolderNode | ConnectionConfigNode;
@@ -140,11 +104,6 @@ export interface ConnectionConfigDraft {
   tunnelEnabled: boolean;
   tunnelHost: string;
   tunnelPort: number;
-  rdpResolution: string;
-  rdpFullscreen: boolean;
-  rdpMapClipboard: boolean;
-  rdpLocalDrives: boolean;
-  rdpSmartAcceleration: boolean;
   sshAgentForward: boolean;
   sshCompression: boolean;
   sshStrictHostKey: boolean;
@@ -161,37 +120,35 @@ export interface ConnectionConfigDraft {
   serialLocalEcho: boolean;
   serialRtsOnConnect: boolean;
   serialDtrOnConnect: boolean;
-  rdpDomain: string;
-  rdpColorDepth: "16" | "24" | "32";
-  rdpAudioMode: "redirect" | "local" | "mute";
-  rdpAdminMode: boolean;
-  vncLabels: string[];
-  vncAuthMode: VncAuthMode;
-  vncSecurityPolicy: VncSecurityPolicy;
-  vncLaunchWindowMode: VncLaunchWindowMode;
-  vncScalingMode: VncScalingMode;
-  vncScalePercent: number;
-  vncPreserveAspectRatio: boolean;
-  vncKeyPassthrough: boolean;
-  vncCursorMode: VncCursorMode;
-  vncSessionPreset: VncSessionPreset;
-  vncTargetFps: number;
-  vncBandwidthMode: VncBandwidthMode;
-  vncBandwidthLimitKib: number;
-  vncPreferredEncoding: VncPreferredEncoding;
-  vncColorLevel: VncColorLevel;
-  vncCompressionLevel: number;
-  vncQualityLevel: number;
-  vncViewOnly: boolean;
-  vncSharedSession: boolean;
-  vncMapClipboard: boolean;
-  vncTlsServerName: string;
+  rdp: {
+    securityMode: "autoSecure";
+    legacyRdpSecurityEnabled: boolean;
+    tlsValidation: "systemOrTrustStore" | "insecureNoValidation";
+    resolution: string;
+    fullscreen: boolean;
+    dynamicResize: boolean;
+    mapClipboard: boolean;
+    localDrives: boolean;
+    printerRedirect: boolean;
+    smartAcceleration: boolean;
+    targetFps: number;
+    domain: string;
+    backupTargets: string;
+    colorDepth: "16" | "24" | "32";
+    audioMode: "redirect" | "local" | "mute";
+    adminMode: boolean;
+    autoReconnect: boolean;
+    connectTimeoutMs: number;
+    healthCheckMs: number;
+  };
+  vnc: VncConfig;
 }
 
 export interface ConnectionTreeExportPayload {
-  version: 1;
+  version: 2;
   exportedAt: number;
   nodes: ConnectionNode[];
+  profiles: ConnectionProfile[];
 }
 
 export interface WorkspaceConnectionTreeNode {

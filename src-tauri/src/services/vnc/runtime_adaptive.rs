@@ -22,7 +22,7 @@ pub(super) fn select_adaptive_encoding(
             if upload_ms_avg > 18.0 || decoded_bytes > 6 * 1024 * 1024 {
                 VncPreferredEncoding::Zrle
             } else if decode_ms_avg > 10.0 {
-                VncPreferredEncoding::Hextile
+                VncPreferredEncoding::Zrle
             } else {
                 VncPreferredEncoding::Raw
             }
@@ -37,7 +37,10 @@ pub(super) fn select_adaptive_encoding(
         DesktopPerformanceProfile::WanBalanced => {
             if upload_ms_avg > 12.0 || decode_ms_avg > 10.0 {
                 VncPreferredEncoding::Tight
-            } else if matches!(current, VncPreferredEncoding::Tight | VncPreferredEncoding::Auto) {
+            } else if matches!(
+                current,
+                VncPreferredEncoding::Tight | VncPreferredEncoding::Auto
+            ) {
                 VncPreferredEncoding::Tight
             } else {
                 current
@@ -73,6 +76,20 @@ mod tests {
                 VncPreferredEncoding::Raw,
                 4.0,
                 24.0,
+                512 * 1024,
+            ),
+            VncPreferredEncoding::Zrle
+        );
+    }
+
+    #[test]
+    fn lan_profile_avoids_hextile_when_decode_cost_rises() {
+        assert_eq!(
+            select_adaptive_encoding(
+                DesktopPerformanceProfile::Lan1080p60,
+                VncPreferredEncoding::Raw,
+                14.0,
+                4.0,
                 512 * 1024,
             ),
             VncPreferredEncoding::Zrle

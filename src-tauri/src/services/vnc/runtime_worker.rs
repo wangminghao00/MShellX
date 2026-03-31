@@ -2,18 +2,34 @@ use std::sync::{Arc, RwLock as StdRwLock};
 
 use crate::errors::Result;
 use crate::protocols::shared::desktop::{
-    DesktopSessionHandle, DesktopViewerControlEventV2,
+    DesktopCursorMetadata, DesktopFrameRecordV2, DesktopSessionHandle, DesktopViewerControlEventV2,
 };
 use crate::services::vnc::framebuffer::{FramebufferUpdate, VncFramebuffer};
 use crate::services::vnc::VncClient;
 
-pub(super) async fn emit_local_cursor_update(
-    client: &VncClient,
-    session: &DesktopSessionHandle,
-    session_id: &str,
+pub(super) fn prepare_local_cursor_update(
     framebuffer: &VncFramebuffer,
     update: &FramebufferUpdate,
     cursor_mode: crate::protocols::shared::desktop::VncCursorMode,
+) -> Option<(Option<DesktopCursorMetadata>, Option<DesktopFrameRecordV2>)> {
+    if !matches!(
+        cursor_mode,
+        crate::protocols::shared::desktop::VncCursorMode::Local
+    ) {
+        return None;
+    }
+    if update.cursor_shape.is_none() && update.cursor_position.is_none() {
+        return None;
+    }
+
+    Some((framebuffer.cursor_metadata(), update.cursor_shape.is_some().then(|| framebuffer.cursor_record()).flatten()))
+}
+
+pub(super) async fn publish_local_cursor_update(
+    client: &VncClient,
+    session: &DesktopSessionHandle,
+    session_id: &str,
+    prepared: Option<(Option<DesktopCursorMetadata>, Option<DesktopFrameRecordV2>)>,
     cursor_metadata: &Arc<
         StdRwLock<Option<crate::protocols::shared::desktop::DesktopCursorMetadata>>,
     >,
@@ -21,17 +37,11 @@ pub(super) async fn emit_local_cursor_update(
         StdRwLock<Option<crate::protocols::shared::desktop::DesktopFrameRecordV2>>,
     >,
 ) -> Result<u64> {
-    if !matches!(
-        cursor_mode,
-        crate::protocols::shared::desktop::VncCursorMode::Local
-    ) {
+    let Some((metadata, record)) = prepared else {
         return Ok(0);
-    }
-    if update.cursor_shape.is_none() && update.cursor_position.is_none() {
-        return Ok(0);
-    }
+    };
 
-    let Some(metadata) = framebuffer.cursor_metadata() else {
+    let Some(metadata) = metadata else {
         if let Ok(mut guard) = cursor_metadata.write() {
             *guard = None;
         }
@@ -52,11 +62,7 @@ pub(super) async fn emit_local_cursor_update(
         )?;
     }
 
-    if update.cursor_shape.is_none() {
-        return Ok(0);
-    }
-
-    let Some(record) = framebuffer.cursor_record() else {
+    let Some(record) = record else {
         return Ok(0);
     };
     let payload_bytes = record.encoded_len() as u64;

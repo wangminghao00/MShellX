@@ -25,6 +25,7 @@ export function buildWorkspaceFilePanelLabels(
     editorUnsaved: t("workspaceFiles.editorUnsaved"),
     editorOpenSuccess: t("workspaceFiles.editorOpenSuccess"),
     editorSaveSuccess: t("workspaceFiles.editorSaveSuccess"),
+    editorUnsupportedEncoding: t("workspaceFiles.editorUnsupportedEncoding"),
     editorTooLarge: t("workspaceFiles.editorTooLarge", {
       size: Math.round(maxEditableFileSize / 1024),
     }),
@@ -80,6 +81,7 @@ export function buildWorkspaceFilePanelLabels(
     dismiss: t("workspaceFiles.dismiss"),
     running: t("workspaceFiles.running"),
     completed: t("workspaceFiles.completed"),
+    canceled: t("workspaceFiles.canceled"),
     failed: t("workspaceFiles.failed"),
     folderCreated: t("workspaceFiles.folderCreated"),
     fileCreated: t("workspaceFiles.fileCreated"),

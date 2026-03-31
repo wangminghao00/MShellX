@@ -1,6 +1,3 @@
-#[path = "runtime_placeholder.rs"]
-mod runtime_placeholder;
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -11,18 +8,15 @@ use tokio::time::{interval, sleep, MissedTickBehavior};
 
 use crate::infrastructure::desktop_realtime::DesktopRealtimeSessionHub;
 use crate::protocols::shared::desktop::{
-    DesktopConnectionRequest, DesktopConnectionState, DesktopEventData, DesktopEventPublisher,
-    DesktopProtocol, DesktopSessionHandle, DesktopSupervisor, DesktopSupervisorLease,
+    DesktopConnectionRequest, DesktopConnectionState, DesktopSessionHandle, DesktopSupervisor,
+    DesktopSupervisorLease,
     DesktopViewerControlEventV2,
 };
 
-pub(crate) use self::runtime_placeholder::emit_runtime_frame;
 use super::local_runtime::{RdpLocalRuntimeCommand, RdpLocalRuntimeEvent, RdpLocalRuntimeSender};
 use super::probe::{probe_rdp, RdpProbeResult};
 use super::RdpClient;
 
-const HEALTH_CHECK_INTERVAL: Duration = Duration::from_secs(20);
-const HEALTH_CHECK_TIMEOUT: Duration = Duration::from_secs(5);
 const AUTO_RECONNECT_BACKOFF: [Duration; 3] = [
     Duration::from_secs(1),
     Duration::from_secs(2),
@@ -60,8 +54,10 @@ pub async fn run_rdp_loop(
     mut input_rx: mpsc::UnboundedReceiver<RdpInputEvent>,
     mut runtime_event_rx: mpsc::UnboundedReceiver<RdpLocalRuntimeEvent>,
 ) {
-    let publisher = DesktopEventPublisher::new(app.clone());
-    let mut health_interval = interval(HEALTH_CHECK_INTERVAL);
+    let health_check_interval = Duration::from_millis(u64::from(request.health_check_ms.max(1000)));
+    let health_check_timeout =
+        Duration::from_millis(u64::from(request.connect_timeout_ms.max(1000)));
+    let mut health_interval = interval(health_check_interval);
     health_interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut ended_with_error = false;
     let mut display_paused = session.snapshot().await.metadata.display_paused;
@@ -73,7 +69,7 @@ pub async fn run_rdp_loop(
                     &request.host,
                     request.port,
                     request.proxy.as_ref(),
-                    HEALTH_CHECK_TIMEOUT,
+                    health_check_timeout,
                 )
                 .await
                 {
@@ -90,7 +86,6 @@ pub async fn run_rdp_loop(
                             &client,
                             &supervisor,
                             &lease,
-                            &publisher,
                             &session,
                             &session_id,
                             &runtime,
@@ -138,28 +133,8 @@ pub async fn run_rdp_loop(
                             DesktopViewerControlEventV2::clipboard(session.snapshot().await, text.clone()),
                         );
                         if display_paused {
-                            publisher.emit(
-                                &session_id,
-                                DesktopProtocol::Rdp,
-                                "clipboard",
-                                None,
-                                DesktopEventData {
-                                    clipboard: text,
-                                    ..DesktopEventData::default()
-                                },
-                            );
                             continue;
                         }
-                        publisher.emit(
-                            &session_id,
-                            DesktopProtocol::Rdp,
-                            "clipboard",
-                            None,
-                            DesktopEventData {
-                                clipboard: text,
-                                ..DesktopEventData::default()
-                            },
-                        );
                     }
                     RdpInputEvent::Refresh => {
                         if display_paused {
@@ -207,7 +182,6 @@ pub async fn run_rdp_loop(
                             &client,
                             &supervisor,
                             &lease,
-                            &publisher,
                             &session,
                             &session_id,
                             &runtime,
@@ -230,8 +204,8 @@ pub async fn run_rdp_loop(
             session.clear_worker_identity().await;
         }
     }
-    if ended_with_error && is_active {
-        schedule_auto_reconnect(client, app, session_id, session, request);
+    if ended_with_error && is_active && request.auto_reconnect {
+        schedule_auto_reconnect(client, app, session_id, session);
         return;
     }
     if !ended_with_error && is_active {
@@ -244,16 +218,6 @@ pub async fn run_rdp_loop(
                 session.snapshot().await,
                 Some("RDP session closed".to_string()),
             ),
-        );
-        publisher.emit(
-            &session_id,
-            DesktopProtocol::Rdp,
-            "status",
-            Some(DesktopConnectionState::Disconnected),
-            DesktopEventData {
-                message: Some("RDP session closed".to_string()),
-                ..DesktopEventData::default()
-            },
         );
     }
 }
@@ -273,7 +237,6 @@ async fn handle_runtime_error(
     client: &RdpClient,
     supervisor: &DesktopSupervisor,
     lease: &DesktopSupervisorLease,
-    publisher: &DesktopEventPublisher,
     session: &DesktopSessionHandle,
     session_id: &str,
     runtime: &Arc<DashMap<String, RdpSessionState>>,
@@ -297,16 +260,6 @@ async fn handle_runtime_error(
             ),
         );
     }
-    publisher.emit(
-        session_id,
-        DesktopProtocol::Rdp,
-        "error",
-        Some(DesktopConnectionState::Error),
-        DesktopEventData {
-            message: Some(message),
-            ..DesktopEventData::default()
-        },
-    );
 }
 
 fn schedule_auto_reconnect(
@@ -314,11 +267,8 @@ fn schedule_auto_reconnect(
     app: AppHandle,
     session_id: String,
     session: DesktopSessionHandle,
-    request: DesktopConnectionRequest,
 ) {
     tokio::spawn(async move {
-        let publisher = DesktopEventPublisher::new(app.clone());
-
         for (attempt_index, delay) in AUTO_RECONNECT_BACKOFF.iter().enumerate() {
             if client.requests.get(&session_id).is_none()
                 || client.runtime.get(&session_id).is_some()
@@ -336,24 +286,12 @@ fn schedule_auto_reconnect(
                 AUTO_RECONNECT_BACKOFF.len(),
                 delay.as_secs()
             );
-            let capabilities = session.snapshot().await.capabilities;
             let _ = client
                 .push_viewer_runtime_state(&session_id, Some(reconnect_message.clone()))
                 .await;
             let _ = client
                 .push_viewer_status(&session_id, Some(reconnect_message.clone()))
                 .await;
-            publisher.emit(
-                &session_id,
-                DesktopProtocol::Rdp,
-                "status",
-                Some(DesktopConnectionState::Reconnecting),
-                DesktopEventData {
-                    message: Some(reconnect_message),
-                    capabilities: Some(capabilities),
-                    ..DesktopEventData::default()
-                },
-            );
 
             sleep(*delay).await;
 
@@ -362,6 +300,10 @@ fn schedule_auto_reconnect(
             {
                 return;
             }
+
+            let Ok(request) = client.request(&session_id) else {
+                return;
+            };
 
             let _ = client
                 .run_probe(&app, &session_id, session.clone(), request.clone())
@@ -379,7 +321,6 @@ fn schedule_auto_reconnect(
             "RDP automatic reconnect exhausted after {} attempts",
             AUTO_RECONNECT_BACKOFF.len()
         );
-        let capabilities = session.snapshot().await.capabilities;
         session.mark_runtime_error(Some(message.clone())).await;
         session
             .update_state(DesktopConnectionState::Error, Some(message.clone()))
@@ -390,16 +331,5 @@ fn schedule_auto_reconnect(
         let _ = client
             .push_viewer_status(&session_id, Some(message.clone()))
             .await;
-        publisher.emit(
-            &session_id,
-            DesktopProtocol::Rdp,
-            "error",
-            Some(DesktopConnectionState::Error),
-            DesktopEventData {
-                message: Some(message),
-                capabilities: Some(capabilities),
-                ..DesktopEventData::default()
-            },
-        );
     });
 }

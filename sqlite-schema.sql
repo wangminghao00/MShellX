@@ -12,8 +12,13 @@
 -- DROP TABLE IF EXISTS scheduler_run_state;
 -- DROP TABLE IF EXISTS runtime_session_snapshots;
 -- DROP TABLE IF EXISTS secrets_store;
--- DROP TABLE IF EXISTS profile_vnc_ext;
--- DROP TABLE IF EXISTS profile_rdp_ext;
+-- DROP TABLE IF EXISTS profile_vnc_config;
+-- DROP TABLE IF EXISTS profile_rdp_ha;
+-- DROP TABLE IF EXISTS profile_rdp_channels;
+-- DROP TABLE IF EXISTS profile_rdp_graphics;
+-- DROP TABLE IF EXISTS profile_rdp_display;
+-- DROP TABLE IF EXISTS profile_rdp_security;
+-- DROP TABLE IF EXISTS profile_rdp_endpoint;
 -- DROP TABLE IF EXISTS profile_serial_ext;
 -- DROP TABLE IF EXISTS profile_mosh_ext;
 -- DROP TABLE IF EXISTS profile_ssh_ext;
@@ -26,6 +31,7 @@
 -- DROP TABLE IF EXISTS scheduler_task_runs;
 -- DROP TABLE IF EXISTS scheduler_task_steps;
 -- DROP TABLE IF EXISTS scheduler_tasks;
+-- DROP TABLE IF EXISTS rdp_trust_store;
 -- DROP TABLE IF EXISTS ssh_known_hosts;
 -- DROP TABLE IF EXISTS vnc_trust_store;
 -- DROP TABLE IF EXISTS connection_history;
@@ -230,43 +236,64 @@ CREATE TABLE IF NOT EXISTS profile_serial_ext (
   dtr_on_connect INTEGER NOT NULL DEFAULT 1 CHECK (dtr_on_connect IN (0, 1))
 );
 
-CREATE TABLE IF NOT EXISTS profile_rdp_ext (
+CREATE TABLE IF NOT EXISTS profile_rdp_endpoint (
+  profile_id TEXT PRIMARY KEY REFERENCES connection_profiles(profile_id) ON DELETE CASCADE,
+  domain TEXT NOT NULL DEFAULT '',
+  admin_mode INTEGER NOT NULL DEFAULT 0 CHECK (admin_mode IN (0, 1)),
+  backup_targets TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS profile_rdp_security (
+  profile_id TEXT PRIMARY KEY REFERENCES connection_profiles(profile_id) ON DELETE CASCADE,
+  security_mode TEXT NOT NULL DEFAULT 'autoSecure' CHECK (security_mode IN ('autoSecure')),
+  legacy_rdp_security_enabled INTEGER NOT NULL DEFAULT 0 CHECK (legacy_rdp_security_enabled IN (0, 1)),
+  tls_validation TEXT NOT NULL DEFAULT 'systemOrTrustStore' CHECK (tls_validation IN ('systemOrTrustStore', 'insecureNoValidation'))
+);
+
+CREATE TABLE IF NOT EXISTS profile_rdp_display (
   profile_id TEXT PRIMARY KEY REFERENCES connection_profiles(profile_id) ON DELETE CASCADE,
   resolution TEXT NOT NULL DEFAULT '1920x1080',
   fullscreen INTEGER NOT NULL DEFAULT 0 CHECK (fullscreen IN (0, 1)),
-  map_clipboard INTEGER NOT NULL DEFAULT 1 CHECK (map_clipboard IN (0, 1)),
-  local_drives INTEGER NOT NULL DEFAULT 0 CHECK (local_drives IN (0, 1)),
-  smart_acceleration INTEGER NOT NULL DEFAULT 1 CHECK (smart_acceleration IN (0, 1)),
-  domain TEXT NOT NULL DEFAULT '',
-  color_depth TEXT NOT NULL DEFAULT '32' CHECK (color_depth IN ('16', '24', '32')),
-  audio_mode TEXT NOT NULL DEFAULT 'redirect' CHECK (audio_mode IN ('redirect', 'local', 'mute')),
-  admin_mode INTEGER NOT NULL DEFAULT 0 CHECK (admin_mode IN (0, 1))
+  dynamic_resize INTEGER NOT NULL DEFAULT 1 CHECK (dynamic_resize IN (0, 1)),
+  color_depth TEXT NOT NULL DEFAULT '32' CHECK (color_depth IN ('16', '24', '32'))
 );
 
-CREATE TABLE IF NOT EXISTS profile_vnc_ext (
+CREATE TABLE IF NOT EXISTS profile_rdp_graphics (
   profile_id TEXT PRIMARY KEY REFERENCES connection_profiles(profile_id) ON DELETE CASCADE,
-  labels_json TEXT NOT NULL DEFAULT '[]',
-  auth_mode TEXT NOT NULL DEFAULT 'auto' CHECK (auth_mode IN ('auto', 'none', 'vncPassword', 'userPass', 'realvncRa2', 'realvncRa2ne', 'ultraMsLogonII', 'appleArd')),
-  security_policy TEXT NOT NULL DEFAULT 'serverChoice' CHECK (security_policy IN ('serverChoice', 'preferEncrypted', 'requireEncrypted', 'requireX509', 'preferUnencrypted')),
-  launch_window_mode TEXT NOT NULL DEFAULT 'normal' CHECK (launch_window_mode IN ('normal', 'maximized')),
-  scaling_mode TEXT NOT NULL DEFAULT 'fit' CHECK (scaling_mode IN ('fit', 'fill', 'actual', 'custom')),
-  scale_percent INTEGER NOT NULL DEFAULT 125 CHECK (scale_percent BETWEEN 25 AND 300),
-  preserve_aspect_ratio INTEGER NOT NULL DEFAULT 1 CHECK (preserve_aspect_ratio IN (0, 1)),
-  key_passthrough INTEGER NOT NULL DEFAULT 1 CHECK (key_passthrough IN (0, 1)),
-  cursor_mode TEXT NOT NULL DEFAULT 'remote' CHECK (cursor_mode IN ('remote', 'local', 'dot')),
-  session_preset TEXT NOT NULL DEFAULT 'wanBalanced' CHECK (session_preset IN ('lan1080p60', 'qhd60', 'wanBalanced', 'custom')),
-  target_fps INTEGER NOT NULL DEFAULT 30 CHECK (target_fps BETWEEN 1 AND 60),
-  bandwidth_mode TEXT NOT NULL DEFAULT 'auto' CHECK (bandwidth_mode IN ('auto', 'manual', 'unlimited')),
-  bandwidth_limit_kib INTEGER NOT NULL DEFAULT 0 CHECK (bandwidth_limit_kib >= 0),
-  preferred_encoding TEXT NOT NULL DEFAULT 'auto' CHECK (preferred_encoding IN ('auto', 'tight', 'zrle', 'hextile', 'raw')),
-  color_level TEXT NOT NULL DEFAULT 'full' CHECK (color_level IN ('full', 'high', 'medium', 'low')),
-  compression_level INTEGER NOT NULL DEFAULT 6 CHECK (compression_level BETWEEN 0 AND 9),
-  quality_level INTEGER NOT NULL DEFAULT 6 CHECK (quality_level BETWEEN 0 AND 9),
-  view_only INTEGER NOT NULL DEFAULT 0 CHECK (view_only IN (0, 1)),
-  shared_session INTEGER NOT NULL DEFAULT 1 CHECK (shared_session IN (0, 1)),
+  smart_acceleration INTEGER NOT NULL DEFAULT 1 CHECK (smart_acceleration IN (0, 1)),
+  target_fps INTEGER NOT NULL DEFAULT 30 CHECK (target_fps BETWEEN 1 AND 144)
+);
+
+CREATE TABLE IF NOT EXISTS profile_rdp_channels (
+  profile_id TEXT PRIMARY KEY REFERENCES connection_profiles(profile_id) ON DELETE CASCADE,
   map_clipboard INTEGER NOT NULL DEFAULT 1 CHECK (map_clipboard IN (0, 1)),
-  tls_server_name TEXT NOT NULL DEFAULT '',
-  UNIQUE(profile_id)
+  local_drives INTEGER NOT NULL DEFAULT 0 CHECK (local_drives IN (0, 1)),
+  printer_redirect INTEGER NOT NULL DEFAULT 0 CHECK (printer_redirect IN (0, 1)),
+  audio_mode TEXT NOT NULL DEFAULT 'localPlayback' CHECK (audio_mode IN ('localPlayback', 'remotePlayback', 'mute'))
+);
+
+CREATE TABLE IF NOT EXISTS profile_rdp_ha (
+  profile_id TEXT PRIMARY KEY REFERENCES connection_profiles(profile_id) ON DELETE CASCADE,
+  auto_reconnect INTEGER NOT NULL DEFAULT 1 CHECK (auto_reconnect IN (0, 1)),
+  connect_timeout_ms INTEGER NOT NULL DEFAULT 8000 CHECK (connect_timeout_ms BETWEEN 1000 AND 60000),
+  health_check_ms INTEGER NOT NULL DEFAULT 5000 CHECK (health_check_ms BETWEEN 1000 AND 60000)
+);
+
+CREATE TABLE IF NOT EXISTS rdp_trust_store (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  host TEXT NOT NULL,
+  port INTEGER NOT NULL CHECK (port BETWEEN 1 AND 65535),
+  server_name TEXT NOT NULL DEFAULT '',
+  fingerprint_sha256 TEXT NOT NULL,
+  approved_at INTEGER NOT NULL,
+  last_used_at INTEGER NOT NULL,
+  UNIQUE(host, port, server_name, fingerprint_sha256)
+);
+
+CREATE TABLE IF NOT EXISTS profile_vnc_config (
+  profile_id TEXT PRIMARY KEY REFERENCES connection_profiles(profile_id) ON DELETE CASCADE,
+  params_json TEXT NOT NULL,
+  secret_refs_json TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS secrets_store (

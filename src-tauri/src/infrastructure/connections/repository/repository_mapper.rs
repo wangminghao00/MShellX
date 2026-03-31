@@ -1,7 +1,8 @@
 use rusqlite::Row;
 
 use crate::types::{
-    ConnectionConfigNodeDto, ConnectionFolderNodeDto, ConnectionNodeDto, ConnectionNodeKind,
+    normalize_vnc_config, ConnectionConfigNodeDto, ConnectionFolderNodeDto, ConnectionNodeDto,
+    ConnectionNodeKind, VncConfigDto,
 };
 
 use super::repository_codec::{
@@ -75,42 +76,37 @@ pub(super) fn map_connection_node(row: &Row<'_>) -> rusqlite::Result<ConnectionN
         rdp_color_depth: row.get(48)?,
         rdp_audio_mode: row.get(49)?,
         rdp_admin_mode: int_to_bool(row.get(50)?),
-        vnc_labels: parse_labels_json(row.get(51)?),
-        vnc_auth_mode: row.get(52)?,
-        vnc_security_policy: row.get(53)?,
-        vnc_launch_window_mode: row.get(54)?,
-        vnc_scaling_mode: row.get(55)?,
-        vnc_scale_percent: row.get(56)?,
-        vnc_preserve_aspect_ratio: int_to_bool(row.get(57)?),
-        vnc_key_passthrough: int_to_bool(row.get(58)?),
-        vnc_cursor_mode: row.get(59)?,
-        vnc_session_preset: row.get(60)?,
-        vnc_target_fps: row.get(61)?,
-        vnc_bandwidth_mode: row.get(62)?,
-        vnc_bandwidth_limit_kib: row.get(63)?,
-        vnc_preferred_encoding: row.get(64)?,
-        vnc_color_level: row.get(65)?,
-        vnc_compression_level: row.get(66)?,
-        vnc_quality_level: row.get(67)?,
-        vnc_view_only: int_to_bool(row.get(68)?),
-        vnc_shared_session: int_to_bool(row.get(69)?),
-        vnc_map_clipboard: int_to_bool(row.get(70)?),
-        vnc_tls_server_name: row.get(71)?,
-        transport_priority: row.get(72)?,
-        quic_enabled: int_to_bool(row.get(73)?),
-        nat_mode: row.get(74)?,
-        stun_servers: row.get(75)?,
-        turn_servers: row.get(76)?,
-        relay_endpoint: row.get(77)?,
-        relay_token: row.get(78)?,
+        rdp_dynamic_resize: int_to_bool(row.get(51)?),
+        rdp_printer_redirect: int_to_bool(row.get(52)?),
+        rdp_target_fps: row.get(53)?,
+        rdp_backup_targets: row.get(54)?,
+        rdp_auto_reconnect: int_to_bool(row.get(55)?),
+        rdp_connect_timeout_ms: row.get(56)?,
+        rdp_health_check_ms: row.get(57)?,
+        rdp_legacy_security_enabled: int_to_bool(row.get(58)?),
+        rdp_tls_validation: row.get(59)?,
+        vnc: parse_vnc_config(row.get(60)?, row.get(61)?),
+        transport_priority: row.get(62)?,
+        quic_enabled: int_to_bool(row.get(63)?),
+        nat_mode: row.get(64)?,
+        stun_servers: row.get(65)?,
+        turn_servers: row.get(66)?,
+        relay_endpoint: row.get(67)?,
+        relay_token: row.get(68)?,
     }))
 }
 
-fn parse_labels_json(raw: String) -> Vec<String> {
-    let parsed = serde_json::from_str::<Vec<String>>(&raw).unwrap_or_default();
-    parsed
-        .into_iter()
-        .map(|label| label.trim().to_string())
-        .filter(|label| !label.is_empty())
-        .collect()
+fn parse_vnc_config(params_json: Option<String>, secret_refs_json: Option<String>) -> VncConfigDto {
+    let params = params_json
+        .as_deref()
+        .and_then(|value| serde_json::from_str(value).ok())
+        .unwrap_or_default();
+    let secret_refs = secret_refs_json
+        .as_deref()
+        .and_then(|value| serde_json::from_str(value).ok())
+        .unwrap_or_default();
+    normalize_vnc_config(VncConfigDto {
+        params,
+        secret_refs,
+    })
 }

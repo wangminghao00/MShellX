@@ -3,7 +3,7 @@
 mod migrate;
 pub(crate) mod path;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -22,6 +22,7 @@ pub struct Db {
 
 pub struct DbTx<'conn> {
     tx: Transaction<'conn>,
+    db_path: Arc<PathBuf>,
 }
 
 static DB_INSTANCE: OnceLock<Db> = OnceLock::new();
@@ -54,8 +55,10 @@ impl Db {
         P: Params,
     {
         let conn = self.lock()?;
-        conn.execute(sql, params)
-            .map_err(|error| AppError::Database(format!("Execute SQL failed: {error}")))
+        conn.execute(sql, params).map_err(|error| {
+            log_db_error("execute", self.db_path.as_path(), sql, &error);
+            AppError::Database(format!("Execute SQL failed: {error}"))
+        })
     }
 
     pub fn query_list<T, P, F>(&self, sql: &str, params: P, mapper: F) -> Result<Vec<T>>
@@ -64,14 +67,19 @@ impl Db {
         F: FnMut(&Row<'_>) -> rusqlite::Result<T>,
     {
         let conn = self.lock()?;
-        let mut stmt = conn
-            .prepare(sql)
-            .map_err(|error| AppError::Database(format!("Prepare SQL failed: {error}")))?;
-        let rows = stmt
-            .query_map(params, mapper)
-            .map_err(|error| AppError::Database(format!("Query list failed: {error}")))?;
+        let mut stmt = conn.prepare(sql).map_err(|error| {
+            log_db_error("prepare", self.db_path.as_path(), sql, &error);
+            AppError::Database(format!("Prepare SQL failed: {error}"))
+        })?;
+        let rows = stmt.query_map(params, mapper).map_err(|error| {
+            log_db_error("query_list", self.db_path.as_path(), sql, &error);
+            AppError::Database(format!("Query list failed: {error}"))
+        })?;
         rows.collect::<std::result::Result<Vec<_>, _>>()
-            .map_err(|error| AppError::Database(format!("Map query list failed: {error}")))
+            .map_err(|error| {
+                log_db_error("map_query_list", self.db_path.as_path(), sql, &error);
+                AppError::Database(format!("Map query list failed: {error}"))
+            })
     }
 
     pub fn query_optional<T, P, F>(&self, sql: &str, params: P, mapper: F) -> Result<Option<T>>
@@ -80,12 +88,14 @@ impl Db {
         F: FnOnce(&Row<'_>) -> rusqlite::Result<T>,
     {
         let conn = self.lock()?;
-        let mut stmt = conn
-            .prepare(sql)
-            .map_err(|error| AppError::Database(format!("Prepare SQL failed: {error}")))?;
-        stmt.query_row(params, mapper)
-            .optional()
-            .map_err(|error| AppError::Database(format!("Query optional failed: {error}")))
+        let mut stmt = conn.prepare(sql).map_err(|error| {
+            log_db_error("prepare", self.db_path.as_path(), sql, &error);
+            AppError::Database(format!("Prepare SQL failed: {error}"))
+        })?;
+        stmt.query_row(params, mapper).optional().map_err(|error| {
+            log_db_error("query_optional", self.db_path.as_path(), sql, &error);
+            AppError::Database(format!("Query optional failed: {error}"))
+        })
     }
 
     pub fn with_tx<T, F>(&self, f: F) -> Result<T>
@@ -96,7 +106,10 @@ impl Db {
         let tx = conn
             .unchecked_transaction()
             .map_err(|error| AppError::Database(format!("Begin transaction failed: {error}")))?;
-        let db_tx = DbTx { tx };
+        let db_tx = DbTx {
+            tx,
+            db_path: self.db_path.clone(),
+        };
         let result = f(&db_tx)?;
         db_tx
             .tx
@@ -117,6 +130,7 @@ impl<'conn> DbTx<'conn> {
         P: Params,
     {
         self.tx.execute(sql, params).map_err(|error| {
+            log_db_error("tx_execute", self.db_path.as_path(), sql, &error);
             AppError::Database(format!("Execute transactional SQL failed: {error}"))
         })
     }
@@ -127,13 +141,16 @@ impl<'conn> DbTx<'conn> {
         F: FnMut(&Row<'_>) -> rusqlite::Result<T>,
     {
         let mut stmt = self.tx.prepare(sql).map_err(|error| {
+            log_db_error("tx_prepare", self.db_path.as_path(), sql, &error);
             AppError::Database(format!("Prepare transactional SQL failed: {error}"))
         })?;
         let rows = stmt.query_map(params, mapper).map_err(|error| {
+            log_db_error("tx_query_list", self.db_path.as_path(), sql, &error);
             AppError::Database(format!("Transactional query list failed: {error}"))
         })?;
         rows.collect::<std::result::Result<Vec<_>, _>>()
             .map_err(|error| {
+                log_db_error("tx_map_query_list", self.db_path.as_path(), sql, &error);
                 AppError::Database(format!("Map transactional query list failed: {error}"))
             })
     }
@@ -144,11 +161,37 @@ impl<'conn> DbTx<'conn> {
         F: FnOnce(&Row<'_>) -> rusqlite::Result<T>,
     {
         let mut stmt = self.tx.prepare(sql).map_err(|error| {
+            log_db_error("tx_prepare", self.db_path.as_path(), sql, &error);
             AppError::Database(format!("Prepare transactional SQL failed: {error}"))
         })?;
         stmt.query_row(params, mapper).optional().map_err(|error| {
+            log_db_error("tx_query_optional", self.db_path.as_path(), sql, &error);
             AppError::Database(format!("Transactional query optional failed: {error}"))
         })
+    }
+}
+
+fn log_db_error(operation: &str, db_path: &Path, sql: &str, error: &dyn std::fmt::Display) {
+    let message = format!(
+        "[db] op={} path={} sql={} error={}",
+        operation,
+        db_path.display(),
+        summarize_sql(sql),
+        error
+    );
+    eprintln!("{message}");
+    log::error!("{message}");
+}
+
+fn summarize_sql(sql: &str) -> String {
+    const MAX_SQL_CHARS: usize = 220;
+    let compact = sql.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut chars = compact.chars();
+    let shortened: String = chars.by_ref().take(MAX_SQL_CHARS).collect();
+    if chars.next().is_some() {
+        format!("{shortened}...")
+    } else {
+        shortened
     }
 }
 

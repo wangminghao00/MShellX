@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use super::DesktopBandwidthMode;
 
@@ -56,11 +57,47 @@ pub enum DesktopWorkerState {
     Error,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum DesktopViewerPressureState {
+    Healthy,
+    Recovering,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum DesktopFailureKind {
+    Auth,
+    Trust,
+    Transport,
+    Protocol,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum DesktopRecoveryAction {
+    PromptPassword,
+    ApproveFingerprint,
+    ImportCustomCa,
+    ManualRetry,
+    None,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum DesktopRemoteResizeMode {
+    Disabled,
+    Probing,
+    Fallback,
+    Protocol,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopCapabilities {
     pub clipboard: bool,
     pub remote_resize: bool,
+    pub remote_resize_mode: DesktopRemoteResizeMode,
     pub viewer_scale: bool,
     pub pointer_input: bool,
     pub keyboard_input: bool,
@@ -85,6 +122,8 @@ pub struct DesktopSessionMetadata {
     pub bandwidth_limit_kib: u32,
     pub username: Option<String>,
     pub security: Option<DesktopSecurityMetadata>,
+    pub vnc_params: Option<Value>,
+    pub resolved_vnc_params: Option<Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -100,6 +139,13 @@ pub struct DesktopSecurityMetadata {
     pub tls_validation: Option<String>,
     pub peer_certificate_count: u16,
     pub peer_certificate_fingerprint_sha256: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopEndpointTarget {
+    pub host: String,
+    pub port: u16,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -140,6 +186,8 @@ pub struct DesktopTransportStats {
     pub decode_ms_avg: f64,
     pub upload_ms_avg: f64,
     pub effective_encoding: Option<String>,
+    pub viewer_renderer_backend: Option<String>,
+    pub viewer_pressure_state: DesktopViewerPressureState,
     pub effective_fps: f64,
     pub restart_count: u32,
     pub backlog: u32,
@@ -169,6 +217,8 @@ impl Default for DesktopTransportStats {
             decode_ms_avg: 0.0,
             upload_ms_avg: 0.0,
             effective_encoding: None,
+            viewer_renderer_backend: None,
+            viewer_pressure_state: DesktopViewerPressureState::Healthy,
             effective_fps: 0.0,
             restart_count: 0,
             backlog: 0,
@@ -198,6 +248,56 @@ pub struct DesktopCursorMetadata {
     pub visible: bool,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopRouteState {
+    pub kind: Option<String>,
+    pub label: Option<String>,
+    pub switch_count: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopChannelState {
+    pub name: String,
+    pub enabled: bool,
+    pub ready: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopCompanionChatMessage {
+    pub id: String,
+    pub text: String,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopCompanionSharedFile {
+    pub id: String,
+    pub name: String,
+    pub size: u64,
+    pub mime_type: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopCompanionToolState {
+    pub is_recording: bool,
+    pub last_screenshot_at: Option<i64>,
+    pub last_print_preview_at: Option<i64>,
+    pub last_recording_saved_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopCompanionState {
+    pub chat_messages: Vec<DesktopCompanionChatMessage>,
+    pub shared_files: Vec<DesktopCompanionSharedFile>,
+    pub tools: DesktopCompanionToolState,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopSessionSnapshot {
@@ -209,10 +309,36 @@ pub struct DesktopSessionSnapshot {
     pub renderer: DesktopRendererInfo,
     pub worker_state: DesktopWorkerState,
     pub transport: DesktopTransportStats,
+    pub negotiated_security: Option<String>,
+    pub channel_states: Vec<DesktopChannelState>,
+    pub route_state: DesktopRouteState,
+    pub surface_generation: u64,
     pub last_frame_seq: u64,
     pub last_frame_at: i64,
     pub last_error: Option<String>,
+    pub last_failure_kind: Option<DesktopFailureKind>,
+    pub action_required: Option<DesktopRecoveryAction>,
     pub clipboard_text: Option<String>,
+    pub companion: DesktopCompanionState,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopSessionMetadataDelta {
+    pub host: Option<String>,
+    pub port: Option<u16>,
+    pub route_label: Option<String>,
+    pub width: Option<u16>,
+    pub height: Option<u16>,
+    pub fullscreen: Option<bool>,
+    pub display_paused: Option<bool>,
+    pub target_fps: Option<u16>,
+    pub bandwidth_mode: Option<DesktopBandwidthMode>,
+    pub bandwidth_limit_kib: Option<u32>,
+    pub username: Option<String>,
+    pub security: Option<DesktopSecurityMetadata>,
+    pub vnc_params: Option<Value>,
+    pub resolved_vnc_params: Option<Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -271,6 +397,7 @@ pub enum DesktopViewerControlKind {
     Bell,
     WorkerState,
     Cursor,
+    Companion,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -283,6 +410,7 @@ pub struct DesktopViewerControlEventV2 {
     pub state: Option<DesktopConnectionState>,
     pub message: Option<String>,
     pub snapshot: Option<DesktopSessionSnapshot>,
+    pub metadata: Option<DesktopSessionMetadataDelta>,
     pub capabilities: Option<DesktopCapabilities>,
     pub trust: Option<DesktopSecurityMetadata>,
     pub clipboard: Option<String>,
@@ -290,10 +418,15 @@ pub struct DesktopViewerControlEventV2 {
     pub renderer: Option<DesktopRendererInfo>,
     pub transport: Option<DesktopTransportStats>,
     pub cursor: Option<DesktopCursorMetadata>,
+    pub last_failure_kind: Option<DesktopFailureKind>,
+    pub action_required: Option<DesktopRecoveryAction>,
+    pub companion: Option<DesktopCompanionState>,
 }
 
 impl DesktopViewerControlEventV2 {
     pub fn snapshot(snapshot: DesktopSessionSnapshot) -> Self {
+        let last_failure_kind = snapshot.last_failure_kind;
+        let action_required = snapshot.action_required;
         Self {
             version: 2,
             session_id: snapshot.metadata.session_id.clone(),
@@ -308,6 +441,10 @@ impl DesktopViewerControlEventV2 {
             renderer: Some(snapshot.renderer.clone()),
             transport: Some(snapshot.transport.clone()),
             cursor: None,
+            metadata: Some(metadata_delta_from_snapshot(&snapshot)),
+            last_failure_kind,
+            action_required,
+            companion: Some(snapshot.companion.clone()),
             snapshot: Some(snapshot),
         }
     }
@@ -327,7 +464,11 @@ impl DesktopViewerControlEventV2 {
             renderer: Some(snapshot.renderer.clone()),
             transport: Some(snapshot.transport.clone()),
             cursor: None,
-            snapshot: Some(snapshot),
+            metadata: Some(metadata_delta_from_snapshot(&snapshot)),
+            snapshot: None,
+            last_failure_kind: snapshot.last_failure_kind,
+            action_required: snapshot.action_required,
+            companion: None,
         }
     }
 
@@ -346,7 +487,11 @@ impl DesktopViewerControlEventV2 {
             renderer: Some(snapshot.renderer.clone()),
             transport: Some(snapshot.transport.clone()),
             cursor: None,
-            snapshot: Some(snapshot),
+            metadata: None,
+            snapshot: None,
+            last_failure_kind: snapshot.last_failure_kind,
+            action_required: snapshot.action_required,
+            companion: None,
         }
     }
 
@@ -365,7 +510,11 @@ impl DesktopViewerControlEventV2 {
             renderer: None,
             transport: None,
             cursor: None,
+            metadata: None,
             snapshot: None,
+            last_failure_kind: snapshot.last_failure_kind,
+            action_required: snapshot.action_required,
+            companion: None,
         }
     }
 
@@ -384,7 +533,11 @@ impl DesktopViewerControlEventV2 {
             renderer: None,
             transport: None,
             cursor: None,
+            metadata: None,
             snapshot: None,
+            last_failure_kind: snapshot.last_failure_kind,
+            action_required: snapshot.action_required,
+            companion: None,
         }
     }
 
@@ -403,7 +556,11 @@ impl DesktopViewerControlEventV2 {
             renderer: Some(snapshot.renderer.clone()),
             transport: None,
             cursor: None,
-            snapshot: Some(snapshot),
+            metadata: Some(metadata_delta_from_snapshot(&snapshot)),
+            snapshot: None,
+            last_failure_kind: snapshot.last_failure_kind,
+            action_required: snapshot.action_required,
+            companion: None,
         }
     }
 
@@ -422,7 +579,11 @@ impl DesktopViewerControlEventV2 {
             renderer: Some(snapshot.renderer.clone()),
             transport: Some(snapshot.transport.clone()),
             cursor: None,
-            snapshot: Some(snapshot),
+            metadata: None,
+            snapshot: None,
+            last_failure_kind: snapshot.last_failure_kind,
+            action_required: snapshot.action_required,
+            companion: None,
         }
     }
 
@@ -441,8 +602,54 @@ impl DesktopViewerControlEventV2 {
             renderer: None,
             transport: None,
             cursor: Some(cursor),
+            metadata: None,
             snapshot: None,
+            last_failure_kind: snapshot.last_failure_kind,
+            action_required: snapshot.action_required,
+            companion: None,
         }
+    }
+
+    pub fn companion(snapshot: DesktopSessionSnapshot) -> Self {
+        Self {
+            version: 2,
+            session_id: snapshot.metadata.session_id.clone(),
+            protocol: snapshot.metadata.protocol,
+            kind: DesktopViewerControlKind::Companion,
+            state: Some(snapshot.state),
+            message: None,
+            snapshot: None,
+            metadata: None,
+            capabilities: None,
+            trust: None,
+            clipboard: None,
+            worker_state: Some(snapshot.worker_state),
+            renderer: None,
+            transport: None,
+            cursor: None,
+            last_failure_kind: snapshot.last_failure_kind,
+            action_required: snapshot.action_required,
+            companion: Some(snapshot.companion),
+        }
+    }
+}
+
+fn metadata_delta_from_snapshot(snapshot: &DesktopSessionSnapshot) -> DesktopSessionMetadataDelta {
+    DesktopSessionMetadataDelta {
+        host: Some(snapshot.metadata.host.clone()),
+        port: Some(snapshot.metadata.port),
+        route_label: snapshot.metadata.route_label.clone(),
+        width: Some(snapshot.metadata.width),
+        height: Some(snapshot.metadata.height),
+        fullscreen: Some(snapshot.metadata.fullscreen),
+        display_paused: Some(snapshot.metadata.display_paused),
+        target_fps: Some(snapshot.metadata.target_fps),
+        bandwidth_mode: Some(snapshot.metadata.bandwidth_mode),
+        bandwidth_limit_kib: Some(snapshot.metadata.bandwidth_limit_kib),
+        username: snapshot.metadata.username.clone(),
+        security: snapshot.metadata.security.clone(),
+        vnc_params: snapshot.metadata.vnc_params.clone(),
+        resolved_vnc_params: snapshot.metadata.resolved_vnc_params.clone(),
     }
 }
 
@@ -453,16 +660,25 @@ pub struct DesktopConnectionRequest {
     pub username: Option<String>,
     pub password: Option<String>,
     pub proxy: Option<super::DesktopProxyOptions>,
+    pub strict_remote_identity: bool,
+    pub tls_server_name: Option<String>,
+    pub tls_validation: String,
     pub width: u16,
     pub height: u16,
     pub fullscreen: bool,
     pub target_fps: u16,
+    pub dynamic_resize: bool,
     pub bandwidth_mode: DesktopBandwidthMode,
     pub bandwidth_limit_kib: u32,
     pub profile: DesktopPerformanceProfile,
     pub clipboard: bool,
     pub local_drive_mapping: bool,
+    pub printer_redirect: bool,
     pub smart_acceleration: bool,
+    pub auto_reconnect: bool,
+    pub connect_timeout_ms: u32,
+    pub health_check_ms: u32,
+    pub backup_targets: Vec<DesktopEndpointTarget>,
     pub transport_priority: Vec<String>,
     pub quic_enabled: bool,
     pub nat_mode: String,

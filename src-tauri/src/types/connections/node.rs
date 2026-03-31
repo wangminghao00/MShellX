@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-use super::{ConnectionNodeKind, ConnectionProtocol, SshAuthMode};
+use super::{
+    create_default_vnc_config, ConnectionNodeKind, ConnectionProtocol, SshAuthMode, VncConfigDto,
+};
 
 fn default_transport_priority() -> String {
     "tcp,quic,relay".to_string()
@@ -10,40 +12,24 @@ fn default_nat_mode() -> String {
     "off".to_string()
 }
 
-fn default_vnc_auth_mode() -> String {
-    "auto".to_string()
+fn default_vnc_config() -> VncConfigDto {
+    create_default_vnc_config()
 }
 
-fn default_vnc_security_policy() -> String {
-    "serverChoice".to_string()
-}
-
-fn default_vnc_launch_window_mode() -> String {
-    "normal".to_string()
-}
-
-fn default_vnc_scaling_mode() -> String {
-    "fit".to_string()
-}
-
-fn default_vnc_scale_percent() -> i64 {
-    125
-}
-
-fn default_vnc_session_preset() -> String {
-    "wanBalanced".to_string()
-}
-
-fn default_vnc_target_fps() -> i64 {
+fn default_rdp_target_fps() -> i64 {
     30
 }
 
-fn default_vnc_bandwidth_mode() -> String {
-    "auto".to_string()
+fn default_rdp_connect_timeout_ms() -> i64 {
+    8000
 }
 
-fn default_true() -> bool {
-    true
+fn default_rdp_health_check_ms() -> i64 {
+    5000
+}
+
+fn default_rdp_tls_validation() -> String {
+    "systemOrTrustStore".to_string()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -108,39 +94,25 @@ pub struct ConnectionConfigDraftDto {
     pub rdp_audio_mode: String,
     pub rdp_admin_mode: bool,
     #[serde(default)]
-    pub vnc_labels: Vec<String>,
-    #[serde(default = "default_vnc_auth_mode")]
-    pub vnc_auth_mode: String,
-    #[serde(default = "default_vnc_security_policy")]
-    pub vnc_security_policy: String,
-    #[serde(default = "default_vnc_launch_window_mode")]
-    pub vnc_launch_window_mode: String,
-    #[serde(default = "default_vnc_scaling_mode")]
-    pub vnc_scaling_mode: String,
-    #[serde(default = "default_vnc_scale_percent")]
-    pub vnc_scale_percent: i64,
-    #[serde(default = "default_true")]
-    pub vnc_preserve_aspect_ratio: bool,
-    #[serde(default = "default_true")]
-    pub vnc_key_passthrough: bool,
-    pub vnc_cursor_mode: String,
-    #[serde(default = "default_vnc_session_preset")]
-    pub vnc_session_preset: String,
-    #[serde(default = "default_vnc_target_fps")]
-    pub vnc_target_fps: i64,
-    #[serde(default = "default_vnc_bandwidth_mode")]
-    pub vnc_bandwidth_mode: String,
+    pub rdp_dynamic_resize: bool,
     #[serde(default)]
-    pub vnc_bandwidth_limit_kib: i64,
-    pub vnc_preferred_encoding: String,
-    pub vnc_color_level: String,
-    pub vnc_compression_level: i64,
-    pub vnc_quality_level: i64,
-    pub vnc_view_only: bool,
-    pub vnc_shared_session: bool,
-    pub vnc_map_clipboard: bool,
+    pub rdp_printer_redirect: bool,
+    #[serde(default = "default_rdp_target_fps")]
+    pub rdp_target_fps: i64,
     #[serde(default)]
-    pub vnc_tls_server_name: String,
+    pub rdp_backup_targets: String,
+    #[serde(default)]
+    pub rdp_auto_reconnect: bool,
+    #[serde(default = "default_rdp_connect_timeout_ms")]
+    pub rdp_connect_timeout_ms: i64,
+    #[serde(default = "default_rdp_health_check_ms")]
+    pub rdp_health_check_ms: i64,
+    #[serde(default)]
+    pub rdp_legacy_security_enabled: bool,
+    #[serde(default = "default_rdp_tls_validation")]
+    pub rdp_tls_validation: String,
+    #[serde(default = "default_vnc_config")]
+    pub vnc: VncConfigDto,
     #[serde(default = "default_transport_priority")]
     pub transport_priority: String,
     #[serde(default)]
@@ -213,39 +185,25 @@ pub struct ConnectionConfigNodeDto {
     pub rdp_audio_mode: String,
     pub rdp_admin_mode: bool,
     #[serde(default)]
-    pub vnc_labels: Vec<String>,
-    #[serde(default = "default_vnc_auth_mode")]
-    pub vnc_auth_mode: String,
-    #[serde(default = "default_vnc_security_policy")]
-    pub vnc_security_policy: String,
-    #[serde(default = "default_vnc_launch_window_mode")]
-    pub vnc_launch_window_mode: String,
-    #[serde(default = "default_vnc_scaling_mode")]
-    pub vnc_scaling_mode: String,
-    #[serde(default = "default_vnc_scale_percent")]
-    pub vnc_scale_percent: i64,
-    #[serde(default = "default_true")]
-    pub vnc_preserve_aspect_ratio: bool,
-    #[serde(default = "default_true")]
-    pub vnc_key_passthrough: bool,
-    pub vnc_cursor_mode: String,
-    #[serde(default = "default_vnc_session_preset")]
-    pub vnc_session_preset: String,
-    #[serde(default = "default_vnc_target_fps")]
-    pub vnc_target_fps: i64,
-    #[serde(default = "default_vnc_bandwidth_mode")]
-    pub vnc_bandwidth_mode: String,
+    pub rdp_dynamic_resize: bool,
     #[serde(default)]
-    pub vnc_bandwidth_limit_kib: i64,
-    pub vnc_preferred_encoding: String,
-    pub vnc_color_level: String,
-    pub vnc_compression_level: i64,
-    pub vnc_quality_level: i64,
-    pub vnc_view_only: bool,
-    pub vnc_shared_session: bool,
-    pub vnc_map_clipboard: bool,
+    pub rdp_printer_redirect: bool,
+    #[serde(default = "default_rdp_target_fps")]
+    pub rdp_target_fps: i64,
     #[serde(default)]
-    pub vnc_tls_server_name: String,
+    pub rdp_backup_targets: String,
+    #[serde(default)]
+    pub rdp_auto_reconnect: bool,
+    #[serde(default = "default_rdp_connect_timeout_ms")]
+    pub rdp_connect_timeout_ms: i64,
+    #[serde(default = "default_rdp_health_check_ms")]
+    pub rdp_health_check_ms: i64,
+    #[serde(default)]
+    pub rdp_legacy_security_enabled: bool,
+    #[serde(default = "default_rdp_tls_validation")]
+    pub rdp_tls_validation: String,
+    #[serde(default = "default_vnc_config")]
+    pub vnc: VncConfigDto,
     #[serde(default = "default_transport_priority")]
     pub transport_priority: String,
     #[serde(default)]
@@ -327,27 +285,13 @@ mod tests {
             "rdpColorDepth": "32",
             "rdpAudioMode": "redirect",
             "rdpAdminMode": false,
-            "vncLabels": [],
-            "vncAuthMode": "auto",
-            "vncSecurityPolicy": "serverChoice",
-            "vncLaunchWindowMode": "normal",
-            "vncScalingMode": "fit",
-            "vncScalePercent": 125,
-            "vncPreserveAspectRatio": true,
-            "vncKeyPassthrough": true,
-            "vncCursorMode": "remote",
-            "vncSessionPreset": "wanBalanced",
-            "vncTargetFps": 30,
-            "vncBandwidthMode": "auto",
-            "vncBandwidthLimitKib": 0,
-            "vncPreferredEncoding": "auto",
-            "vncColorLevel": "full",
-            "vncCompressionLevel": 6,
-            "vncQualityLevel": 6,
-            "vncViewOnly": false,
-            "vncSharedSession": true,
-            "vncMapClipboard": true,
-            "vncTlsServerName": "",
+            "vnc": {
+              "params": {
+                "ColorLevel": "rgb222",
+                "PreferredEncoding": "ZRLE2"
+              },
+              "secretRefs": {}
+            },
             "transportPriority": "tcp,quic,relay",
             "quicEnabled": false,
             "natMode": "off",
@@ -363,6 +307,14 @@ mod tests {
                 assert_eq!(config.protocol, ConnectionProtocol::Ssh);
                 assert_eq!(config.host, "10.0.0.8");
                 assert_eq!(config.username, "ubuntu");
+                assert_eq!(
+                    config
+                        .vnc
+                        .params
+                        .get("ColorLevel")
+                        .and_then(serde_json::Value::as_str),
+                    Some("rgb222")
+                );
             }
             ConnectionNodeDto::Folder(_) => panic!("config payload decoded as folder variant"),
         }

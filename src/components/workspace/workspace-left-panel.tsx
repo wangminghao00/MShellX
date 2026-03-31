@@ -135,14 +135,14 @@ function NetworkTrendRow({
       <div className="flex items-center gap-2">
         <div className="ws-icon-chip">{icon}</div>
         <div className="flex flex-1 items-center gap-3 text-[10px] leading-tight text-[var(--theme-text-tertiary)]">
-          <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
+          <span className="inline-flex items-center gap-0.5 whitespace-nowrap">
             <ArrowDown className="h-3.5 w-3.5" style={{ color: "var(--ws-chart-rx)" }} />
-            <span className="tabular-nums">{rxBandwidth.amount}</span>
+            <span className="tabular-nums" style={{ color: "var(--ws-chart-rx)" }}>{rxBandwidth.amount}</span>
             {rxBandwidth.unit ? <span>{rxBandwidth.unit}</span> : null}
           </span>
-          <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
+          <span className="inline-flex items-center gap-0.5 whitespace-nowrap">
             <ArrowUp className="h-3.5 w-3.5" style={{ color: "var(--ws-chart-tx)" }} />
-            <span className="tabular-nums">{txBandwidth.amount}</span>
+            <span className="tabular-nums" style={{ color: "var(--ws-chart-tx)" }}>{txBandwidth.amount}</span>
             {txBandwidth.unit ? <span>{txBandwidth.unit}</span> : null}
           </span>
         </div>
@@ -274,17 +274,19 @@ export function WorkspaceLeftPanel({
                 <div
                   key={proc.pid}
                   title={proc.name}
-                  className="grid grid-cols-[minmax(0,1.7fr)_minmax(3.8rem,0.95fr)_minmax(3rem,0.7fr)] items-center gap-2 rounded-lg border border-[color:color-mix(in_srgb,var(--theme-border-primary)_46%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_52%,transparent)] px-2 py-1.5 text-xs"
+                  className="flex items-center gap-2 rounded-lg border border-[color:color-mix(in_srgb,var(--theme-border-primary)_46%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_52%,transparent)] px-2 py-1 text-xs"
                 >
-                  <span className="min-w-0 truncate text-left text-[var(--theme-text-primary)]">
+                  <span className="min-w-0 flex-1 truncate text-left text-[var(--theme-text-primary)]">
                     {proc.name}
                   </span>
-                  <span className="truncate text-right tabular-nums text-[10px] font-medium text-[var(--ws-chart-rx)]">
-                    {proc.memory}
-                  </span>
-                  <span className="truncate text-right tabular-nums text-[10px] font-medium text-[var(--ws-chart-tx)]">
-                    {proc.cpu}%
-                  </span>
+                  <div className="flex shrink-0 items-center gap-2 whitespace-nowrap">
+                    <span className="text-right tabular-nums text-[10px] font-medium text-[var(--ws-chart-rx)]">
+                      {proc.memory}
+                    </span>
+                    <span className="w-[3.25rem] text-right tabular-nums text-[10px] font-medium text-[var(--ws-chart-tx)]">
+                      {proc.cpu}%
+                    </span>
+                  </div>
                 </div>
               ))
             ) : (

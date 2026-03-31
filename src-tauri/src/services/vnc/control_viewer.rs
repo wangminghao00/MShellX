@@ -1,5 +1,5 @@
 use crate::errors::Result;
-use crate::protocols::shared::desktop::DesktopViewerControlEventV2;
+use crate::protocols::shared::desktop::{DesktopCompanionState, DesktopViewerControlEventV2};
 
 use super::VncClient;
 
@@ -61,6 +61,19 @@ impl VncClient {
         self.viewers.send_control(
             session_id,
             DesktopViewerControlEventV2::worker_state(snapshot, message),
+        )
+    }
+
+    pub(crate) async fn push_viewer_companion(
+        &self,
+        session_id: &str,
+        companion: DesktopCompanionState,
+    ) -> Result<()> {
+        let mut snapshot = self.sessions.get(session_id)?.snapshot().await;
+        snapshot.companion = companion.clone();
+        self.viewers.send_control(
+            session_id,
+            DesktopViewerControlEventV2::companion(snapshot),
         )
     }
 }

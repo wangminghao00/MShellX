@@ -77,6 +77,13 @@ pub(super) async fn perform_vencrypt_security(
         request.connection.username.is_some(),
         request.connection.password.is_some(),
     )?;
+    if matches!(subtype, VENCRYPT_AUTH_TLS_VNC | VENCRYPT_AUTH_X509_VNC)
+        && request.connection.password.is_none()
+    {
+        return Err(AppError::Other(
+            "Password required for VNC authentication".to_string(),
+        ));
+    }
     stream.write_u32(subtype).await.map_err(|error| {
         AppError::Other(format!("Write VeNCrypt subtype selection failed: {error}"))
     })?;
@@ -219,7 +226,12 @@ async fn upgrade_vencrypt_tls(
     );
     let upgraded = std::mem::replace(stream, VncStream::Closed);
     *stream = upgraded
-        .upgrade_to_tls(server_name, &trust_target, trust_store)
+        .upgrade_to_tls(
+            server_name,
+            &trust_target,
+            trust_store,
+            request.auth_certificate_path.as_deref(),
+        )
         .await?;
     Ok(server_name_label)
 }

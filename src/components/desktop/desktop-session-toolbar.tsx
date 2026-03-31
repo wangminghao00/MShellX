@@ -1,25 +1,32 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   Camera,
+  ClipboardCopy,
   ListTree,
   Pause,
   Play,
   Power,
+  Printer,
   RefreshCcw,
   RefreshCw,
   RotateCcw,
+  Search,
+  Trash2,
   Video,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@components/ui/dialog";
+import { Input } from "@components/ui/input";
 import { cn } from "@utils/cn";
 
 type DesktopSessionToolbarProps = {
   text: Record<string, string>;
   displayPaused: boolean;
   isRecording: boolean;
+  recordingControlEnabled: boolean;
   eventLog: string[];
   onRefresh: () => void;
   onFullRefresh: () => void;
@@ -27,7 +34,10 @@ type DesktopSessionToolbarProps = {
   onReconnect: () => void;
   onDisconnect: () => void;
   onScreenshot: () => void;
+  onPrint: () => void;
+  printingEnabled: boolean;
   onToggleRecording: () => void;
+  onClearEventLog: () => void;
   floating?: boolean;
   className?: string;
 };
@@ -36,6 +46,7 @@ export function DesktopSessionToolbar({
   text,
   displayPaused,
   isRecording,
+  recordingControlEnabled,
   eventLog,
   onRefresh,
   onFullRefresh,
@@ -43,7 +54,10 @@ export function DesktopSessionToolbar({
   onReconnect,
   onDisconnect,
   onScreenshot,
+  onPrint,
+  printingEnabled,
   onToggleRecording,
+  onClearEventLog,
   floating = false,
   className,
 }: DesktopSessionToolbarProps) {
@@ -55,6 +69,7 @@ export function DesktopSessionToolbar({
       icon: <RefreshCcw className="h-4 w-4" />,
       onClick: onRefresh,
       variant: "secondary" as const,
+      disabled: false,
     },
     {
       id: "full-refresh",
@@ -62,6 +77,7 @@ export function DesktopSessionToolbar({
       icon: <RotateCcw className="h-4 w-4" />,
       onClick: onFullRefresh,
       variant: "secondary" as const,
+      disabled: false,
     },
     {
       id: "pause",
@@ -69,6 +85,7 @@ export function DesktopSessionToolbar({
       icon: displayPaused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />,
       onClick: onTogglePause,
       variant: "secondary" as const,
+      disabled: false,
     },
     {
       id: "reconnect",
@@ -76,6 +93,7 @@ export function DesktopSessionToolbar({
       icon: <RefreshCw className="h-4 w-4" />,
       onClick: onReconnect,
       variant: "outline" as const,
+      disabled: false,
     },
     {
       id: "disconnect",
@@ -83,6 +101,7 @@ export function DesktopSessionToolbar({
       icon: <Power className="h-4 w-4" />,
       onClick: onDisconnect,
       variant: "outline" as const,
+      disabled: false,
     },
     {
       id: "screenshot",
@@ -90,6 +109,15 @@ export function DesktopSessionToolbar({
       icon: <Camera className="h-4 w-4" />,
       onClick: onScreenshot,
       variant: "secondary" as const,
+      disabled: false,
+    },
+    {
+      id: "print",
+      label: text.print,
+      icon: <Printer className="h-4 w-4" />,
+      onClick: onPrint,
+      variant: "secondary" as const,
+      disabled: !printingEnabled,
     },
     {
       id: "log",
@@ -97,6 +125,7 @@ export function DesktopSessionToolbar({
       icon: <ListTree className="h-4 w-4" />,
       onClick: () => setLogOpen(true),
       variant: "secondary" as const,
+      disabled: false,
     },
     {
       id: "recording",
@@ -104,6 +133,7 @@ export function DesktopSessionToolbar({
       icon: <Video className="h-4 w-4" />,
       onClick: onToggleRecording,
       variant: "secondary" as const,
+      disabled: !recordingControlEnabled,
     },
   ];
   const floatingPrimaryActions = floatingActions.slice(0, 5);
@@ -139,6 +169,7 @@ export function DesktopSessionToolbar({
                         onClick={action.onClick}
                         title={action.label}
                         aria-label={action.label}
+                        disabled={action.disabled}
                       >
                         {action.icon}
                       </Button>
@@ -161,6 +192,7 @@ export function DesktopSessionToolbar({
                         onClick={action.onClick}
                         title={action.label}
                         aria-label={action.label}
+                        disabled={action.disabled}
                       >
                         {action.icon}
                       </Button>
@@ -194,6 +226,13 @@ export function DesktopSessionToolbar({
           description={text.logDescription}
           emptyLabel={text.noViewerEvents}
           eventLog={eventLog}
+          searchPlaceholder={text.logSearchPlaceholder}
+          copyLabel={text.copyLog}
+          clearLabel={text.clearLog}
+          copySuccessLabel={text.logCopied}
+          copyErrorLabel={text.logCopyFailed}
+          noMatchesLabel={text.noLogMatches}
+          onClearEventLog={onClearEventLog}
         />
       </>
     );
@@ -222,10 +261,25 @@ export function DesktopSessionToolbar({
           <Button size="sm" variant="secondary" className="rounded-full" onClick={onScreenshot}>
             <Camera className="mr-2 h-4 w-4" />{text.screenshot}
           </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            className="rounded-full"
+            onClick={onPrint}
+            disabled={!printingEnabled}
+          >
+            <Printer className="mr-2 h-4 w-4" />{text.print}
+          </Button>
           <Button size="sm" variant="secondary" className="rounded-full" onClick={() => setLogOpen(true)}>
             <ListTree className="mr-2 h-4 w-4" />{text.log}
           </Button>
-          <Button size="sm" variant="secondary" className="rounded-full" onClick={onToggleRecording}>
+          <Button
+            size="sm"
+            variant="secondary"
+            className="rounded-full"
+            onClick={onToggleRecording}
+            disabled={!recordingControlEnabled}
+          >
             <Video className="mr-2 h-4 w-4" />{isRecording ? text.stop : text.record}
           </Button>
         </div>
@@ -237,6 +291,13 @@ export function DesktopSessionToolbar({
         description={text.logDescription}
         emptyLabel={text.noViewerEvents}
         eventLog={eventLog}
+        searchPlaceholder={text.logSearchPlaceholder}
+        copyLabel={text.copyLog}
+        clearLabel={text.clearLog}
+        copySuccessLabel={text.logCopied}
+        copyErrorLabel={text.logCopyFailed}
+        noMatchesLabel={text.noLogMatches}
+        onClearEventLog={onClearEventLog}
       />
     </>
   );
@@ -249,39 +310,153 @@ type DesktopSessionLogDialogProps = {
   description: string;
   emptyLabel: string;
   eventLog: string[];
+  searchPlaceholder: string;
+  copyLabel: string;
+  clearLabel: string;
+  copySuccessLabel: string;
+  copyErrorLabel: string;
+  noMatchesLabel: string;
+  onClearEventLog: () => void;
 };
 
 function DesktopSessionLogDialog({
   open,
   onOpenChange,
   title,
-  description,
+  description: _description,
   emptyLabel,
   eventLog,
+  searchPlaceholder,
+  copyLabel,
+  clearLabel,
+  copySuccessLabel,
+  copyErrorLabel,
+  noMatchesLabel,
+  onClearEventLog,
 }: DesktopSessionLogDialogProps) {
+  const [query, setQuery] = useState("");
+  void _description;
+
+  const handleOpenChange = useCallback(
+    (nextOpen: boolean) => {
+      if (!nextOpen) {
+        setQuery("");
+      }
+      onOpenChange(nextOpen);
+    },
+    [onOpenChange],
+  );
+
+  const normalizedQuery = query.trim().toLocaleLowerCase();
+  const filteredEventLog = useMemo(() => {
+    if (!normalizedQuery) {
+      return eventLog.map((entry, index) => ({ entry, index }));
+    }
+    return eventLog
+      .map((entry, index) => ({ entry, index }))
+      .filter(({ entry }) => entry.toLocaleLowerCase().includes(normalizedQuery));
+  }, [eventLog, normalizedQuery]);
+
+  const handleCopy = () => {
+    if (filteredEventLog.length === 0) {
+      return;
+    }
+    const payload = filteredEventLog
+      .map(
+        ({ entry, index }) =>
+          `#${String(eventLog.length - index).padStart(3, "0")} ${entry}`,
+      )
+      .join("\n");
+
+    void navigator.clipboard.writeText(payload)
+      .then(() => {
+        toast.success(copySuccessLabel);
+      })
+      .catch(() => {
+        toast.error(copyErrorLabel);
+      });
+  };
+
+  const handleClear = () => {
+    setQuery("");
+    onClearEventLog();
+  };
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="app-surface-overlay w-[min(92vw,44rem)] max-w-none rounded-[20px] p-0 text-[color:var(--theme-text-primary)]">
-        <div className="border-b border-[color:var(--theme-border-primary)] px-5 py-4 pr-12">
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent className="app-surface-overlay flex h-[min(72vh,34rem)] !w-[calc(100vw-2rem)] sm:!w-[43.333rem] flex-col overflow-hidden sm:h-[34rem] !max-w-[43.333rem] rounded-[18px] p-0 text-[color:var(--theme-text-primary)]">
+        <div className="border-b border-[color:var(--theme-border-primary)] px-4 py-4 pr-12">
           <DialogTitle className="text-sm font-semibold">{title}</DialogTitle>
-          <DialogDescription className="mt-1 text-xs text-[color:var(--theme-text-secondary)]">
-            {description}
-          </DialogDescription>
+          <div className="mt-3 flex flex-col gap-2">
+            <Input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={searchPlaceholder}
+              leftIcon={<Search className="h-4 w-4" />}
+              className="h-9 text-sm"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] text-[color:var(--theme-text-tertiary)]">
+                {filteredEventLog.length}/{eventLog.length}
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-8 rounded-full"
+                  onClick={handleCopy}
+                  disabled={filteredEventLog.length === 0}
+                >
+                  <ClipboardCopy className="h-3.5 w-3.5" />
+                  {copyLabel}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-8 rounded-full border-[color:color-mix(in_srgb,var(--theme-error)_36%,transparent)] text-[color:var(--theme-error)] hover:bg-[color:color-mix(in_srgb,var(--theme-error)_12%,transparent)] hover:text-[color:var(--theme-error)]"
+                  onClick={handleClear}
+                  disabled={eventLog.length === 0}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  {clearLabel}
+                </Button>
+              </div>
+            </div>
+          </div>
         </div>
-        <div className="max-h-[min(60vh,34rem)] space-y-2 overflow-auto px-5 py-4">
+        <div className="min-h-0 flex-1 overflow-auto px-0 py-0">
           {eventLog.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[color:var(--theme-border-primary)] px-4 py-6 text-center text-sm text-[color:var(--theme-text-secondary)]">
+            <div className="flex h-full items-center justify-center px-4 py-6 text-center text-sm text-[color:var(--theme-text-secondary)]">
               {emptyLabel}
             </div>
+          ) : filteredEventLog.length === 0 ? (
+            <div className="flex h-full items-center justify-center px-4 py-6 text-center text-sm text-[color:var(--theme-text-secondary)]">
+              {noMatchesLabel}
+            </div>
           ) : (
-            eventLog.map((entry, index) => (
-              <div
-                key={`${entry}-${index}`}
-                className="rounded-2xl border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_80%,transparent)] px-4 py-3 text-sm text-[color:var(--theme-text-secondary)]"
-              >
-                {entry}
-              </div>
-            ))
+            <div className="font-mono text-[13px] leading-6 text-[color:var(--theme-text-secondary)]">
+              {filteredEventLog.map(({ entry, index }) => (
+                <div
+                  key={`${entry}-${index}`}
+                  className={cn(
+                    "grid grid-cols-[56px_minmax(0,1fr)] gap-3 border-b border-[color:color-mix(in_srgb,var(--theme-border-primary)_72%,transparent)] px-4 py-3",
+                    index % 2 === 0
+                      ? "bg-transparent"
+                      : "bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_42%,transparent)]",
+                  )}
+                >
+                  <span className="select-none text-[11px] uppercase tracking-[0.12em] text-[color:var(--theme-text-tertiary)]">
+                    #{String(eventLog.length - index).padStart(3, "0")}
+                  </span>
+                  <span className="min-w-0 whitespace-pre-wrap break-words">
+                    {entry}
+                  </span>
+                </div>
+              ))}
+            </div>
           )}
         </div>
       </DialogContent>

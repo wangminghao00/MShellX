@@ -300,9 +300,6 @@ class AppWebSocketClient {
   }
 
   private async getConfig() {
-    if (this.config) {
-      return this.config;
-    }
     this.config = ensureApiValue(await getRealtimeConfig());
     return this.config;
   }
@@ -326,6 +323,8 @@ class AppWebSocketClient {
         settled = true;
         window.clearTimeout(authTimer);
         if (error) {
+          this.config = null;
+          this.socket = null;
           reject(error);
         } else {
           resolve();
@@ -490,6 +489,7 @@ class AppWebSocketClient {
   private handleSocketClosed() {
     this.stopPingLoop();
     this.socket = null;
+    this.config = null;
     this.setState("closed");
 
     if (!this.closedByUser) {

@@ -1,4 +1,9 @@
-import type { DesktopPerformanceProfile, DesktopSessionSnapshot, DesktopViewerControlEventV2 } from "@services/api/desktop-sessions";
+import type {
+  DesktopPerformanceProfile,
+  DesktopSessionMetadataDelta,
+  DesktopSessionSnapshot,
+  DesktopViewerControlEventV2,
+} from "@services/api/desktop-sessions";
 import type { DesktopCursorShapeRecordV2 } from "@services/desktop/desktop-gl-renderer";
 import type { CSSProperties } from "react";
 
@@ -36,13 +41,25 @@ export function getDesktopSessionText(
     resume: t("desktopSessionView.resume"),
     fullscreen: t("desktopSessionView.fullscreen"),
     screenshot: t("desktopSessionView.screenshot"),
+    print: "Print",
     record: t("desktopSessionView.record"),
     stop: t("desktopSessionView.stop"),
     log: t("desktopSessionView.log"),
     logTitle: t("desktopSessionView.logTitle"),
     logDescription: t("desktopSessionView.logDescription"),
+    logSearchPlaceholder: t("desktopSessionView.logSearchPlaceholder"),
+    copyLog: t("desktopSessionView.copyLog"),
+    clearLog: t("desktopSessionView.clearLog"),
+    logCopied: t("desktopSessionView.logCopied"),
+    logCopyFailed: t("desktopSessionView.logCopyFailed"),
+    noLogMatches: t("desktopSessionView.noLogMatches"),
     noViewerEvents: t("desktopSessionSidebar.noViewerEvents"),
     waiting: t("desktopSessionView.waiting"),
+    securityAlertUnencrypted: "VNC session is running without TLS protection.",
+    securityAlertIdentityStrict:
+      "VNC identity verification requires trust review before continuing safely.",
+    securityAlertIdentityWarn:
+      "VNC identity validation reported a warning for this session.",
   };
 }
 
@@ -70,19 +87,43 @@ export function mergeDesktopSnapshotFields(
   event: DesktopViewerControlEventV2,
 ) {
   if (!current) return current;
+  const metadataDelta = event.metadata ?? null;
   return {
     ...current,
+    state: event.state ?? current.state,
     capabilities: event.capabilities ?? current.capabilities,
-    metadata: {
-      ...current.metadata,
-      security:
-        event.trust === undefined ? current.metadata.security : event.trust,
-    },
+    metadata: mergeDesktopMetadataDelta(current.metadata, metadataDelta, event.trust),
     workerState: event.workerState ?? current.workerState,
     renderer: event.renderer ?? current.renderer,
     transport: event.transport ?? current.transport,
     clipboardText:
       event.clipboard === undefined ? current.clipboardText : event.clipboard,
+    companion: event.companion ?? current.companion,
+    lastError:
+      event.message === undefined
+        ? current.lastError
+        : event.state === "error"
+          ? event.message
+          : current.lastError,
+    lastFailureKind:
+      event.lastFailureKind === undefined ? current.lastFailureKind : event.lastFailureKind,
+    actionRequired:
+      event.actionRequired === undefined ? current.actionRequired : event.actionRequired,
+  };
+}
+
+function mergeDesktopMetadataDelta(
+  current: DesktopSessionSnapshot["metadata"],
+  delta: DesktopSessionMetadataDelta | null,
+  trust: DesktopSessionSnapshot["metadata"]["security"] | null | undefined,
+): DesktopSessionSnapshot["metadata"] {
+  if (!delta && trust === undefined) {
+    return current;
+  }
+  return {
+    ...current,
+    ...(delta ?? {}),
+    security: trust === undefined ? (delta?.security ?? current.security) : trust,
   };
 }
 
@@ -96,6 +137,45 @@ export function syncDesktopViewerStats(
     current.surface.height === next.surface.height
     ? current
     : next;
+}
+
+function resolveRenderedCanvasRect(canvas: HTMLCanvasElement) {
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0 || canvas.width <= 0 || canvas.height <= 0) {
+    return null;
+  }
+
+  const objectFit = window.getComputedStyle(canvas).objectFit || "fill";
+  if (objectFit === "fill") {
+    return rect;
+  }
+
+  const intrinsicWidth = canvas.width;
+  const intrinsicHeight = canvas.height;
+  let scaleX = rect.width / intrinsicWidth;
+  let scaleY = rect.height / intrinsicHeight;
+
+  if (objectFit === "contain") {
+    const scale = Math.min(scaleX, scaleY);
+    scaleX = scale;
+    scaleY = scale;
+  } else if (objectFit === "cover") {
+    const scale = Math.max(scaleX, scaleY);
+    scaleX = scale;
+    scaleY = scale;
+  }
+
+  const renderedWidth = intrinsicWidth * scaleX;
+  const renderedHeight = intrinsicHeight * scaleY;
+  const left = rect.left + (rect.width - renderedWidth) / 2;
+  const top = rect.top + (rect.height - renderedHeight) / 2;
+
+  return {
+    left,
+    top,
+    width: renderedWidth,
+    height: renderedHeight,
+  };
 }
 
 export function syncDesktopCursorOverlay(params: {
@@ -114,8 +194,8 @@ export function syncDesktopCursorOverlay(params: {
   }
 
   const surfaceRect = surface.getBoundingClientRect();
-  const canvasRect = canvas.getBoundingClientRect();
-  if (canvasRect.width <= 0 || canvasRect.height <= 0 || canvas.width <= 0 || canvas.height <= 0) {
+  const canvasRect = resolveRenderedCanvasRect(canvas);
+  if (!canvasRect || canvasRect.width <= 0 || canvasRect.height <= 0) {
     overlay.style.display = "none";
     surface.style.cursor = "";
     return;
@@ -190,8 +270,11 @@ export function resolveRemoteDesktopPoint(params: {
   clientY: number;
 }) {
   const { canvas, remoteWidth, remoteHeight, clientX, clientY } = params;
-  const rect = canvas?.getBoundingClientRect();
-  if (!rect || remoteWidth <= 0 || remoteHeight <= 0 || rect.width <= 0 || rect.height <= 0) {
+  if (!canvas || remoteWidth <= 0 || remoteHeight <= 0) {
+    return null;
+  }
+  const rect = resolveRenderedCanvasRect(canvas);
+  if (!rect || rect.width <= 0 || rect.height <= 0) {
     return null;
   }
   return {

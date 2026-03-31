@@ -14,24 +14,13 @@ import { Button } from "@components/ui/button";
 import { Input } from "@components/ui/input";
 import { cn } from "@utils/cn";
 import { triggerWorkspaceRipple } from "./workspace-ripple";
-
-type ConnectionTreeNode = {
-  id: string;
-  name: string;
-  type: "root" | "folder" | "server";
-  children?: ConnectionTreeNode[];
-};
-
-type RecentConnection = {
-  id: string;
-  name: string;
-  ip: string;
-  lastConnect: string;
-};
+import type {
+  ConnectionTreeNode,
+  RecentConnection,
+} from "@models/workspace/workspace-page-model";
 
 type WorkspaceHomeCardProps = {
   t: (key: string, params?: Record<string, string | number>) => string;
-  isEnglish: boolean;
   transition: Transition;
   innerContainerRef: MutableRefObject<HTMLDivElement | null>;
   innerLeftWidth: number;
@@ -110,7 +99,11 @@ export function WorkspaceHomeCard({
           <div className="flex min-h-0 flex-1 flex-col">
             <div className="app-interactive-surface app-surface-card relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl rounded-r-none p-3">
               <div className="relative z-10 mb-2 flex items-center justify-between">
-                <button type="button" onClick={() => router.push("/connections")} className="flex items-center gap-2 text-sm font-medium text-[var(--theme-text-primary)] hover:text-[var(--theme-accent-primary)] transition-colors">
+                <button
+                  type="button"
+                  onClick={() => router.push("/connections")}
+                  className="flex items-center gap-2 text-sm font-medium text-[var(--theme-text-primary)] hover:text-[var(--theme-accent-primary)] transition-colors"
+                >
                   <FolderTree className="h-4 w-4 text-[var(--theme-accent-primary)]" />
                   {t("workspace.connectionManager")}
                 </button>

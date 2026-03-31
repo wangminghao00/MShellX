@@ -1,9 +1,6 @@
 use tauri::AppHandle;
 
 use crate::errors::{AppError, Result};
-use crate::protocols::shared::desktop::{
-    DesktopConnectionState, DesktopEventData, DesktopEventPublisher, DesktopProtocol,
-};
 
 use super::config::VncSessionRequest;
 use super::{
@@ -30,40 +27,34 @@ impl VncClient {
 
     pub async fn import_custom_ca_certificate(
         &self,
-        app: &AppHandle,
+        _app: &AppHandle,
         session_id: &str,
         display_name: &str,
         certificate_bytes: &[u8],
     ) -> Result<Vec<VncCustomCaCertificateRecord>> {
-        let session = self.sessions.get(session_id)?;
+        let _session = self.sessions.get(session_id)?;
         let imported = self
             .trust
             .import_custom_ca_bundle(display_name, certificate_bytes)?;
-        let snapshot = session.snapshot().await;
-        let publisher = DesktopEventPublisher::new(app.clone());
-        publisher.emit(
-            session_id,
-            DesktopProtocol::Vnc,
-            "status",
-            Some(snapshot.state),
-            DesktopEventData {
-                message: Some(format!(
+        let _ = self
+            .push_viewer_status(
+                session_id,
+                Some(format!(
                     "Imported VNC custom CA bundle {}; reconnect to apply the new trust roots",
                     display_name.trim()
                 )),
-                ..DesktopEventData::default()
-            },
-        );
+            )
+            .await;
         Ok(imported)
     }
 
     pub async fn revoke_custom_ca_certificate(
         &self,
-        app: &AppHandle,
+        _app: &AppHandle,
         session_id: &str,
         fingerprint_sha256: &str,
     ) -> Result<()> {
-        let session = self.sessions.get(session_id)?;
+        let _session = self.sessions.get(session_id)?;
         let fingerprint = fingerprint_sha256.trim().to_ascii_uppercase();
         if fingerprint.is_empty() {
             return Err(AppError::Other(
@@ -77,21 +68,15 @@ impl VncClient {
             )));
         }
 
-        let snapshot = session.snapshot().await;
-        let publisher = DesktopEventPublisher::new(app.clone());
-        publisher.emit(
-            session_id,
-            DesktopProtocol::Vnc,
-            "status",
-            Some(snapshot.state),
-            DesktopEventData {
-                message: Some(
+        let _ = self
+            .push_viewer_status(
+                session_id,
+                Some(
                     "Removed imported VNC custom CA; future reconnects will use the updated trust roots"
                         .to_string(),
                 ),
-                ..DesktopEventData::default()
-            },
-        );
+            )
+            .await;
         Ok(())
     }
 
@@ -122,26 +107,19 @@ impl VncClient {
         next_security.tls_validation = Some("approved-fingerprint-store".to_string());
         session.update_security(Some(next_security)).await;
 
-        let publisher = DesktopEventPublisher::new(app.clone());
-        publisher.emit(
-            session_id,
-            DesktopProtocol::Vnc,
-            "status",
-            Some(DesktopConnectionState::Reconnecting),
-            DesktopEventData {
-                message: Some(format!(
-                    "Approved VNC {fingerprint_label}; reconnecting"
-                )),
-                ..DesktopEventData::default()
-            },
-        );
+        let _ = self
+            .push_viewer_status(
+                session_id,
+                Some(format!("Approved VNC {fingerprint_label}; reconnecting")),
+            )
+            .await;
 
         self.reconnect(app, session_id).await
     }
 
     pub async fn revoke_fingerprint_trust(
         &self,
-        app: &AppHandle,
+        _app: &AppHandle,
         session_id: &str,
         fingerprint_sha256: &str,
     ) -> Result<()> {
@@ -178,21 +156,14 @@ impl VncClient {
             "security fingerprint"
         };
 
-        let publisher = DesktopEventPublisher::new(app.clone());
-        publisher.emit(
-            session_id,
-            DesktopProtocol::Vnc,
-            "status",
-            Some(snapshot.state),
-            DesktopEventData {
-                message: Some(
-                    format!(
-                        "Revoked approved VNC {fingerprint_label}; future reconnects will require trust review"
-                    ),
-                ),
-                ..DesktopEventData::default()
-            },
-        );
+        let _ = self
+            .push_viewer_status(
+                session_id,
+                Some(format!(
+                    "Revoked approved VNC {fingerprint_label}; future reconnects will require trust review"
+                )),
+            )
+            .await;
 
         Ok(())
     }
@@ -260,16 +231,25 @@ mod tests {
                 username: Some("demo".to_string()),
                 password: Some("secret".to_string()),
                 proxy: None,
+                strict_remote_identity: false,
+                tls_server_name: None,
+                tls_validation: "systemOrTrustStore".to_string(),
                 width: 1280,
                 height: 720,
                 fullscreen: false,
                 target_fps: 30,
+                dynamic_resize: false,
                 bandwidth_mode: DesktopBandwidthMode::Auto,
                 bandwidth_limit_kib: 0,
                 profile: DesktopPerformanceProfile::WanBalanced,
                 clipboard: true,
                 local_drive_mapping: false,
+                printer_redirect: false,
                 smart_acceleration: false,
+                auto_reconnect: true,
+                connect_timeout_ms: 8000,
+                health_check_ms: 5000,
+                backup_targets: vec![],
                 transport_priority: vec!["tcp".to_string()],
                 quic_enabled: false,
                 nat_mode: "off".to_string(),
@@ -278,8 +258,16 @@ mod tests {
                 relay_endpoint: None,
                 relay_token: None,
             },
+            auth_certificate_path: None,
             view_only: false,
             shared_session: true,
+            accept_bell: true,
+            allow_client_clipboard: true,
+            allow_server_clipboard: true,
+            send_initial_clipboard: false,
+            server_clipboard_grace_time_ms: 1000,
+            auto_reconnect: true,
+            dynamic_resolution: false,
             preferred_encoding: VncPreferredEncoding::Auto,
             color_level: VncColorLevel::Full,
             compression_level: 6,
@@ -290,6 +278,8 @@ mod tests {
             tls_server_name: Some("vnc.example".to_string()),
             proxy: None,
             policy: VncRuntimePolicy::default(),
+            effective_params: std::collections::BTreeMap::new(),
+            resolved_params: std::collections::BTreeMap::new(),
         }
     }
 

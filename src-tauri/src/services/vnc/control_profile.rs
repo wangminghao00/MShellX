@@ -1,5 +1,5 @@
 use crate::protocols::shared::desktop::{
-    DesktopBandwidthMode, DesktopPerformanceProfile, VncPreferredEncoding,
+    DesktopBandwidthMode, DesktopPerformanceProfile, VncColorLevel, VncPreferredEncoding,
 };
 use crate::services::vnc::config::VncSessionRequest;
 
@@ -16,7 +16,8 @@ pub(super) fn apply_profile_to_vnc_request(
             request.policy.bandwidth_mode = DesktopBandwidthMode::Unlimited;
             request.connection.bandwidth_limit_kib = 0;
             request.policy.bandwidth_limit_kib = 0;
-            request.preferred_encoding = VncPreferredEncoding::Hextile;
+            request.color_level = VncColorLevel::High;
+            request.preferred_encoding = VncPreferredEncoding::Raw;
             request.compression_level = 2;
             request.quality_level = 8;
         }

@@ -9,9 +9,7 @@ use crate::config;
 use crate::daemon::DaemonClient;
 use crate::db;
 use crate::errors::Result;
-use crate::infrastructure::desktop_realtime::{
-    DesktopRealtimeSessionHub, DesktopWebSocketService,
-};
+use crate::infrastructure::desktop_realtime::{DesktopRealtimeSessionHub, DesktopWebSocketService};
 use crate::services::{ConnectionService, RdpClient, VncClient, VncTrustStore};
 use crate::types::{
     DesktopProcessLaunchContextDto, WorkspaceWindowLaunchContextDto, DESKTOP_LAUNCH_CONTEXT_ENV,

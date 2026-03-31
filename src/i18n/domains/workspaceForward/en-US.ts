@@ -17,6 +17,22 @@ export const enUSWorkspaceForwardMessages = {
     "directionRemote": "Remote Forward",
     "invalidPort": "Ports must be valid numbers.",
     "started": "Port forward started.",
-    "stopped": "Port forward stopped."
+    "stopped": "Port forward stopped.",
+    "allDirections": "All",
+    "searchPlaceholder": "Search forwards",
+    "noMatchingForwards": "No matching forwards.",
+    "newForward": "New Forward",
+    "edit": "Edit",
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "createTitle": "Create Forward",
+    "editTitle": "Edit Forward",
+    "selectToEdit": "Select a forward or create a new one.",
+    "listTitle": "Forward List",
+    "deleteConfirm": "Delete forward {target}?",
+    "updated": "Port forward updated.",
+    "updateFailed": "Failed to update port forward.",
+    "rollbackFailed": "Replacement failed and rollback did not succeed."
   }
 } as const;

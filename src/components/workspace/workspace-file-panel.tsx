@@ -10,14 +10,20 @@ import { cn } from "@utils/cn";
 import { RemoteFileList } from "./remote-file-list";
 import { RemoteFileTree } from "./remote-file-tree";
 import { WorkspaceScriptPanel } from "./workspace-script-panel";
-import { buildAncestorPaths, getParentRemotePath, getRemotePathName, normalizeRemotePath, sortDirectoryPaths, type DirectoryNode, type SortKey } from "@models/workspace/remote-files-shared";
+import type { DirectoryNode, SortKey } from "@models/workspace/remote-files-shared";
+import {
+  buildAncestorPaths,
+  getParentRemotePath,
+  getRemotePathName,
+  normalizeRemotePath,
+  sortDirectoryPaths,
+} from "@utils/workspace-path";
 import { createWorkspaceFilePanelHandlers } from "@hooks/workspace/use-workspace-file-panel-ops";
 import { FileContextMenu, RemoteEditorOverlay, TreeContextMenu } from "./workspace-file-overlays";
 import { buildWorkspaceFilePanelLabels } from "@models/workspace/workspace-file-panel-labels";
 import { WorkspaceFilePanelToolbar } from "./workspace-file-panel-toolbar";
 import { useWorkspaceNativeFileDrop } from "@hooks/workspace/use-workspace-native-file-drop";
 import { WorkspaceFilePanelStateCard } from "./workspace-file-panel-state-card";
-import { useWorkspaceTransferRecord } from "@hooks/workspace/use-workspace-transfer-record";
 import { useAppDialog } from "@hooks/app/use-app-dialog";
 import { useI18n } from "@hooks/app/use-i18n";
 import type { WorkspaceFilePanelProps } from "./workspace-file-panel-types";
@@ -25,17 +31,14 @@ import { clampWorkspaceTreePanelWidth, DEFAULT_TREE_PANEL_WIDTH, MAX_EDITABLE_FI
 export function WorkspaceFilePanel({
   isEnglish,
   collapsed,
-  onToggleCollapsed,
+  onToggleCollapsed: _onToggleCollapsed,
   connection,
   sessionTargets,
-  commandHistory,
   onReconnect,
-  onDisconnect,
-  onCopyTerminalSelection,
-  onPasteToTerminal,
-  onApplyHistoryCommand,
+  terminalCommandStripProps,
 }: WorkspaceFilePanelProps) {
   const { t } = useI18n();
+  void _onToggleCollapsed;
   const router = useRouter();
   const [pathInput, setPathInput] = useState("/");
   const [nameQuery, setNameQuery] = useState("");
@@ -46,11 +49,9 @@ export function WorkspaceFilePanel({
   const [treeContextMenu, setTreeContextMenu] = useState<{ x: number; y: number; path: string } | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const [dragTargetPath, setDragTargetPath] = useState<string | null>(null);
-  const [portForwardOpen, setPortForwardOpen] = useState(false);
   const [treePanelWidth, setTreePanelWidth] = useState(DEFAULT_TREE_PANEL_WIDTH);
   const [isResizingTreePanel, setIsResizingTreePanel] = useState(false);
   const [panelMode, setPanelMode] = useState<PanelMode>("files");
-  const [historyPanelOpen, setHistoryPanelOpen] = useState(false);
   const [remoteFileEditor, setRemoteFileEditor] = useState<RemoteFileEditorState | null>(null);
   const [inlineCreateDraft, setInlineCreateDraft] = useState<{
     kind: "folder" | "file";
@@ -65,14 +66,9 @@ export function WorkspaceFilePanel({
   const isTauriRuntime = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
   const [directoryTree, setDirectoryTree] = useState<Record<string, DirectoryNode>>({ "/": { path: "/", name: "/", children: [], loaded: false, loading: false } });
   const [expandedDirectories, setExpandedDirectories] = useState<string[]>(["/"]);
-  const portForwardLayerRef = useRef<HTMLDivElement | null>(null);
-  const historyLayerRef = useRef<HTMLDivElement | null>(null);
   const splitPanelRef = useRef<HTMLDivElement | null>(null);
   const fileNameQueryInputRef = useRef<HTMLInputElement | null>(null);
   const inlineCreateCommittingRef = useRef(false);
-  const currentPathRef = useRef("/");
-  const lastSyncedTerminalCwdRef = useRef<string | null>(null);
-  const appendTransferRecord = useWorkspaceTransferRecord(connection?.sessionId);
   const labels = useMemo(
     () => buildWorkspaceFilePanelLabels(t, MAX_EDITABLE_FILE_SIZE),
     [t],
@@ -109,17 +105,7 @@ export function WorkspaceFilePanel({
       window.removeEventListener("pointercancel", handlePointerUp);
     };
   }, [clampTreePanelWidth, isResizingTreePanel]);
-  useEffect(() => {
-    if (!portForwardOpen && !historyPanelOpen) return;
-    const handlePointerDown = (event: MouseEvent) => {
-      if (portForwardLayerRef.current?.contains(event.target as Node)) return;
-      if (historyLayerRef.current?.contains(event.target as Node)) return;
-      setPortForwardOpen(false);
-      setHistoryPanelOpen(false);
-    };
-    window.addEventListener("mousedown", handlePointerDown);
-    return () => window.removeEventListener("mousedown", handlePointerDown);
-  }, [historyPanelOpen, portForwardOpen]);
+  const { browser, transfer } = useSFTP(connection?.sessionId);
   const {
     files,
     currentPath,
@@ -131,10 +117,12 @@ export function WorkspaceFilePanel({
     deleteFile,
     rename,
     stat,
+  } = browser;
+  const {
     upload,
     download,
     downloadEntries,
-  } = useSFTP(connection?.sessionId);
+  } = transfer;
   useEffect(() => {
     const panel = splitPanelRef.current;
     if (!panel) return;
@@ -146,31 +134,24 @@ export function WorkspaceFilePanel({
   }, [clampTreePanelWidth, connection?.sessionId, error]);
   useEffect(() => {
     setPathInput(currentPath);
-    currentPathRef.current = currentPath;
   }, [currentPath]);
-  useEffect(() => {
-    lastSyncedTerminalCwdRef.current = null;
-  }, [connection?.sessionId]);
   useEffect(() => {
     const targetCwd = connection?.cwdPath ? normalizeRemotePath(connection.cwdPath) : null;
     if (!connection?.sessionId || !targetCwd || panelMode !== "files") {
       return;
     }
-    if (targetCwd === lastSyncedTerminalCwdRef.current) {
-      return;
-    }
-    if (targetCwd === currentPathRef.current) {
-      lastSyncedTerminalCwdRef.current = targetCwd;
-      setPathInput(targetCwd);
-      return;
-    }
     void listDir(targetCwd, { silent: true }).then((success) => {
       if (success) {
-        lastSyncedTerminalCwdRef.current = targetCwd;
         setPathInput(targetCwd);
       }
     });
-  }, [connection?.cwdPath, connection?.sessionId, listDir, panelMode]);
+  }, [
+    connection?.cwdPath,
+    connection?.cwdSyncVersion,
+    connection?.sessionId,
+    listDir,
+    panelMode,
+  ]);
   useEffect(() => {
     setSelectedPaths((prev) => prev.filter((path) => files.some((file) => file.path === path)));
     setContextMenu(null);
@@ -267,11 +248,9 @@ export function WorkspaceFilePanel({
         upload,
         download,
         downloadEntries,
-        appendTransferRecord,
       }),
     [
       allVisibleSelected,
-      appendTransferRecord,
       connection?.sessionId,
       createDir,
       currentPath,
@@ -309,6 +288,26 @@ export function WorkspaceFilePanel({
     handlersRef.current = handlers;
   }, [handlers]);
   useEffect(() => {
+    const targetCwd = connection?.cwdPath ? normalizeRemotePath(connection.cwdPath) : null;
+    if (!connection?.sessionId || !targetCwd || panelMode !== "files") {
+      return;
+    }
+    const ancestors = buildAncestorPaths(targetCwd);
+    setExpandedDirectories((prev) => Array.from(new Set([...prev, ...ancestors])));
+    ancestors.forEach((path) => {
+      const node = directoryTree[path];
+      if (!node?.loaded && !node?.loading) {
+        void handlersRef.current.fetchDirectoryTree(path);
+      }
+    });
+  }, [
+    connection?.cwdPath,
+    connection?.cwdSyncVersion,
+    connection?.sessionId,
+    directoryTree,
+    panelMode,
+  ]);
+  useEffect(() => {
     setDirectoryTree({
       "/": { path: "/", name: "/", children: [], loaded: false, loading: false },
     });
@@ -321,7 +320,6 @@ export function WorkspaceFilePanel({
     setTreeContextMenu(null);
     setIsDragOver(false);
     setDragTargetPath(null);
-    setHistoryPanelOpen(false);
   }, [panelMode]);
   useEffect(() => {
     if (panelMode !== "files") {
@@ -442,29 +440,10 @@ export function WorkspaceFilePanel({
       }}
     >
       <WorkspaceFilePanelToolbar
-        isEnglish={isEnglish}
         labels={labels}
-        collapsed={collapsed}
-        onToggleCollapsed={onToggleCollapsed}
         panelMode={panelMode}
         setPanelMode={setPanelMode}
-        onBatchDownload={() => void handleBatchDownload()}
-        onBatchDelete={() => void handleBatchDelete()}
-        selectedCount={selectedPaths.length}
-        sessionId={connection?.sessionId}
-        connectionStatus={connection?.sessionId ? (connection?.status ?? "connected") : "disconnected"}
-        onReconnect={onReconnect}
-        onDisconnect={onDisconnect}
-        onCopyTerminalSelection={onCopyTerminalSelection}
-        onPasteToTerminal={onPasteToTerminal}
-        historyPanelOpen={historyPanelOpen}
-        setHistoryPanelOpen={setHistoryPanelOpen}
-        commandHistory={commandHistory}
-        onApplyHistoryCommand={onApplyHistoryCommand}
-        historyLayerRef={historyLayerRef}
-        portForwardOpen={portForwardOpen}
-        setPortForwardOpen={setPortForwardOpen}
-        portForwardLayerRef={portForwardLayerRef}
+        terminalCommandStripProps={terminalCommandStripProps}
       />
       {!collapsed ? (
       <div className="relative min-h-0 flex-1 overflow-hidden">
@@ -478,7 +457,6 @@ export function WorkspaceFilePanel({
           <>
             {!connection?.sessionId ? (
               <WorkspaceFilePanelStateCard
-                isEnglish={isEnglish}
                 mode="empty-session"
                 onPrimaryAction={onReconnect}
                 onSecondaryAction={() => router.push("/connections")}
@@ -486,7 +464,6 @@ export function WorkspaceFilePanel({
               />
             ) : error ? (
               <WorkspaceFilePanelStateCard
-                isEnglish={isEnglish}
                 mode="load-error"
                 message={error || labels.loadFail}
                 onPrimaryAction={refresh}
@@ -545,7 +522,6 @@ export function WorkspaceFilePanel({
                   filteredFiles={filteredFiles}
                   selectedPaths={selectedPaths}
                   loading={loading}
-                  selectedCount={selectedPaths.length}
                   showCurrentDirectoryDropHint={isDragOver && !dragTargetPath}
                   onPathInputChange={setPathInput}
                   onNameQueryChange={setNameQuery}
@@ -570,7 +546,6 @@ export function WorkspaceFilePanel({
             )}
             {remoteFileEditor ? (
               <RemoteEditorOverlay
-                isEnglish={isEnglish}
                 labels={labels}
                 remoteFileEditor={remoteFileEditor}
                 onSave={() => void handleSaveRemoteEditor()}
@@ -607,11 +582,15 @@ export function WorkspaceFilePanel({
         <FileContextMenu
           labels={labels}
           contextMenu={contextMenu}
+          showSelectedActions={selectedPaths.includes(contextMenu.file.path)}
           onOpen={(file) => void handleOpen(file)}
           onDownload={(file) => void handleDownload(file)}
+          onBatchDownload={() => void handleBatchDownload()}
           onStat={(file) => void handleStat(file)}
           onRename={(file) => void handleRename(file)}
           onDelete={(file) => void handleDelete(file)}
+          onBatchDelete={() => void handleBatchDelete()}
+          onClose={() => setContextMenu(null)}
         />
       ) : null}
     </section>

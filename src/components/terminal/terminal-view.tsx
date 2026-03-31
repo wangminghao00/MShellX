@@ -5,6 +5,7 @@ import { useConfigStore } from "@stores/config/use-config-store";
 import { DEFAULT_CONFIG } from "@models/config";
 import { appWebSocketClient } from "@services/client/app-websocket-client";
 import { cn } from "@utils/cn";
+import { normalizeRemotePath } from "@utils/workspace-path";
 import { useI18n } from "@hooks/app/use-i18n";
 import { useShallow } from "zustand/react/shallow";
 import {
@@ -17,6 +18,7 @@ import { TerminalViewGlobalStyles } from "./terminal-view-global-styles";
 import type {
   ConnectionStatus,
   FitAddonLike,
+  PendingWorkingDirectorySync,
   SearchAddonLike,
   TerminalHandle,
   TerminalViewProps,
@@ -25,7 +27,6 @@ import type {
 import {
   initializedShellSessions,
   mapInitialStatus,
-  normalizeRemotePath,
   shouldBootstrapTerminal,
 } from "./terminal-view-utils";
 import { finalizeTerminalBootstrap } from "./terminal-bootstrap";
@@ -63,6 +64,8 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
   const lastShellEventSeqRef = useRef(0);
   const commandBufferRef = useRef("");
   const escapeSequenceRef = useRef(false);
+  const pendingWorkingDirectorySyncRef = useRef<PendingWorkingDirectorySync>(null);
+  const shellOutputBufferRef = useRef("");
   const workingDirectoryRef = useRef(initialWorkingDirectory ? normalizeRemotePath(initialWorkingDirectory) : "/");
   const homeDirectoryRef = useRef(homeDirectory ? normalizeRemotePath(homeDirectory) : workingDirectoryRef.current);
   const connectionTimeoutRef = useRef<number | null>(null);
@@ -199,6 +202,8 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
     lastShellEventSeqRef.current = 0;
     commandBufferRef.current = "";
     escapeSequenceRef.current = false;
+    pendingWorkingDirectorySyncRef.current = null;
+    shellOutputBufferRef.current = "";
     missingSessionHandledRef.current = false;
     searchAddonRef.current?.clearDecorations();
   }, [sessionId, fontSize, lineHeight, letterSpacing, renderFontFamily, terminalTheme]);
@@ -391,6 +396,7 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
     escapeSequenceRef,
     workingDirectoryRef,
     homeDirectoryRef,
+    pendingWorkingDirectorySyncRef,
     handleMissingSession,
     onCdCommand,
     onPwdCommand,
@@ -515,6 +521,12 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
     lastShellEventSeqRef,
     connectionTimeoutRef,
     connectionStatusRef,
+    workingDirectoryRef,
+    homeDirectoryRef,
+    pendingWorkingDirectorySyncRef,
+    shellOutputBufferRef,
+    onCdCommand,
+    onPwdCommand,
     setConnectionStatus,
   });
 

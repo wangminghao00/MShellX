@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import type { TerminalHandle } from "@components/terminal/terminal-view";
+import { WorkspaceCommandHistoryDialog } from "./workspace-command-history-dialog";
 import { WorkspacePortForwardDialog } from "./workspace-port-forward-dialog";
 import { WorkspaceSessionToolsPanel } from "./workspace-session-tools-panel";
 import { WorkspaceSpeedTestDialog } from "./workspace-speed-test-dialog";
@@ -29,15 +30,13 @@ import {
   SHELL_PANEL_MIN,
   type WorkspaceRightPanelProps,
 } from "@models/workspace/workspace-right-panel-types";
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(Math.max(value, min), max);
-}
+import { clamp } from "@models/workspace/workspace-page-model";
 
 type WorkspaceOverlay =
   | "none"
   | "session-tools"
   | "speed-test"
+  | "command-history"
   | "port-forward";
 
 export function WorkspaceRightPanel({
@@ -75,7 +74,6 @@ export function WorkspaceRightPanel({
   onOpenSystemInfo,
   onOpenProcessManager,
   connectionOs,
-  refreshTerminalWorkingDirectory,
 }: WorkspaceRightPanelProps) {
   const transition = useTransition();
   const defaultDownloadPath = useConfigStore(
@@ -277,14 +275,15 @@ export function WorkspaceRightPanel({
     copyActiveTerminalSelection,
     pasteToActiveTerminal,
     applyHistoryCommand,
+    deleteHistoryEntry,
+    clearCommandHistory,
+    copyHistoryCommand,
   } = useWorkspaceRightPanelSession({
-    active,
     terminals,
     activeTerminalId,
     setTerminals,
     t,
     getTerminalHandle,
-    refreshTerminalWorkingDirectory,
   });
   const updateSessionToolsAnchor = useCallback(() => {
     const rect = sessionToolsButtonRef.current?.getBoundingClientRect();
@@ -354,10 +353,16 @@ export function WorkspaceRightPanel({
       ? (getWorkspaceTerminalSessionId(activeTerminal) ?? undefined)
       : undefined;
   const sessionToolsAvailable = Boolean(sessionToolsSessionId);
+  const commandHistoryAvailable = Boolean(sessionToolsSessionId);
   const effectiveOverlay =
-    overlay === "session-tools" && !sessionToolsAvailable ? "none" : overlay;
+    overlay === "session-tools" && !sessionToolsAvailable
+      ? "none"
+      : overlay === "command-history" && !commandHistoryAvailable
+        ? "none"
+        : overlay;
   const effectiveSessionToolsOpen = effectiveOverlay === "session-tools";
   const showHomeCard = terminals.length === 0 || activeTabIsLauncher;
+  const previousOverlayRef = useRef<WorkspaceOverlay>("none");
 
   useEffect(() => {
     if (!activeTerminal || activeTerminal.kind === "launcher") {
@@ -374,6 +379,24 @@ export function WorkspaceRightPanel({
     }, 40);
     return () => window.clearTimeout(timer);
   }, [activeTerminal, getTerminalHandle]);
+
+  useEffect(() => {
+    const previousOverlay = previousOverlayRef.current;
+    previousOverlayRef.current = effectiveOverlay;
+
+    if (
+      (previousOverlay === "command-history" || previousOverlay === "port-forward") &&
+      effectiveOverlay !== previousOverlay &&
+      activeTerminal?.id !== undefined
+    ) {
+      const timer = window.setTimeout(() => {
+        getTerminalHandle(activeTerminal.id)?.focusTerminal();
+      }, 40);
+      return () => window.clearTimeout(timer);
+    }
+
+    return undefined;
+  }, [activeTerminal?.id, effectiveOverlay, getTerminalHandle]);
   const contextTarget = tabContextMenu
     ? (terminals.find(
         (terminal) => terminal.id === tabContextMenu.terminalId,
@@ -427,7 +450,6 @@ export function WorkspaceRightPanel({
         >
           <div className="app-surface-floating overflow-hidden rounded-xl border border-[color:var(--theme-border-primary)] shadow-[0_18px_48px_color-mix(in_srgb,var(--theme-shadow)_22%,transparent)]">
             <WorkspaceSessionToolsPanel
-              isEnglish={isEnglish}
               sessionId={sessionToolsSessionId}
               connectionName={activeTerminal?.nodeName}
               connectionIp={activeTerminal?.nodeIp}
@@ -446,11 +468,22 @@ export function WorkspaceRightPanel({
       <WorkspaceSpeedTestDialog
         open={effectiveOverlay === "speed-test"}
         onOpenChange={(open) => setOverlay(open ? "speed-test" : "none")}
-        isEnglish={isEnglish}
         sessionId={sessionToolsSessionId}
         connectionName={activeTerminal?.nodeName}
         connectionIp={activeTerminal?.nodeIp}
         connectionOs={connectionOs}
+      />
+      <WorkspaceCommandHistoryDialog
+        open={effectiveOverlay === "command-history"}
+        onOpenChange={(open) => setOverlay(open ? "command-history" : "none")}
+        t={t}
+        commandHistory={activeCommandHistory}
+        onApplyHistoryCommand={applyHistoryCommand}
+        onDeleteHistoryEntry={deleteHistoryEntry}
+        onClearCommandHistory={clearCommandHistory}
+        onCopyHistoryCommand={copyHistoryCommand}
+        connectionName={activeTerminal?.nodeName}
+        connectionIp={activeTerminal?.nodeIp}
       />
       <WorkspacePortForwardDialog
         open={effectiveOverlay === "port-forward"}
@@ -504,10 +537,11 @@ export function WorkspaceRightPanel({
         onDisconnectActive={onDisconnectActive}
         activeConnection={activeConnection}
         scriptSessionTargets={scriptSessionTargets}
-        activeCommandHistory={activeCommandHistory}
         copyActiveTerminalSelection={copyActiveTerminalSelection}
         pasteToActiveTerminal={pasteToActiveTerminal}
         applyHistoryCommand={applyHistoryCommand}
+        onOpenCommandHistory={() => setOverlay("command-history")}
+        onOpenPortForwardDialog={() => setOverlay("port-forward")}
       />
     </div>
   );

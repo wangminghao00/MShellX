@@ -5,61 +5,68 @@ import type { DesktopSocketClientMessage } from "@services/api/desktop-realtime"
 import { createVncWheelButtonPulses } from "@models/runtime/vnc-pointer";
 import type { DesktopPerformanceProfile, DesktopSessionSnapshot } from "@services/api/desktop-sessions";
 import { resolveRemoteDesktopPoint, type BandwidthMode } from "./desktop-session-helpers";
-import { queueDesktopPointerSend } from "./desktop-session-pointer";
+import {
+  queueDesktopPointerSend,
+  type DesktopPendingPointerPayload,
+  type DesktopPointerPayload,
+  type DesktopPointerSendMode,
+} from "./desktop-session-pointer";
 import { ignoreDesktopSessionGone } from "./desktop-session-errors";
 
 type UseDesktopSessionActionsArgs = {
-  protocol: "vnc" | "rdp";
   snapshot: DesktopSessionSnapshot | null;
   sessionInteractive: boolean;
   displayPaused: boolean;
-  isRecording: boolean;
   targetFpsInput: string;
   bandwidthMode: BandwidthMode;
   bandwidthLimitInput: string;
   clipboardText: string;
+  pointerEventIntervalMs: number;
+  pointerCornerSnapThreshold: number;
+  scrollWheelThreshold: number;
+  bumpScrollSpeed: number;
   remoteWidth: number;
   remoteHeight: number;
   canvasRef: React.MutableRefObject<HTMLCanvasElement | null>;
   surfaceRef: React.MutableRefObject<HTMLDivElement | null>;
-  pendingPointerRef: React.MutableRefObject<{ x: number; y: number; buttons: number } | null>;
+  pendingPointerRef: React.MutableRefObject<DesktopPendingPointerPayload | null>;
   pointerFlushFrameRef: React.MutableRefObject<number | null>;
-  mediaRecorderRef: React.MutableRefObject<MediaRecorder | null>;
-  recordingChunksRef: React.MutableRefObject<Blob[]>;
+  pointerFlushTimeoutRef: React.MutableRefObject<number | null>;
+  lastPointerSentRef: React.MutableRefObject<DesktopPointerPayload | null>;
   pressedKeysRef: React.MutableRefObject<Set<string>>;
   sendCommand: (frame: DesktopSocketClientMessage) => Promise<void>;
   onReconnect?: () => void | Promise<void>;
   onDisconnect?: () => void | Promise<void>;
   setProfileState: (value: DesktopPerformanceProfile) => void;
   setStatusMessage: (value: string) => void;
-  setIsRecording: (value: boolean) => void;
 };
 
 export function useDesktopSessionActions({
-  protocol,
   snapshot,
   sessionInteractive,
   displayPaused,
-  isRecording,
   targetFpsInput,
   bandwidthMode,
   bandwidthLimitInput,
   clipboardText,
+  pointerEventIntervalMs,
+  pointerCornerSnapThreshold,
+  scrollWheelThreshold,
+  bumpScrollSpeed,
   remoteWidth,
   remoteHeight,
   canvasRef,
   surfaceRef,
   pendingPointerRef,
   pointerFlushFrameRef,
-  mediaRecorderRef,
-  recordingChunksRef,
+  pointerFlushTimeoutRef,
+  lastPointerSentRef,
   pressedKeysRef,
   sendCommand,
   onReconnect,
   onDisconnect,
   setProfileState,
   setStatusMessage,
-  setIsRecording,
 }: UseDesktopSessionActionsArgs) {
   const reportActionError = useCallback(
     (error: unknown) => {
@@ -71,21 +78,21 @@ export function useDesktopSessionActions({
   const onProfileChange = useCallback(
     (value: DesktopPerformanceProfile) => {
       setProfileState(value);
-      void sendCommand({ type: "profile", profile: value }).catch(reportActionError);
+      void sendCommand({ type: "session.profile", profile: value }).catch(reportActionError);
     },
     [reportActionError, sendCommand, setProfileState],
   );
 
   const onRefresh = useCallback(() => {
-    void sendCommand({ type: "refresh", full: false }).catch(reportActionError);
+    void sendCommand({ type: "session.refresh", full: false }).catch(reportActionError);
   }, [reportActionError, sendCommand]);
 
   const onFullRefresh = useCallback(() => {
-    void sendCommand({ type: "refresh", full: true }).catch(reportActionError);
+    void sendCommand({ type: "session.refresh", full: true }).catch(reportActionError);
   }, [reportActionError, sendCommand]);
 
   const onTogglePause = useCallback(() => {
-    void sendCommand({ type: "pause", paused: !displayPaused }).catch(reportActionError);
+    void sendCommand({ type: "session.pause", paused: !displayPaused }).catch(reportActionError);
   }, [displayPaused, reportActionError, sendCommand]);
 
   const onToggleFullscreen = useCallback(() => {
@@ -104,53 +111,6 @@ export function useDesktopSessionActions({
     void onDisconnect?.();
   }, [onDisconnect]);
 
-  const onScreenshot = useCallback(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    canvas.toBlob((blob) => {
-      if (!blob) return;
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `${protocol}-${Date.now()}.png`;
-      anchor.click();
-      URL.revokeObjectURL(url);
-    }, "image/png");
-  }, [canvasRef, protocol]);
-
-  const onToggleRecording = useCallback(() => {
-    const canvas = canvasRef.current;
-    if (!canvas || typeof canvas.captureStream !== "function") return;
-    if (isRecording) {
-      mediaRecorderRef.current?.stop();
-      setIsRecording(false);
-      return;
-    }
-    const recorder = new MediaRecorder(canvas.captureStream(30), {
-      mimeType: "video/webm;codecs=vp9,opus",
-    });
-    recordingChunksRef.current = [];
-    recorder.ondataavailable = (event) => {
-      if (event.data.size > 0) {
-        recordingChunksRef.current.push(event.data);
-      }
-    };
-    recorder.onstop = () => {
-      const blob = new Blob(recordingChunksRef.current, { type: "video/webm" });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `${protocol}-${Date.now()}.webm`;
-      anchor.click();
-      URL.revokeObjectURL(url);
-      mediaRecorderRef.current = null;
-      recordingChunksRef.current = [];
-    };
-    mediaRecorderRef.current = recorder;
-    recorder.start();
-    setIsRecording(true);
-  }, [canvasRef, isRecording, mediaRecorderRef, protocol, recordingChunksRef, setIsRecording]);
-
   const statusText = useMemo(
     () =>
       !sessionInteractive
@@ -160,27 +120,41 @@ export function useDesktopSessionActions({
   );
 
   const handlePointerSend = useCallback(
-    (clientX: number, clientY: number, buttons: number) => {
+    (
+      clientX: number,
+      clientY: number,
+      buttons: number,
+      mode: DesktopPointerSendMode = "move",
+    ) => {
       queueDesktopPointerSend({
         sessionInteractive,
         pointerInput: snapshot?.capabilities.pointerInput ?? false,
         canvas: canvasRef.current,
         remoteWidth,
         remoteHeight,
+        pointerEventIntervalMs,
+        cornerSnapThreshold: pointerCornerSnapThreshold,
         clientX,
         clientY,
         buttons,
+        mode,
         sendPointer: (payload) => sendCommand({ type: "pointer", ...payload }),
         pendingPointerRef,
         pointerFlushFrameRef,
+        pointerFlushTimeoutRef,
+        lastPointerSentRef,
       });
     },
     [
       canvasRef,
+      lastPointerSentRef,
       pendingPointerRef,
       pointerFlushFrameRef,
+      pointerFlushTimeoutRef,
       remoteHeight,
       remoteWidth,
+      pointerCornerSnapThreshold,
+      pointerEventIntervalMs,
       sendCommand,
       sessionInteractive,
       snapshot?.capabilities.pointerInput,
@@ -197,13 +171,13 @@ export function useDesktopSessionActions({
         clientY,
       });
       if (!point) return;
-      for (const buttons of createVncWheelButtonPulses(deltaY)) {
+      for (const buttons of createVncWheelButtonPulses(deltaY, scrollWheelThreshold, bumpScrollSpeed)) {
         void sendCommand({ type: "pointer", x: point.x, y: point.y, buttons }).catch(
           ignoreDesktopSessionGone,
         );
       }
     },
-    [canvasRef, remoteHeight, remoteWidth, sendCommand],
+    [bumpScrollSpeed, canvasRef, remoteHeight, remoteWidth, scrollWheelThreshold, sendCommand],
   );
 
   const handleKeyDownSend = useCallback((key: string) => {
@@ -215,21 +189,21 @@ export function useDesktopSessionActions({
   }, [sendCommand]);
 
   const onPushClipboard = useCallback(() => {
-    void sendCommand({ type: "clipboard", text: clipboardText }).catch(reportActionError);
+    void sendCommand({ type: "clipboard.set", text: clipboardText }).catch(reportActionError);
   }, [clipboardText, reportActionError, sendCommand]);
 
   const onApplyTargetFps = useCallback(() => {
-    void sendCommand({
-      type: "targetFps",
-      targetFps: Math.min(60, Math.max(1, Number.parseInt(targetFpsInput, 10) || 30)),
-    }).catch(reportActionError);
+      void sendCommand({
+      type: "session.targetFps",
+        targetFps: Math.min(60, Math.max(1, Number.parseInt(targetFpsInput, 10) || 30)),
+      }).catch(reportActionError);
   }, [reportActionError, sendCommand, targetFpsInput]);
 
   const onApplyBandwidth = useCallback(() => {
-    void sendCommand({
-      type: "bandwidth",
-      bandwidthMode,
-      bandwidthLimitKib:
+      void sendCommand({
+      type: "session.bandwidth",
+        bandwidthMode,
+        bandwidthLimitKib:
         bandwidthMode === "manual"
           ? Math.max(0, Number.parseInt(bandwidthLimitInput, 10) || 0)
           : 0,
@@ -253,8 +227,6 @@ export function useDesktopSessionActions({
     onToggleFullscreen,
     onReconnectAction,
     onDisconnectAction,
-    onScreenshot,
-    onToggleRecording,
     statusText,
     handlePointerSend,
     handleWheelSend,

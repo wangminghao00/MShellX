@@ -9,6 +9,7 @@ fn applies_little_endian_raw_rectangle() {
     let update = FramebufferUpdate {
         raw_bytes: 8,
         desktop_size: None,
+        extended_desktop_size: false,
         cursor_shape: None,
         cursor_position: None,
         copy_rectangles: vec![],
@@ -38,6 +39,7 @@ fn copies_existing_pixels_into_destination_rectangle() {
     let update = FramebufferUpdate {
         raw_bytes: 0,
         desktop_size: None,
+        extended_desktop_size: false,
         cursor_shape: None,
         cursor_position: None,
         raw_rectangles: vec![],
@@ -69,6 +71,7 @@ fn resizes_framebuffer_when_desktop_size_changes() {
     let update = FramebufferUpdate {
         raw_bytes: 0,
         desktop_size: Some((2, 2)),
+        extended_desktop_size: false,
         cursor_shape: None,
         cursor_position: None,
         raw_rectangles: vec![],
@@ -103,6 +106,7 @@ fn applies_big_endian_raw_rectangle() {
     let update = FramebufferUpdate {
         raw_bytes: 4,
         desktop_size: None,
+        extended_desktop_size: false,
         cursor_shape: None,
         cursor_position: None,
         raw_rectangles: vec![RawRectangle {
@@ -132,6 +136,7 @@ fn overlays_remote_cursor_using_hotspot() {
                 copy_rectangles: vec![],
                 raw_bytes: 0,
                 desktop_size: None,
+                extended_desktop_size: false,
                 cursor_shape: Some(CursorShape {
                     hotspot_x: 1,
                     hotspot_y: 1,
@@ -184,6 +189,7 @@ fn update_damage_region_merges_raw_and_copy_rectangles() {
     let update = FramebufferUpdate {
         raw_bytes: 0,
         desktop_size: None,
+        extended_desktop_size: false,
         cursor_shape: None,
         cursor_position: None,
         raw_rectangles: vec![RawRectangle {
@@ -303,6 +309,7 @@ fn applies_predecoded_rgba_rectangle_without_reinterpreting_pixel_format() {
     let update = FramebufferUpdate {
         raw_bytes: 4,
         desktop_size: None,
+        extended_desktop_size: false,
         cursor_shape: None,
         cursor_position: None,
         raw_rectangles: vec![RawRectangle {

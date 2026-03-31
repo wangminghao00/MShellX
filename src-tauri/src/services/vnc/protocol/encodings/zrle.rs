@@ -69,10 +69,7 @@ pub(crate) fn read_zrle_tile(
             "Unsupported VNC ZRLE subencoding: {subencoding}"
         ))),
         128 => decode_zrle_plain_rle_tile(cursor, tile_width, tile_height, pixel_format),
-        129 => Err(AppError::Other(
-            "Unsupported VNC ZRLE subencoding: 129".to_string(),
-        )),
-        130..=255 => decode_zrle_palette_rle_tile(
+        129..=255 => decode_zrle_palette_rle_tile(
             cursor,
             tile_width,
             tile_height,

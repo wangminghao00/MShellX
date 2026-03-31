@@ -1,3 +1,4 @@
+﻿import type { TranslateFn } from "@i18n/messages";
 import type { LucideIcon } from "lucide-react";
 import {
   Cable,
@@ -19,6 +20,11 @@ import type {
   ConnectionNode,
   ConnectionProtocol,
 } from "@models/connections/connection-types";
+import {
+  createDefaultVncConfig,
+  normalizeVncConfig,
+} from "@models/connections/vnc-params";
+import type { ConnectionProfile } from "@models/connections/connection-profile";
 import type { ConnectionEditorLabels, SectionId } from "./shared";
 
 export type SectionItem = {
@@ -37,7 +43,7 @@ export type ProtocolItem = {
 export const connectionEditorSaveIcon = Save;
 
 const SECTION_ORDER_BY_PROTOCOL: Record<ConnectionProtocol, SectionId[]> = {
-  ssh: ["ssh", "proxy", "terminal"],
+  ssh: ["sshGeneral", "sshAuth", "terminal", "sshNetwork"],
   mosh: ["mosh", "proxy"],
   telnet: ["telnet", "proxy"],
   rlogin: ["rlogin", "proxy"],
@@ -48,6 +54,9 @@ const SECTION_ORDER_BY_PROTOCOL: Record<ConnectionProtocol, SectionId[]> = {
 
 const SECTION_ICON: Record<SectionId, LucideIcon> = {
   ssh: Server,
+  sshGeneral: Server,
+  sshAuth: Server,
+  sshNetwork: Server,
   mosh: Radio,
   telnet: Server,
   rlogin: Server,
@@ -64,6 +73,9 @@ const SECTION_ICON: Record<SectionId, LucideIcon> = {
 
 const SECTION_LABEL: Record<SectionId, (labels: ConnectionEditorLabels) => string> = {
   ssh: (labels) => labels.ssh,
+  sshGeneral: (labels) => labels.sshGeneral,
+  sshAuth: (labels) => labels.sshAuth,
+  sshNetwork: (labels) => labels.sshNetwork,
   mosh: (labels) => labels.mosh,
   telnet: (labels) => labels.telnet,
   rlogin: (labels) => labels.rlogin,
@@ -101,11 +113,6 @@ export function createDefaultDraft(): ConnectionConfigDraft {
     tunnelEnabled: false,
     tunnelHost: "",
     tunnelPort: 22,
-    rdpResolution: "1920x1080",
-    rdpFullscreen: false,
-    rdpMapClipboard: true,
-    rdpLocalDrives: false,
-    rdpSmartAcceleration: true,
     sshAgentForward: false,
     sshCompression: false,
     sshStrictHostKey: false,
@@ -122,31 +129,28 @@ export function createDefaultDraft(): ConnectionConfigDraft {
     serialLocalEcho: false,
     serialRtsOnConnect: true,
     serialDtrOnConnect: true,
-    rdpDomain: "",
-    rdpColorDepth: "32",
-    rdpAudioMode: "redirect",
-    rdpAdminMode: false,
-    vncLabels: [],
-    vncAuthMode: "auto",
-    vncSecurityPolicy: "serverChoice",
-    vncLaunchWindowMode: "normal",
-    vncScalingMode: "fit",
-    vncScalePercent: 125,
-    vncPreserveAspectRatio: true,
-    vncKeyPassthrough: true,
-    vncCursorMode: "remote",
-    vncSessionPreset: "wanBalanced",
-    vncTargetFps: 30,
-    vncBandwidthMode: "auto",
-    vncBandwidthLimitKib: 0,
-    vncPreferredEncoding: "auto",
-    vncColorLevel: "full",
-    vncCompressionLevel: 6,
-    vncQualityLevel: 6,
-    vncViewOnly: false,
-    vncSharedSession: true,
-    vncMapClipboard: true,
-    vncTlsServerName: "",
+    rdp: {
+      securityMode: "autoSecure",
+      legacyRdpSecurityEnabled: false,
+      tlsValidation: "systemOrTrustStore",
+      resolution: "1920x1080",
+      fullscreen: false,
+      dynamicResize: true,
+      mapClipboard: true,
+      localDrives: false,
+      printerRedirect: false,
+      smartAcceleration: true,
+      targetFps: 30,
+      domain: "",
+      backupTargets: "",
+      colorDepth: "32",
+      audioMode: "redirect",
+      adminMode: false,
+      autoReconnect: true,
+      connectTimeoutMs: 8000,
+      healthCheckMs: 5000,
+    },
+    vnc: createDefaultVncConfig(),
   };
 }
 
@@ -177,11 +181,6 @@ export function createDraftFromNode(node: ConnectionNode | null): ConnectionConf
     tunnelEnabled: node.tunnelEnabled,
     tunnelHost: node.tunnelHost,
     tunnelPort: node.tunnelPort,
-    rdpResolution: node.rdpResolution,
-    rdpFullscreen: node.rdpFullscreen,
-    rdpMapClipboard: node.rdpMapClipboard,
-    rdpLocalDrives: node.rdpLocalDrives,
-    rdpSmartAcceleration: node.rdpSmartAcceleration,
     sshAgentForward: node.sshAgentForward,
     sshCompression: node.sshCompression,
     sshStrictHostKey: node.sshStrictHostKey,
@@ -198,32 +197,114 @@ export function createDraftFromNode(node: ConnectionNode | null): ConnectionConf
     serialLocalEcho: node.serialLocalEcho,
     serialRtsOnConnect: node.serialRtsOnConnect,
     serialDtrOnConnect: node.serialDtrOnConnect,
-    rdpDomain: node.rdpDomain,
-    rdpColorDepth: node.rdpColorDepth,
-    rdpAudioMode: node.rdpAudioMode,
-    rdpAdminMode: node.rdpAdminMode,
-    vncLabels: node.vncLabels,
-    vncAuthMode: node.vncAuthMode,
-    vncSecurityPolicy: node.vncSecurityPolicy,
-    vncLaunchWindowMode: node.vncLaunchWindowMode,
-    vncScalingMode: node.vncScalingMode,
-    vncScalePercent: node.vncScalePercent,
-    vncPreserveAspectRatio: node.vncPreserveAspectRatio,
-    vncKeyPassthrough: node.vncKeyPassthrough,
-    vncCursorMode: node.vncCursorMode,
-    vncSessionPreset: node.vncSessionPreset,
-    vncTargetFps: node.vncTargetFps,
-    vncBandwidthMode: node.vncBandwidthMode,
-    vncBandwidthLimitKib: node.vncBandwidthLimitKib,
-    vncPreferredEncoding: node.vncPreferredEncoding,
-    vncColorLevel: node.vncColorLevel,
-    vncCompressionLevel: node.vncCompressionLevel,
-    vncQualityLevel: node.vncQualityLevel,
-    vncViewOnly: node.vncViewOnly,
-    vncSharedSession: node.vncSharedSession,
-    vncMapClipboard: node.vncMapClipboard,
-    vncTlsServerName: node.vncTlsServerName,
+    rdp: {
+      resolution: node.rdpResolution,
+      fullscreen: node.rdpFullscreen,
+      dynamicResize: true,
+      mapClipboard: node.rdpMapClipboard,
+      localDrives: node.rdpLocalDrives,
+      printerRedirect: false,
+      smartAcceleration: node.rdpSmartAcceleration,
+      targetFps: 30,
+      domain: node.rdpDomain,
+      backupTargets: "",
+      colorDepth: node.rdpColorDepth,
+      audioMode: node.rdpAudioMode,
+      adminMode: node.rdpAdminMode,
+      securityMode: "autoSecure",
+      legacyRdpSecurityEnabled: false,
+      tlsValidation: node.sshStrictHostKey
+        ? "systemOrTrustStore"
+        : "insecureNoValidation",
+      autoReconnect: true,
+      connectTimeoutMs: 8000,
+      healthCheckMs: 5000,
+    },
+    vnc: normalizeVncConfig(node.vnc),
   };
+}
+
+export function createDraftFromProfile(profile: ConnectionProfile): ConnectionConfigDraft {
+  const base = createDefaultDraft();
+  const draft: ConnectionConfigDraft = {
+    ...base,
+    name: profile.name,
+    protocol: profile.protocol,
+    host: profile.common.endpoint.host,
+    port: profile.common.endpoint.port,
+    remark: profile.common.remark,
+    sshAuthMode: profile.auth.authMode,
+    username:
+      profile.protocol === "vnc"
+        ? ""
+        : profile.common.endpoint.username,
+    terminalEncoding: profile.terminal.terminalEncoding,
+    terminalType: profile.terminal.terminalType,
+    startupCommand: profile.terminal.startupCommand,
+    proxyType: profile.transport.proxyType,
+    proxyHost: profile.transport.proxyHost,
+    proxyPort: profile.transport.proxyPort,
+    proxyUsername: profile.transport.proxyUsername,
+    sshStrictHostKey: profile.security.strictRemoteIdentity,
+    sshKeepaliveSeconds: profile.transport.keepaliveSeconds,
+    vnc: profile.protocol === "vnc" ? normalizeVncConfig(profile.vnc) : createDefaultVncConfig(),
+    rdp: profile.rdp
+      ? {
+          securityMode: profile.rdp.security.securityMode,
+          legacyRdpSecurityEnabled:
+            profile.rdp.security.legacyRdpSecurityEnabled,
+          tlsValidation: profile.rdp.security.tlsValidation,
+          resolution: profile.rdp.display.resolution,
+          fullscreen: profile.rdp.display.fullscreen,
+          dynamicResize: profile.rdp.display.dynamicResize,
+          mapClipboard: profile.rdp.channels.clipboard,
+          localDrives: profile.rdp.channels.driveRedirect,
+          printerRedirect: profile.rdp.channels.printerRedirect,
+          smartAcceleration: profile.rdp.graphics.smartAcceleration,
+          targetFps: profile.rdp.graphics.targetFps,
+          domain: profile.rdp.endpoint.domain,
+          backupTargets: profile.rdp.endpoint.backupTargets,
+          colorDepth: profile.rdp.display.colorDepth,
+          audioMode:
+            profile.rdp.channels.audioOut === "remotePlayback"
+              ? "local"
+              : profile.rdp.channels.audioOut === "mute"
+                ? "mute"
+                : "redirect",
+          adminMode: profile.rdp.endpoint.adminMode,
+          autoReconnect: profile.rdp.highAvailability.autoReconnect,
+          connectTimeoutMs: profile.rdp.highAvailability.connectTimeoutMs,
+          healthCheckMs: profile.rdp.highAvailability.healthCheckMs,
+        }
+      : base.rdp,
+  };
+
+  switch (profile.extension?.protocol) {
+    case "ssh":
+      draft.sshAgentForward = profile.extension.agentForward;
+      draft.sshCompression = profile.extension.compression;
+      draft.sshX11Forward = profile.extension.x11Forward;
+      break;
+    case "mosh":
+      draft.moshSshPort = profile.extension.sshPort;
+      draft.moshPredictMode = profile.extension.predictMode;
+      draft.moshServerCommand = profile.extension.serverCommand;
+      draft.moshUdpPortRange = profile.extension.udpPortRange;
+      break;
+    case "serial":
+      draft.serialDataBits = profile.extension.dataBits;
+      draft.serialStopBits = profile.extension.stopBits;
+      draft.serialParity = profile.extension.parity;
+      draft.serialFlowControl = profile.extension.flowControl;
+      draft.serialLocalEcho = profile.extension.localEcho;
+      draft.serialRtsOnConnect = profile.extension.rtsOnConnect;
+      draft.serialDtrOnConnect = profile.extension.dtrOnConnect;
+      break;
+    default:
+      break;
+  }
+
+  return draft;
 }
 
 export function clampPort(value: unknown, fallback: number): number {
@@ -237,132 +318,163 @@ export function defaultSectionByProtocol(protocol: ConnectionProtocol): SectionI
   return SECTION_ORDER_BY_PROTOCOL[protocol][0] ?? "ssh";
 }
 
-export function createConnectionEditorLabels(isEnglish: boolean): ConnectionEditorLabels {
+export function createConnectionEditorLabels(t: TranslateFn): ConnectionEditorLabels {
   return {
-    titleCreate: isEnglish ? "Add Connection Config" : "添加连接配置",
-    titleEdit: isEnglish ? "Edit Connection Config" : "编辑连接配置",
-    protocolFirst: isEnglish ? "Protocol" : "协议",
-    protocolHint: isEnglish
-      ? "Fields below map directly to the protocol profile stored by the backend."
-      : "下方字段直接映射为后端保存的协议配置。",
-    protocolListHint: isEnglish
-      ? "Choose a protocol on the left. The right side keeps a fixed height and scrolls independently."
-      : "左侧选择协议，右侧固定高度并独立滚动。",
-    protocolSSH: "SSH",
-    protocolMOSH: "MOSH",
-    protocolTelnet: "Telnet",
-    protocolRlogin: "Rlogin",
-    protocolSerial: isEnglish ? "Serial" : "串口",
-    protocolRDP: isEnglish ? "Windows Remote Desktop" : "Windows 远程桌面",
-    protocolVNC: "VNC",
-    protocolSSHDesc: isEnglish ? "Secure shell" : "安全终端",
-    protocolMOSHDesc: isEnglish ? "Roaming shell" : "漫游终端",
-    protocolTelnetDesc: isEnglish ? "Plain terminal" : "明文终端",
-    protocolRloginDesc: isEnglish ? "Legacy login" : "传统登录",
-    protocolSerialDesc: isEnglish ? "Serial console" : "串口控制台",
-    protocolRDPDesc: isEnglish ? "Remote desktop" : "远程桌面",
-    protocolVNCDesc: isEnglish ? "Viewer profile" : "查看器配置",
-    general: isEnglish ? "General" : "常规",
-    options: isEnglish ? "Options" : "选项",
-    expert: "Expert",
-    viewer: isEnglish ? "Viewer" : "查看器",
-    performance: isEnglish ? "Performance" : "性能",
-    common: isEnglish ? "Common" : "通用",
-    ssh: "SSH",
-    mosh: "MOSH",
-    telnet: "Telnet",
-    rlogin: "Rlogin",
-    serial: isEnglish ? "Serial Console" : "串口控制台",
-    terminal: isEnglish ? "Terminal" : "终端",
-    rdp: isEnglish ? "Windows Desktop" : "Windows 桌面",
-    vnc: "VNC",
-    name: isEnglish ? "Name" : "名称",
-    host: isEnglish ? "Host / Device" : "主机 / 设备",
-    port: isEnglish ? "Port / Baud" : "端口 / 波特率",
-    remark: isEnglish ? "Remark" : "备注",
-    authentication: isEnglish ? "Authentication" : "认证",
-    authMode: isEnglish ? "Auth Method" : "认证方式",
-    authPassword: isEnglish ? "Username & Password" : "用户名 + 密码",
-    authPrivateKey: isEnglish ? "Private Key" : "私钥",
-    authKeyboardInteractive: "Keyboard Interactive",
-    authWindowsPassword: isEnglish ? "Password" : "密码",
-    username: isEnglish ? "Username" : "用户名",
-    password: isEnglish ? "Password" : "密码",
-    privateKey: isEnglish ? "Private Key" : "私钥",
-    terminalEncoding: isEnglish ? "Encoding" : "编码",
-    terminalType: isEnglish ? "Terminal Type" : "终端类型",
-    startupCommand: isEnglish ? "Startup Command" : "启动命令",
-    proxy: isEnglish ? "Proxy Server" : "代理服务器",
-    proxyType: isEnglish ? "Proxy Type" : "代理类型",
-    proxyHost: isEnglish ? "Proxy Host" : "代理主机",
-    proxyPort: isEnglish ? "Proxy Port" : "代理端口",
-    proxyUser: isEnglish ? "Proxy Username" : "代理用户名",
-    proxyPassword: isEnglish ? "Proxy Password" : "代理密码",
-    tunnel: isEnglish ? "Tunnel" : "隧道",
-    tunnelEnabled: isEnglish ? "Enable Tunnel" : "启用隧道",
-    tunnelHost: isEnglish ? "Tunnel Host" : "隧道主机",
-    tunnelPort: isEnglish ? "Tunnel Port" : "隧道端口",
-    resolution: isEnglish ? "Resolution" : "分辨率",
-    display: isEnglish ? "Display" : "显示",
-    fullscreen: isEnglish ? "Fullscreen" : "全屏",
-    mapClipboard: isEnglish ? "Map Clipboard" : "映射剪贴板",
-    localDrives: isEnglish ? "Local Drives" : "本地驱动器",
-    smartAcceleration: isEnglish ? "Smart Acceleration" : "智能加速",
-    sshAgentForward: isEnglish ? "Agent Forward" : "转发 Agent",
-    sshCompression: isEnglish ? "Compression" : "压缩",
-    sshStrictHostKey: isEnglish ? "Strict Host Key" : "严格主机密钥",
-    sshX11Forward: isEnglish ? "X11 Forward" : "X11 转发",
-    sshKeepaliveSeconds: isEnglish ? "Keepalive" : "保活秒数",
-    moshSshPort: isEnglish ? "Bootstrap SSH Port" : "引导 SSH 端口",
-    moshPredictMode: isEnglish ? "Prediction" : "预测模式",
-    moshServerCommand: isEnglish ? "Server Command" : "服务端命令",
-    moshUdpPortRange: isEnglish ? "UDP Port Range" : "UDP 端口范围",
-    serialDataBits: isEnglish ? "Data Bits" : "数据位",
-    serialStopBits: isEnglish ? "Stop Bits" : "停止位",
-    serialParity: isEnglish ? "Parity" : "校验位",
-    serialFlowControl: isEnglish ? "Flow Control" : "流控",
-    serialLocalEcho: isEnglish ? "Local Echo" : "本地回显",
-    serialRtsOnConnect: isEnglish ? "RTS On Connect" : "连接时 RTS",
-    serialDtrOnConnect: isEnglish ? "DTR On Connect" : "连接时 DTR",
-    rdpDomain: isEnglish ? "Domain" : "域",
-    rdpColorDepth: isEnglish ? "Color Depth" : "色深",
-    rdpAudioMode: isEnglish ? "Audio Mode" : "音频模式",
-    rdpAdminMode: isEnglish ? "Admin Session" : "管理员会话",
-    vncViewOnly: isEnglish ? "View Only" : "仅查看",
-    vncSharedSession: isEnglish ? "Shared Session" : "共享会话",
-    vncPreferredEncoding: isEnglish ? "Preferred Encoding" : "首选编码",
-    vncColorLevel: isEnglish ? "Color Level" : "颜色级别",
-    vncCompressionLevel: isEnglish ? "Compression" : "压缩级别",
-    vncQualityLevel: isEnglish ? "Quality" : "质量级别",
-    vncCursorMode: isEnglish ? "Cursor Mode" : "光标模式",
-    vncTlsServerName: isEnglish ? "TLS Server Name" : "TLS 服务器名",
-    cancel: isEnglish ? "Cancel" : "取消",
-    save: isEnglish ? "Save" : "保存",
-    required: isEnglish ? "Please fill in required fields." : "请填写必填项。",
-    sectionHintSSH: isEnglish
-      ? "Configure SSH host, auth and terminal encoding."
-      : "配置 SSH 主机、认证与终端编码。",
-    sectionHintMOSH: isEnglish
-      ? "Configure Mosh SSH bootstrap auth and prediction behavior."
-      : "配置 Mosh 的 SSH 引导认证和预测模式。",
-    sectionHintTelnet: isEnglish
-      ? "Configure Telnet endpoint, credentials and encoding."
-      : "配置 Telnet 地址、账号和编码。",
-    sectionHintRlogin: isEnglish
-      ? "Configure Rlogin endpoint, credentials and encoding."
-      : "配置 Rlogin 地址、账号和编码。",
-    sectionHintSerial: isEnglish
-      ? "Configure serial device path, baud rate and line discipline."
-      : "配置串口设备路径、波特率和线路参数。",
-    sectionHintTerminal: isEnglish
-      ? "Configure terminal encoding used by the shell session."
-      : "配置 shell 会话的终端编码。",
-    sectionHintRDP: isEnglish
-      ? "Configure RDP account, resolution and desktop capabilities."
-      : "配置 RDP 账号、分辨率和桌面能力。",
-    sectionHintVNC: isEnglish
-      ? "Configure VNC authentication and viewer preferences."
-      : "配置 VNC 认证和查看器偏好。",
+    basic: t("connectionEditor.basic"),
+    titleCreate: t("connectionEditor.titleCreate"),
+    titleEdit: t("connectionEditor.titleEdit"),
+    reset: t("connectionEditor.reset"),
+    protocolFirst: t("connectionEditor.protocolFirst"),
+    protocolHint: t("connectionEditor.protocolHint"),
+    protocolListHint: t("connectionEditor.protocolListHint"),
+    protocolSSH: t("connectionEditor.protocolSSH"),
+    protocolMOSH: t("connectionEditor.protocolMOSH"),
+    protocolTelnet: t("connectionEditor.protocolTelnet"),
+    protocolRlogin: t("connectionEditor.protocolRlogin"),
+    protocolSerial: t("connectionEditor.protocolSerial"),
+    protocolRDP: t("connectionEditor.protocolRDP"),
+    protocolVNC: t("connectionEditor.protocolVNC"),
+    protocolSSHDesc: t("connectionEditor.protocolSSHDesc"),
+    protocolMOSHDesc: t("connectionEditor.protocolMOSHDesc"),
+    protocolTelnetDesc: t("connectionEditor.protocolTelnetDesc"),
+    protocolRloginDesc: t("connectionEditor.protocolRloginDesc"),
+    protocolSerialDesc: t("connectionEditor.protocolSerialDesc"),
+    protocolRDPDesc: t("connectionEditor.protocolRDPDesc"),
+    protocolVNCDesc: t("connectionEditor.protocolVNCDesc"),
+    general: t("connectionEditor.general"),
+    options: t("connectionEditor.options"),
+    expert: t("connectionEditor.expert"),
+    viewer: t("connectionEditor.viewer"),
+    performance: t("connectionEditor.performance"),
+    common: t("connectionEditor.common"),
+    ssh: t("connectionEditor.ssh"),
+    sshGeneral: t("connectionEditor.sshGeneral"),
+    sshAuth: t("connectionEditor.sshAuth"),
+    sshNetwork: t("connectionEditor.sshNetwork"),
+    mosh: t("connectionEditor.mosh"),
+    telnet: t("connectionEditor.telnet"),
+    rlogin: t("connectionEditor.rlogin"),
+    serial: t("connectionEditor.serial"),
+    terminal: t("connectionEditor.terminal"),
+    proxy: t("connectionEditor.proxy"),
+    rdp: t("connectionEditor.rdp"),
+    vnc: t("connectionEditor.vnc"),
+    name: t("connectionEditor.name"),
+    host: t("connectionEditor.host"),
+    port: t("connectionEditor.port"),
+    remark: t("connectionEditor.remark"),
+    authentication: t("connectionEditor.authentication"),
+    authMode: t("connectionEditor.authMode"),
+    authPassword: t("connectionEditor.authPassword"),
+    authPrivateKey: t("connectionEditor.authPrivateKey"),
+    authKeyboardInteractive: t("connectionEditor.authKeyboardInteractive"),
+    authWindowsPassword: t("connectionEditor.authWindowsPassword"),
+    authPasswordHint: t("connectionEditor.authPasswordHint"),
+    authPrivateKeyHint: t("connectionEditor.authPrivateKeyHint"),
+    authKeyboardInteractiveHint: t("connectionEditor.authKeyboardInteractiveHint"),
+    username: t("connectionEditor.username"),
+    password: t("connectionEditor.password"),
+    keyPassphrase: t("connectionEditor.keyPassphrase"),
+    keyPassphrasePlaceholder: t("connectionEditor.keyPassphrasePlaceholder"),
+    privateKey: t("connectionEditor.privateKey"),
+    privateKeyPlaceholder: t("connectionEditor.privateKeyPlaceholder"),
+    profileNotePlaceholder: t("connectionEditor.profileNotePlaceholder"),
+    terminalEncoding: t("connectionEditor.terminalEncoding"),
+    terminalType: t("connectionEditor.terminalType"),
+    startupCommand: t("connectionEditor.startupCommand"),
+    startupCommandPlaceholder: t("connectionEditor.startupCommandPlaceholder"),
+    proxyType: t("connectionEditor.proxyType"),
+    proxyTypeNone: t("connectionEditor.proxyTypeNone"),
+    proxyHost: t("connectionEditor.proxyHost"),
+    proxyHostPlaceholder: t("connectionEditor.proxyHostPlaceholder"),
+    proxyPort: t("connectionEditor.proxyPort"),
+    proxyUser: t("connectionEditor.proxyUser"),
+    proxyUserPlaceholder: t("connectionEditor.proxyUserPlaceholder"),
+    proxyPassword: t("connectionEditor.proxyPassword"),
+    proxyPasswordPlaceholder: t("connectionEditor.proxyPasswordPlaceholder"),
+    tunnel: t("connectionEditor.tunnel"),
+    tunnelEnabled: t("connectionEditor.tunnelEnabled"),
+    tunnelHost: t("connectionEditor.tunnelHost"),
+    tunnelPort: t("connectionEditor.tunnelPort"),
+    resolution: t("connectionEditor.resolution"),
+    display: t("connectionEditor.display"),
+    fullscreen: t("connectionEditor.fullscreen"),
+    mapClipboard: t("connectionEditor.mapClipboard"),
+    localDrives: t("connectionEditor.localDrives"),
+    smartAcceleration: t("connectionEditor.smartAcceleration"),
+    sshAgentForward: t("connectionEditor.sshAgentForward"),
+    sshCompression: t("connectionEditor.sshCompression"),
+    sshStrictHostKey: t("connectionEditor.sshStrictHostKey"),
+    sshX11Forward: t("connectionEditor.sshX11Forward"),
+    sshKeepaliveSeconds: t("connectionEditor.sshKeepaliveSeconds"),
+    moshSshPort: t("connectionEditor.moshSshPort"),
+    moshPredictMode: t("connectionEditor.moshPredictMode"),
+    moshServerCommand: t("connectionEditor.moshServerCommand"),
+    moshUdpPortRange: t("connectionEditor.moshUdpPortRange"),
+    serialDataBits: t("connectionEditor.serialDataBits"),
+    serialStopBits: t("connectionEditor.serialStopBits"),
+    serialParity: t("connectionEditor.serialParity"),
+    serialFlowControl: t("connectionEditor.serialFlowControl"),
+    serialLocalEcho: t("connectionEditor.serialLocalEcho"),
+    serialRtsOnConnect: t("connectionEditor.serialRtsOnConnect"),
+    serialDtrOnConnect: t("connectionEditor.serialDtrOnConnect"),
+    rdpDomain: t("connectionEditor.rdpDomain"),
+    rdpColorDepth: t("connectionEditor.rdpColorDepth"),
+    rdpAudioMode: t("connectionEditor.rdpAudioMode"),
+    rdpAdminMode: t("connectionEditor.rdpAdminMode"),
+    rdpBackupTargets: t("connectionEditor.rdpBackupTargets"),
+    rdpConnectTimeoutMs: t("connectionEditor.rdpConnectTimeoutMs"),
+    rdpDynamicResize: t("connectionEditor.rdpDynamicResize"),
+    rdpHealthCheckMs: t("connectionEditor.rdpHealthCheckMs"),
+    rdpLegacySecurity: t("connectionEditor.rdpLegacySecurity"),
+    rdpPrinterRedirect: t("connectionEditor.rdpPrinterRedirect"),
+    rdpTargetFps: t("connectionEditor.rdpTargetFps"),
+    rdpTlsValidation: t("connectionEditor.rdpTlsValidation"),
+    cancel: t("connectionEditor.cancel"),
+    save: t("connectionEditor.save"),
+    required: t("connectionEditor.required"),
+    sectionHintSSH: t("connectionEditor.sectionHintSSH"),
+    sectionHintSSHGeneral: t("connectionEditor.sectionHintSSHGeneral"),
+    sectionHintSSHAuth: t("connectionEditor.sectionHintSSHAuth"),
+    sectionHintSSHNetwork: t("connectionEditor.sectionHintSSHNetwork"),
+    sectionHintMOSH: t("connectionEditor.sectionHintMOSH"),
+    sectionHintTelnet: t("connectionEditor.sectionHintTelnet"),
+    sectionHintRlogin: t("connectionEditor.sectionHintRlogin"),
+    sectionHintSerial: t("connectionEditor.sectionHintSerial"),
+    sectionHintTerminal: t("connectionEditor.sectionHintTerminal"),
+    sectionHintRDP: t("connectionEditor.sectionHintRDP"),
+    sectionHintVNC: t("connectionEditor.sectionHintVNC"),
+    authInteractivePasswordPlaceholder: t("connectionEditor.authInteractivePasswordPlaceholder"),
+    authDeferredPasswordPlaceholder: t("connectionEditor.authDeferredPasswordPlaceholder"),
+    legacyPasswordDeferredPlaceholder: t("connectionEditor.legacyPasswordDeferredPlaceholder"),
+    legacyStartupCommandPlaceholder: t("connectionEditor.legacyStartupCommandPlaceholder"),
+    legacyRemarkPlaceholder: t("connectionEditor.legacyRemarkPlaceholder"),
+    serialHostPlaceholder: t("connectionEditor.serialHostPlaceholder"),
+    serialRemarkPlaceholder: t("connectionEditor.serialRemarkPlaceholder"),
+    serialParityNone: t("connectionEditor.serialParityNone"),
+    serialParityOdd: t("connectionEditor.serialParityOdd"),
+    serialParityEven: t("connectionEditor.serialParityEven"),
+    serialParityMark: t("connectionEditor.serialParityMark"),
+    serialParitySpace: t("connectionEditor.serialParitySpace"),
+    serialFlowControlNone: t("connectionEditor.serialFlowControlNone"),
+    moshClientDetected: t("connectionEditor.moshClientDetected"),
+    moshClientMissing: t("connectionEditor.moshClientMissing"),
+    moshClientDetectedPath: t("connectionEditor.moshClientDetectedPath"),
+    moshClientResolved: t("connectionEditor.moshClientResolved"),
+    moshClientInstallHint: t("connectionEditor.moshClientInstallHint"),
+    moshPasswordPlaceholder: t("connectionEditor.moshPasswordPlaceholder"),
+    moshPrivateKeyPlaceholder: t("connectionEditor.moshPrivateKeyPlaceholder"),
+    moshPredictAdaptive: t("connectionEditor.moshPredictAdaptive"),
+    moshPredictAlways: t("connectionEditor.moshPredictAlways"),
+    moshPredictNever: t("connectionEditor.moshPredictNever"),
+    moshServerCommandPlaceholder: t("connectionEditor.moshServerCommandPlaceholder"),
+    moshUdpPortRangePlaceholder: t("connectionEditor.moshUdpPortRangePlaceholder"),
+    vncParameterSearch: t("connectionEditor.vncParameterSearch"),
+    vncParameterSearchPlaceholder: t("connectionEditor.vncParameterSearchPlaceholder"),
+    vncResetSection: t("connectionEditor.vncResetSection"),
+    vncNoMatchingParams: t("connectionEditor.vncNoMatchingParams"),
+    vncModified: t("connectionEditor.vncModified"),
+    vncDefaultState: t("connectionEditor.vncDefaultState"),
   };
 }
 
@@ -430,6 +542,9 @@ export function resolveSectionHint(
 ): string {
   const map: Record<SectionId, string> = {
     ssh: labels.sectionHintSSH,
+    sshGeneral: labels.sectionHintSSHGeneral,
+    sshAuth: labels.sectionHintSSHAuth,
+    sshNetwork: labels.sectionHintSSHNetwork,
     mosh: labels.sectionHintMOSH,
     telnet: labels.sectionHintTelnet,
     rlogin: labels.sectionHintRlogin,
@@ -518,15 +633,6 @@ export function normalizeSubmitDraft(
     tunnelEnabled: false,
     tunnelHost: "",
     tunnelPort: 22,
-    rdpResolution:
-      draft.protocol === "rdp"
-        ? draft.rdpResolution.trim() || "1920x1080"
-        : "1920x1080",
-    rdpFullscreen: draft.protocol === "rdp" ? draft.rdpFullscreen : false,
-    rdpMapClipboard: draft.protocol === "rdp" ? draft.rdpMapClipboard : true,
-    rdpLocalDrives: draft.protocol === "rdp" ? draft.rdpLocalDrives : false,
-    rdpSmartAcceleration:
-      draft.protocol === "rdp" ? draft.rdpSmartAcceleration : true,
     sshAgentForward:
       draft.protocol === "ssh" || draft.protocol === "mosh"
         ? draft.sshAgentForward
@@ -562,52 +668,53 @@ export function normalizeSubmitDraft(
       draft.protocol === "serial" ? draft.serialRtsOnConnect : true,
     serialDtrOnConnect:
       draft.protocol === "serial" ? draft.serialDtrOnConnect : true,
-    rdpDomain: draft.protocol === "rdp" ? draft.rdpDomain.trim() : "",
-    rdpColorDepth: draft.protocol === "rdp" ? draft.rdpColorDepth : "32",
-    rdpAudioMode: draft.protocol === "rdp" ? draft.rdpAudioMode : "redirect",
-    rdpAdminMode: draft.protocol === "rdp" ? draft.rdpAdminMode : false,
-    vncLabels: draft.protocol === "vnc" ? draft.vncLabels : [],
-    vncAuthMode: draft.protocol === "vnc" ? draft.vncAuthMode : "auto",
-    vncSecurityPolicy:
-      draft.protocol === "vnc" ? draft.vncSecurityPolicy : "serverChoice",
-    vncLaunchWindowMode:
-      draft.protocol === "vnc" ? draft.vncLaunchWindowMode : "normal",
-    vncScalingMode: draft.protocol === "vnc" ? draft.vncScalingMode : "fit",
-    vncScalePercent:
+    rdp:
+      draft.protocol === "rdp"
+        ? {
+            resolution: draft.rdp.resolution.trim() || "1920x1080",
+            fullscreen: draft.rdp.fullscreen,
+            dynamicResize: draft.rdp.dynamicResize,
+            mapClipboard: draft.rdp.mapClipboard,
+            localDrives: draft.rdp.localDrives,
+            printerRedirect: draft.rdp.printerRedirect,
+            smartAcceleration: draft.rdp.smartAcceleration,
+            targetFps: Math.max(1, Math.min(144, Math.round(Number(draft.rdp.targetFps) || 30))),
+            domain: draft.rdp.domain.trim(),
+            backupTargets: draft.rdp.backupTargets.trim(),
+            colorDepth: draft.rdp.colorDepth,
+            audioMode: draft.rdp.audioMode,
+            adminMode: draft.rdp.adminMode,
+            securityMode: "autoSecure",
+            legacyRdpSecurityEnabled: draft.rdp.legacyRdpSecurityEnabled,
+            tlsValidation: draft.rdp.tlsValidation,
+            autoReconnect: draft.rdp.autoReconnect,
+            connectTimeoutMs: Math.max(1000, Math.min(60000, Math.round(Number(draft.rdp.connectTimeoutMs) || 8000))),
+            healthCheckMs: Math.max(1000, Math.min(60000, Math.round(Number(draft.rdp.healthCheckMs) || 5000))),
+          }
+        : {
+            securityMode: "autoSecure",
+            legacyRdpSecurityEnabled: false,
+            tlsValidation: "systemOrTrustStore",
+            resolution: "1920x1080",
+            fullscreen: false,
+            dynamicResize: true,
+            mapClipboard: true,
+            localDrives: false,
+            printerRedirect: false,
+            smartAcceleration: true,
+            targetFps: 30,
+            domain: "",
+            backupTargets: "",
+            colorDepth: "32",
+            audioMode: "redirect",
+            adminMode: false,
+            autoReconnect: true,
+            connectTimeoutMs: 8000,
+            healthCheckMs: 5000,
+          },
+    vnc:
       draft.protocol === "vnc"
-        ? Math.max(25, Math.min(300, Math.round(Number(draft.vncScalePercent) || 125)))
-        : 125,
-    vncPreserveAspectRatio:
-      draft.protocol === "vnc" ? draft.vncPreserveAspectRatio : true,
-    vncKeyPassthrough: draft.protocol === "vnc" ? draft.vncKeyPassthrough : true,
-    vncCursorMode: draft.protocol === "vnc" ? draft.vncCursorMode : "remote",
-    vncSessionPreset:
-      draft.protocol === "vnc" ? draft.vncSessionPreset : "wanBalanced",
-    vncTargetFps:
-      draft.protocol === "vnc"
-        ? Math.max(1, Math.min(60, Math.round(Number(draft.vncTargetFps) || 30)))
-        : 30,
-    vncBandwidthMode:
-      draft.protocol === "vnc" ? draft.vncBandwidthMode : "auto",
-    vncBandwidthLimitKib:
-      draft.protocol === "vnc"
-        ? Math.max(0, Math.round(Number(draft.vncBandwidthLimitKib) || 0))
-        : 0,
-    vncPreferredEncoding:
-      draft.protocol === "vnc" ? draft.vncPreferredEncoding : "auto",
-    vncColorLevel: draft.protocol === "vnc" ? draft.vncColorLevel : "full",
-    vncCompressionLevel:
-      draft.protocol === "vnc"
-        ? Math.max(0, Math.min(9, Math.round(Number(draft.vncCompressionLevel) || 6)))
-        : 6,
-    vncQualityLevel:
-      draft.protocol === "vnc"
-        ? Math.max(0, Math.min(9, Math.round(Number(draft.vncQualityLevel) || 6)))
-        : 6,
-    vncViewOnly: draft.protocol === "vnc" ? draft.vncViewOnly : false,
-    vncSharedSession: draft.protocol === "vnc" ? draft.vncSharedSession : true,
-    vncMapClipboard: draft.protocol === "vnc" ? draft.vncMapClipboard : true,
-    vncTlsServerName:
-      draft.protocol === "vnc" ? draft.vncTlsServerName.trim() : "",
+        ? normalizeVncConfig(draft.vnc)
+        : createDefaultVncConfig(),
   };
 }

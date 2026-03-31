@@ -184,6 +184,7 @@ export function useWorkspaceTerminals({
             ? {
                 ...terminal,
                 cwdPath: cwd,
+                cwdSyncVersion: Date.now(),
                 homePath: terminal.homePath ?? cwd,
               }
             : terminal,
@@ -201,7 +202,14 @@ export function useWorkspaceTerminals({
       options: { duplicate?: boolean } = {},
     ) => {
       let errorContext: {
-        protocol?: "ssh" | "mosh" | "telnet" | "rlogin" | "serial" | "rdp" | "vnc";
+        protocol?:
+          | "ssh"
+          | "mosh"
+          | "telnet"
+          | "rlogin"
+          | "serial"
+          | "rdp"
+          | "vnc";
         host?: string;
         port?: number;
       } | null = null;

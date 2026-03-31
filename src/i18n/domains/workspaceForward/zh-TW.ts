@@ -1,7 +1,7 @@
 export const zhTWWorkspaceForwardMessages = {
   "workspaceForward": {
-    "title": "連接埠轉發",
-    "empty": "暫無活動中的轉發。",
+    "title": "端口轉發",
+    "empty": "暫無活動轉發。",
     "create": "建立轉發",
     "refresh": "重新整理",
     "sessionHint": "請先開啟 SSH 會話。",
@@ -16,7 +16,23 @@ export const zhTWWorkspaceForwardMessages = {
     "directionLocal": "本地轉發",
     "directionRemote": "遠端轉發",
     "invalidPort": "連接埠必須是有效數字。",
-    "started": "連接埠轉發已啟動。",
-    "stopped": "連接埠轉發已停止。"
+    "started": "端口轉發已啟動。",
+    "stopped": "端口轉發已停止。",
+    "allDirections": "全部",
+    "searchPlaceholder": "搜尋轉發規則",
+    "noMatchingForwards": "沒有符合的轉發規則。",
+    "newForward": "新增轉發",
+    "edit": "編輯",
+    "save": "儲存",
+    "cancel": "取消",
+    "delete": "刪除",
+    "createTitle": "建立轉發",
+    "editTitle": "編輯轉發",
+    "selectToEdit": "請選擇一條轉發規則，或新增一條。",
+    "listTitle": "轉發列表",
+    "deleteConfirm": "確認刪除轉發 {target} 嗎？",
+    "updated": "端口轉發已更新。",
+    "updateFailed": "更新端口轉發失敗。",
+    "rollbackFailed": "替換轉發失敗，且回滾未成功。"
   }
 } as const;

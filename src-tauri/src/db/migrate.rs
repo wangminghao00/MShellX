@@ -141,3 +141,60 @@ fn migrate_vnc_custom_ca_schema(connection: &Connection) -> Result<()> {
         })?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use rusqlite::Connection;
+
+    use super::initialize_connection;
+
+    #[test]
+    fn fresh_database_is_initialized_with_core_tables() {
+        let connection = Connection::open_in_memory().expect("open in-memory sqlite");
+
+        initialize_connection(&connection).expect("initialize fresh schema");
+
+        let connection_nodes_tables = connection
+            .query_row(
+                "SELECT COUNT(*)
+                 FROM sqlite_master
+                 WHERE type = 'table' AND name = 'connection_nodes'",
+                [],
+                |row| row.get::<_, i64>(0),
+            )
+            .expect("read connection_nodes presence");
+        assert_eq!(connection_nodes_tables, 1);
+    }
+
+    #[test]
+    fn existing_database_is_reinitialized() {
+        let connection = Connection::open_in_memory().expect("open in-memory sqlite");
+        connection
+            .execute_batch(
+                "CREATE TABLE connection_nodes (
+                    id TEXT PRIMARY KEY,
+                    kind TEXT NOT NULL
+                );",
+            )
+            .expect("seed legacy schema");
+
+        initialize_connection(&connection).expect("reinitialize legacy schema");
+
+        connection
+            .execute(
+                "INSERT INTO connection_nodes (
+                    id, kind, parent_id, name, sort_order, created_at, updated_at
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                (
+                    "node-1",
+                    "folder",
+                    Option::<String>::None,
+                    "Folder",
+                    0_i64,
+                    1_710_000_000_000_i64,
+                    1_710_000_000_000_i64,
+                ),
+            )
+            .expect("connection_nodes schema should be recreated");
+    }
+}

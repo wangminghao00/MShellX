@@ -4,9 +4,8 @@ use dashmap::DashMap;
 
 use crate::infrastructure::desktop_realtime::DesktopRealtimeSessionHub;
 use crate::protocols::shared::desktop::{
-    DesktopConnectionState, DesktopEventData, DesktopEventPublisher, DesktopProtocol,
-    DesktopSecurityMetadata, DesktopSessionHandle, DesktopSupervisor, DesktopSupervisorLease,
-    DesktopViewerControlEventV2,
+    DesktopConnectionState, DesktopFailureKind, DesktopRecoveryAction, DesktopSecurityMetadata,
+    DesktopSessionHandle, DesktopSupervisor, DesktopSupervisorLease, DesktopViewerControlEventV2,
 };
 use crate::services::vnc::VncTrustObservation;
 
@@ -59,7 +58,6 @@ pub(crate) fn stalled_session_message(stall_timeout: std::time::Duration) -> Str
 }
 
 pub(super) async fn handle_runtime_error(
-    publisher: &DesktopEventPublisher,
     viewers: &DesktopRealtimeSessionHub,
     supervisor: &DesktopSupervisor,
     lease: &DesktopSupervisorLease,
@@ -73,7 +71,14 @@ pub(super) async fn handle_runtime_error(
         return;
     }
     let _ = supervisor.mark_error(lease, Some(message.clone()));
-    session.mark_runtime_error(Some(message.clone())).await;
+    let (failure_kind, action_required) = classify_runtime_failure(&message);
+    session
+        .mark_runtime_failure(
+            Some(failure_kind),
+            Some(action_required),
+            Some(message.clone()),
+        )
+        .await;
     session
         .update_state(DesktopConnectionState::Error, Some(message.clone()))
         .await;
@@ -86,16 +91,24 @@ pub(super) async fn handle_runtime_error(
             ),
         );
     }
-    publisher.emit(
-        session_id,
-        DesktopProtocol::Vnc,
-        "error",
-        Some(DesktopConnectionState::Error),
-        DesktopEventData {
-            message: Some(message),
-            ..DesktopEventData::default()
-        },
-    );
+}
+
+fn classify_runtime_failure(message: &str) -> (DesktopFailureKind, DesktopRecoveryAction) {
+    let lower = message.to_ascii_lowercase();
+    if [
+        "unsupported vnc",
+        "illegal vnc",
+        "invalid vnc",
+        "decode vnc",
+        "unsupported desktop window protocol",
+    ]
+    .iter()
+    .any(|pattern| lower.contains(pattern))
+    {
+        return (DesktopFailureKind::Protocol, DesktopRecoveryAction::None);
+    }
+
+    (DesktopFailureKind::Transport, DesktopRecoveryAction::ManualRetry)
 }
 
 pub(super) fn is_active_runtime(
@@ -113,11 +126,11 @@ pub(super) fn is_active_runtime(
 mod tests {
     use super::security_from_observation;
     use crate::protocols::shared::desktop::{
-        DesktopBandwidthMode, DesktopConnectionRequest, DesktopPerformanceProfile,
-        VncAuthMode, VncColorLevel, VncCursorMode, VncEncryptionPolicy, VncPreferredEncoding,
+        DesktopBandwidthMode, DesktopConnectionRequest, DesktopPerformanceProfile, VncAuthMode,
+        VncColorLevel, VncCursorMode, VncEncryptionPolicy, VncPreferredEncoding,
     };
-    use crate::services::vnc::{VncSessionRequest, VncTrustObservation};
     use crate::services::vnc::config::VncRuntimePolicy;
+    use crate::services::vnc::{VncSessionRequest, VncTrustObservation};
 
     fn sample_request() -> VncSessionRequest {
         VncSessionRequest {
@@ -127,16 +140,25 @@ mod tests {
                 username: Some("demo".to_string()),
                 password: Some("secret".to_string()),
                 proxy: None,
+                strict_remote_identity: false,
+                tls_server_name: None,
+                tls_validation: "systemOrTrustStore".to_string(),
                 width: 1280,
                 height: 720,
                 fullscreen: false,
                 target_fps: 30,
+                dynamic_resize: false,
                 bandwidth_mode: DesktopBandwidthMode::Auto,
                 bandwidth_limit_kib: 0,
                 profile: DesktopPerformanceProfile::WanBalanced,
                 clipboard: true,
                 local_drive_mapping: false,
+                printer_redirect: false,
                 smart_acceleration: false,
+                auto_reconnect: true,
+                connect_timeout_ms: 8000,
+                health_check_ms: 5000,
+                backup_targets: vec![],
                 transport_priority: vec!["tcp".to_string()],
                 quic_enabled: false,
                 nat_mode: "off".to_string(),
@@ -145,8 +167,16 @@ mod tests {
                 relay_endpoint: None,
                 relay_token: None,
             },
+            auth_certificate_path: None,
             view_only: false,
             shared_session: true,
+            accept_bell: true,
+            allow_client_clipboard: true,
+            allow_server_clipboard: true,
+            send_initial_clipboard: false,
+            server_clipboard_grace_time_ms: 1000,
+            auto_reconnect: true,
+            dynamic_resolution: false,
             preferred_encoding: VncPreferredEncoding::Auto,
             color_level: VncColorLevel::Full,
             compression_level: 6,
@@ -157,6 +187,8 @@ mod tests {
             tls_server_name: None,
             proxy: None,
             policy: VncRuntimePolicy::default(),
+            effective_params: std::collections::BTreeMap::new(),
+            resolved_params: std::collections::BTreeMap::new(),
         }
     }
 

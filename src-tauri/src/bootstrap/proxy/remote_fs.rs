@@ -5,7 +5,7 @@ use serde_json::json;
 use crate::api::response::{ApiLocale, ApiResponse};
 use crate::daemon::DaemonClient;
 use crate::errors::Result;
-use crate::protocols::shared::sftp::{SftpFileInfo, TransferTaskStatus};
+use crate::protocols::shared::sftp::{SftpFileInfo, SftpTextFile, TransferTaskStatus};
 
 use super::common::invoke;
 
@@ -61,6 +61,20 @@ impl RemoteFileSystemProxyService {
         )
     }
 
+    pub async fn create_file(
+        &self,
+        locale: ApiLocale,
+        session_id: &str,
+        path: &str,
+    ) -> Result<ApiResponse<()>> {
+        invoke(
+            &self.client,
+            locale,
+            "remote_fs_create_file",
+            json!({ "sessionId": session_id, "path": path }),
+        )
+    }
+
     pub async fn delete(
         &self,
         locale: ApiLocale,
@@ -88,6 +102,35 @@ impl RemoteFileSystemProxyService {
             locale,
             "remote_fs_rename",
             json!({ "sessionId": session_id, "oldPath": old_path, "newPath": new_path }),
+        )
+    }
+
+    pub async fn read_file(
+        &self,
+        locale: ApiLocale,
+        session_id: &str,
+        path: &str,
+    ) -> Result<ApiResponse<SftpTextFile>> {
+        invoke(
+            &self.client,
+            locale,
+            "remote_fs_read_file",
+            json!({ "sessionId": session_id, "path": path }),
+        )
+    }
+
+    pub async fn write_file(
+        &self,
+        locale: ApiLocale,
+        session_id: &str,
+        path: &str,
+        content: &str,
+    ) -> Result<ApiResponse<()>> {
+        invoke(
+            &self.client,
+            locale,
+            "remote_fs_write_file",
+            json!({ "sessionId": session_id, "path": path, "content": content }),
         )
     }
 

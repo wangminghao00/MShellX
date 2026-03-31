@@ -26,7 +26,6 @@ export function MoshEditorSection({
   draft,
   setDraft,
   labels,
-  isEnglish,
 }: MoshEditorSectionProps) {
   const hostEnvironment = useHostEnvironmentStore((state) => state.environment);
   const moshClientAvailable = hostEnvironment.hostTools.moshClientAvailable;
@@ -44,21 +43,15 @@ export function MoshEditorSection({
       >
         <div className="font-medium">
           {moshClientAvailable
-            ? (isEnglish ? "Local MOSH client detected." : "已检测到本机 MOSH 客户端。")
-            : (isEnglish ? "Local MOSH client not detected yet." : "尚未检测到本机 MOSH 客户端。")}
+            ? labels.moshClientDetected
+            : labels.moshClientMissing}
         </div>
         <div className="mt-1 text-[color:var(--theme-text-secondary)]">
           {moshClientAvailable
             ? (moshClientPath
-                ? (isEnglish
-                    ? `Detected path: ${moshClientPath}`
-                    : `检测路径：${moshClientPath}`)
-                : (isEnglish
-                    ? "The app can resolve a MOSH executable on this host."
-                    : "应用可在当前主机上解析到 MOSH 可执行文件。"))
-            : (isEnglish
-                ? "Install mosh-client or set MSHELLX_MOSH_CLIENT_PATH before using MOSH sessions."
-                : "使用 MOSH 会话前，请先安装 mosh-client，或设置 MSHELLX_MOSH_CLIENT_PATH。")}
+                ? labels.moshClientDetectedPath.replace("{path}", moshClientPath)
+                : labels.moshClientResolved)
+            : labels.moshClientInstallHint}
         </div>
       </div>
 
@@ -158,11 +151,7 @@ export function MoshEditorSection({
             onChange={(e) =>
               setDraft((prev) => ({ ...prev, password: e.target.value }))
             }
-            placeholder={
-              isEnglish
-                ? "Leave empty when private key auth is used"
-                : "使用私钥认证时可留空"
-            }
+            placeholder={labels.moshPasswordPlaceholder}
           />
         </label>
       </div>
@@ -217,18 +206,14 @@ export function MoshEditorSection({
                     setDraft((prev) => ({ ...prev, privateKey: e.target.value }))
                   }
                   className="min-h-24 w-full rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-secondary)] px-3 py-2 text-sm text-[var(--theme-text-primary)] outline-none transition-all focus:border-[var(--theme-accent-primary)]"
-                  placeholder={
-                    isEnglish
-                      ? "Paste private key used to bootstrap Mosh over SSH"
-                      : "粘贴用于 SSH 引导 Mosh 的私钥"
-                  }
+                  placeholder={labels.moshPrivateKeyPlaceholder}
                 />
               </label>
               <label className="space-y-1.5">
                 <span
                   className={connectionEditorTypography.label}
                 >
-                  {isEnglish ? "Key Passphrase" : "私钥口令"}
+                  {labels.keyPassphrase}
                 </span>
                 <Input
                   type="password"
@@ -236,7 +221,7 @@ export function MoshEditorSection({
                   onChange={(e) =>
                     setDraft((prev) => ({ ...prev, privateKeyPassphrase: e.target.value }))
                   }
-                  placeholder={isEnglish ? "Optional encrypted key passphrase" : "加密私钥口令（可选）"}
+                  placeholder={labels.keyPassphrasePlaceholder}
                 />
               </label>
             </>
@@ -262,13 +247,13 @@ export function MoshEditorSection({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="adaptive">
-                  {isEnglish ? "Adaptive" : "自适应"}
+                  {labels.moshPredictAdaptive}
                 </SelectItem>
                 <SelectItem value="always">
-                  {isEnglish ? "Always" : "始终开启"}
+                  {labels.moshPredictAlways}
                 </SelectItem>
                 <SelectItem value="never">
-                  {isEnglish ? "Never" : "禁用"}
+                  {labels.moshPredictNever}
                 </SelectItem>
               </SelectContent>
             </Select>
@@ -288,11 +273,7 @@ export function MoshEditorSection({
                   moshServerCommand: e.target.value,
                 }))
               }
-              placeholder={
-                isEnglish
-                  ? "Custom mosh-server command"
-                  : "自定义 mosh-server 启动命令"
-              }
+              placeholder={labels.moshServerCommandPlaceholder}
             />
           </label>
 
@@ -345,11 +326,7 @@ export function MoshEditorSection({
                   moshUdpPortRange: e.target.value,
                 }))
               }
-              placeholder={
-                isEnglish
-                  ? "UDP port range: 60000:61000"
-                  : "UDP 端口范围：60000:61000"
-              }
+              placeholder={labels.moshUdpPortRangePlaceholder}
             />
           </label>
         </div>

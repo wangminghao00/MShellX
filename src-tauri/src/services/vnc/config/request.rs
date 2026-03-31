@@ -1,22 +1,35 @@
+use std::collections::BTreeMap;
+
+use serde_json::Value;
+
 use crate::protocols::shared::desktop::{
-    DesktopBandwidthMode, DesktopCapabilities, DesktopConnectionRequest,
-    DesktopProxyOptions, VncAuthMode, VncColorLevel, VncConnectOptions, VncCursorMode,
+    DesktopBandwidthMode, DesktopCapabilities, DesktopConnectionRequest, DesktopProxyOptions,
+    DesktopRemoteResizeMode, VncAuthMode, VncColorLevel, VncConnectOptions, VncCursorMode,
     VncEncryptionPolicy, VncPreferredEncoding,
 };
 
 use super::policy::VncRuntimePolicy;
 use crate::services::vnc::protocol::{
     PixelFormat, VNC_ENCODING_COMPRESS_LEVEL_0, VNC_ENCODING_COPY_RECT, VNC_ENCODING_CORRE,
-    VNC_ENCODING_CURSOR, VNC_ENCODING_DESKTOP_SIZE, VNC_ENCODING_HEXTILE, VNC_ENCODING_LAST_RECT,
-    VNC_ENCODING_POINTER_POS, VNC_ENCODING_QUALITY_LEVEL_0, VNC_ENCODING_RAW, VNC_ENCODING_RRE,
-    VNC_ENCODING_TIGHT, VNC_ENCODING_ZLIB, VNC_ENCODING_ZRLE,
+    VNC_ENCODING_CURSOR, VNC_ENCODING_DESKTOP_SIZE, VNC_ENCODING_EXTENDED_DESKTOP_SIZE,
+    VNC_ENCODING_HEXTILE, VNC_ENCODING_LAST_RECT, VNC_ENCODING_POINTER_POS,
+    VNC_ENCODING_QUALITY_LEVEL_0, VNC_ENCODING_RAW, VNC_ENCODING_RRE, VNC_ENCODING_TIGHT,
+    VNC_ENCODING_ZLIB, VNC_ENCODING_ZRLE,
 };
 
 #[derive(Debug, Clone)]
 pub struct VncSessionRequest {
     pub connection: DesktopConnectionRequest,
+    pub auth_certificate_path: Option<String>,
     pub view_only: bool,
     pub shared_session: bool,
+    pub accept_bell: bool,
+    pub allow_client_clipboard: bool,
+    pub allow_server_clipboard: bool,
+    pub send_initial_clipboard: bool,
+    pub server_clipboard_grace_time_ms: u64,
+    pub auto_reconnect: bool,
+    pub dynamic_resolution: bool,
     pub preferred_encoding: VncPreferredEncoding,
     pub color_level: VncColorLevel,
     pub compression_level: u8,
@@ -27,23 +40,38 @@ pub struct VncSessionRequest {
     pub tls_server_name: Option<String>,
     pub proxy: Option<DesktopProxyOptions>,
     pub policy: VncRuntimePolicy,
+    pub effective_params: BTreeMap<String, Value>,
+    pub resolved_params: BTreeMap<String, Value>,
 }
 
 impl VncSessionRequest {
     pub fn from_options(options: VncConnectOptions) -> Self {
+        let resolved_params = options.resolved_params();
+        let effective_params = options.effective_params.clone();
+        let proxy = options.proxy.clone();
         Self {
             connection: DesktopConnectionRequest {
                 host: options.host,
                 port: options.port,
                 username: options.username,
                 password: options.password,
-                proxy: options.proxy.clone(),
+                proxy: proxy.clone(),
+                strict_remote_identity: false,
+                tls_server_name: options.tls_server_name.clone(),
+                tls_validation: "systemOrTrustStore".to_string(),
                 width: options.display.width,
                 height: options.display.height,
-                fullscreen: matches!(options.launch_window_mode, crate::protocols::shared::desktop::VncLaunchWindowMode::Maximized),
+                fullscreen: matches!(
+                    options.launch_window_mode,
+                    crate::protocols::shared::desktop::VncLaunchWindowMode::Maximized
+                ),
                 target_fps: options.target_fps,
+                dynamic_resize: options.dynamic_resolution,
                 bandwidth_mode: options.bandwidth_mode,
-                bandwidth_limit_kib: if matches!(options.bandwidth_mode, DesktopBandwidthMode::Manual) {
+                bandwidth_limit_kib: if matches!(
+                    options.bandwidth_mode,
+                    DesktopBandwidthMode::Manual
+                ) {
                     options.bandwidth_limit_kib
                 } else {
                     0
@@ -51,7 +79,12 @@ impl VncSessionRequest {
                 profile: options.session_preset,
                 clipboard: options.clipboard,
                 local_drive_mapping: false,
+                printer_redirect: false,
                 smart_acceleration: false,
+                auto_reconnect: options.auto_reconnect,
+                connect_timeout_ms: 8000,
+                health_check_ms: 5000,
+                backup_targets: vec![],
                 transport_priority: options.transport_priority,
                 quic_enabled: options.quic_enabled,
                 nat_mode: options.nat_mode,
@@ -60,8 +93,16 @@ impl VncSessionRequest {
                 relay_endpoint: options.relay_endpoint,
                 relay_token: options.relay_token,
             },
+            auth_certificate_path: options.auth_certificate_path,
             view_only: options.view_only,
             shared_session: options.shared_session,
+            accept_bell: options.accept_bell,
+            allow_client_clipboard: options.allow_client_clipboard,
+            allow_server_clipboard: options.allow_server_clipboard,
+            send_initial_clipboard: options.send_initial_clipboard,
+            server_clipboard_grace_time_ms: options.server_clipboard_grace_time_ms,
+            auto_reconnect: options.auto_reconnect,
+            dynamic_resolution: options.dynamic_resolution,
             preferred_encoding: options.preferred_encoding,
             color_level: options.color_level,
             compression_level: options.compression_level,
@@ -70,24 +111,43 @@ impl VncSessionRequest {
             auth_mode: options.auth_mode,
             encryption_policy: options.encryption_policy,
             tls_server_name: options.tls_server_name,
-            proxy: options.proxy,
+            proxy,
             policy: VncRuntimePolicy {
                 target_fps: options.target_fps,
                 bandwidth_mode: options.bandwidth_mode,
-                bandwidth_limit_kib: if matches!(options.bandwidth_mode, DesktopBandwidthMode::Manual) {
+                bandwidth_limit_kib: if matches!(
+                    options.bandwidth_mode,
+                    DesktopBandwidthMode::Manual
+                ) {
                     options.bandwidth_limit_kib
                 } else {
                     0
                 },
+                keepalive_interval: std::time::Duration::from_secs(
+                    options.keep_alive_interval_secs.max(1),
+                ),
+                stall_timeout: std::time::Duration::from_secs(
+                    options
+                        .keep_alive_interval_secs
+                        .saturating_add(options.keep_alive_response_timeout_secs)
+                        .max(1),
+                ),
                 ..VncRuntimePolicy::default()
             },
+            effective_params,
+            resolved_params,
         }
     }
 
     pub fn desktop_capabilities(&self) -> DesktopCapabilities {
         DesktopCapabilities {
             clipboard: self.connection.clipboard,
-            remote_resize: false,
+            remote_resize: self.dynamic_resolution,
+            remote_resize_mode: if self.dynamic_resolution {
+                DesktopRemoteResizeMode::Probing
+            } else {
+                DesktopRemoteResizeMode::Disabled
+            },
             viewer_scale: true,
             pointer_input: !self.view_only,
             keyboard_input: !self.view_only,
@@ -163,6 +223,9 @@ impl VncSessionRequest {
                 encodings.push(VNC_ENCODING_CURSOR);
                 encodings.push(VNC_ENCODING_POINTER_POS);
             }
+        }
+        if self.dynamic_resolution {
+            encodings.push(VNC_ENCODING_EXTENDED_DESKTOP_SIZE);
         }
         encodings.push(VNC_ENCODING_DESKTOP_SIZE);
         encodings.push(VNC_ENCODING_LAST_RECT);

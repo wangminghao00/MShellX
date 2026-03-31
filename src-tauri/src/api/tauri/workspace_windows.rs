@@ -5,6 +5,8 @@ use base64::Engine as _;
 use crate::api::response::ApiResponse;
 use crate::api::tauri::support::{ok_local, ok_proxy, resolve_api_locale};
 use crate::bootstrap::AppContext;
+use crate::db;
+use crate::db::path::DB_PATH_ENV;
 use crate::errors::{AppError, Result};
 use crate::host::configure_background_command;
 use crate::types::{
@@ -138,6 +140,9 @@ fn spawn_workspace_shell_process(
     // Inherit data directory so the child window finds the same daemon manifest.
     let data_dir = crate::host::resolve_app_data_dir();
     command.env("MSHELLX_DATA_DIR", data_dir);
+    if let Ok(db) = db::instance() {
+        command.env(DB_PATH_ENV, db.path());
+    }
 
     let child = command.spawn().map_err(|error| {
         AppError::Other(format!("Spawn workspace shell process failed: {error}"))

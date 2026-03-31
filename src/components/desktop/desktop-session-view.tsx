@@ -1,625 +1,290 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { ChevronLeft, LayoutPanelLeft } from "lucide-react";
-import type { DesktopSocketClientMessage } from "@services/api/desktop-realtime";
-import { getDesktopRealtimeConfig } from "@services/api/desktop-realtime";
-import type { DesktopCursorShapeRecordV2 } from "@services/desktop/desktop-gl-renderer";
-import {
-  VncRendererInitializationError,
-  type VncRendererBackendPreference,
-  VncStandaloneRenderer,
-  VncStandaloneRenderCoordinator,
-} from "@services/desktop/vnc-renderer";
-import {
-  getDesktopSessionSnapshot,
-  resizeDesktopSession,
-  type DesktopPerformanceProfile,
-  type DesktopSessionDescriptor,
-  type DesktopSessionSnapshot,
-  type DesktopViewerControlEventV2,
-} from "@services/api/desktop-sessions";
-import { DesktopWebSocketClient } from "@services/client/desktop-websocket-client";
-import {
-  ensureApiSuccess,
-  ensureApiValue,
-} from "@services/client/tauri-client";
-import { useConfigStore } from "@stores/config/use-config-store";
+import { useAppDialog } from "@hooks/app/use-app-dialog";
 import { useI18n } from "@hooks/app/use-i18n";
-import { DesktopSessionSidebar } from "./desktop-session-sidebar";
+import type {
+  DesktopRecoveryAction,
+  DesktopPerformanceProfile,
+  DesktopSessionDescriptor,
+} from "@services/api/desktop-sessions";
+import { cn } from "@utils/cn";
+import {
+  DesktopSessionSidebar,
+  type DesktopRuntimeEffective,
+} from "./desktop-session-sidebar";
 import {
   SPECIAL_KEYS,
-  drawDesktopCursorShape,
   getDesktopSessionText,
-  mergeDesktopSnapshotFields,
   resolveDesktopCanvasStyle,
-  syncDesktopCursorOverlay,
-  syncDesktopSnapshot,
-  syncDesktopViewerStats,
   type BandwidthMode,
   type ScaleMode,
-  type ViewerCursorState,
-  type ViewerStats,
 } from "./desktop-session-helpers";
-import { ignoreDesktopSessionGone } from "./desktop-session-errors";
-import { sendDesktopKeyCombo } from "./desktop-session-pointer";
 import { DesktopSessionSurface } from "./desktop-session-surface";
 import { DesktopSessionToolbar } from "./desktop-session-toolbar";
 import { useDesktopSessionActions } from "./use-desktop-session-actions";
+import { useDesktopSessionCompanionTools } from "./use-desktop-session-companion-tools";
+import { sendDesktopKeyCombo } from "./desktop-session-pointer";
+import { useDesktopSessionSidebarState } from "./use-desktop-session-sidebar-state";
+import { useVncViewerRuntime } from "./use-vnc-viewer-runtime";
 
 type DesktopSessionViewProps = {
   sessionId: string;
   protocol: "vnc" | "rdp";
   viewerConfig?: DesktopSessionDescriptor["viewer"] | null;
+  vncParams?: DesktopSessionDescriptor["vncParams"] | null;
   onReconnect?: () => void | Promise<void>;
   onDisconnect?: () => void | Promise<void>;
+  onSnapshotChange?: (snapshot: import("@services/api/desktop-sessions").DesktopSessionSnapshot | null) => void;
 };
 
-const SOCKET_RETRY_DELAY_MS = 1200;
-const VIEWER_METRICS_DEBOUNCE_MS = 250;
+function readVncBoolean(value: unknown, fallback = false) {
+  if (typeof value === "boolean") {
+    return value;
+  }
+  if (typeof value === "number") {
+    return value !== 0;
+  }
+  if (typeof value === "string") {
+    return ["1", "true", "yes", "on"].includes(value.trim().toLowerCase());
+  }
+  return fallback;
+}
+
+function readVncInteger(value: unknown, fallback = 0) {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return Math.trunc(value);
+  }
+  if (typeof value === "string") {
+    const parsed = Number.parseInt(value.trim(), 10);
+    return Number.isFinite(parsed) ? parsed : fallback;
+  }
+  return fallback;
+}
+
+function readVncString(value: unknown, fallback = "") {
+  if (typeof value !== "string") {
+    return fallback;
+  }
+  const trimmed = value.trim();
+  return trimmed || fallback;
+}
+
+function formatRollingFpsLabel(
+  value: number,
+  idle: boolean,
+  t: (key: string, params?: Record<string, string | number>) => string,
+) {
+  return idle ? `${value.toFixed(1)} FPS (${t("desktopSessionSidebar.idle")})` : `${value.toFixed(1)} FPS`;
+}
 
 export function DesktopSessionView({
   sessionId,
   protocol,
   viewerConfig,
+  vncParams,
   onReconnect,
   onDisconnect,
+  onSnapshotChange,
 }: DesktopSessionViewProps) {
   const { t } = useI18n();
-  const lowPerfMode = useConfigStore((state) => state.config.lowPerfMode);
+  const { confirm } = useAppDialog();
   const text = useMemo(() => getDesktopSessionText(t), [t]);
-  const [snapshot, setSnapshot] = useState<DesktopSessionSnapshot | null>(null);
-  const [statusMessage, setStatusMessage] = useState("");
-  const [clipboardText, setClipboardText] = useState("");
   const scaleMode: ScaleMode = viewerConfig?.scalingMode ?? "fit";
   const zoomInput = String(viewerConfig?.scalePercent ?? 125);
-  const [, setProfileState] =
-    useState<DesktopPerformanceProfile>("wanBalanced");
+  const [, setProfileState] = useState<DesktopPerformanceProfile>("wanBalanced");
   const [targetFpsInput, setTargetFpsInput] = useState("30");
   const [bandwidthMode, setBandwidthMode] = useState<BandwidthMode>("auto");
   const [bandwidthLimitInput, setBandwidthLimitInput] = useState("0");
-  const [eventLog, setEventLog] = useState<string[]>([]);
-  const [viewerStats, setViewerStats] = useState<ViewerStats>({
-    droppedRecords: 0,
-    queuedRecords: 0,
-    surface: { width: 0, height: 0 },
-  });
+  const [clipboardText, setClipboardText] = useState("");
   const [isRecording, setIsRecording] = useState(false);
-  const [socketState, setSocketState] = useState<
-    "connecting" | "open" | "closed"
-  >("closed");
-  const [canvasMountKey, setCanvasMountKey] = useState(0);
   const [rendererBackendPreference, setRendererBackendPreference] =
-    useState<VncRendererBackendPreference>("auto");
-  const surfaceRef = useRef<HTMLDivElement | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const cursorOverlayRef = useRef<HTMLDivElement | null>(null);
-  const cursorCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const coordinatorRef = useRef<VncStandaloneRenderCoordinator | null>(null);
-  const desktopSocketRef = useRef<DesktopWebSocketClient | null>(null);
-  const reconnectTimerRef = useRef<number | null>(null);
-  const connectInFlightRef = useRef(false);
-  const allowReconnectRef = useRef(true);
-  const pressedKeysRef = useRef<Set<string>>(new Set());
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const recordingChunksRef = useRef<Blob[]>([]);
-  const cursorShapeRef = useRef<DesktopCursorShapeRecordV2 | null>(null);
-  const cursorStateRef = useRef<ViewerCursorState | null>(null);
-  const pendingPointerRef = useRef<{
-    x: number;
-    y: number;
-    buttons: number;
-  } | null>(null);
-  const pointerFlushFrameRef = useRef<number | null>(null);
-  const resizeDebounceRef = useRef<number | null>(null);
-  const appliedSessionPrefsRef = useRef<string | null>(null);
-  const adaptiveStatsRef = useRef({
-    overloadHits: 0,
-    stableHits: 0,
-    lastDropped: 0,
-  });
-  const [adaptiveDegraded, setAdaptiveDegraded] = useState(false);
-  const snapshotPollIntervalMs = lowPerfMode ? 12000 : 5000;
-  const managedPerformance = protocol === "rdp";
+    useState<"auto" | "webgl1" | "canvas2d">("auto");
+  const [immersiveSidebarPreviewOpen, setImmersiveSidebarPreviewOpen] = useState(false);
+
   const preserveAspectRatio = viewerConfig?.preserveAspectRatio ?? true;
   const keyPassthrough = viewerConfig?.keyPassthrough ?? true;
-
-  const syncSnapshot = useCallback((next: DesktopSessionSnapshot) => {
-    syncDesktopSnapshot(
-      next,
-      setSnapshot,
-      setClipboardText,
-      setStatusMessage,
-      setProfileState,
-      setTargetFpsInput,
-      setBandwidthMode,
-      setBandwidthLimitInput,
-    );
-  }, []);
-
-  const pushEventLog = useCallback((message: string | null | undefined) => {
-    if (!message) {
-      return;
-    }
-    setEventLog((current) => [message, ...current].slice(0, 24));
-  }, []);
-
-  const syncViewerStatsState = useCallback((next: ViewerStats) => {
-    setViewerStats((current) => syncDesktopViewerStats(current, next));
-  }, []);
-
-  const mergeSnapshotFields = useCallback(
-    (event: DesktopViewerControlEventV2) => {
-      setSnapshot((current) => mergeDesktopSnapshotFields(current, event));
-    },
-    [],
+  const showToolbar = viewerConfig?.showToolbar ?? true;
+  const hideCloseAlert = viewerConfig?.hideCloseAlert ?? false;
+  const recordingControlEnabled = viewerConfig?.allowRecordingControl ?? true;
+  const recordAllSessions = viewerConfig?.recordAllSessions ?? false;
+  const recordingFrameRate = viewerConfig?.recordingFrameRate ?? 20;
+  const printingEnabled = viewerConfig?.enableRemotePrinting ?? false;
+  const scalePrintOutput = viewerConfig?.scalePrintOutput ?? true;
+  const defaultPrinterPreferred = viewerConfig?.defaultPrinterPreferred ?? true;
+  const chatEnabled = viewerConfig?.enableChat ?? false;
+  const shareFilesEnabled = viewerConfig?.shareFiles ?? false;
+  const legacyFileTransfer = viewerConfig?.useLegacyFileTransfer ?? false;
+  const fetchDirHint = viewerConfig?.fetchDir ?? null;
+  const clientClipboardEnabled =
+    viewerConfig?.clientClipboard ?? (viewerConfig?.mapClipboard ?? false);
+  const serverClipboardEnabled =
+    viewerConfig?.serverClipboard ?? (viewerConfig?.mapClipboard ?? false);
+  const clipboardAvailable = clientClipboardEnabled || serverClipboardEnabled;
+  const managedPerformance = protocol === "rdp";
+  const launchVncParams = vncParams ?? null;
+  const audioVolume = Math.min(100, Math.max(0, readVncInteger(launchVncParams?.["AudioVolume"], 0)));
+  const bumpScrollSpeed = Math.max(1, readVncInteger(launchVncParams?.["BumpScrollSpeed"], 10));
+  const emulateMiddleButton = readVncBoolean(launchVncParams?.["Emulate3"], false);
+  const fullScreenChangeResolution = readVncBoolean(
+    launchVncParams?.["FullScreenChangeResolution"],
+    false,
+  );
+  const menuKey = readVncString(launchVncParams?.["MenuKey"], "F8");
+  const pointerCornerSnapThreshold = Math.max(
+    0,
+    readVncInteger(launchVncParams?.["PointerCornerSnapThreshold"], 30),
+  );
+  const pointerEventIntervalMs = Math.max(
+    0,
+    readVncInteger(launchVncParams?.["PointerEventInterval"], 0),
+  );
+  const scrollWheelThreshold = Math.max(
+    1,
+    readVncInteger(launchVncParams?.["ScrollWheelThreshold"], 120),
+  );
+  const sendMediaKeys = readVncBoolean(launchVncParams?.["SendMediaKeys"], true);
+  const sendVolumeKeys = readVncBoolean(launchVncParams?.["SendVolumeKeys"], false);
+  const specialKeys = useMemo(
+    () =>
+      menuKey && !SPECIAL_KEYS.some(([, keys]) => keys.length === 1 && keys[0] === menuKey)
+        ? [[menuKey, [menuKey]] as [string, string[]], ...SPECIAL_KEYS]
+        : SPECIAL_KEYS,
+    [menuKey],
   );
 
-  const syncCursorOverlay = useCallback(() => {
-    syncDesktopCursorOverlay({
-      surface: surfaceRef.current,
-      canvas: canvasRef.current,
-      overlay: cursorOverlayRef.current,
-      cursorCanvas: cursorCanvasRef.current,
-      cursor: cursorStateRef.current,
-      cursorShape: cursorShapeRef.current,
+  const confirmDisconnectIfNeeded = useCallback(async () => {
+    if (protocol !== "vnc" || hideCloseAlert) {
+      return true;
+    }
+    return confirm({
+      title: "Close VNC Session",
+      message: "Disconnect this VNC session and close the viewer window?",
+      confirmText: "Disconnect",
+      cancelText: "Cancel",
     });
-  }, []);
+  }, [confirm, hideCloseAlert, protocol]);
 
-  const drawCursorShape = useCallback(
-    (cursor: DesktopCursorShapeRecordV2 | null) => {
-      drawDesktopCursorShape(cursorCanvasRef.current, cursor);
-    },
-    [],
+  const runtime = useVncViewerRuntime({
+    sessionId,
+    protocol,
+    viewerConfig,
+    launchVncParams,
+    fullScreenChangeResolution,
+    audioVolume,
+    scaleMode,
+    managedPerformance,
+    rendererBackendPreference,
+    setRendererBackendPreference,
+    setClipboardText,
+    setProfileState,
+    setTargetFpsInput,
+    setBandwidthMode,
+    setBandwidthLimitInput,
+  });
+  const {
+    snapshot,
+    eventLog,
+    clearEventLog,
+    pushEventLog,
+    viewerStats,
+    immersiveSidebarPinned,
+    canvasMountKey,
+    surfaceRef,
+    canvasRef,
+    cursorOverlayRef,
+    cursorCanvasRef,
+    pressedKeysRef,
+    pendingPointerRef,
+    pointerFlushFrameRef,
+    pointerFlushTimeoutRef,
+    lastPointerSentRef,
+    mediaRecorderRef,
+    recordingChunksRef,
+    autoRecordingStartedRef,
+    setImmersiveSidebarPinned,
+    setStatusMessage,
+    sendCommand,
+    closeRealtimeSocket,
+    markAutoRecordingStarted,
+    sessionInteractive,
+    displayPaused,
+    effectiveRendererBackend,
+    viewerPressureRecovering,
+    rollingFps,
+    rollingFpsIdle,
+  } = runtime;
+  const effectiveRecording = snapshot?.companion.tools.isRecording ?? isRecording;
+  const trustActionRequired: DesktopRecoveryAction | null =
+    protocol === "vnc" ? snapshot?.actionRequired ?? null : null;
+
+  useEffect(() => {
+    onSnapshotChange?.(snapshot);
+  }, [onSnapshotChange, snapshot]);
+
+  const {
+    chatDraft,
+    setChatDraft,
+    chatMessages,
+    sharedFiles,
+    trustedFingerprints,
+    customCaCertificates,
+    trustBusy,
+    onTrustFingerprint,
+    onImportCustomCa,
+    onRevokeFingerprint,
+    onRevokeCustomCa,
+    onSendChatMessage,
+    onStageFiles,
+    onRemoveSharedFile,
+  } = useDesktopSessionSidebarState({
+    protocol,
+    sessionId,
+    snapshot,
+    legacyFileTransfer,
+    pushEventLog,
+    setStatusMessage,
+    sendCommand,
+  });
+
+  const rollingFpsLabel = useMemo(
+    () => formatRollingFpsLabel(rollingFps, rollingFpsIdle, t),
+    [rollingFps, rollingFpsIdle, t],
   );
 
-  const clearReconnectTimer = useCallback(() => {
-    if (reconnectTimerRef.current !== null) {
-      window.clearTimeout(reconnectTimerRef.current);
-      reconnectTimerRef.current = null;
-    }
-  }, []);
-
-  const sendCommand = useCallback(async (frame: DesktopSocketClientMessage) => {
-    const client = desktopSocketRef.current;
-    if (!client || client.getState() !== "open") {
-      throw new Error("Desktop websocket is not connected");
-    }
-    await client.send(frame);
-  }, []);
+  const toggleViewerMenu = useCallback(() => {
+    setImmersiveSidebarPinned((current) => {
+      const next = !current;
+      setStatusMessage(
+        next
+          ? `Desktop viewer menu opened with ${menuKey}.`
+          : `Desktop viewer menu hidden with ${menuKey}.`,
+      );
+      return next;
+    });
+  }, [menuKey, setImmersiveSidebarPinned, setStatusMessage]);
 
   const handleReconnectSession = useCallback(() => {
-    allowReconnectRef.current = false;
-    clearReconnectTimer();
-    desktopSocketRef.current?.close();
+    closeRealtimeSocket();
     void onReconnect?.();
-  }, [clearReconnectTimer, onReconnect]);
+  }, [closeRealtimeSocket, onReconnect]);
 
   const handleDisconnectSession = useCallback(() => {
-    allowReconnectRef.current = false;
-    clearReconnectTimer();
     void (async () => {
+      const confirmed = await confirmDisconnectIfNeeded();
+      if (!confirmed) {
+        return;
+      }
       try {
-        await sendCommand({ type: "close" });
+        void sendCommand({ type: "session.close" }).catch(() => undefined);
       } catch {
         // Ignore close failures during shutdown.
       }
-      await onDisconnect?.();
+      closeRealtimeSocket();
+      void onDisconnect?.();
     })();
-  }, [clearReconnectTimer, onDisconnect, sendCommand]);
-
-  useEffect(() => {
-    void getDesktopSessionSnapshot(sessionId)
-      .then(ensureApiValue)
-      .then(syncSnapshot)
-      .catch(() => undefined);
-  }, [sessionId, syncSnapshot]);
-
-  useEffect(() => {
-    allowReconnectRef.current = true;
-    clearReconnectTimer();
-    connectInFlightRef.current = false;
-
-    const canvas = canvasRef.current;
-    if (!canvas) {
-      return;
-    }
-
-    let coordinator: VncStandaloneRenderCoordinator | null = null;
-    try {
-      const renderer = new VncStandaloneRenderer(canvas, {
-        backendPreference: rendererBackendPreference,
-      });
-      coordinator = new VncStandaloneRenderCoordinator(renderer, () => {
-        const recoveryMessage =
-          "VNC viewer backlog overflowed; requesting a full refresh to recover the framebuffer.";
-        queueMicrotask(() => {
-          setStatusMessage(recoveryMessage);
-          pushEventLog(recoveryMessage);
-        });
-        void sendCommand({ type: "refresh", full: true }).catch(() => undefined);
-      });
-    } catch (error) {
-      if (
-        error instanceof VncRendererInitializationError &&
-        error.retryWithFreshCanvas &&
-        rendererBackendPreference !== error.preferredBackend
-      ) {
-        const fallbackMessage =
-          "WebGL2 initialization failed; switching VNC viewer to Canvas2D fallback.";
-        queueMicrotask(() => {
-          setStatusMessage(fallbackMessage);
-          pushEventLog(fallbackMessage);
-          setRendererBackendPreference(error.preferredBackend);
-          setCanvasMountKey((current) => current + 1);
-        });
-        return;
-      }
-
-      const message = error instanceof Error ? error.message : String(error);
-      queueMicrotask(() => {
-        setStatusMessage(message);
-      });
-      return;
-    }
-
-    coordinator.setCursorListener((cursor) => {
-      cursorShapeRef.current = cursor;
-      const current = cursorStateRef.current;
-      cursorStateRef.current = {
-        x: current?.x ?? cursor.x,
-        y: current?.y ?? cursor.y,
-        hotspotX: cursor.hotspotX,
-        hotspotY: cursor.hotspotY,
-        width: cursor.width,
-        height: cursor.height,
-        visible: current?.visible ?? cursor.visible,
-      };
-      drawCursorShape(cursor);
-      syncCursorOverlay();
-    });
-    coordinatorRef.current = coordinator;
-
-    let disposed = false;
-
-    const client = new DesktopWebSocketClient({
-      onStateChange: (state) => {
-        if (disposed) {
-          return;
-        }
-        setSocketState(state);
-        if (state === "open") {
-          clearReconnectTimer();
-          setStatusMessage("");
-          return;
-        }
-        if (!allowReconnectRef.current) {
-          return;
-        }
-        clearReconnectTimer();
-        reconnectTimerRef.current = window.setTimeout(() => {
-          reconnectTimerRef.current = null;
-          void connectDesktopSocket();
-        }, SOCKET_RETRY_DELAY_MS);
-      },
-      onControlEvent: (message) => {
-        if (disposed) {
-          return;
-        }
-        const event = message.event;
-        if (event.snapshot) {
-          syncSnapshot(event.snapshot);
-        } else {
-          mergeSnapshotFields(event);
-        }
-
-        if (event.message) {
-          setStatusMessage(event.message);
-          pushEventLog(event.message);
-        }
-        if (event.clipboard !== undefined) {
-          setClipboardText(event.clipboard ?? "");
-        }
-        if (event.cursor) {
-          cursorStateRef.current = event.cursor;
-          syncCursorOverlay();
-        }
-        if (event.kind === "bell" && !event.message) {
-          pushEventLog("Remote desktop bell");
-        }
-      },
-      onBinaryFrame: (payload) => {
-        if (disposed || !coordinator) {
-          return;
-        }
-        coordinator.enqueueBytes(payload);
-        syncViewerStatsState(coordinator.getStats());
-      },
-      onError: (message) => {
-        if (disposed) {
-          return;
-        }
-        setStatusMessage(message);
-        pushEventLog(message);
-      },
-    });
-    desktopSocketRef.current = client;
-
-    const connectDesktopSocket = async () => {
-      if (disposed || connectInFlightRef.current) {
-        return;
-      }
-      connectInFlightRef.current = true;
-      try {
-        const config = ensureApiValue(
-          await getDesktopRealtimeConfig(sessionId),
-        );
-        if (disposed) {
-          return;
-        }
-        await client.connect(config);
-      } catch (error) {
-        if (disposed) {
-          return;
-        }
-        const message = error instanceof Error ? error.message : String(error);
-        setStatusMessage(message);
-        pushEventLog(message);
-        if (allowReconnectRef.current) {
-          clearReconnectTimer();
-          reconnectTimerRef.current = window.setTimeout(() => {
-            reconnectTimerRef.current = null;
-            void connectDesktopSocket();
-          }, SOCKET_RETRY_DELAY_MS);
-        }
-      } finally {
-        connectInFlightRef.current = false;
-      }
-    };
-
-    void connectDesktopSocket();
-
-    return () => {
-      disposed = true;
-      allowReconnectRef.current = false;
-      clearReconnectTimer();
-      connectInFlightRef.current = false;
-      desktopSocketRef.current = null;
-      client.close();
-      if (pointerFlushFrameRef.current !== null) {
-        window.cancelAnimationFrame(pointerFlushFrameRef.current);
-        pointerFlushFrameRef.current = null;
-      }
-      if (resizeDebounceRef.current !== null) {
-        window.clearTimeout(resizeDebounceRef.current);
-        resizeDebounceRef.current = null;
-      }
-      pendingPointerRef.current = null;
-      cursorShapeRef.current = null;
-      cursorStateRef.current = null;
-      drawCursorShape(null);
-      syncCursorOverlay();
-      coordinator.destroy();
-      coordinatorRef.current = null;
-    };
-  }, [
-    clearReconnectTimer,
-    drawCursorShape,
-    mergeSnapshotFields,
-    rendererBackendPreference,
-    pushEventLog,
-    sendCommand,
-    sessionId,
-    syncCursorOverlay,
-    syncSnapshot,
-    syncViewerStatsState,
-    canvasMountKey,
-  ]);
-
-  useEffect(() => {
-    if (socketState !== "open") {
-      return;
-    }
-    void sendCommand({ type: "pause", paused: false }).catch(() => undefined);
-  }, [sendCommand, socketState]);
-
-  useEffect(() => {
-    const poll = window.setInterval(() => {
-      void getDesktopSessionSnapshot(sessionId)
-        .then(ensureApiValue)
-        .then((next) => {
-          syncSnapshot(next);
-          if (coordinatorRef.current) {
-            syncViewerStatsState(coordinatorRef.current.getStats());
-          }
-        })
-        .catch(() => undefined);
-    }, snapshotPollIntervalMs);
-    return () => window.clearInterval(poll);
-  }, [
-    sessionId,
-    snapshotPollIntervalMs,
-    syncSnapshot,
-    syncViewerStatsState,
-  ]);
-
-  useEffect(() => {
-    if (socketState !== "open") {
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      void sendCommand({
-        type: "viewerMetrics",
-        queuedRecords: viewerStats.queuedRecords,
-        droppedRecords: viewerStats.droppedRecords,
-      }).catch(ignoreDesktopSessionGone);
-    }, VIEWER_METRICS_DEBOUNCE_MS);
-    return () => window.clearTimeout(timer);
-  }, [
-    sendCommand,
-    socketState,
-    viewerStats.droppedRecords,
-    viewerStats.queuedRecords,
-  ]);
-
-  useEffect(() => {
-    if (!managedPerformance) {
-      adaptiveStatsRef.current = { overloadHits: 0, stableHits: 0, lastDropped: 0 };
-      appliedSessionPrefsRef.current = null;
-      queueMicrotask(() => {
-        setAdaptiveDegraded(false);
-      });
-      return;
-    }
-    adaptiveStatsRef.current = { overloadHits: 0, stableHits: 0, lastDropped: 0 };
-    appliedSessionPrefsRef.current = null;
-    queueMicrotask(() => {
-      setAdaptiveDegraded(false);
-    });
-  }, [managedPerformance, sessionId]);
-
-  useEffect(() => {
-    if (!managedPerformance) {
-      return;
-    }
-    const queueDepth = Math.max(
-      snapshot?.transport.queueDepth ?? 0,
-      snapshot?.transport.viewerQueueDepth ?? 0,
-      snapshot?.transport.backlog ?? 0,
-      viewerStats.queuedRecords,
-    );
-    const droppedFrames = Math.max(
-      snapshot?.transport.droppedFrames ?? 0,
-      snapshot?.transport.viewerDroppedFrames ?? 0,
-      viewerStats.droppedRecords,
-    );
-    const droppedGrowing = droppedFrames > adaptiveStatsRef.current.lastDropped;
-    adaptiveStatsRef.current.lastDropped = droppedFrames;
-
-    if (queueDepth >= 4 || droppedGrowing) {
-      adaptiveStatsRef.current.overloadHits += 1;
-      adaptiveStatsRef.current.stableHits = 0;
-      if (adaptiveStatsRef.current.overloadHits >= 3) {
-        queueMicrotask(() => {
-          setAdaptiveDegraded(true);
-        });
-      }
-      return;
-    }
-
-    adaptiveStatsRef.current.overloadHits = 0;
-    if (!adaptiveDegraded) {
-      adaptiveStatsRef.current.stableHits = 0;
-      return;
-    }
-
-    adaptiveStatsRef.current.stableHits += 1;
-    if (adaptiveStatsRef.current.stableHits >= 5) {
-      adaptiveStatsRef.current.stableHits = 0;
-      queueMicrotask(() => {
-        setAdaptiveDegraded(false);
-      });
-    }
-  }, [
-    adaptiveDegraded,
-    managedPerformance,
-    snapshot?.transport.backlog,
-    snapshot?.transport.droppedFrames,
-    snapshot?.transport.queueDepth,
-    snapshot?.transport.viewerDroppedFrames,
-    snapshot?.transport.viewerQueueDepth,
-    viewerStats.droppedRecords,
-    viewerStats.queuedRecords,
-  ]);
-
-  const desiredDesktopProfile = snapshot?.profile ?? "wanBalanced";
-  const desiredDesktopFps = snapshot?.metadata.targetFps ?? (lowPerfMode ? 24 : 30);
-  const effectiveDesktopProfile = adaptiveDegraded
-    ? "wanBalanced"
-    : desiredDesktopProfile;
-  const effectiveDesktopTargetFps = adaptiveDegraded
-    ? Math.min(desiredDesktopFps, 24)
-    : desiredDesktopFps;
-
-  useEffect(() => {
-    if (!managedPerformance || !snapshot || socketState !== "open") {
-      return;
-    }
-
-    const nextKey = `${sessionId}:${effectiveDesktopProfile}:${effectiveDesktopTargetFps}`;
-    if (appliedSessionPrefsRef.current === nextKey) {
-      return;
-    }
-
-    appliedSessionPrefsRef.current = nextKey;
-    queueMicrotask(() => {
-      setProfileState(effectiveDesktopProfile);
-      setTargetFpsInput(String(effectiveDesktopTargetFps));
-    });
-    void sendCommand({
-      type: "profile",
-      profile: effectiveDesktopProfile,
-    }).catch((error) => setStatusMessage(String(error)));
-    void sendCommand({
-      type: "targetFps",
-      targetFps: effectiveDesktopTargetFps,
-    }).catch((error) => setStatusMessage(String(error)));
-  }, [
-    effectiveDesktopProfile,
-    effectiveDesktopTargetFps,
-    managedPerformance,
-    sendCommand,
-    sessionId,
-    snapshot,
-    socketState,
-  ]);
-
-  useEffect(() => {
-    const observer = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      syncCursorOverlay();
-      if (
-        !entry ||
-        !snapshot?.capabilities.remoteResize ||
-        (snapshot.state !== "connected" &&
-          snapshot.state !== "ready" &&
-          snapshot.state !== "degraded")
-      ) {
-        return;
-      }
-      if (resizeDebounceRef.current !== null) {
-        window.clearTimeout(resizeDebounceRef.current);
-      }
-      resizeDebounceRef.current = window.setTimeout(() => {
-        resizeDebounceRef.current = null;
-        void resizeDesktopSession({
-          sessionId,
-          width: Math.max(640, Math.round(entry.contentRect.width)),
-          height: Math.max(420, Math.round(entry.contentRect.height)),
-        })
-          .then(ensureApiSuccess)
-          .catch(() => undefined);
-      }, 200);
-    });
-    if (surfaceRef.current) {
-      observer.observe(surfaceRef.current);
-    }
-    return () => {
-      observer.disconnect();
-      if (resizeDebounceRef.current !== null) {
-        window.clearTimeout(resizeDebounceRef.current);
-        resizeDebounceRef.current = null;
-      }
-    };
-  }, [sessionId, snapshot?.capabilities.remoteResize, snapshot?.state, syncCursorOverlay]);
-
-  useEffect(() => {
-    syncCursorOverlay();
-  });
-
-  useEffect(() => {
-    coordinatorRef.current?.setImageSmoothing(scaleMode !== "actual");
-  }, [scaleMode]);
+  }, [closeRealtimeSocket, confirmDisconnectIfNeeded, onDisconnect, sendCommand]);
 
   const remoteWidth = snapshot?.metadata.width ?? viewerStats.surface.width;
   const remoteHeight = snapshot?.metadata.height ?? viewerStats.surface.height;
@@ -630,8 +295,8 @@ export function DesktopSessionView({
     zoomInput,
     preserveAspectRatio,
   );
-  const immersiveCanvasStyle =
-    protocol === "vnc" && scaleMode === "fill"
+  const immersiveCanvasStyle: CSSProperties =
+    scaleMode === "fill"
       ? {
           width: "100%",
           height: "100%",
@@ -639,19 +304,12 @@ export function DesktopSessionView({
         }
       : baseCanvasStyle;
 
-  const sessionInteractive =
-    snapshot?.state === "connected" ||
-    snapshot?.state === "ready" ||
-    snapshot?.state === "degraded";
-  const displayPaused = snapshot?.metadata.displayPaused ?? false;
   const {
     onRefresh,
     onFullRefresh,
     onTogglePause,
     onReconnectAction,
     onDisconnectAction,
-    onScreenshot,
-    onToggleRecording,
     handlePointerSend,
     handleWheelSend,
     handleKeyDownSend,
@@ -659,37 +317,58 @@ export function DesktopSessionView({
     onPushClipboard,
     releasePressedKeys,
   } = useDesktopSessionActions({
-    protocol,
     snapshot,
     sessionInteractive,
     displayPaused,
-    isRecording,
     targetFpsInput,
     bandwidthMode,
     bandwidthLimitInput,
     clipboardText,
+    pointerEventIntervalMs,
+    pointerCornerSnapThreshold,
+    scrollWheelThreshold,
+    bumpScrollSpeed,
     remoteWidth,
     remoteHeight,
     canvasRef,
     surfaceRef,
     pendingPointerRef,
     pointerFlushFrameRef,
-    mediaRecorderRef,
-    recordingChunksRef,
+    pointerFlushTimeoutRef,
+    lastPointerSentRef,
     pressedKeysRef,
     sendCommand,
     onReconnect: handleReconnectSession,
     onDisconnect: handleDisconnectSession,
     setProfileState,
     setStatusMessage,
-    setIsRecording,
   });
-  const viewerOnline = socketState === "open" || Boolean(snapshot?.transport.viewerAttached);
-  const statusText =
-    statusMessage ||
-    (!sessionInteractive
-      ? text.waiting
-      : `${viewerOnline ? t("desktopSessionView.viewer") : t("desktopSessionView.detached")} / ${snapshot?.workerState ?? "--"}`);
+
+  const { onScreenshot, onPrint, onToggleRecording } = useDesktopSessionCompanionTools({
+    protocol,
+    sessionId,
+    isRecording: effectiveRecording,
+    recordingFrameRate,
+    scalePrintOutput,
+    defaultPrinterPreferred,
+    canvasRef,
+    mediaRecorderRef,
+    recordingChunksRef,
+    setStatusMessage,
+    setIsRecording,
+    sendCommand,
+  });
+
+  useEffect(() => {
+    if (!recordAllSessions || effectiveRecording || autoRecordingStartedRef.current) {
+      return;
+    }
+    if (!sessionInteractive || !canvasRef.current) {
+      return;
+    }
+    markAutoRecordingStarted();
+    onToggleRecording();
+  }, [autoRecordingStartedRef, canvasRef, effectiveRecording, markAutoRecordingStarted, onToggleRecording, recordAllSessions, sessionInteractive]);
 
   useEffect(() => {
     window.addEventListener("blur", releasePressedKeys);
@@ -707,8 +386,25 @@ export function DesktopSessionView({
     },
     [sendCommand],
   );
-  const floatingToolbar = protocol === "vnc";
+
+  const runtimeEffective = useMemo<DesktopRuntimeEffective>(
+    () => ({
+      rendererBackend: effectiveRendererBackend ?? "--",
+      effectiveEncoding: snapshot?.transport.effectiveEncoding ?? "--",
+      viewerPressureState: snapshot?.transport.viewerPressureState ?? "healthy",
+    }),
+    [
+      effectiveRendererBackend,
+      snapshot?.transport.effectiveEncoding,
+      snapshot?.transport.viewerPressureState,
+    ],
+  );
+
+  const floatingToolbar = protocol === "vnc" && showToolbar;
   const immersiveLayout = protocol === "vnc";
+  const immersiveBackdropEnabled =
+    effectiveRendererBackend === "webgl2" && !viewerPressureRecovering;
+  const immersiveSidebarOpen = immersiveSidebarPinned || immersiveSidebarPreviewOpen;
 
   return (
     <div
@@ -720,7 +416,8 @@ export function DesktopSessionView({
         <DesktopSessionToolbar
           text={text}
           displayPaused={displayPaused}
-          isRecording={isRecording}
+          isRecording={effectiveRecording}
+          recordingControlEnabled={recordingControlEnabled}
           eventLog={eventLog}
           onRefresh={onRefresh}
           onFullRefresh={onFullRefresh}
@@ -728,7 +425,10 @@ export function DesktopSessionView({
           onReconnect={onReconnectAction}
           onDisconnect={onDisconnectAction}
           onScreenshot={onScreenshot}
+          onPrint={onPrint}
+          printingEnabled={printingEnabled}
           onToggleRecording={onToggleRecording}
+          onClearEventLog={clearEventLog}
           floating
           className="absolute inset-x-0 top-1 z-30 flex justify-center pt-1"
         />
@@ -736,7 +436,8 @@ export function DesktopSessionView({
         <DesktopSessionToolbar
           text={text}
           displayPaused={displayPaused}
-          isRecording={isRecording}
+          isRecording={effectiveRecording}
+          recordingControlEnabled={recordingControlEnabled}
           eventLog={eventLog}
           onRefresh={onRefresh}
           onFullRefresh={onFullRefresh}
@@ -744,7 +445,10 @@ export function DesktopSessionView({
           onReconnect={onReconnectAction}
           onDisconnect={onDisconnectAction}
           onScreenshot={onScreenshot}
+          onPrint={onPrint}
+          printingEnabled={printingEnabled}
           onToggleRecording={onToggleRecording}
+          onClearEventLog={clearEventLog}
         />
       )}
 
@@ -753,15 +457,17 @@ export function DesktopSessionView({
           <DesktopSessionSurface
             protocol={protocol}
             sessionInteractive={sessionInteractive}
-            lowPerfMode={lowPerfMode}
             sessionId={sessionId}
             snapshot={snapshot}
             remoteWidth={remoteWidth}
             remoteHeight={remoteHeight}
             canvasStyle={immersiveCanvasStyle}
             canvasKey={canvasMountKey}
-            statusText={statusText}
             keyPassthrough={keyPassthrough}
+            emulateMiddleButton={emulateMiddleButton}
+            sendMediaKeys={sendMediaKeys}
+            sendVolumeKeys={sendVolumeKeys}
+            menuKey={menuKey}
             surfaceRef={surfaceRef}
             canvasRef={canvasRef}
             cursorOverlayRef={cursorOverlayRef}
@@ -771,34 +477,90 @@ export function DesktopSessionView({
             onWheelSend={handleWheelSend}
             onKeyDownSend={handleKeyDownSend}
             onKeyUpSend={handleKeyUpSend}
+            onMenuKey={toggleViewerMenu}
             immersive
+            backdropEnabled={immersiveBackdropEnabled}
           />
 
-          <div className="group pointer-events-auto absolute right-3 top-3 bottom-3 z-20 flex w-12 items-stretch justify-end transition-[width] duration-200 ease-out hover:w-[min(26rem,38vw)] focus-within:w-[min(26rem,38vw)]">
-            <div className="min-w-0 flex-1 translate-x-4 opacity-0 transition-all duration-200 ease-out group-hover:translate-x-0 group-hover:opacity-100 group-focus-within:translate-x-0 group-focus-within:opacity-100">
+          <div
+            className={cn(
+              "absolute right-3 top-3 bottom-3 z-20 flex items-stretch justify-end transition-[width] duration-200 ease-out",
+              immersiveSidebarOpen
+                ? "w-[min(26rem,38vw)]"
+                : "w-12",
+            )}
+            onMouseLeave={() => {
+              if (!immersiveSidebarPinned) {
+                setImmersiveSidebarPreviewOpen(false);
+              }
+            }}
+          >
+            <div
+              className={cn(
+                "min-w-0 flex-1 transition-all duration-200 ease-out",
+                immersiveSidebarOpen
+                  ? "pointer-events-auto translate-x-0 opacity-100"
+                  : "pointer-events-none translate-x-4 opacity-0",
+              )}
+            >
               <DesktopSessionSidebar
                 snapshot={snapshot}
                 clipboardText={clipboardText}
-                clipboardEnabled={snapshot?.capabilities.clipboard ?? false}
+                clipboardEditable={clientClipboardEnabled}
+                clipboardPushEnabled={clientClipboardEnabled && clipboardAvailable}
                 keyboardEnabled={snapshot?.capabilities.keyboardInput ?? false}
+                chatEnabled={chatEnabled}
+                chatDraft={chatDraft}
+                chatMessages={chatMessages}
+                shareFilesEnabled={shareFilesEnabled}
+                legacyFileTransfer={legacyFileTransfer}
+                fetchDirHint={fetchDirHint}
+                sharedFiles={sharedFiles}
                 viewerStats={viewerStats}
+                runtimeEffective={runtimeEffective}
                 remoteWidth={remoteWidth}
                 remoteHeight={remoteHeight}
-                specialKeys={SPECIAL_KEYS}
+                rollingFpsLabel={rollingFpsLabel}
+                specialKeys={specialKeys}
                 onClipboardTextChange={setClipboardText}
                 onPushClipboard={onPushClipboard}
+                onChatDraftChange={setChatDraft}
+                onSendChatMessage={onSendChatMessage}
+                onStageFiles={onStageFiles}
+                onRemoveSharedFile={onRemoveSharedFile}
                 onSendKeyCombo={onSendKeyCombo}
+                showTrustTools={true}
+                trustActionRequired={trustActionRequired}
+                trustedFingerprints={trustedFingerprints}
+                customCaCertificates={customCaCertificates}
+                trustBusy={trustBusy}
+                onTrustFingerprint={onTrustFingerprint}
+                onImportCustomCa={onImportCustomCa}
+                onRevokeFingerprint={onRevokeFingerprint}
+                onRevokeCustomCa={onRevokeCustomCa}
                 variant="singleCard"
                 className="h-full"
               />
             </div>
             <div className="ml-2 flex w-12 shrink-0 items-center justify-center">
-              <div className="flex h-28 w-12 items-center justify-center rounded-full border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_84%,transparent)] text-[color:var(--theme-text-secondary)] shadow-[0_14px_32px_color-mix(in_srgb,black_18%,transparent)] backdrop-blur-md transition-colors duration-200 group-hover:bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_92%,transparent)] group-focus-within:bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_92%,transparent)]">
+              <button
+                type="button"
+                onClick={toggleViewerMenu}
+                onMouseEnter={() => setImmersiveSidebarPreviewOpen(true)}
+                onFocus={() => setImmersiveSidebarPreviewOpen(true)}
+                title={`Viewer menu (${menuKey})`}
+                className="group flex h-28 w-12 items-center justify-center rounded-full border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_84%,transparent)] text-[color:var(--theme-text-secondary)] shadow-[0_14px_32px_color-mix(in_srgb,black_18%,transparent)] backdrop-blur-md transition-colors duration-200 hover:bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_92%,transparent)] focus:bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_92%,transparent)]"
+              >
                 <div className="flex flex-col items-center gap-2">
                   <LayoutPanelLeft className="h-4 w-4" />
-                  <ChevronLeft className="h-4 w-4 transition-transform duration-200 group-hover:-translate-x-0.5 group-focus-within:-translate-x-0.5" />
+                  <ChevronLeft
+                    className={cn(
+                      "h-4 w-4 transition-transform duration-200 group-hover:-translate-x-0.5 group-focus:-translate-x-0.5",
+                      immersiveSidebarPinned ? "rotate-180" : "",
+                    )}
+                  />
                 </div>
-              </div>
+              </button>
             </div>
           </div>
         </div>
@@ -807,15 +569,17 @@ export function DesktopSessionView({
           <DesktopSessionSurface
             protocol={protocol}
             sessionInteractive={sessionInteractive}
-            lowPerfMode={lowPerfMode}
             sessionId={sessionId}
             snapshot={snapshot}
             remoteWidth={remoteWidth}
             remoteHeight={remoteHeight}
             canvasStyle={baseCanvasStyle}
             canvasKey={canvasMountKey}
-            statusText={statusText}
             keyPassthrough={keyPassthrough}
+            emulateMiddleButton={emulateMiddleButton}
+            sendMediaKeys={sendMediaKeys}
+            sendVolumeKeys={sendVolumeKeys}
+            menuKey={menuKey}
             surfaceRef={surfaceRef}
             canvasRef={canvasRef}
             cursorOverlayRef={cursorOverlayRef}
@@ -825,20 +589,44 @@ export function DesktopSessionView({
             onWheelSend={handleWheelSend}
             onKeyDownSend={handleKeyDownSend}
             onKeyUpSend={handleKeyUpSend}
+            onMenuKey={toggleViewerMenu}
           />
 
           <DesktopSessionSidebar
             snapshot={snapshot}
             clipboardText={clipboardText}
-            clipboardEnabled={snapshot?.capabilities.clipboard ?? false}
+            clipboardEditable={clientClipboardEnabled}
+            clipboardPushEnabled={clientClipboardEnabled && clipboardAvailable}
             keyboardEnabled={snapshot?.capabilities.keyboardInput ?? false}
+            chatEnabled={chatEnabled}
+            chatDraft={chatDraft}
+            chatMessages={chatMessages}
+            shareFilesEnabled={shareFilesEnabled}
+            legacyFileTransfer={legacyFileTransfer}
+            fetchDirHint={fetchDirHint}
+            sharedFiles={sharedFiles}
             viewerStats={viewerStats}
+            runtimeEffective={runtimeEffective}
             remoteWidth={remoteWidth}
             remoteHeight={remoteHeight}
-            specialKeys={SPECIAL_KEYS}
+            rollingFpsLabel={rollingFpsLabel}
+            specialKeys={specialKeys}
             onClipboardTextChange={setClipboardText}
             onPushClipboard={onPushClipboard}
+            onChatDraftChange={setChatDraft}
+            onSendChatMessage={onSendChatMessage}
+            onStageFiles={onStageFiles}
+            onRemoveSharedFile={onRemoveSharedFile}
             onSendKeyCombo={onSendKeyCombo}
+            showTrustTools={false}
+            trustActionRequired={trustActionRequired}
+            trustedFingerprints={trustedFingerprints}
+            customCaCertificates={customCaCertificates}
+            trustBusy={trustBusy}
+            onTrustFingerprint={onTrustFingerprint}
+            onImportCustomCa={onImportCustomCa}
+            onRevokeFingerprint={onRevokeFingerprint}
+            onRevokeCustomCa={onRevokeCustomCa}
           />
         </div>
       )}

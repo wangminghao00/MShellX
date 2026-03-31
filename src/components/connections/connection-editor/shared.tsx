@@ -3,9 +3,13 @@ import type { LucideIcon } from "lucide-react";
 import { Check } from "lucide-react";
 import { cn } from "@utils/cn";
 import type { ConnectionConfigDraft } from "@models/connections/connection-types";
+import type { ConnectionProfile } from "@models/connections/connection-profile";
 
 export type SectionId =
   | "ssh"
+  | "sshGeneral"
+  | "sshAuth"
+  | "sshNetwork"
   | "mosh"
   | "telnet"
   | "rlogin"
@@ -54,13 +58,18 @@ export const connectionEditorUi = {
 };
 
 export interface ConnectionEditorLabels {
+  basic: string;
   cancel: string;
+  reset: string;
   authentication: string;
   authMode: string;
   authPassword: string;
   authPrivateKey: string;
   authKeyboardInteractive: string;
   authWindowsPassword: string;
+  authPasswordHint: string;
+  authPrivateKeyHint: string;
+  authKeyboardInteractiveHint: string;
   common: string;
   display: string;
   fullscreen: string;
@@ -74,8 +83,12 @@ export interface ConnectionEditorLabels {
   moshUdpPortRange: string;
   name: string;
   password: string;
+  keyPassphrase: string;
+  keyPassphrasePlaceholder: string;
   port: string;
   privateKey: string;
+  privateKeyPlaceholder: string;
+  profileNotePlaceholder: string;
   proxy: string;
   protocolFirst: string;
   protocolHint: string;
@@ -100,18 +113,30 @@ export interface ConnectionEditorLabels {
   viewer: string;
   performance: string;
   proxyHost: string;
+  proxyHostPlaceholder: string;
   proxyPassword: string;
+  proxyPasswordPlaceholder: string;
   proxyPort: string;
   proxyType: string;
+  proxyTypeNone: string;
   proxyUser: string;
+  proxyUserPlaceholder: string;
   rdp: string;
   remark: string;
   resolution: string;
   rlogin: string;
   rdpAdminMode: string;
   rdpAudioMode: string;
+  rdpBackupTargets: string;
   rdpColorDepth: string;
+  rdpConnectTimeoutMs: string;
+  rdpDynamicResize: string;
   rdpDomain: string;
+  rdpHealthCheckMs: string;
+  rdpLegacySecurity: string;
+  rdpPrinterRedirect: string;
+  rdpTargetFps: string;
+  rdpTlsValidation: string;
   serial: string;
   serialDataBits: string;
   serialDtrOnConnect: string;
@@ -124,12 +149,16 @@ export interface ConnectionEditorLabels {
   titleEdit: string;
   smartAcceleration: string;
   ssh: string;
+  sshGeneral: string;
+  sshAuth: string;
+  sshNetwork: string;
   sshAgentForward: string;
   sshCompression: string;
   sshKeepaliveSeconds: string;
   sshStrictHostKey: string;
   sshX11Forward: string;
   startupCommand: string;
+  startupCommandPlaceholder: string;
   telnet: string;
   terminal: string;
   terminalEncoding: string;
@@ -140,29 +169,56 @@ export interface ConnectionEditorLabels {
   tunnelPort: string;
   username: string;
   vnc: string;
-  vncColorLevel: string;
-  vncCompressionLevel: string;
-  vncCursorMode: string;
-  vncPreferredEncoding: string;
-  vncQualityLevel: string;
-  vncSharedSession: string;
-  vncTlsServerName: string;
-  vncViewOnly: string;
   required: string;
   sectionHintRDP: string;
   sectionHintRlogin: string;
   sectionHintSSH: string;
+  sectionHintSSHGeneral: string;
+  sectionHintSSHAuth: string;
+  sectionHintSSHNetwork: string;
   sectionHintMOSH: string;
   sectionHintSerial: string;
   sectionHintTelnet: string;
   sectionHintTerminal: string;
   sectionHintVNC: string;
+  authInteractivePasswordPlaceholder: string;
+  authDeferredPasswordPlaceholder: string;
+  legacyPasswordDeferredPlaceholder: string;
+  legacyStartupCommandPlaceholder: string;
+  legacyRemarkPlaceholder: string;
+  serialHostPlaceholder: string;
+  serialRemarkPlaceholder: string;
+  serialParityNone: string;
+  serialParityOdd: string;
+  serialParityEven: string;
+  serialParityMark: string;
+  serialParitySpace: string;
+  serialFlowControlNone: string;
+  moshClientDetected: string;
+  moshClientMissing: string;
+  moshClientDetectedPath: string;
+  moshClientResolved: string;
+  moshClientInstallHint: string;
+  moshPasswordPlaceholder: string;
+  moshPrivateKeyPlaceholder: string;
+  moshPredictAdaptive: string;
+  moshPredictAlways: string;
+  moshPredictNever: string;
+  moshServerCommandPlaceholder: string;
+  moshUdpPortRangePlaceholder: string;
+  vncParameterSearch: string;
+  vncParameterSearchPlaceholder: string;
+  vncResetSection: string;
+  vncNoMatchingParams: string;
+  vncModified: string;
+  vncDefaultState: string;
   save: string;
 }
 
 export interface ProtocolSectionProps {
   draft: ConnectionConfigDraft;
   setDraft: DraftSetter;
+  profile: ConnectionProfile | null;
   labels: ConnectionEditorLabels;
   checkboxClassName: string;
   isEnglish: boolean;

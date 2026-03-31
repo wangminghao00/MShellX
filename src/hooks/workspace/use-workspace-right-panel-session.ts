@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
+import { toast } from "sonner";
 import { hasWorkspaceProtocolCapability } from "@models/workspace/workspace-protocols";
 import { getWorkspaceTerminalSessionId } from "@models/workspace/workspace-session";
 import { useSftpTransferStore } from "@stores/transfer/use-sftp-transfer-store";
@@ -21,26 +22,19 @@ function searchStatesEqual(
 }
 
 type Args = {
-  active: boolean;
   terminals: TerminalTab[];
   activeTerminalId: number | null;
   setTerminals: React.Dispatch<React.SetStateAction<TerminalTab[]>>;
   t: TranslateFn;
   getTerminalHandle: (terminalId: number | null | undefined) => TerminalHandle | null;
-  refreshTerminalWorkingDirectory: (
-    terminalId: number,
-    sessionIdOverride?: string,
-  ) => Promise<void>;
 };
 
 export function useWorkspaceRightPanelSession({
-  active,
   terminals,
   activeTerminalId,
   setTerminals,
   t,
   getTerminalHandle,
-  refreshTerminalWorkingDirectory,
 }: Args) {
   const allTransfers = useSftpTransferStore((state) => state.transfers);
 
@@ -180,6 +174,7 @@ export function useWorkspaceRightPanelSession({
           ip: activeTerminal.nodeIp,
           sessionId: getWorkspaceTerminalSessionId(activeTerminal) ?? undefined,
           cwdPath: activeTerminal.cwdPath,
+          cwdSyncVersion: activeTerminal.cwdSyncVersion,
           status: activeTerminal.status,
         }
       : null;
@@ -240,20 +235,35 @@ export function useWorkspaceRightPanelSession({
     [activeTerminal, setTerminals],
   );
 
-  const handleActiveTerminalPwdCommand = useCallback(() => {
-    if (!activeTerminal || activeTerminal.kind === "launcher") {
-      return;
-    }
+  const handleActiveTerminalPwdCommand = useCallback(
+    (currentPath: string) => {
+      if (!activeTerminal || activeTerminal.kind === "launcher") {
+        return;
+      }
 
-    const sessionId = getWorkspaceTerminalSessionId(activeTerminal);
-    if (!sessionId) {
-      return;
-    }
+      const normalizedPath = currentPath.trim();
+      if (!normalizedPath) {
+        return;
+      }
 
-    void refreshTerminalWorkingDirectory(activeTerminal.id, sessionId).catch(
-      () => undefined,
-    );
-  }, [activeTerminal, refreshTerminalWorkingDirectory]);
+      setTerminals((prev) =>
+        prev.map((terminal) =>
+          terminal.id === activeTerminal.id
+            ? {
+                ...terminal,
+                cwdPath: normalizedPath,
+                cwdSyncVersion: Date.now(),
+                homePath: terminal.homePath ?? normalizedPath,
+              }
+            : terminal,
+        ),
+      );
+      window.setTimeout(() => {
+        getTerminalHandle(activeTerminal.id)?.focusTerminal();
+      }, 0);
+    },
+    [activeTerminal, getTerminalHandle, setTerminals],
+  );
 
   const handleActiveTerminalCdCommand = useCallback(
     (targetPath: string | null) => {
@@ -267,13 +277,17 @@ export function useWorkspaceRightPanelSession({
             ? {
                 ...terminal,
                 cwdPath: targetPath,
+                cwdSyncVersion: Date.now(),
                 homePath: terminal.homePath ?? targetPath,
               }
             : terminal,
         ),
       );
+      window.setTimeout(() => {
+        getTerminalHandle(activeTerminal.id)?.focusTerminal();
+      }, 0);
     },
-    [activeTerminal, setTerminals],
+    [activeTerminal, getTerminalHandle, setTerminals],
   );
 
   const copyActiveTerminalSelection = useCallback(() => {
@@ -293,6 +307,62 @@ export function useWorkspaceRightPanelSession({
     },
     [activeTerminal?.id, getTerminalHandle],
   );
+
+  const deleteHistoryEntry = useCallback(
+    (entryId: string) => {
+      if (!activeTerminal || activeTerminal.kind === "launcher") {
+        return;
+      }
+
+      setTerminals((prev) =>
+        prev.map((terminal) =>
+          terminal.id === activeTerminal.id
+            ? {
+                ...terminal,
+                commandHistory: (terminal.commandHistory ?? []).filter(
+                  (entry) => entry.id !== entryId,
+                ),
+              }
+            : terminal,
+        ),
+      );
+    },
+    [activeTerminal, setTerminals],
+  );
+
+  const clearCommandHistory = useCallback(() => {
+    if (!activeTerminal || activeTerminal.kind === "launcher") {
+      return;
+    }
+
+    setTerminals((prev) =>
+      prev.map((terminal) =>
+        terminal.id === activeTerminal.id
+          ? {
+              ...terminal,
+              commandHistory: [],
+            }
+          : terminal,
+      ),
+    );
+    toast.success(t("workspace.historyCleared"));
+  }, [activeTerminal, setTerminals, t]);
+
+  const copyHistoryCommand = useCallback(
+    async (command: string) => {
+      try {
+        await navigator.clipboard.writeText(command);
+        toast.success(t("workspaceFiles.commandCopied"));
+      } catch (error) {
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : t("workspaceFiles.commandCopyFailed"),
+        );
+      }
+    },
+    [t],
+  );
   return {
     activeTerminal,
     activeTabIsLauncher,
@@ -311,5 +381,8 @@ export function useWorkspaceRightPanelSession({
     copyActiveTerminalSelection,
     pasteToActiveTerminal,
     applyHistoryCommand,
+    deleteHistoryEntry,
+    clearCommandHistory,
+    copyHistoryCommand,
   };
 }

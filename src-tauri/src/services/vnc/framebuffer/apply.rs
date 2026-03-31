@@ -16,7 +16,8 @@ pub(super) fn apply_raw_rectangle(
     } else {
         pixel_format.bytes_per_pixel()
     };
-    let expected_len = usize::from(rectangle.width) * usize::from(rectangle.height) * bytes_per_pixel;
+    let expected_len =
+        usize::from(rectangle.width) * usize::from(rectangle.height) * bytes_per_pixel;
     if rectangle.pixels.len() != expected_len {
         return Err(AppError::Other(format!(
             "Invalid VNC rectangle payload: expected {expected_len}, got {}",

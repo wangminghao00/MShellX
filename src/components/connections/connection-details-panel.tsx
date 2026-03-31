@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Button } from "@components/ui/button";
 import { useI18n } from "@hooks/app/use-i18n";
+import type { ConnectionProfile } from "@models/connections/connection-profile";
 import {
   getAuthModeLabel,
   getProtocolCapabilityTags,
@@ -30,6 +31,7 @@ import type { ConnectionNode } from "@models/connections/connection-types";
 type ConnectionDetailsPanelProps = {
   isEnglish: boolean;
   selectedNode: ConnectionNode | null;
+  selectedProfile: ConnectionProfile | null;
   selectedChildrenCount: number;
   selectedDescendantsCount: number;
   hasClipboard: boolean;
@@ -81,6 +83,7 @@ function DetailField({
 export function ConnectionDetailsPanel({
   isEnglish,
   selectedNode,
+  selectedProfile,
   selectedChildrenCount,
   selectedDescendantsCount,
   hasClipboard,
@@ -131,6 +134,15 @@ export function ConnectionDetailsPanel({
     fullScreen: t("connectionDetails.fullScreen"),
     windowed: t("connectionDetails.windowed"),
     folder: t("connectionDetails.folder"),
+    backupTargets: t("connectionDetails.backupTargets"),
+    targetFps: t("connectionDetails.targetFps"),
+    tlsValidation: t("connectionDetails.tlsValidation"),
+    dynamicResize: t("connectionDetails.dynamicResize"),
+    printerRedirect: t("connectionDetails.printerRedirect"),
+    autoReconnect: t("connectionDetails.autoReconnect"),
+    connectTimeout: t("connectionDetails.connectTimeout"),
+    healthCheck: t("connectionDetails.healthCheck"),
+    legacySecurity: t("connectionDetails.legacySecurity"),
   };
 
   if (!selectedNode) {
@@ -172,17 +184,17 @@ export function ConnectionDetailsPanel({
     ? getAuthModeLabel(
         selectedNode.protocol,
         resolveNodeAuthMode(selectedNode),
-        isEnglish,
+        t,
       )
     : text.none;
   const endpoint = config
-    ? getProtocolEndpointSummary(selectedNode, isEnglish)
+    ? getProtocolEndpointSummary(selectedNode, t)
     : folder
       ? text.folder
       : text.none;
   const proxySummary =
     config && selectedNode.proxyType !== "none"
-      ? `${selectedNode.proxyType.toUpperCase()} 閻?${selectedNode.proxyHost || "--"}:${selectedNode.proxyPort}`
+      ? `${selectedNode.proxyType.toUpperCase()} · ${selectedNode.proxyHost || "--"}:${selectedNode.proxyPort}`
       : text.none;
   const tunnelSummary =
     config &&
@@ -191,7 +203,7 @@ export function ConnectionDetailsPanel({
       ? `${selectedNode.tunnelHost || "--"}:${selectedNode.tunnelPort}`
       : text.none;
   const capabilityTags = config
-    ? getProtocolCapabilityTags(selectedNode.protocol, isEnglish)
+    ? getProtocolCapabilityTags(selectedNode.protocol, t)
     : [];
   const connectable = config
     ? isRuntimeConnectableProtocol(selectedNode.protocol)
@@ -217,7 +229,7 @@ export function ConnectionDetailsPanel({
                 {folder
                   ? text.folder
                   : config
-                    ? getProtocolLabel(selectedNode.protocol, isEnglish)
+                    ? getProtocolLabel(selectedNode.protocol, t)
                     : text.none}
               </span>
             </div>
@@ -313,7 +325,7 @@ export function ConnectionDetailsPanel({
               <DetailField label={text.name} value={selectedNode.name} />
               <DetailField
                 label={text.protocol}
-                value={getProtocolLabel(selectedNode.protocol, isEnglish)}
+                value={getProtocolLabel(selectedNode.protocol, t)}
               />
               <DetailField label={text.endpoint} value={endpoint} mono />
               <DetailField
@@ -379,6 +391,63 @@ export function ConnectionDetailsPanel({
                         : text.disabled
                     }
                   />
+                  {selectedProfile?.protocol === "rdp" && selectedProfile.rdp ? (
+                    <>
+                      <DetailField
+                        label={text.targetFps}
+                        value={String(selectedProfile.rdp.graphics.targetFps)}
+                      />
+                      <DetailField
+                        label={text.tlsValidation}
+                        value={selectedProfile.rdp.security.tlsValidation}
+                      />
+                      <DetailField
+                        label={text.dynamicResize}
+                        value={
+                          selectedProfile.rdp.display.dynamicResize
+                            ? text.enabled
+                            : text.disabled
+                        }
+                      />
+                      <DetailField
+                        label={text.printerRedirect}
+                        value={
+                          selectedProfile.rdp.channels.printerRedirect
+                            ? text.enabled
+                            : text.disabled
+                        }
+                      />
+                      <DetailField
+                        label={text.autoReconnect}
+                        value={
+                          selectedProfile.rdp.highAvailability.autoReconnect
+                            ? text.enabled
+                            : text.disabled
+                        }
+                      />
+                      <DetailField
+                        label={text.connectTimeout}
+                        value={`${selectedProfile.rdp.highAvailability.connectTimeoutMs} ms`}
+                      />
+                      <DetailField
+                        label={text.healthCheck}
+                        value={`${selectedProfile.rdp.highAvailability.healthCheckMs} ms`}
+                      />
+                      <DetailField
+                        label={text.legacySecurity}
+                        value={
+                          selectedProfile.rdp.security.legacyRdpSecurityEnabled
+                            ? text.enabled
+                            : text.disabled
+                        }
+                      />
+                      <DetailField
+                        label={text.backupTargets}
+                        value={selectedProfile.rdp.endpoint.backupTargets || text.none}
+                        mono
+                      />
+                    </>
+                  ) : null}
                 </>
               ) : null}
               {selectedNode.protocol === "vnc" ? (
@@ -386,7 +455,7 @@ export function ConnectionDetailsPanel({
                   <DetailField
                     label={text.display}
                     value={
-                      selectedNode.vncLaunchWindowMode === "maximized"
+                      selectedNode.vnc.params["FullScreen"] === true
                         ? (isEnglish ? "Maximized" : "最大化")
                         : text.windowed
                     }
@@ -394,42 +463,51 @@ export function ConnectionDetailsPanel({
                   <DetailField
                     label={text.clipboard}
                     value={
-                      selectedNode.vncMapClipboard
+                      selectedNode.vnc.params["ClientCutText"] === true ||
+                      selectedNode.vnc.params["ServerCutText"] === true
                         ? text.enabled
                         : text.disabled
                     }
                   />
                   <DetailField
                     label={isEnglish ? "Encoding" : "编码"}
-                    value={selectedNode.vncPreferredEncoding.toUpperCase()}
+                    value={String(selectedNode.vnc.params["PreferredEncoding"] ?? text.none)}
                   />
                   <DetailField
                     label={isEnglish ? "Color" : "颜色"}
-                    value={selectedNode.vncColorLevel}
+                    value={String(selectedNode.vnc.params["ColorLevel"] ?? text.none)}
                   />
                   <DetailField
                     label={isEnglish ? "Shared Session" : "共享会话"}
-                    value={selectedNode.vncSharedSession ? text.enabled : text.disabled}
+                    value={selectedNode.vnc.params["Shared"] === true ? text.enabled : text.disabled}
                   />
                   <DetailField
                     label={isEnglish ? "Auth Mode" : "认证方式"}
-                    value={selectedNode.vncAuthMode}
+                    value={
+                      typeof selectedNode.vnc.params["UserName"] === "string" &&
+                      selectedNode.vnc.params["UserName"]
+                        ? "UserPass"
+                        : typeof selectedNode.vnc.params["Password"] === "string" &&
+                            selectedNode.vnc.params["Password"]
+                          ? "VncPassword"
+                          : "Auto"
+                    }
                   />
                   <DetailField
                     label={isEnglish ? "Encryption" : "加密策略"}
-                    value={selectedNode.vncSecurityPolicy}
+                    value={String(selectedNode.vnc.params["Encryption"] ?? text.none)}
                   />
                   <DetailField
-                    label={isEnglish ? "Preset" : "Preset"}
-                    value={selectedNode.vncSessionPreset}
+                    label={isEnglish ? "Quality" : "质量"}
+                    value={String(selectedNode.vnc.params["Quality"] ?? text.none)}
                   />
                   <DetailField
-                    label={isEnglish ? "Target FPS" : "Target FPS"}
-                    value={String(selectedNode.vncTargetFps)}
+                    label={isEnglish ? "Record FPS" : "录制帧率"}
+                    value={String(selectedNode.vnc.params["SessionRecordEncodingFrameRate"] ?? text.none)}
                   />
                   <DetailField
                     label={isEnglish ? "TLS Name" : "TLS 名称"}
-                    value={selectedNode.vncTlsServerName || text.none}
+                    value={String(selectedNode.vnc.params["AuthCertificate"] ?? text.none)}
                     mono
                   />
                 </>
@@ -486,6 +564,18 @@ export function ConnectionDetailsPanel({
             <p className="break-words text-sm leading-6 text-[color:var(--theme-text-primary)]">
               {selectedNode.remark}
             </p>
+          </div>
+        ) : null}
+
+        {config && selectedNode.protocol === "vnc" ? (
+          <div className="app-surface-dense mt-4 rounded-[14px] p-4">
+            <div className="mb-2 flex items-center gap-2 text-xs text-[color:var(--theme-text-secondary)]">
+              <ScrollText className="h-4 w-4" />
+              <span>{isEnglish ? "Canonical VNC Params" : "Canonical VNC 参数"}</span>
+            </div>
+            <pre className="overflow-auto whitespace-pre-wrap break-all rounded-[12px] bg-[color:color-mix(in_srgb,var(--theme-bg-hover)_72%,transparent)] p-3 text-xs leading-6 text-[color:var(--theme-text-primary)]">
+              {JSON.stringify(selectedNode.vnc.params, null, 2)}
+            </pre>
           </div>
         ) : null}
 

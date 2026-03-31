@@ -19,7 +19,6 @@ export function ProxyEditorSection({
   draft,
   setDraft,
   labels,
-  isEnglish,
 }: ProtocolSectionProps) {
   return (
     <EditorCard title={labels.proxy}>
@@ -37,17 +36,17 @@ export function ProxyEditorSection({
                 proxyPassword: value === "none" ? "" : prev.proxyPassword,
               }))
             }
-          >
-            <SelectTrigger className="h-10">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">{isEnglish ? "None" : "不使用"}</SelectItem>
-              <SelectItem value="http">HTTP CONNECT</SelectItem>
-              <SelectItem value="socks5">SOCKS5</SelectItem>
-            </SelectContent>
-          </Select>
-        </EditorField>
+            >
+              <SelectTrigger className="h-10">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">{labels.proxyTypeNone}</SelectItem>
+                <SelectItem value="http">HTTP CONNECT</SelectItem>
+                <SelectItem value="socks5">SOCKS5</SelectItem>
+              </SelectContent>
+            </Select>
+          </EditorField>
 
         <EditorField label={labels.proxyHost}>
           <Input
@@ -55,7 +54,7 @@ export function ProxyEditorSection({
             onChange={(event) =>
               setDraft((prev) => ({ ...prev, proxyHost: event.target.value }))
             }
-            placeholder={isEnglish ? "proxy.internal.example" : "代理主机"}
+            placeholder={labels.proxyHostPlaceholder}
             disabled={draft.proxyType === "none"}
           />
         </EditorField>
@@ -79,7 +78,7 @@ export function ProxyEditorSection({
             onChange={(event) =>
               setDraft((prev) => ({ ...prev, proxyUsername: event.target.value }))
             }
-            placeholder={isEnglish ? "Optional username" : "可选用户名"}
+            placeholder={labels.proxyUserPlaceholder}
             disabled={draft.proxyType === "none"}
           />
         </EditorField>
@@ -91,7 +90,7 @@ export function ProxyEditorSection({
             onChange={(event) =>
               setDraft((prev) => ({ ...prev, proxyPassword: event.target.value }))
             }
-            placeholder={isEnglish ? "Optional password" : "可选密码"}
+            placeholder={labels.proxyPasswordPlaceholder}
             disabled={draft.proxyType === "none"}
           />
         </EditorField>

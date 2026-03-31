@@ -22,6 +22,28 @@ pub(crate) async fn handle_server_cut_text(stream: &mut VncStream) -> Result<Str
     Ok(String::from_utf8_lossy(&buffer).to_string())
 }
 
+pub(crate) async fn handle_set_color_map_entries(stream: &mut VncStream) -> Result<()> {
+    let _ = stream
+        .read_u8()
+        .await
+        .map_err(|error| AppError::Other(format!("Read VNC color-map padding failed: {error}")))?;
+    let _ = stream
+        .read_u16()
+        .await
+        .map_err(|error| AppError::Other(format!("Read VNC color-map first-color failed: {error}")))?;
+    let count = stream
+        .read_u16()
+        .await
+        .map_err(|error| AppError::Other(format!("Read VNC color-map count failed: {error}")))?;
+    let bytes_len = usize::from(count) * 6;
+    let mut entries = vec![0_u8; bytes_len];
+    stream
+        .read_exact(&mut entries)
+        .await
+        .map_err(|error| AppError::Other(format!("Read VNC color-map entries failed: {error}")))?;
+    Ok(())
+}
+
 pub(crate) async fn write_pointer_event(
     stream: &mut VncStream,
     x: u16,
@@ -127,6 +149,59 @@ pub(crate) async fn send_framebuffer_update_request(
     Ok(())
 }
 
+pub(crate) async fn send_set_desktop_size(
+    stream: &mut VncStream,
+    width: u16,
+    height: u16,
+) -> Result<()> {
+    let payload = encode_set_desktop_size_message(width, height);
+    stream
+        .write_all(&payload)
+        .await
+        .map_err(|error| AppError::Other(format!("Write VNC set-desktop-size payload failed: {error}")))?;
+    Ok(())
+}
+
+pub(crate) fn encode_set_desktop_size_message(width: u16, height: u16) -> Vec<u8> {
+    let mut payload = Vec::with_capacity(20);
+    payload.push(251);
+    payload.push(0);
+    payload.extend_from_slice(&width.to_be_bytes());
+    payload.extend_from_slice(&height.to_be_bytes());
+    payload.push(1);
+    payload.extend_from_slice(&[0, 0, 0]);
+    payload.extend_from_slice(&0_u32.to_be_bytes());
+    payload.extend_from_slice(&0_u16.to_be_bytes());
+    payload.extend_from_slice(&0_u16.to_be_bytes());
+    payload.extend_from_slice(&width.to_be_bytes());
+    payload.extend_from_slice(&height.to_be_bytes());
+    payload.extend_from_slice(&0_u32.to_be_bytes());
+    payload
+}
+
+#[cfg(test)]
+mod tests {
+    use super::encode_set_desktop_size_message;
+
+    #[test]
+    fn set_desktop_size_message_encodes_single_screen_layout() {
+        let encoded = encode_set_desktop_size_message(1920, 1080);
+
+        assert_eq!(encoded[0], 251);
+        assert_eq!(encoded[1], 0);
+        assert_eq!(&encoded[2..4], &1920_u16.to_be_bytes());
+        assert_eq!(&encoded[4..6], &1080_u16.to_be_bytes());
+        assert_eq!(encoded[6], 1);
+        assert_eq!(&encoded[7..10], &[0, 0, 0]);
+        assert_eq!(&encoded[10..14], &0_u32.to_be_bytes());
+        assert_eq!(&encoded[14..16], &0_u16.to_be_bytes());
+        assert_eq!(&encoded[16..18], &0_u16.to_be_bytes());
+        assert_eq!(&encoded[18..20], &1920_u16.to_be_bytes());
+        assert_eq!(&encoded[20..22], &1080_u16.to_be_bytes());
+        assert_eq!(&encoded[22..26], &0_u32.to_be_bytes());
+    }
+}
+
 pub(super) async fn send_set_pixel_format(
     stream: &mut VncStream,
     pixel_format: &PixelFormat,
@@ -194,6 +269,14 @@ pub(super) fn key_to_keysym(key: &str) -> u32 {
         "MetaLeft" => 0xFFE7,
         "MetaRight" => 0xFFE8,
         "Menu" => 0xFF67,
+        "MediaPlayPause" => 0x1008FF14,
+        "MediaStop" => 0x1008FF15,
+        "MediaTrackPrevious" => 0x1008FF16,
+        "MediaTrackNext" => 0x1008FF17,
+        "LaunchMediaPlayer" => 0x1008FF32,
+        "AudioVolumeDown" => 0x1008FF11,
+        "AudioVolumeUp" => 0x1008FF13,
+        "AudioVolumeMute" => 0x1008FF12,
         "Delete" => 0xFFFF,
         "Home" => 0xFF50,
         "End" => 0xFF57,

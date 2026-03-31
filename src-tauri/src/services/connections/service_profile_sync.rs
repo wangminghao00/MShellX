@@ -6,7 +6,7 @@ use crate::db;
 use crate::errors::Result;
 use crate::types::{ConnectionConfigNodeDto, ConnectionProtocol};
 
-use super::service_secrets::upsert_secret_tx;
+use super::service_secrets::{delete_secret_tx, upsert_secret_tx};
 
 impl ConnectionService {
     pub(super) fn sync_profile_from_config(&self, config: &ConnectionConfigNodeDto) -> Result<()> {
@@ -49,7 +49,11 @@ impl ConnectionService {
                     profile_id,
                     config.host,
                     config.port,
-                    config.username,
+                    if matches!(config.protocol, ConnectionProtocol::Vnc) {
+                        String::new()
+                    } else {
+                        config.username.clone()
+                    },
                     config.remark
                 ],
             )?;
@@ -112,13 +116,13 @@ impl ConnectionService {
                     tls_server_name = excluded.tls_server_name",
                 params![
                     profile_id,
-                    bool_to_int(config.ssh_strict_host_key),
-                    if matches!(config.protocol, ConnectionProtocol::Vnc) {
-                        vnc_tls_mode_from_security_policy(&config.vnc_security_policy)
+                    bool_to_int(if matches!(config.protocol, ConnectionProtocol::Vnc) {
+                        false
                     } else {
-                        "auto"
-                    },
-                    config.vnc_tls_server_name
+                        config.ssh_strict_host_key
+                    }),
+                    "auto",
+                    String::new()
                 ],
             )?;
 
@@ -174,12 +178,37 @@ impl ConnectionService {
             )?;
             db::tx_execute(
                 tx,
-                "DELETE FROM profile_rdp_ext WHERE profile_id = ?1",
+                "DELETE FROM profile_rdp_endpoint WHERE profile_id = ?1",
                 params![profile_id.clone()],
             )?;
             db::tx_execute(
                 tx,
-                "DELETE FROM profile_vnc_ext WHERE profile_id = ?1",
+                "DELETE FROM profile_rdp_security WHERE profile_id = ?1",
+                params![profile_id.clone()],
+            )?;
+            db::tx_execute(
+                tx,
+                "DELETE FROM profile_rdp_display WHERE profile_id = ?1",
+                params![profile_id.clone()],
+            )?;
+            db::tx_execute(
+                tx,
+                "DELETE FROM profile_rdp_graphics WHERE profile_id = ?1",
+                params![profile_id.clone()],
+            )?;
+            db::tx_execute(
+                tx,
+                "DELETE FROM profile_rdp_channels WHERE profile_id = ?1",
+                params![profile_id.clone()],
+            )?;
+            db::tx_execute(
+                tx,
+                "DELETE FROM profile_rdp_ha WHERE profile_id = ?1",
+                params![profile_id.clone()],
+            )?;
+            db::tx_execute(
+                tx,
+                "DELETE FROM profile_vnc_config WHERE profile_id = ?1",
                 params![profile_id.clone()],
             )?;
 
@@ -243,61 +272,111 @@ impl ConnectionService {
                 ConnectionProtocol::Rdp => {
                     db::tx_execute(
                         tx,
-                        "INSERT INTO profile_rdp_ext (
-                           profile_id, resolution, fullscreen, map_clipboard, local_drives, smart_acceleration,
-                           domain, color_depth, audio_mode, admin_mode
-                         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                        "INSERT INTO profile_rdp_endpoint (
+                           profile_id, domain, admin_mode, backup_targets
+                         ) VALUES (?1, ?2, ?3, ?4)",
+                        params![
+                            profile_id,
+                            config.rdp_domain,
+                            bool_to_int(config.rdp_admin_mode),
+                            config.rdp_backup_targets,
+                        ],
+                    )?;
+                    db::tx_execute(
+                        tx,
+                        "INSERT INTO profile_rdp_security (
+                           profile_id, security_mode, legacy_rdp_security_enabled, tls_validation
+                         ) VALUES (?1, ?2, ?3, ?4)",
+                        params![
+                            profile_id,
+                            "autoSecure",
+                            bool_to_int(config.rdp_legacy_security_enabled),
+                            config.rdp_tls_validation,
+                        ],
+                    )?;
+                    db::tx_execute(
+                        tx,
+                        "INSERT INTO profile_rdp_display (
+                           profile_id, resolution, fullscreen, dynamic_resize, color_depth
+                         ) VALUES (?1, ?2, ?3, ?4, ?5)",
                         params![
                             profile_id,
                             config.rdp_resolution,
                             bool_to_int(config.rdp_fullscreen),
+                            bool_to_int(config.rdp_dynamic_resize),
+                            config.rdp_color_depth,
+                        ],
+                    )?;
+                    db::tx_execute(
+                        tx,
+                        "INSERT INTO profile_rdp_graphics (
+                           profile_id, smart_acceleration, target_fps
+                         ) VALUES (?1, ?2, ?3)",
+                        params![
+                            profile_id,
+                            bool_to_int(config.rdp_smart_acceleration),
+                            config.rdp_target_fps,
+                        ],
+                    )?;
+                    db::tx_execute(
+                        tx,
+                        "INSERT INTO profile_rdp_channels (
+                           profile_id, map_clipboard, local_drives, printer_redirect, audio_mode
+                         ) VALUES (?1, ?2, ?3, ?4, ?5)",
+                        params![
+                            profile_id,
                             bool_to_int(config.rdp_map_clipboard),
                             bool_to_int(config.rdp_local_drives),
-                            bool_to_int(config.rdp_smart_acceleration),
-                            config.rdp_domain,
-                            config.rdp_color_depth,
-                            config.rdp_audio_mode,
-                            bool_to_int(config.rdp_admin_mode),
+                            bool_to_int(config.rdp_printer_redirect),
+                            match config.rdp_audio_mode.as_str() {
+                                "local" => "remotePlayback",
+                                "mute" => "mute",
+                                _ => "localPlayback",
+                            },
+                        ],
+                    )?;
+                    db::tx_execute(
+                        tx,
+                        "INSERT INTO profile_rdp_ha (
+                           profile_id, auto_reconnect, connect_timeout_ms, health_check_ms
+                         ) VALUES (?1, ?2, ?3, ?4)",
+                        params![
+                            profile_id,
+                            bool_to_int(config.rdp_auto_reconnect),
+                            config.rdp_connect_timeout_ms,
+                            config.rdp_health_check_ms,
                         ],
                     )?;
                 }
                 ConnectionProtocol::Vnc => {
-                    let vnc_labels_json = serde_json::to_string(&config.vnc_labels)
-                        .unwrap_or_else(|_| "[]".to_string());
+                    let mut vnc_secret_refs = config.vnc.secret_refs.clone();
+                    let vnc_password = config
+                        .vnc
+                        .params
+                        .get("Password")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or_default()
+                        .to_string();
+                    let existing_vnc_password_ref = vnc_secret_refs.get("Password").cloned();
+                    if !vnc_password.trim().is_empty() {
+                        let secret_ref = vnc_secret_refs
+                            .entry("Password".to_string())
+                            .or_insert_with(|| format!("{profile_id}:vnc:Password"))
+                            .clone();
+                        upsert_secret_tx(tx, &secret_ref, &vnc_password, now)?;
+                    } else if let Some(secret_ref) = existing_vnc_password_ref {
+                        delete_secret_tx(tx, &secret_ref)?;
+                        vnc_secret_refs.remove("Password");
+                    }
+                    let params_json = serde_json::to_string(&config.vnc.params)
+                        .unwrap_or_else(|_| "{}".to_string());
+                    let secret_refs_json = serde_json::to_string(&vnc_secret_refs)
+                        .unwrap_or_else(|_| "{}".to_string());
                     db::tx_execute(
                         tx,
-                        "INSERT INTO profile_vnc_ext (
-                            profile_id, labels_json, auth_mode, security_policy, launch_window_mode,
-                            scaling_mode, scale_percent, preserve_aspect_ratio, key_passthrough,
-                            cursor_mode, session_preset, target_fps, bandwidth_mode,
-                            bandwidth_limit_kib, preferred_encoding, color_level,
-                            compression_level, quality_level, view_only, shared_session,
-                            map_clipboard, tls_server_name
-                         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)",
-                        params![
-                            profile_id,
-                            vnc_labels_json,
-                            config.vnc_auth_mode,
-                            config.vnc_security_policy,
-                            config.vnc_launch_window_mode,
-                            config.vnc_scaling_mode,
-                            config.vnc_scale_percent,
-                            bool_to_int(config.vnc_preserve_aspect_ratio),
-                            bool_to_int(config.vnc_key_passthrough),
-                            config.vnc_cursor_mode,
-                            config.vnc_session_preset,
-                            config.vnc_target_fps,
-                            config.vnc_bandwidth_mode,
-                            config.vnc_bandwidth_limit_kib,
-                            config.vnc_preferred_encoding,
-                            config.vnc_color_level,
-                            config.vnc_compression_level,
-                            config.vnc_quality_level,
-                            bool_to_int(config.vnc_view_only),
-                            bool_to_int(config.vnc_shared_session),
-                            bool_to_int(config.vnc_map_clipboard),
-                            config.vnc_tls_server_name,
-                        ],
+                        "INSERT INTO profile_vnc_config (profile_id, params_json, secret_refs_json)
+                         VALUES (?1, ?2, ?3)",
+                        params![profile_id, params_json, secret_refs_json,],
                     )?;
                 }
                 ConnectionProtocol::Telnet | ConnectionProtocol::Rlogin => {}
@@ -344,13 +423,5 @@ fn protocol_to_str(protocol: ConnectionProtocol) -> &'static str {
         ConnectionProtocol::Serial => "serial",
         ConnectionProtocol::Rdp => "rdp",
         ConnectionProtocol::Vnc => "vnc",
-    }
-}
-
-fn vnc_tls_mode_from_security_policy(policy: &str) -> &'static str {
-    match policy {
-        "requireEncrypted" | "requireX509" => "require",
-        "preferUnencrypted" => "off",
-        _ => "auto",
     }
 }

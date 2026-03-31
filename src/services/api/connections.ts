@@ -10,6 +10,7 @@ import type {
   ProfileSecretPayload,
   ProtocolExtension,
 } from "@models/connections/connection-profile";
+import { createDefaultVncConfig, normalizeVncConfig } from "@models/connections/vnc-params";
 import { ensureApiValue, tauriInvoke } from "@services/client/tauri-client";
 
 export interface RecentConnectionItem {
@@ -71,7 +72,7 @@ export function updateConnectionFolder(id: string, input: { name: string }) {
 }
 
 function draftToProfile(draft: ConnectionConfigDraft, nodeId = ""): ConnectionProfile {
-  const extension: ProtocolExtension = (() => {
+  const extension: ProtocolExtension | null = (() => {
     switch (draft.protocol) {
       case "ssh":
         return {
@@ -100,51 +101,22 @@ function draftToProfile(draft: ConnectionConfigDraft, nodeId = ""): ConnectionPr
           dtrOnConnect: draft.serialDtrOnConnect,
         };
       case "rdp":
-        return {
-          protocol: "rdp",
-          resolution: draft.rdpResolution,
-          fullscreen: draft.rdpFullscreen,
-          mapClipboard: draft.rdpMapClipboard,
-          localDrives: draft.rdpLocalDrives,
-          smartAcceleration: draft.rdpSmartAcceleration,
-          domain: draft.rdpDomain,
-          colorDepth: draft.rdpColorDepth,
-          audioMode: draft.rdpAudioMode,
-          adminMode: draft.rdpAdminMode,
-        };
+        return null;
       case "vnc":
-        return {
-          protocol: "vnc",
-          labels: draft.vncLabels,
-          authMode: draft.vncAuthMode,
-          securityPolicy: draft.vncSecurityPolicy,
-          launchWindowMode: draft.vncLaunchWindowMode,
-          scalingMode: draft.vncScalingMode,
-          scalePercent: draft.vncScalePercent,
-          preserveAspectRatio: draft.vncPreserveAspectRatio,
-          keyPassthrough: draft.vncKeyPassthrough,
-          cursorMode: draft.vncCursorMode,
-          sessionPreset: draft.vncSessionPreset,
-          targetFps: draft.vncTargetFps,
-          bandwidthMode: draft.vncBandwidthMode,
-          bandwidthLimitKib: draft.vncBandwidthLimitKib,
-          preferredEncoding: draft.vncPreferredEncoding,
-          colorLevel: draft.vncColorLevel,
-          compressionLevel: draft.vncCompressionLevel,
-          qualityLevel: draft.vncQualityLevel,
-          viewOnly: draft.vncViewOnly,
-          sharedSession: draft.vncSharedSession,
-          mapClipboard: draft.vncMapClipboard,
-          tlsServerName: draft.vncTlsServerName,
-        };
+        return null;
       case "telnet":
         return { protocol: "telnet" };
       case "rlogin":
         return { protocol: "rlogin" };
       default:
-        return { protocol: "telnet" };
+        return null;
     }
   })();
+
+  const vnc =
+    draft.protocol === "vnc"
+      ? normalizeVncConfig(draft.vnc)
+      : createDefaultVncConfig();
 
   const now = Date.now();
   return {
@@ -157,7 +129,7 @@ function draftToProfile(draft: ConnectionConfigDraft, nodeId = ""): ConnectionPr
       endpoint: {
         host: draft.host,
         port: draft.port,
-        username: draft.username,
+        username: draft.protocol === "vnc" ? "" : draft.username,
       },
       remark: draft.remark,
     },
@@ -181,15 +153,8 @@ function draftToProfile(draft: ConnectionConfigDraft, nodeId = ""): ConnectionPr
     },
     security: {
       strictRemoteIdentity: draft.sshStrictHostKey,
-      tlsMode:
-        draft.protocol === "vnc"
-          ? draft.vncSecurityPolicy === "requireX509"
-            ? "require"
-            : draft.vncSecurityPolicy === "preferUnencrypted"
-              ? "off"
-              : "auto"
-          : "auto",
-      tlsServerName: draft.vncTlsServerName,
+      tlsMode: "auto",
+      tlsServerName: "",
     },
     terminal: {
       terminalEncoding: draft.terminalEncoding,
@@ -207,6 +172,48 @@ function draftToProfile(draft: ConnectionConfigDraft, nodeId = ""): ConnectionPr
       relayTokenSecretRef: null,
     },
     extension,
+    rdp:
+      draft.protocol === "rdp"
+        ? {
+            endpoint: {
+              domain: draft.rdp.domain,
+              adminMode: draft.rdp.adminMode,
+              backupTargets: draft.rdp.backupTargets,
+            },
+            security: {
+              securityMode: draft.rdp.securityMode,
+              legacyRdpSecurityEnabled: draft.rdp.legacyRdpSecurityEnabled,
+              tlsValidation: draft.rdp.tlsValidation,
+            },
+            display: {
+              resolution: draft.rdp.resolution,
+              fullscreen: draft.rdp.fullscreen,
+              dynamicResize: draft.rdp.dynamicResize,
+              colorDepth: draft.rdp.colorDepth,
+            },
+            graphics: {
+              smartAcceleration: draft.rdp.smartAcceleration,
+              targetFps: draft.rdp.targetFps,
+            },
+            channels: {
+              clipboard: draft.rdp.mapClipboard,
+              driveRedirect: draft.rdp.localDrives,
+              printerRedirect: draft.rdp.printerRedirect,
+              audioOut:
+                draft.rdp.audioMode === "local"
+                  ? "remotePlayback"
+                  : draft.rdp.audioMode === "mute"
+                    ? "mute"
+                    : "localPlayback",
+            },
+            highAvailability: {
+              autoReconnect: draft.rdp.autoReconnect,
+              connectTimeoutMs: draft.rdp.connectTimeoutMs,
+              healthCheckMs: draft.rdp.healthCheckMs,
+            },
+          }
+        : null,
+    vnc,
     createdAt: now,
     updatedAt: now,
   };
@@ -224,7 +231,10 @@ function draftToSecretPayload(
   };
 
   return {
-    password: toField(draft.password),
+    password:
+      draft.protocol === "vnc"
+        ? toField(String(draft.vnc.params.Password ?? ""))
+        : toField(draft.password),
     privateKey: toField(draft.privateKey),
     privateKeyPassphrase: toField(draft.privateKeyPassphrase),
     proxyPassword: toField(draft.proxyPassword),
@@ -272,8 +282,8 @@ export function deleteConnection(id: string) {
   return tauriInvoke("connections_delete", { id });
 }
 
-export function importConnections(nodes: ConnectionNode[]) {
+export function importConnections(payload: ConnectionTreeExportPayload) {
   return tauriInvoke<ConnectionNode[]>("connections_import", {
-    request: { nodes },
+    request: payload,
   });
 }

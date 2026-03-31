@@ -1,4 +1,6 @@
 mod connections;
+mod desktop_backend;
+mod desktop_core;
 mod desktop_sessions;
 mod logging;
 mod monitoring;
@@ -20,8 +22,7 @@ pub use port_forwards::PortForwardsApplicationService;
 pub use remote_exec::RemoteExecApplicationService;
 pub use remote_fs::RemoteFileSystemApplicationService;
 pub use runtime_sessions::{
-    OpenSessionKind, OpenSessionRequest, RuntimeSessionsApplicationService,
-    TerminalConnectRequest,
+    OpenSessionKind, OpenSessionRequest, RuntimeSessionsApplicationService, TerminalConnectRequest,
 };
 pub use scheduler::SchedulerApplicationService;
 pub use terminal_sessions::TerminalSessionsApplicationService;

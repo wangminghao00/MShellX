@@ -2,7 +2,7 @@ use crate::api::response::ApiResponse;
 use crate::api::tauri::support::{ok_proxy, resolve_api_locale};
 use crate::bootstrap::AppContext;
 use crate::errors::Result;
-use crate::protocols::shared::sftp::{SftpFileInfo, TransferTaskStatus};
+use crate::protocols::shared::sftp::{SftpFileInfo, SftpTextFile, TransferTaskStatus};
 
 #[tauri::command]
 pub async fn remote_fs_list_dir(
@@ -56,6 +56,23 @@ pub async fn remote_fs_create_dir(
 }
 
 #[tauri::command]
+pub async fn remote_fs_create_file(
+    session_id: String,
+    path: String,
+    locale: Option<String>,
+    context: tauri::State<'_, AppContext>,
+) -> Result<ApiResponse<()>> {
+    let api_locale = resolve_api_locale(locale.clone());
+    ok_proxy(
+        locale,
+        context
+            .remote_fs()
+            .create_file(api_locale, &session_id, &path)
+            .await,
+    )
+}
+
+#[tauri::command]
 pub async fn remote_fs_delete(
     session_id: String,
     path: String,
@@ -87,6 +104,41 @@ pub async fn remote_fs_rename(
         context
             .remote_fs()
             .rename(api_locale, &session_id, &old_path, &new_path)
+            .await,
+    )
+}
+
+#[tauri::command]
+pub async fn remote_fs_read_file(
+    session_id: String,
+    path: String,
+    locale: Option<String>,
+    context: tauri::State<'_, AppContext>,
+) -> Result<ApiResponse<SftpTextFile>> {
+    let api_locale = resolve_api_locale(locale.clone());
+    ok_proxy(
+        locale,
+        context
+            .remote_fs()
+            .read_file(api_locale, &session_id, &path)
+            .await,
+    )
+}
+
+#[tauri::command]
+pub async fn remote_fs_write_file(
+    session_id: String,
+    path: String,
+    content: String,
+    locale: Option<String>,
+    context: tauri::State<'_, AppContext>,
+) -> Result<ApiResponse<()>> {
+    let api_locale = resolve_api_locale(locale.clone());
+    ok_proxy(
+        locale,
+        context
+            .remote_fs()
+            .write_file(api_locale, &session_id, &path, &content)
             .await,
     )
 }

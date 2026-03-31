@@ -1,11 +1,11 @@
 use crate::api::response::ApiResponse;
-use crate::api::tauri::support::{ok_local, normalize_required_string};
+use crate::api::tauri::support::{normalize_required_string, ok_local};
 use crate::bootstrap::AppContext;
 use crate::errors::Result;
 use crate::infrastructure::desktop_realtime::DesktopWebSocketRuntimeConfig;
 
 #[tauri::command]
-pub async fn desktop_realtime_get_config(
+pub async fn desktop_realtime_config(
     window: tauri::WebviewWindow,
     session_id: String,
     locale: Option<String>,

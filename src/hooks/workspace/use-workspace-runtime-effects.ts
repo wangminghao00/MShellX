@@ -52,35 +52,13 @@ export function useWorkspaceRuntimeEffects({
   const reconnectTimersRef = useRef<Map<number, ReturnType<typeof setTimeout>>>(
     new Map(),
   );
+  const cwdRefreshTimersRef = useRef<Map<string, number[]>>(
+    new Map(),
+  );
 
   useEffect(() => {
     terminalsRef.current = terminals;
   }, [terminals]);
-
-  useEffect(() => {
-    if (!active) {
-      return;
-    }
-    return appWebSocketClient.subscribeSessionStatus((payload) => {
-      setTerminals((prev) =>
-        prev.map((terminal) => {
-          if (getWorkspaceTerminalSessionId(terminal) !== payload.sessionId) {
-            return terminal;
-          }
-          return {
-            ...terminal,
-            status:
-              payload.status === "connected"
-                ? "connected"
-                : payload.status === "disconnected"
-                  ? "disconnected"
-                  : "error",
-            errorMessage: payload.detail ?? terminal.errorMessage,
-          };
-        }),
-      );
-    });
-  }, [active, setTerminals]);
 
   useEffect(() => {
     if (!active) return;
@@ -189,12 +167,14 @@ export function useWorkspaceRuntimeEffects({
     ],
   );
 
+  // Single subscription: handles status sync, cwd refresh on connect, and auto-reconnect scheduling.
   useEffect(() => {
     if (!active) {
       return;
     }
-
+    const cwdRefreshTimers = cwdRefreshTimersRef.current;
     const reconnectTimers = reconnectTimersRef.current;
+
     const scheduleReconnect = (terminalId: number, attempt: number) => {
       if (reconnectTimers.has(terminalId)) {
         return;
@@ -208,17 +188,50 @@ export function useWorkspaceRuntimeEffects({
     };
 
     const unsubscribe = appWebSocketClient.subscribeSessionStatus((payload) => {
+      // 1. Sync terminal status.
+      setTerminals((prev) =>
+        prev.map((terminal) => {
+          if (getWorkspaceTerminalSessionId(terminal) !== payload.sessionId) {
+            return terminal;
+          }
+          return {
+            ...terminal,
+            status:
+              payload.status === "connected"
+                ? "connected"
+                : payload.status === "disconnected"
+                  ? "disconnected"
+                  : "error",
+            errorMessage: payload.detail ?? terminal.errorMessage,
+          };
+        }),
+      );
+
       const target = terminalsRef.current.find(
         (terminal) =>
           getWorkspaceTerminalSessionId(terminal) === payload.sessionId &&
           isTerminalProtocol(terminal.protocol),
       );
-      if (!target || payload.status === "connected") {
-        return;
-      }
-      const nextAttempt = (target.recoveryAttempts ?? 0) + 1;
-      if (nextAttempt <= 3) {
-        scheduleReconnect(target.id, nextAttempt);
+      if (!target) return;
+
+      if (payload.status === "connected") {
+        // 2. Schedule cwd refresh after connection.
+        const existingTimers = cwdRefreshTimers.get(payload.sessionId) ?? [];
+        existingTimers.forEach((timer) => clearTimeout(timer));
+        const timers = [250, 900].map((delay) =>
+          window.setTimeout(() => {
+            void refreshTerminalWorkingDirectory(target.id, payload.sessionId).catch(
+              () => undefined,
+            );
+          }, delay),
+        );
+        cwdRefreshTimers.set(payload.sessionId, timers);
+      } else {
+        // 3. Schedule auto-reconnect on disconnect/error (up to 3 attempts).
+        const nextAttempt = (target.recoveryAttempts ?? 0) + 1;
+        if (nextAttempt <= 3) {
+          scheduleReconnect(target.id, nextAttempt);
+        }
       }
     });
 
@@ -226,6 +239,10 @@ export function useWorkspaceRuntimeEffects({
       unsubscribe();
       reconnectTimers.forEach((timer) => clearTimeout(timer));
       reconnectTimers.clear();
+      cwdRefreshTimers.forEach((timers) =>
+        timers.forEach((timer) => clearTimeout(timer)),
+      );
+      cwdRefreshTimers.clear();
     };
   }, [active, performAutoReconnect]);
 }

@@ -1,0 +1,544 @@
+{
+  "AcceptBell": {
+    "type": "boolean",
+    "default": true,
+    "group": "alerts",
+    "section": "viewer",
+    "launch": true
+  },
+  "AllowCloudRelay": {
+    "type": "boolean",
+    "default": false,
+    "group": "transport",
+    "section": "security",
+    "launch": true
+  },
+  "AudioVolume": {
+    "type": "integer",
+    "default": 0,
+    "group": "input",
+    "section": "viewer",
+    "launch": true
+  },
+  "AuthCertificate": {
+    "type": "string",
+    "default": "<auto>",
+    "group": "security",
+    "section": "security",
+    "launch": true,
+    "file": true
+  },
+  "AutoReconnect": {
+    "type": "boolean",
+    "default": true,
+    "group": "transport",
+    "section": "security",
+    "launch": true
+  },
+  "BumpScrollSpeed": {
+    "type": "integer",
+    "default": 10,
+    "group": "input",
+    "section": "viewer",
+    "launch": true
+  },
+  "ChangeServerDefaultPrinter": {
+    "type": "boolean",
+    "default": true,
+    "group": "printing",
+    "section": "performance",
+    "launch": true
+  },
+  "ClientCutText": {
+    "type": "boolean",
+    "default": true,
+    "group": "clipboard",
+    "section": "security",
+    "launch": true
+  },
+  "ColorLevel": {
+    "type": "enum",
+    "default": "rgb565",
+    "group": "display",
+    "section": "performance",
+    "launch": true,
+    "enumValues": ["full", "rgb565", "rgb332", "rgb222"]
+  },
+  "DotWhenNoCursor": {
+    "type": "boolean",
+    "default": true,
+    "group": "display",
+    "section": "viewer",
+    "launch": true
+  },
+  "Dscp": {
+    "type": "integer",
+    "default": 0,
+    "group": "transport",
+    "section": "security",
+    "launch": true
+  },
+  "DesktopSize": {
+    "type": "enum",
+    "default": "1440x864",
+    "group": "display",
+    "section": "general",
+    "launch": true,
+    "enumValues": ["1280x768", "1440x864", "1600x960", "1920x1152"]
+  },
+  "DynamicResolution": {
+    "type": "boolean",
+    "default": false,
+    "group": "display",
+    "section": "viewer",
+    "launch": true
+  },
+  "Emulate3": {
+    "type": "boolean",
+    "default": false,
+    "group": "input",
+    "section": "viewer",
+    "launch": true
+  },
+  "EnableChat": {
+    "type": "boolean",
+    "default": true,
+    "group": "features",
+    "section": "performance",
+    "launch": true
+  },
+  "EnableRemotePrinting": {
+    "type": "boolean",
+    "default": true,
+    "group": "printing",
+    "section": "performance",
+    "launch": true
+  },
+  "EnableToolbar": {
+    "type": "boolean",
+    "default": true,
+    "group": "viewer",
+    "section": "viewer",
+    "launch": true
+  },
+  "EnableUdpRfb": {
+    "type": "boolean",
+    "default": true,
+    "group": "transport",
+    "section": "security",
+    "launch": true
+  },
+  "Encryption": {
+    "type": "enum",
+    "default": "Server",
+    "group": "security",
+    "section": "security",
+    "launch": true,
+    "enumValues": [
+      "Server",
+      "AlwaysOn",
+      "PreferOn",
+      "PreferOff",
+      "AlwaysOff",
+      "X509"
+    ]
+  },
+  "FetchDir": {
+    "type": "string",
+    "default": "",
+    "group": "files",
+    "section": "performance",
+    "launch": true,
+    "path": true
+  },
+  "FullScreen": {
+    "type": "boolean",
+    "default": false,
+    "group": "display",
+    "section": "viewer",
+    "launch": true
+  },
+  "FullScreenChangeResolution": {
+    "type": "boolean",
+    "default": false,
+    "group": "display",
+    "section": "viewer",
+    "launch": true
+  },
+  "FullScreenMonitors": {
+    "type": "string",
+    "default": "",
+    "group": "display",
+    "section": "viewer",
+    "launch": true
+  },
+  "HideCloseAlert": {
+    "type": "boolean",
+    "default": false,
+    "group": "alerts",
+    "section": "viewer",
+    "launch": true
+  },
+  "KeepAliveInterval": {
+    "type": "integer",
+    "default": 30,
+    "group": "transport",
+    "section": "security",
+    "launch": true
+  },
+  "KeepAliveResponseTimeout": {
+    "type": "integer",
+    "default": 30,
+    "group": "transport",
+    "section": "security",
+    "launch": true
+  },
+  "Locale": {
+    "type": "string",
+    "default": "",
+    "group": "viewer",
+    "section": "general",
+    "launch": true
+  },
+  "Log": {
+    "type": "string",
+    "default": "*:file:30",
+    "group": "logging",
+    "section": "performance",
+    "launch": true
+  },
+  "LogDir": {
+    "type": "string",
+    "default": "$LOCAL_APPDATA_COMPANY",
+    "group": "logging",
+    "section": "performance",
+    "launch": true,
+    "path": true
+  },
+  "LogFile": {
+    "type": "string",
+    "default": "vncviewer-child.log",
+    "group": "logging",
+    "section": "performance",
+    "launch": true
+  },
+  "MaxServersToList": {
+    "type": "integer",
+    "default": 0,
+    "group": "team",
+    "section": "general",
+    "launch": true
+  },
+  "MenuKey": {
+    "type": "string",
+    "default": "F8",
+    "group": "input",
+    "section": "viewer",
+    "launch": true
+  },
+  "Monitor": {
+    "type": "string",
+    "default": "",
+    "group": "display",
+    "section": "viewer",
+    "launch": true
+  },
+  "Password": {
+    "type": "string",
+    "default": "",
+    "group": "authentication",
+    "section": "security",
+    "launch": true,
+    "secret": true
+  },
+  "PasswordStoreOffer": {
+    "type": "boolean",
+    "default": true,
+    "group": "security",
+    "section": "security",
+    "launch": true
+  },
+  "PointerCornerSnapThreshold": {
+    "type": "integer",
+    "default": 30,
+    "group": "input",
+    "section": "viewer",
+    "launch": true
+  },
+  "PointerEventInterval": {
+    "type": "integer",
+    "default": 0,
+    "group": "input",
+    "section": "viewer",
+    "launch": true
+  },
+  "PreferredEncoding": {
+    "type": "enum",
+    "default": "Auto",
+    "group": "performance",
+    "section": "performance",
+    "launch": true,
+    "enumValues": ["Auto", "Tight", "ZRLE", "ZRLE2", "Hextile", "Raw"]
+  },
+  "ProtocolVersion": {
+    "type": "string",
+    "default": "",
+    "group": "transport",
+    "section": "security",
+    "launch": true
+  },
+  "ProxyAutoConfig": {
+    "type": "string",
+    "default": "",
+    "group": "transport",
+    "section": "security",
+    "launch": true
+  },
+  "ProxyTcpRfb": {
+    "type": "boolean",
+    "default": true,
+    "group": "transport",
+    "section": "security",
+    "launch": true
+  },
+  "Quality": {
+    "type": "enum",
+    "default": "BestSpeed",
+    "group": "performance",
+    "section": "performance",
+    "launch": true,
+    "enumValues": ["Auto", "Lossless", "Balanced", "BestSpeed", "BestQuality"]
+  },
+  "RelativePtr": {
+    "type": "boolean",
+    "default": false,
+    "group": "input",
+    "section": "viewer",
+    "launch": true
+  },
+  "ScalePrintOutput": {
+    "type": "boolean",
+    "default": true,
+    "group": "printing",
+    "section": "performance",
+    "launch": true
+  },
+  "Scaling": {
+    "type": "enum",
+    "default": "FitAutoAspect",
+    "group": "display",
+    "section": "viewer",
+    "launch": true,
+    "enumValues": [
+      "FitAutoAspect",
+      "FitStretch",
+      "Scale100",
+      "ScaleAuto",
+      "Custom"
+    ]
+  },
+  "ScalingMonitors": {
+    "type": "string",
+    "default": "",
+    "group": "display",
+    "section": "viewer",
+    "launch": true
+  },
+  "ScrollWheelThreshold": {
+    "type": "integer",
+    "default": 120,
+    "group": "input",
+    "section": "viewer",
+    "launch": true
+  },
+  "SecurityNotificationTimeout": {
+    "type": "integer",
+    "default": 2500,
+    "group": "security",
+    "section": "security",
+    "launch": true
+  },
+  "SelectDesktop": {
+    "type": "string",
+    "default": "",
+    "group": "display",
+    "section": "viewer",
+    "launch": true
+  },
+  "SendInitialClipboard": {
+    "type": "boolean",
+    "default": false,
+    "group": "clipboard",
+    "section": "security",
+    "launch": true
+  },
+  "SendKeyEvents": {
+    "type": "boolean",
+    "default": true,
+    "group": "input",
+    "section": "viewer",
+    "launch": true
+  },
+  "SendMediaKeys": {
+    "type": "boolean",
+    "default": true,
+    "group": "input",
+    "section": "viewer",
+    "launch": true
+  },
+  "SendPointerEvents": {
+    "type": "boolean",
+    "default": true,
+    "group": "input",
+    "section": "viewer",
+    "launch": true
+  },
+  "SendSpecialKeys": {
+    "type": "boolean",
+    "default": true,
+    "group": "input",
+    "section": "viewer",
+    "launch": true
+  },
+  "SendVolumeKeys": {
+    "type": "boolean",
+    "default": false,
+    "group": "input",
+    "section": "viewer",
+    "launch": true
+  },
+  "ServerClipboardGraceTime": {
+    "type": "integer",
+    "default": 1000,
+    "group": "clipboard",
+    "section": "security",
+    "launch": true
+  },
+  "ServerCutText": {
+    "type": "boolean",
+    "default": true,
+    "group": "clipboard",
+    "section": "security",
+    "launch": true
+  },
+  "SessionRecordAllowDirOverride": {
+    "type": "boolean",
+    "default": false,
+    "group": "recording",
+    "section": "performance",
+    "launch": true
+  },
+  "SessionRecordAllowUserControl": {
+    "type": "boolean",
+    "default": true,
+    "group": "recording",
+    "section": "performance",
+    "launch": true
+  },
+  "SessionRecordAllSessions": {
+    "type": "boolean",
+    "default": false,
+    "group": "recording",
+    "section": "performance",
+    "launch": true
+  },
+  "SessionRecordEncodeSpeed": {
+    "type": "integer",
+    "default": 5,
+    "group": "recording",
+    "section": "performance",
+    "launch": true
+  },
+  "SessionRecordEncodingFrameRate": {
+    "type": "integer",
+    "default": 20,
+    "group": "recording",
+    "section": "performance",
+    "launch": true
+  },
+  "SessionRecordNewFileOnIncrease": {
+    "type": "boolean",
+    "default": false,
+    "group": "recording",
+    "section": "performance",
+    "launch": true
+  },
+  "SessionRecordStorageFolder": {
+    "type": "string",
+    "default": "",
+    "group": "recording",
+    "section": "performance",
+    "launch": true,
+    "path": true
+  },
+  "Shared": {
+    "type": "boolean",
+    "default": true,
+    "group": "session",
+    "section": "security",
+    "launch": true
+  },
+  "ShareFiles": {
+    "type": "boolean",
+    "default": true,
+    "group": "files",
+    "section": "performance",
+    "launch": true
+  },
+  "ShowTeamGroups": {
+    "type": "boolean",
+    "default": true,
+    "group": "team",
+    "section": "general",
+    "launch": true
+  },
+  "SingleSignOn": {
+    "type": "boolean",
+    "default": true,
+    "group": "authentication",
+    "section": "security",
+    "launch": true
+  },
+  "UseAllMonitors": {
+    "type": "boolean",
+    "default": false,
+    "group": "display",
+    "section": "viewer",
+    "launch": true
+  },
+  "UseLegacyFileTransfer": {
+    "type": "boolean",
+    "default": false,
+    "group": "files",
+    "section": "performance",
+    "launch": true
+  },
+  "UseLocalCursor": {
+    "type": "boolean",
+    "default": true,
+    "group": "display",
+    "section": "viewer",
+    "launch": true
+  },
+  "UserName": {
+    "type": "string",
+    "default": "",
+    "group": "authentication",
+    "section": "security",
+    "launch": true
+  },
+  "VerifyId": {
+    "type": "integer",
+    "default": 2,
+    "group": "identity",
+    "section": "security",
+    "launch": true
+  },
+  "WarnUnencrypted": {
+    "type": "boolean",
+    "default": true,
+    "group": "security",
+    "section": "security",
+    "launch": true
+  }
+}

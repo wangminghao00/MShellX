@@ -1,3 +1,4 @@
+import type { TranslateFn } from "@i18n/messages";
 import type {
   ConnectionConfigDraft,
   ConnectionConfigNode,
@@ -21,56 +22,63 @@ export function normalizeAuthMode(protocol: ConnectionProtocol, mode: SshAuthMod
   return supportedModes.includes(mode) ? mode : supportedModes[0];
 }
 
-export function getProtocolCapabilityTags(protocol: ConnectionProtocol, isEnglish: boolean): string[] {
+export function getProtocolCapabilityTags(
+  protocol: ConnectionProtocol,
+  t: TranslateFn,
+): string[] {
   const meta = getProtocolMeta(protocol);
   const tags: string[] = [];
 
   if (meta.family === "ssh") {
-    tags.push(isEnglish ? "Terminal" : "终端");
-    tags.push(isEnglish ? "Tunnel" : "隧道");
+    tags.push(t("connectionEditor.protocolTagTerminal"));
+    tags.push(t("connectionEditor.protocolTagTunnel"));
   }
   if (meta.family === "rdp") {
-    tags.push(isEnglish ? "Desktop" : "桌面");
-    tags.push(isEnglish ? "Display" : "显示");
+    tags.push(t("connectionEditor.protocolTagDesktop"));
+    tags.push(t("connectionEditor.protocolTagDisplay"));
   }
   if (meta.family === "vnc") {
-    tags.push(isEnglish ? "Desktop" : "桌面");
+    tags.push(t("connectionEditor.protocolTagDesktop"));
   }
   if (meta.family === "telnet") {
-    tags.push(isEnglish ? "Terminal" : "终端");
+    tags.push(t("connectionEditor.protocolTagTerminal"));
   }
   if (meta.family === "rlogin") {
-    tags.push(isEnglish ? "Terminal" : "终端");
+    tags.push(t("connectionEditor.protocolTagTerminal"));
   }
   if (meta.family === "serial") {
-    tags.push(isEnglish ? "Serial" : "串口");
-    tags.push(isEnglish ? "Console" : "控制台");
+    tags.push(t("connectionEditor.protocolTagSerial"));
+    tags.push(t("connectionEditor.protocolTagConsole"));
   }
 
-  tags.push(isEnglish ? "Proxy" : "代理");
+  tags.push(t("connectionEditor.protocolTagProxy"));
   return tags;
 }
 
-export function getAuthModeLabel(protocol: ConnectionProtocol, authMode: SshAuthMode, isEnglish: boolean): string {
+export function getAuthModeLabel(
+  protocol: ConnectionProtocol,
+  authMode: SshAuthMode,
+  t: TranslateFn,
+): string {
   if (protocol === "serial") {
-    return isEnglish ? "Direct Session" : "直连会话";
+    return t("connectionEditor.authModeLabelDirectSession");
   }
   if (!isSshLikeProtocol(protocol)) {
     if (protocol === "vnc") {
-      return isEnglish ? "Password" : "密码";
+      return t("connectionEditor.authModeLabelPassword");
     }
     if (protocol === "telnet" || protocol === "rlogin") {
-      return isEnglish ? "Username + Password" : "用户名 + 密码";
+      return t("connectionEditor.authModeLabelUsernamePassword");
     }
-    return isEnglish ? "Username + Password" : "用户名 + 密码";
+    return t("connectionEditor.authModeLabelUsernamePassword");
   }
   if (authMode === "privateKey") {
-    return isEnglish ? "Private Key" : "私钥";
+    return t("connectionEditor.authModeLabelPrivateKey");
   }
   if (authMode === "keyboardInteractive") {
-    return isEnglish ? "Keyboard Interactive" : "键盘交互";
+    return t("connectionEditor.authModeLabelKeyboardInteractive");
   }
-  return isEnglish ? "Password" : "密码";
+  return t("connectionEditor.authModeLabelPassword");
 }
 
 export function resolveDraftAuthMode(draft: Pick<ConnectionConfigDraft, "protocol" | "sshAuthMode">): SshAuthMode {
@@ -96,24 +104,27 @@ export function isRuntimeConnectableProtocol(protocol: ConnectionProtocol): bool
   );
 }
 
-export function getProtocolEndpointSummary(node: ConnectionConfigNode, isEnglish: boolean): string {
+export function getProtocolEndpointSummary(
+  node: ConnectionConfigNode,
+  t: TranslateFn,
+): string {
   if (node.protocol === "rdp") {
     return `${node.host}:${node.port} ? ${node.rdpResolution || "1920x1080"}`;
   }
   if (node.protocol === "vnc") {
-    return `${node.host}:${node.port} ? ${isEnglish ? "Viewer" : "查看器"}`;
+    return `${node.host}:${node.port} ? ${t("connectionEditor.endpointSummaryViewer")}`;
   }
   if (node.protocol === "mosh") {
-    return `${node.host}:${node.port} · ${isEnglish ? "Roaming shell" : "漫游终端"}`;
+    return `${node.host}:${node.port} · ${t("connectionEditor.endpointSummaryRoamingShell")}`;
   }
   if (node.protocol === "telnet") {
-    return `${node.host}:${node.port} · ${isEnglish ? "Plain terminal" : "纯文本终端"}`;
+    return `${node.host}:${node.port} · ${t("connectionEditor.endpointSummaryPlainTerminal")}`;
   }
   if (node.protocol === "rlogin") {
-    return `${node.host}:${node.port} · ${isEnglish ? "Legacy login" : "传统登录"}`;
+    return `${node.host}:${node.port} · ${t("connectionEditor.endpointSummaryLegacyLogin")}`;
   }
   if (node.protocol === "serial") {
-    return `${node.host}${node.port ? ` · ${node.port} baud` : ""}`;
+    return `${node.host}${node.port ? ` · ${node.port} ${t("connectionEditor.endpointSummaryBaudSuffix")}` : ""}`;
   }
   return `${node.host}:${node.port}`;
 }

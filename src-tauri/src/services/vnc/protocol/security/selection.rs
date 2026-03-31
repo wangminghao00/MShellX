@@ -4,8 +4,8 @@ use crate::protocols::shared::desktop::{VncAuthMode, VncEncryptionPolicy};
 use super::super::{
     VENCRYPT_AUTH_PLAIN, VENCRYPT_AUTH_TLS_NONE, VENCRYPT_AUTH_TLS_PLAIN, VENCRYPT_AUTH_TLS_VNC,
     VENCRYPT_AUTH_X509_NONE, VENCRYPT_AUTH_X509_PLAIN, VENCRYPT_AUTH_X509_VNC, VNC_SECURITY_ARD,
-    VNC_SECURITY_MSLOGON_II, VNC_SECURITY_NONE, VNC_SECURITY_RA2, VNC_SECURITY_RA2NE,
-    VNC_SECURITY_RA256, VNC_SECURITY_RANE256, VNC_SECURITY_TIGHT, VNC_SECURITY_VENCRYPT,
+    VNC_SECURITY_MSLOGON_II, VNC_SECURITY_NONE, VNC_SECURITY_RA2, VNC_SECURITY_RA256,
+    VNC_SECURITY_RA2NE, VNC_SECURITY_RANE256, VNC_SECURITY_TIGHT, VNC_SECURITY_VENCRYPT,
     VNC_SECURITY_VNC_AUTH,
 };
 
@@ -131,20 +131,26 @@ pub(super) fn select_vencrypt_subtype(
         }
     }
 
-    candidates
+    if let Some(selected) = candidates
         .into_iter()
         .find(|subtype| subtypes.contains(subtype))
-        .ok_or_else(|| {
-            AppError::Other(format!(
-                "No compatible VeNCrypt subtype for auth mode {} and encryption policy {} in {:?}",
-                auth_mode.label(),
-                encryption_policy.label(),
-                subtypes
-                    .iter()
-                    .map(|subtype| vencrypt_subtype_name(*subtype))
-                    .collect::<Vec<_>>()
-            ))
-        })
+    {
+        return Ok(selected);
+    }
+
+    if let Some(selected) = select_relaxed_auto_vencrypt_subtype(subtypes, auth_mode, encryption_policy) {
+        return Ok(selected);
+    }
+
+    Err(AppError::Other(format!(
+        "No compatible VeNCrypt subtype for auth mode {} and encryption policy {} in {:?}",
+        auth_mode.label(),
+        encryption_policy.label(),
+        subtypes
+            .iter()
+            .map(|subtype| vencrypt_subtype_name(*subtype))
+            .collect::<Vec<_>>()
+    )))
 }
 
 fn push_x509_candidates(
@@ -207,9 +213,43 @@ fn select_legacy_security_type(
         Some(VNC_SECURITY_VNC_AUTH)
     } else if security_types.contains(&VNC_SECURITY_NONE) && none_allowed {
         Some(VNC_SECURITY_NONE)
+    } else if matches!(auth_mode, VncAuthMode::Auto)
+        && security_types.contains(&VNC_SECURITY_VNC_AUTH)
+    {
+        // Auto mode may still recover by prompting for a password after the
+        // server selects classic VNC challenge auth.
+        Some(VNC_SECURITY_VNC_AUTH)
     } else {
         None
     }
+}
+
+fn select_relaxed_auto_vencrypt_subtype(
+    subtypes: &[u32],
+    auth_mode: VncAuthMode,
+    encryption_policy: VncEncryptionPolicy,
+) -> Option<u32> {
+    if !matches!(auth_mode, VncAuthMode::Auto) {
+        return None;
+    }
+
+    let mut fallback = Vec::new();
+    match encryption_policy {
+        VncEncryptionPolicy::RequireX509 => {
+            fallback.push(VENCRYPT_AUTH_X509_VNC);
+        }
+        VncEncryptionPolicy::RequireEncrypted
+        | VncEncryptionPolicy::PreferEncrypted
+        | VncEncryptionPolicy::ServerChoice
+        | VncEncryptionPolicy::PreferUnencrypted => {
+            fallback.push(VENCRYPT_AUTH_X509_VNC);
+            fallback.push(VENCRYPT_AUTH_TLS_VNC);
+        }
+    }
+
+    fallback
+        .into_iter()
+        .find(|subtype| subtypes.contains(subtype))
 }
 
 fn allows_plain(auth_mode: VncAuthMode, has_username: bool) -> bool {
@@ -252,10 +292,7 @@ fn is_proprietary_auth_mode(auth_mode: VncAuthMode) -> bool {
     )
 }
 
-fn select_proprietary_security_type(
-    security_types: &[u8],
-    auth_mode: VncAuthMode,
-) -> Option<u8> {
+fn select_proprietary_security_type(security_types: &[u8], auth_mode: VncAuthMode) -> Option<u8> {
     let wanted = match auth_mode {
         VncAuthMode::RealVncRa2 => [VNC_SECURITY_RA256, VNC_SECURITY_RA2].as_slice(),
         VncAuthMode::RealVncRa2ne => [VNC_SECURITY_RANE256, VNC_SECURITY_RA2NE].as_slice(),

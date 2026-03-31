@@ -3,9 +3,11 @@
 import { useCallback, useState } from "react";
 import {
   listPortForwards,
+  replacePortForward,
   startLocalPortForward,
   startRemotePortForward,
   stopPortForward,
+  type PortForwardReplaceRequest,
   type PortForwardInfo,
 } from "@services/api/port-forwards";
 import { runRemoteCommand, type RemoteExecResult } from "@services/api/remote-exec";
@@ -185,6 +187,27 @@ export function useSSH() {
     [withError],
   );
 
+  const replaceForward = useCallback(
+    async (options: PortForwardReplaceRequest) => {
+      setForwarding(true);
+      try {
+        const response = await withError(() => replacePortForward(options));
+        const forward = ensureApiValue(response);
+        setForwards((prev) => [
+          forward,
+          ...prev.filter(
+            (item) =>
+              item.id !== options.forwardId && item.id !== forward.id,
+          ),
+        ]);
+        return forward;
+      } finally {
+        setForwarding(false);
+      }
+    },
+    [withError],
+  );
+
   return {
     connect,
     exec,
@@ -192,6 +215,7 @@ export function useSSH() {
     stopForward,
     refreshForwards,
     startRemoteForward,
+    replaceForward,
     forwards,
     forwarding,
     connecting,

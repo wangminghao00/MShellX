@@ -164,7 +164,9 @@ pub fn run() {
                 eprintln!("Failed to create shell application context: {}", error);
                 Box::<dyn std::error::Error>::from(error)
             })?;
-            context.desktop_realtime().bind_app_handle(app.handle().clone());
+            context
+                .desktop_realtime()
+                .bind_app_handle(app.handle().clone());
             app.manage(context);
             setup_app_tray(app)?;
             Ok(())

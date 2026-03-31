@@ -4,7 +4,6 @@ import { Button } from "@components/ui/button";
 import { useI18n } from "@hooks/app/use-i18n";
 
 type WorkspaceFilePanelStateCardProps = {
-  isEnglish: boolean;
   mode: "empty-session" | "load-error";
   message?: string;
   onPrimaryAction?: () => void;

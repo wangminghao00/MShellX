@@ -99,6 +99,11 @@ pub(super) async fn perform_tight_security(
             ));
         }
     };
+    if selected == VNC_SECURITY_VNC_AUTH && password.is_none() {
+        return Err(AppError::Other(
+            "Password required for VNC authentication".to_string(),
+        ));
+    }
 
     stream
         .write_u32(u32::from(selected))

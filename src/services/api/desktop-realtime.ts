@@ -32,37 +32,70 @@ export type DesktopSocketClientMessage =
       down: boolean;
     }
   | {
-      type: "clipboard";
+      type: "clipboard.set";
       text: string | null;
     }
   | {
-      type: "refresh";
+      type: "session.refresh";
       full?: boolean;
     }
   | {
-      type: "pause";
+      type: "session.resize";
+      width: number;
+      height: number;
+    }
+  | {
+      type: "session.pause";
       paused: boolean;
     }
   | {
-      type: "profile";
+      type: "session.profile";
       profile: DesktopPerformanceProfile;
     }
   | {
-      type: "targetFps";
+      type: "session.targetFps";
       targetFps: number;
     }
   | {
-      type: "bandwidth";
+      type: "session.bandwidth";
       bandwidthMode: "auto" | "manual" | "unlimited";
       bandwidthLimitKib?: number;
     }
   | {
-      type: "viewerMetrics";
+      type: "viewer.metrics";
       queuedRecords: number;
       droppedRecords: number;
+      rendererBackend?: string;
     }
   | {
-      type: "close";
+      type: "companion.chat.send";
+      text: string;
+    }
+  | {
+      type: "companion.files.stage";
+      files: Array<{
+        name: string;
+        size: number;
+        mimeType?: string | null;
+      }>;
+      legacyMode: boolean;
+    }
+  | {
+      type: "companion.files.remove";
+      fileId: string;
+    }
+  | {
+      type: "companion.screenshot";
+    }
+  | {
+      type: "companion.print.preview";
+    }
+  | {
+      type: "companion.recording";
+      recording: boolean;
+    }
+  | {
+      type: "session.close";
     }
   | {
       type: "ping";
@@ -71,12 +104,15 @@ export type DesktopSocketClientMessage =
 
 export type DesktopSocketServerMessage =
   | {
-      type: "auth";
-      ok: boolean;
+      type: "auth-ok";
       sessionId: string;
     }
   | {
-      type: "control";
+      type: "snapshot";
+      snapshot: DesktopSessionSnapshot;
+    }
+  | {
+      type: "delta";
       event: DesktopViewerControlEventV2;
     }
   | {
@@ -91,7 +127,7 @@ export type DesktopSocketServerMessage =
 export type DesktopSocketConnectionState = "connecting" | "open" | "closed";
 
 export function getDesktopRealtimeConfig(sessionId: string) {
-  return tauriInvoke<DesktopWebSocketConfig>("desktop_realtime_get_config", {
+  return tauriInvoke<DesktopWebSocketConfig>("desktop_realtime_config", {
     sessionId,
   });
 }

@@ -4,30 +4,40 @@ import { useEffect, useRef } from "react";
 import { cn } from "@utils/cn";
 import { mapDesktopPointerButtons } from "@models/runtime/vnc-pointer";
 import type { DesktopSessionSnapshot } from "@services/api/desktop-sessions";
-import type { CSSProperties, KeyboardEvent, MutableRefObject } from "react";
+import type { CSSProperties, KeyboardEvent, MutableRefObject, PointerEvent as ReactPointerEvent } from "react";
+import type { DesktopPointerSendMode } from "./desktop-session-pointer";
 
 type DesktopSessionSurfaceProps = {
   protocol: "vnc" | "rdp";
   sessionInteractive: boolean;
-  lowPerfMode: boolean;
   sessionId: string;
   snapshot: DesktopSessionSnapshot | null;
   remoteWidth: number;
   remoteHeight: number;
   canvasStyle: CSSProperties;
   canvasKey: number;
-  statusText: string;
   keyPassthrough: boolean;
+  emulateMiddleButton: boolean;
+  sendMediaKeys: boolean;
+  sendVolumeKeys: boolean;
+  menuKey: string;
   surfaceRef: MutableRefObject<HTMLDivElement | null>;
   canvasRef: MutableRefObject<HTMLCanvasElement | null>;
   cursorOverlayRef: MutableRefObject<HTMLDivElement | null>;
   cursorCanvasRef: MutableRefObject<HTMLCanvasElement | null>;
   pressedKeysRef: MutableRefObject<Set<string>>;
-  onPointerSend: (clientX: number, clientY: number, buttons: number) => void;
+  onPointerSend: (
+    clientX: number,
+    clientY: number,
+    buttons: number,
+    mode?: DesktopPointerSendMode,
+  ) => void;
   onWheelSend: (clientX: number, clientY: number, deltaY: number) => void;
   onKeyDownSend: (key: string) => void;
   onKeyUpSend: (key: string) => void;
+  onMenuKey: () => void;
   immersive?: boolean;
+  backdropEnabled?: boolean;
 };
 
 function normalizeDesktopKey(event: KeyboardEvent<HTMLDivElement>) {
@@ -39,7 +49,33 @@ function normalizeDesktopKey(event: KeyboardEvent<HTMLDivElement>) {
 function shouldPassDesktopKey(
   event: KeyboardEvent<HTMLDivElement>,
   keyPassthrough: boolean,
+  sendMediaKeys: boolean,
+  sendVolumeKeys: boolean,
+  menuKey: string,
 ) {
+  const normalizedCode = event.code.trim().toLowerCase();
+  const normalizedKey = event.key.trim().toLowerCase();
+  const normalizedMenuKey = menuKey.trim().toLowerCase();
+  const matchesEither = (candidates: string[]) =>
+    candidates.includes(normalizedCode) || candidates.includes(normalizedKey);
+  if (
+    normalizedMenuKey &&
+    (normalizedCode === normalizedMenuKey || normalizedKey === normalizedMenuKey)
+  ) {
+    return false;
+  }
+  if (!sendVolumeKeys && matchesEither(["audiovolumemute", "audiovolumedown", "audiovolumeup"])) {
+    return false;
+  }
+  if (!sendMediaKeys && matchesEither([
+    "mediaplaypause",
+    "mediastop",
+    "mediatracknext",
+    "mediatrackprevious",
+    "launchmediaplayer",
+  ])) {
+    return false;
+  }
   if (keyPassthrough) {
     return true;
   }
@@ -47,7 +83,7 @@ function shouldPassDesktopKey(
     return false;
   }
   const key = event.key.toLowerCase();
-  if (key === "tab" || key.startsWith("f")) {
+  if (key === "tab" || /^f\d{1,2}$/i.test(event.key)) {
     return false;
   }
   return true;
@@ -56,12 +92,14 @@ function shouldPassDesktopKey(
 export function DesktopSessionSurface({
   protocol,
   sessionInteractive,
-  lowPerfMode,
   snapshot,
   canvasStyle,
   canvasKey,
-  statusText,
   keyPassthrough,
+  emulateMiddleButton,
+  sendMediaKeys,
+  sendVolumeKeys,
+  menuKey,
   surfaceRef,
   canvasRef,
   cursorOverlayRef,
@@ -71,9 +109,21 @@ export function DesktopSessionSurface({
   onWheelSend,
   onKeyDownSend,
   onKeyUpSend,
+  onMenuKey,
   immersive = false,
+  backdropEnabled = true,
 }: DesktopSessionSurfaceProps) {
   const backdropCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const releasePointerCapture = (event: ReactPointerEvent<HTMLDivElement>) => {
+    try {
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+    } catch {
+      // Pointer capture may already be released.
+    }
+  };
 
   useEffect(() => {
     const surface = surfaceRef.current;
@@ -96,7 +146,7 @@ export function DesktopSessionSurface({
   }, [onWheelSend, sessionInteractive, snapshot?.capabilities.pointerInput, surfaceRef]);
 
   useEffect(() => {
-    if (!immersive) {
+    if (!immersive || !backdropEnabled) {
       return;
     }
 
@@ -161,43 +211,71 @@ export function DesktopSessionSurface({
     return () => {
       window.cancelAnimationFrame(frameId);
     };
-  }, [canvasKey, canvasRef, immersive, snapshot?.lastFrameAt, surfaceRef]);
+  }, [backdropEnabled, canvasKey, canvasRef, immersive, snapshot?.lastFrameAt, surfaceRef]);
 
   return (
     <div
       ref={surfaceRef}
       tabIndex={0}
+      style={{ touchAction: "none" }}
       className={cn(
         "relative outline-none",
         immersive
           ? "h-full min-h-0 overflow-hidden"
           : "min-h-[420px] overflow-hidden rounded-[32px] border border-[color:var(--theme-border-primary)] bg-[radial-gradient(circle_at_top_left,color-mix(in_srgb,var(--theme-accent)_16%,transparent),transparent_40%),color-mix(in_srgb,var(--theme-bg-secondary)_92%,transparent)]",
       )}
-      onMouseDown={(event) => {
+      onPointerDown={(event) => {
         surfaceRef.current?.focus();
+        try {
+          event.currentTarget.setPointerCapture(event.pointerId);
+        } catch {
+          // Pointer capture is best-effort for environments that support it.
+        }
         onPointerSend(
           event.clientX,
           event.clientY,
-          mapDesktopPointerButtons(protocol, event.buttons),
+          mapDesktopPointerButtons(protocol, event.buttons, emulateMiddleButton),
+          "immediate",
         );
       }}
-      onMouseMove={(event) =>
+      onPointerMove={(event) =>
         onPointerSend(
           event.clientX,
           event.clientY,
-          mapDesktopPointerButtons(protocol, event.buttons),
+          mapDesktopPointerButtons(protocol, event.buttons, emulateMiddleButton),
         )
       }
-      onMouseUp={(event) => {
+      onPointerUp={(event) => {
         onPointerSend(
           event.clientX,
           event.clientY,
-          mapDesktopPointerButtons(protocol, event.buttons),
+          mapDesktopPointerButtons(protocol, event.buttons, emulateMiddleButton),
+          "immediate",
         );
+        releasePointerCapture(event);
+      }}
+      onPointerCancel={(event) => {
+        onPointerSend(
+          event.clientX,
+          event.clientY,
+          mapDesktopPointerButtons(protocol, 0),
+          "immediate",
+        );
+        releasePointerCapture(event);
       }}
       onKeyDown={(event) => {
         if (!sessionInteractive || !snapshot?.capabilities.keyboardInput) return;
-        if (!shouldPassDesktopKey(event, keyPassthrough)) return;
+        if (
+          menuKey.trim() &&
+          [event.code.trim().toLowerCase(), event.key.trim().toLowerCase()].includes(
+            menuKey.trim().toLowerCase(),
+          )
+        ) {
+          event.preventDefault();
+          onMenuKey();
+          return;
+        }
+        if (!shouldPassDesktopKey(event, keyPassthrough, sendMediaKeys, sendVolumeKeys, menuKey)) return;
         event.preventDefault();
         const key = normalizeDesktopKey(event);
         if (pressedKeysRef.current.has(key)) return;
@@ -206,14 +284,14 @@ export function DesktopSessionSurface({
       }}
       onKeyUp={(event) => {
         if (!sessionInteractive || !snapshot?.capabilities.keyboardInput) return;
-        if (!shouldPassDesktopKey(event, keyPassthrough)) return;
+        if (!shouldPassDesktopKey(event, keyPassthrough, sendMediaKeys, sendVolumeKeys, menuKey)) return;
         event.preventDefault();
         const key = normalizeDesktopKey(event);
         pressedKeysRef.current.delete(key);
         onKeyUpSend(key);
       }}
     >
-      {immersive ? (
+      {immersive && backdropEnabled ? (
         <canvas
           ref={backdropCanvasRef}
           aria-hidden="true"
@@ -243,15 +321,6 @@ export function DesktopSessionSurface({
         style={{ willChange: "transform" }}
       >
         <canvas ref={cursorCanvasRef} className="h-full w-full" />
-      </div>
-      <div
-        className={cn(
-          "pointer-events-none absolute left-4 rounded-full bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_78%,black)] px-3 py-2 text-xs text-[color:var(--theme-text-primary)]",
-          immersive ? "top-4" : "top-4",
-          lowPerfMode ? "" : "backdrop-blur",
-        )}
-      >
-        {statusText}
       </div>
     </div>
   );

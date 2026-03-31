@@ -122,7 +122,15 @@ impl ZrleDecoder {
             offset += consumed;
 
             if matches!(status, Status::StreamEnd) {
+                self.inner = Decompress::new(true);
                 break;
+            }
+
+            if offset >= compressed.len() {
+                if produced == 0 {
+                    break;
+                }
+                continue;
             }
 
             if consumed == 0 && produced == 0 {
@@ -190,5 +198,101 @@ impl ZlibDecoder {
         }
 
         Ok(output)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use flate2::{write::ZlibEncoder, Compress, Compression, FlushCompress};
+    use std::io::Write;
+
+    use super::ZrleDecoder;
+
+    fn compress_sync_chunks(chunks: &[&[u8]]) -> Vec<Vec<u8>> {
+        let mut compressor = Compress::new(Compression::default(), true);
+        let mut encoded_chunks = Vec::with_capacity(chunks.len());
+
+        for chunk in chunks {
+            let mut chunk_offset = 0usize;
+            let mut encoded = Vec::new();
+
+            loop {
+                let before_in = compressor.total_in();
+                let before_out = compressor.total_out();
+                let mut buffer = [0_u8; 128];
+                compressor
+                    .compress(
+                        &chunk[chunk_offset..],
+                        &mut buffer,
+                        FlushCompress::Sync,
+                    )
+                    .expect("sync-flush compression should succeed");
+                let consumed = (compressor.total_in() - before_in) as usize;
+                let produced = (compressor.total_out() - before_out) as usize;
+                encoded.extend_from_slice(&buffer[..produced]);
+                chunk_offset += consumed;
+
+                if chunk_offset >= chunk.len() && produced == 0 {
+                    break;
+                }
+
+                assert!(
+                    consumed != 0 || produced != 0,
+                    "sync-flush compressor stalled while building test payload"
+                );
+            }
+
+            encoded_chunks.push(encoded);
+        }
+
+        encoded_chunks
+    }
+
+    fn compress_full_stream(payload: &[u8]) -> Vec<u8> {
+        let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
+        encoder
+            .write_all(payload)
+            .expect("zlib encoder should accept payload");
+        encoder.finish().expect("zlib encoder should finish")
+    }
+
+    #[test]
+    fn zrle_decoder_accepts_sync_flushed_continuation_streams() {
+        let payloads = [b"tile-one".as_slice(), b"tile-two".as_slice()];
+        let encoded = compress_sync_chunks(&payloads);
+        let mut decoder = ZrleDecoder::new();
+
+        assert_eq!(
+            decoder
+                .decompress_chunk(&encoded[0])
+                .expect("first chunk should decode"),
+            payloads[0]
+        );
+        assert_eq!(
+            decoder
+                .decompress_chunk(&encoded[1])
+                .expect("second chunk should decode"),
+            payloads[1]
+        );
+    }
+
+    #[test]
+    fn zrle_decoder_resets_after_stream_end_for_independent_streams() {
+        let first = compress_full_stream(b"first-rect");
+        let second = compress_full_stream(b"second-rect");
+        let mut decoder = ZrleDecoder::new();
+
+        assert_eq!(
+            decoder
+                .decompress_chunk(&first)
+                .expect("first standalone stream should decode"),
+            b"first-rect"
+        );
+        assert_eq!(
+            decoder
+                .decompress_chunk(&second)
+                .expect("second standalone stream should decode"),
+            b"second-rect"
+        );
     }
 }

@@ -8,13 +8,10 @@ type WorkspaceScreenProps = {
   preloaded?: boolean;
 };
 
-export default function WorkspacePage({
-  active = true,
-  preloaded = false,
-}: WorkspaceScreenProps) {
+export default function WorkspacePage({ active = true }: WorkspaceScreenProps) {
   return (
     <Suspense fallback={null}>
-      <WorkspacePageContent active={active} preloaded={preloaded} />
+      <WorkspacePageContent active={active} />
     </Suspense>
   );
 }

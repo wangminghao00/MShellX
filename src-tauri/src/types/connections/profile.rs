@@ -1,41 +1,9 @@
 use serde::{Deserialize, Serialize};
 
-use super::{ConnectionProtocol, SshAuthMode};
+use super::{create_default_vnc_config, ConnectionProtocol, SshAuthMode, VncConfigDto};
 
-fn default_true() -> bool {
-    true
-}
-
-fn default_vnc_auth_mode() -> String {
-    "auto".to_string()
-}
-
-fn default_vnc_security_policy() -> String {
-    "serverChoice".to_string()
-}
-
-fn default_vnc_launch_window_mode() -> String {
-    "normal".to_string()
-}
-
-fn default_vnc_scaling_mode() -> String {
-    "fit".to_string()
-}
-
-fn default_vnc_scale_percent() -> i64 {
-    125
-}
-
-fn default_vnc_session_preset() -> String {
-    "wanBalanced".to_string()
-}
-
-fn default_vnc_target_fps() -> i64 {
-    30
-}
-
-fn default_vnc_bandwidth_mode() -> String {
-    "auto".to_string()
+fn default_vnc_config() -> VncConfigDto {
+    create_default_vnc_config()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -141,55 +109,113 @@ pub struct SerialProtocolExtension {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
-pub struct RdpProtocolExtension {
+pub struct RdpEndpointSettings {
+    pub domain: String,
+    pub admin_mode: bool,
+    pub backup_targets: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RdpSecuritySettings {
+    pub security_mode: String,
+    pub legacy_rdp_security_enabled: bool,
+    pub tls_validation: String,
+}
+
+impl Default for RdpSecuritySettings {
+    fn default() -> Self {
+        Self {
+            security_mode: "autoSecure".to_string(),
+            legacy_rdp_security_enabled: false,
+            tls_validation: "systemOrTrustStore".to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RdpDisplaySettings {
     pub resolution: String,
     pub fullscreen: bool,
-    pub map_clipboard: bool,
-    pub local_drives: bool,
-    pub smart_acceleration: bool,
-    pub domain: String,
+    pub dynamic_resize: bool,
     pub color_depth: String,
-    pub audio_mode: String,
-    pub admin_mode: bool,
+}
+
+impl Default for RdpDisplaySettings {
+    fn default() -> Self {
+        Self {
+            resolution: "1920x1080".to_string(),
+            fullscreen: false,
+            dynamic_resize: true,
+            color_depth: "32".to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RdpGraphicsSettings {
+    pub smart_acceleration: bool,
+    pub target_fps: i64,
+}
+
+impl Default for RdpGraphicsSettings {
+    fn default() -> Self {
+        Self {
+            smart_acceleration: true,
+            target_fps: 30,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RdpChannelSettings {
+    pub clipboard: bool,
+    pub drive_redirect: bool,
+    pub printer_redirect: bool,
+    pub audio_out: String,
+}
+
+impl Default for RdpChannelSettings {
+    fn default() -> Self {
+        Self {
+            clipboard: true,
+            drive_redirect: false,
+            printer_redirect: false,
+            audio_out: "localPlayback".to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RdpHighAvailabilitySettings {
+    pub auto_reconnect: bool,
+    pub connect_timeout_ms: i64,
+    pub health_check_ms: i64,
+}
+
+impl Default for RdpHighAvailabilitySettings {
+    fn default() -> Self {
+        Self {
+            auto_reconnect: true,
+            connect_timeout_ms: 8000,
+            health_check_ms: 5000,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
-pub struct VncProtocolExtension {
-    #[serde(default)]
-    pub labels: Vec<String>,
-    #[serde(default = "default_vnc_auth_mode")]
-    pub auth_mode: String,
-    #[serde(default = "default_vnc_security_policy")]
-    pub security_policy: String,
-    #[serde(default = "default_vnc_launch_window_mode")]
-    pub launch_window_mode: String,
-    #[serde(default = "default_vnc_scaling_mode")]
-    pub scaling_mode: String,
-    #[serde(default = "default_vnc_scale_percent")]
-    pub scale_percent: i64,
-    #[serde(default = "default_true")]
-    pub preserve_aspect_ratio: bool,
-    #[serde(default = "default_true")]
-    pub key_passthrough: bool,
-    pub cursor_mode: String,
-    #[serde(default = "default_vnc_session_preset")]
-    pub session_preset: String,
-    #[serde(default = "default_vnc_target_fps")]
-    pub target_fps: i64,
-    #[serde(default = "default_vnc_bandwidth_mode")]
-    pub bandwidth_mode: String,
-    #[serde(default)]
-    pub bandwidth_limit_kib: i64,
-    pub preferred_encoding: String,
-    pub color_level: String,
-    pub compression_level: i64,
-    pub quality_level: i64,
-    pub view_only: bool,
-    pub shared_session: bool,
-    pub map_clipboard: bool,
-    #[serde(default)]
-    pub tls_server_name: String,
+pub struct RdpSettings {
+    pub endpoint: RdpEndpointSettings,
+    pub security: RdpSecuritySettings,
+    pub display: RdpDisplaySettings,
+    pub graphics: RdpGraphicsSettings,
+    pub channels: RdpChannelSettings,
+    pub high_availability: RdpHighAvailabilitySettings,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -204,8 +230,6 @@ pub enum ProtocolExtension {
     Telnet,
     Rlogin,
     Serial(SerialProtocolExtension),
-    Rdp(RdpProtocolExtension),
-    Vnc(VncProtocolExtension),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -222,7 +246,12 @@ pub struct ConnectionProfileDto {
     pub terminal: TerminalPolicy,
     pub auth: AuthPolicy,
     pub secret_refs: SecretRefs,
-    pub extension: ProtocolExtension,
+    #[serde(default)]
+    pub extension: Option<ProtocolExtension>,
+    #[serde(default)]
+    pub rdp: Option<RdpSettings>,
+    #[serde(default = "default_vnc_config")]
+    pub vnc: VncConfigDto,
     pub created_at: i64,
     pub updated_at: i64,
 }
@@ -232,14 +261,15 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        AuthPolicy, ConnectionProfileDto, EndpointProfile, ProfileCommon, ProtocolExtension,
+        AuthPolicy, ConnectionProfileDto, EndpointProfile, MoshProtocolExtension, ProfileCommon,
+        ProtocolExtension, RdpChannelSettings, RdpDisplaySettings, RdpEndpointSettings,
+        RdpGraphicsSettings, RdpHighAvailabilitySettings, RdpSecuritySettings, RdpSettings,
         RetryPolicy, SecretRefs, SecurityPolicy, TerminalPolicy, TransportPolicy,
-        VncProtocolExtension,
     };
     use crate::types::{ConnectionProtocol, SshAuthMode};
 
     #[test]
-    fn contract_connection_profile_vnc_extension_serializes_stably() {
+    fn contract_connection_profile_vnc_serializes_stably() {
         let profile = ConnectionProfileDto {
             profile_id: "profile-1".to_string(),
             node_id: "node-1".to_string(),
@@ -250,7 +280,7 @@ mod tests {
                 endpoint: EndpointProfile {
                     host: "10.0.0.5".to_string(),
                     port: 5900,
-                    username: "demo".to_string(),
+                    username: String::new(),
                 },
                 remark: "lab".to_string(),
             },
@@ -292,29 +322,9 @@ mod tests {
                 proxy_password_secret_ref: None,
                 relay_token_secret_ref: None,
             },
-            extension: ProtocolExtension::Vnc(VncProtocolExtension {
-                labels: vec!["lab".to_string(), "shared".to_string()],
-                auth_mode: "auto".to_string(),
-                security_policy: "serverChoice".to_string(),
-                launch_window_mode: "normal".to_string(),
-                scaling_mode: "fit".to_string(),
-                scale_percent: 125,
-                preserve_aspect_ratio: true,
-                key_passthrough: true,
-                cursor_mode: "remote".to_string(),
-                session_preset: "wanBalanced".to_string(),
-                target_fps: 30,
-                bandwidth_mode: "auto".to_string(),
-                bandwidth_limit_kib: 0,
-                preferred_encoding: "tight".to_string(),
-                color_level: "full".to_string(),
-                compression_level: 6,
-                quality_level: 6,
-                view_only: false,
-                shared_session: true,
-                map_clipboard: true,
-                tls_server_name: "vnc.example.test".to_string(),
-            }),
+            extension: None,
+            rdp: None,
+            vnc: super::create_default_vnc_config(),
             created_at: 100,
             updated_at: 200,
         };
@@ -329,9 +339,8 @@ mod tests {
             encoded["auth"]["passwordSecretRef"],
             json!("secret-password")
         );
-        assert_eq!(encoded["extension"]["protocol"], json!("vnc"));
-        assert_eq!(encoded["extension"]["launchWindowMode"], json!("normal"));
-        assert_eq!(encoded["extension"]["bandwidthMode"], json!("auto"));
+        assert_eq!(encoded["vnc"]["params"]["ColorLevel"], json!("rgb565"));
+        assert_eq!(encoded["vnc"]["params"]["Scaling"], json!("FitAutoAspect"));
     }
 
     #[test]
@@ -395,6 +404,12 @@ mod tests {
                 "serverCommand": "mosh-server",
                 "udpPortRange": "60000:61000"
             },
+            "vnc": {
+                "params": {
+                    "ColorLevel": "rgb222"
+                },
+                "secretRefs": {}
+            },
             "createdAt": 11,
             "updatedAt": 22
         });
@@ -405,12 +420,136 @@ mod tests {
         assert_eq!(decoded.profile_id, "profile-2");
         assert_eq!(decoded.protocol, ConnectionProtocol::Mosh);
         match decoded.extension {
-            ProtocolExtension::Mosh(extension) => {
-                assert_eq!(extension.ssh_port, 2222);
-                assert_eq!(extension.predict_mode, "adaptive");
-                assert_eq!(extension.server_command, "mosh-server");
+            Some(ProtocolExtension::Mosh(MoshProtocolExtension {
+                ssh_port,
+                predict_mode,
+                server_command,
+                ..
+            })) => {
+                assert_eq!(ssh_port, 2222);
+                assert_eq!(predict_mode, "adaptive");
+                assert_eq!(server_command, "mosh-server");
             }
             other => panic!("expected mosh extension, got {other:?}"),
         }
+        assert_eq!(
+            decoded
+                .vnc
+                .params
+                .get("ColorLevel")
+                .and_then(serde_json::Value::as_str),
+            Some("rgb222")
+        );
+    }
+
+    #[test]
+    fn contract_connection_profile_rdp_serializes_nested_rdp_settings() {
+        let profile = ConnectionProfileDto {
+            profile_id: "profile-rdp".to_string(),
+            node_id: "node-rdp".to_string(),
+            name: "RDP Profile".to_string(),
+            parent_id: None,
+            protocol: ConnectionProtocol::Rdp,
+            common: ProfileCommon {
+                endpoint: EndpointProfile {
+                    host: "10.0.0.20".to_string(),
+                    port: 3389,
+                    username: "Administrator".to_string(),
+                },
+                remark: String::new(),
+            },
+            transport: TransportPolicy {
+                proxy_type: "http".to_string(),
+                proxy_host: "proxy.example.test".to_string(),
+                proxy_port: 8080,
+                proxy_username: "svc".to_string(),
+                keepalive_seconds: 30,
+                retry: RetryPolicy {
+                    max_attempts: 3,
+                    backoff_base_ms: 500,
+                    backoff_max_ms: 5000,
+                },
+                transport_priority: "tcp".to_string(),
+                quic_enabled: false,
+                nat_mode: "off".to_string(),
+                stun_servers: String::new(),
+                turn_servers: String::new(),
+                relay_endpoint: String::new(),
+            },
+            security: SecurityPolicy {
+                strict_remote_identity: true,
+                tls_mode: "require".to_string(),
+                tls_server_name: "rdp.example.test".to_string(),
+            },
+            terminal: TerminalPolicy {
+                terminal_encoding: "utf-8".to_string(),
+                terminal_type: "xterm-256color".to_string(),
+                startup_command: String::new(),
+            },
+            auth: AuthPolicy {
+                auth_mode: SshAuthMode::Password,
+                password_secret_ref: Some("secret-rdp-password".to_string()),
+                private_key_secret_ref: None,
+                private_key_passphrase_secret_ref: None,
+            },
+            secret_refs: SecretRefs {
+                proxy_password_secret_ref: Some("secret-rdp-proxy".to_string()),
+                relay_token_secret_ref: None,
+            },
+            extension: None,
+            rdp: Some(RdpSettings {
+                endpoint: RdpEndpointSettings {
+                    domain: "LAB".to_string(),
+                    admin_mode: true,
+                    backup_targets: "10.0.0.21:3389".to_string(),
+                },
+                security: RdpSecuritySettings {
+                    security_mode: "autoSecure".to_string(),
+                    legacy_rdp_security_enabled: false,
+                    tls_validation: "systemOrTrustStore".to_string(),
+                },
+                display: RdpDisplaySettings {
+                    resolution: "1920x1080".to_string(),
+                    fullscreen: false,
+                    dynamic_resize: true,
+                    color_depth: "32".to_string(),
+                },
+                graphics: RdpGraphicsSettings {
+                    smart_acceleration: true,
+                    target_fps: 30,
+                },
+                channels: RdpChannelSettings {
+                    clipboard: true,
+                    drive_redirect: false,
+                    printer_redirect: false,
+                    audio_out: "localPlayback".to_string(),
+                },
+                high_availability: RdpHighAvailabilitySettings {
+                    auto_reconnect: true,
+                    connect_timeout_ms: 8000,
+                    health_check_ms: 5000,
+                },
+            }),
+            vnc: super::create_default_vnc_config(),
+            created_at: 10,
+            updated_at: 20,
+        };
+
+        let encoded = serde_json::to_value(profile).expect("rdp profile should encode");
+
+        assert_eq!(encoded["protocol"], json!("rdp"));
+        assert_eq!(encoded["rdp"]["endpoint"]["domain"], json!("LAB"));
+        assert_eq!(
+            encoded["rdp"]["security"]["tlsValidation"],
+            json!("systemOrTrustStore")
+        );
+        assert_eq!(
+            encoded["rdp"]["channels"]["audioOut"],
+            json!("localPlayback")
+        );
+        assert_eq!(
+            encoded["rdp"]["highAvailability"]["connectTimeoutMs"],
+            json!(8000)
+        );
     }
 }

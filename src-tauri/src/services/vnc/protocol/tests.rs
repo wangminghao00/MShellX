@@ -11,7 +11,11 @@ fn rgba8888() -> PixelFormat {
 #[test]
 fn select_security_type_server_choice_prefers_legacy_auth_in_auto_mode() {
     let selected = select_security_type(
-        &[VNC_SECURITY_NONE, VNC_SECURITY_VNC_AUTH, VNC_SECURITY_VENCRYPT],
+        &[
+            VNC_SECURITY_NONE,
+            VNC_SECURITY_VNC_AUTH,
+            VNC_SECURITY_VENCRYPT,
+        ],
         VncAuthMode::Auto,
         VncEncryptionPolicy::ServerChoice,
         false,
@@ -25,7 +29,11 @@ fn select_security_type_server_choice_prefers_legacy_auth_in_auto_mode() {
 #[test]
 fn select_security_type_prefer_encrypted_still_prefers_vencrypt_in_auto_mode() {
     let selected = select_security_type(
-        &[VNC_SECURITY_NONE, VNC_SECURITY_VNC_AUTH, VNC_SECURITY_VENCRYPT],
+        &[
+            VNC_SECURITY_NONE,
+            VNC_SECURITY_VNC_AUTH,
+            VNC_SECURITY_VENCRYPT,
+        ],
         VncAuthMode::Auto,
         VncEncryptionPolicy::PreferEncrypted,
         false,
@@ -121,6 +129,20 @@ fn select_security_type_rejects_vencrypt_only_server_when_tls_is_off() {
 }
 
 #[test]
+fn select_security_type_auto_falls_back_to_vnc_auth_without_saved_password() {
+    let selected = select_security_type(
+        &[VNC_SECURITY_VNC_AUTH],
+        VncAuthMode::Auto,
+        VncEncryptionPolicy::ServerChoice,
+        false,
+        false,
+    )
+    .expect("classic VNC auth should still be selectable for password retry");
+
+    assert_eq!(selected, VNC_SECURITY_VNC_AUTH);
+}
+
+#[test]
 fn select_vencrypt_subtype_prefers_x509_plain_for_username_auth() {
     let selected = select_vencrypt_subtype(
         &[
@@ -189,6 +211,20 @@ fn select_vencrypt_subtype_accepts_tls_vnc_when_vnc_password_is_requested() {
 }
 
 #[test]
+fn select_vencrypt_subtype_auto_falls_back_to_tls_vnc_without_saved_password() {
+    let selected = select_vencrypt_subtype(
+        &[42, VENCRYPT_AUTH_TLS_VNC],
+        VncAuthMode::Auto,
+        VncEncryptionPolicy::ServerChoice,
+        false,
+        false,
+    )
+    .expect("TLSVnc should still be selectable for password retry");
+
+    assert_eq!(selected, VENCRYPT_AUTH_TLS_VNC);
+}
+
+#[test]
 fn encode_plain_auth_credentials_prefixes_lengths() {
     let payload = encode_plain_auth_credentials(Some("alice"), Some("secret"))
         .expect("payload should encode");
@@ -200,6 +236,28 @@ fn encode_plain_auth_credentials_prefixes_lengths() {
 }
 
 #[test]
+fn extended_desktop_size_payload_parser_accepts_complete_single_screen_payload() {
+    let payload = [
+        0, 0, 0, 1, // id
+        0, 0, // x
+        0, 0, // y
+        0x07, 0x80, // width 1920
+        0x04, 0x38, // height 1080
+        0, 0, 0, 0, // flags
+    ];
+
+    parse_extended_desktop_size_payload(1, &payload).expect("payload should parse");
+}
+
+#[test]
+fn extended_desktop_size_payload_parser_rejects_truncated_payload() {
+    let error = parse_extended_desktop_size_payload(1, &[0; 12])
+        .expect_err("truncated payload should fail");
+
+    assert!(error.to_string().contains("Invalid VNC extended desktop payload"));
+}
+
+#[test]
 fn key_to_keysym_maps_named_and_ascii_keys() {
     assert_eq!(key_to_keysym("Enter"), 0xFF0D);
     assert_eq!(key_to_keysym("A"), u32::from(b'A'));
@@ -207,7 +265,20 @@ fn key_to_keysym_maps_named_and_ascii_keys() {
 
 #[test]
 fn decode_tight_gradient_decodes_first_row_with_left_prediction() {
-    let rgba = decode_tight_gradient(&[1, 2, 3, 1, 1, 1], 2, 1).expect("gradient should decode");
+    let pixel_format = PixelFormat {
+        bits_per_pixel: 32,
+        depth: 24,
+        big_endian: true,
+        true_color: true,
+        red_max: 255,
+        green_max: 255,
+        blue_max: 255,
+        red_shift: 16,
+        green_shift: 8,
+        blue_shift: 0,
+    };
+    let rgba = decode_tight_gradient(&[1, 2, 3, 1, 1, 1], 2, 1, pixel_format)
+        .expect("gradient should decode");
 
     assert_eq!(rgba, vec![1, 2, 3, 0xFF, 2, 3, 4, 0xFF]);
 }
@@ -246,6 +317,23 @@ fn read_zrle_tile_decodes_solid_tile() {
         vec![
             0x11, 0x22, 0x33, 0xFF, 0x11, 0x22, 0x33, 0xFF, 0x11, 0x22, 0x33, 0xFF, 0x11, 0x22,
             0x33, 0xFF
+        ]
+    );
+}
+
+#[test]
+fn read_zrle_tile_decodes_palette_rle_with_single_color_palette() {
+    let pixel_format = rgba8888();
+    let data = [0x33, 0x22, 0x11, 0x80, 0x02];
+    let mut cursor = Cursor::new(&data[..]);
+
+    let rgba =
+        read_zrle_tile(&mut cursor, 3, 1, pixel_format, 129).expect("ZRLE 129 tile should decode");
+
+    assert_eq!(
+        rgba,
+        vec![
+            0x11, 0x22, 0x33, 0xFF, 0x11, 0x22, 0x33, 0xFF, 0x11, 0x22, 0x33, 0xFF
         ]
     );
 }
@@ -295,16 +383,16 @@ fn vnc_33_security_type_zero_reports_server_rejection_reason() {
 
 #[test]
 fn parse_rfb_version_routes_33_to_legacy_security_flow() {
-    let version = parse_rfb_version_for_test("RFB 003.003\n")
-        .expect("3.3 banner should be recognized");
+    let version =
+        parse_rfb_version_for_test("RFB 003.003\n").expect("3.3 banner should be recognized");
 
     assert_eq!(version, VncRfbVersion::Rfb33);
 }
 
 #[test]
 fn parse_rfb_version_routes_modern_servers_to_38_flow() {
-    let version = parse_rfb_version_for_test("RFB 003.008\n")
-        .expect("3.8 banner should be recognized");
+    let version =
+        parse_rfb_version_for_test("RFB 003.008\n").expect("3.8 banner should be recognized");
 
     assert_eq!(version, VncRfbVersion::Rfb38);
 }

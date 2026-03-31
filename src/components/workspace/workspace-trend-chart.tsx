@@ -30,7 +30,7 @@ type WorkspaceTrendChartProps = {
 
 const VIEWBOX_WIDTH = 240;
 const VIEWBOX_HEIGHT = 92;
-const AXIS_LEFT = 36;
+const AXIS_LEFT = 4;
 const AXIS_RIGHT = 8;
 const AXIS_TOP = 16;
 const AXIS_BOTTOM = 24;
@@ -98,26 +98,7 @@ function formatRateValue(value: number) {
   }
 
   const precision = amount >= 100 ? 0 : amount >= 10 ? 1 : 2;
-  return `${amount.toFixed(precision).replace(/\.0+$/, "").replace(/(\.\d*[1-9])0+$/, "$1")} ${units[index]}`;
-}
-
-function resolveRateUnit(maxValue: number) {
-  const units = ["B/s", "KB/s", "MB/s", "GB/s", "TB/s"];
-  let bytes = Math.max(0, maxValue) * 1024 * 1024;
-  let index = 0;
-  while (bytes >= 1024 && index < units.length - 1) {
-    bytes /= 1024;
-    index += 1;
-  }
-  return { unit: units[index]!, divisor: 1024 ** index };
-}
-
-function formatRateWithUnit(value: number, unit: { unit: string; divisor: number }) {
-  if (!Number.isFinite(value) || value <= 0) return `0 ${unit.unit}`;
-  const bytes = value * 1024 * 1024;
-  const amount = bytes / unit.divisor;
-  const precision = amount >= 100 ? 0 : amount >= 10 ? 1 : 2;
-  return `${amount.toFixed(precision).replace(/\.0+$/, "").replace(/(\.\d*[1-9])0+$/, "$1")} ${unit.unit}`;
+  return `${amount.toFixed(precision).replace(/\.0+$/, "").replace(/(\.(\d*[1-9]))0+$/, "$1")} ${units[index]}`;
 }
 
 function formatTrendTime(value: string | number) {
@@ -137,8 +118,8 @@ function formatTrendTime(value: string | number) {
 export function WorkspaceTrendChart({
   data,
   yMax,
-  rxLabel = "RX",
-  txLabel = "TX",
+  rxLabel = "↓",
+  txLabel = "↑",
 }: WorkspaceTrendChartProps) {
   const gradientId = useId().replace(/[:]/g, "");
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -158,16 +139,9 @@ export function WorkspaceTrendChart({
   const chartBottom = VIEWBOX_HEIGHT - AXIS_BOTTOM;
   const chartWidth = chartRight - chartLeft;
   const chartHeight = chartBottom - chartTop;
-  const yTicks = [axisMaxValue, axisMaxValue - tickStep, 0];
   const lastDataIndex = Math.max(data.length - 1, 1);
   const midDataIndex = Math.floor((data.length - 1) / 2);
   const xTickIndices = data.length > 0 ? Array.from(new Set([0, midDataIndex, data.length - 1])) : [];
-
-  const axisUnit = resolveRateUnit(safeMax);
-  const formatTickValue = (value: number) => {
-    const raw = formatRateWithUnit(value, axisUnit).replace("/s", "");
-    return raw.replace(/(\.\d+)\s/, " ").replace(/(\.\d+)$/, "");
-  };
 
   const { rxPoints, txPoints, rxPath, txPath, rxAreaPath, txAreaPath } = useMemo(() => {
     const mapPoint = (value: number, index: number): ChartPoint => ({
@@ -258,25 +232,7 @@ export function WorkspaceTrendChart({
           />
           <line className="ws-chart-grid" x1={chartLeft} y1={chartBottom} x2={chartRight} y2={chartBottom} />
 
-          <line className="ws-chart-axis" x1={chartLeft} y1={chartTop} x2={chartLeft} y2={chartBottom} />
           <line className="ws-chart-axis" x1={chartLeft} y1={chartBottom} x2={chartRight} y2={chartBottom} />
-
-          {yTicks.map((tickValue, index) => {
-            const rawY = chartBottom - (tickValue / safeMax) * chartHeight;
-            const y = clamp(rawY, chartTop + 6, chartBottom - 2);
-            return (
-              <text
-                key={`y-${index}`}
-                className="ws-chart-axis-label"
-                x={chartLeft - 4}
-                y={y}
-                textAnchor="end"
-                dominantBaseline={index === 0 ? "hanging" : "middle"}
-              >
-                {formatTickValue(tickValue)}
-              </text>
-            );
-          })}
 
           {xTickIndices.map((index) => {
             const point = rxPoints[index];

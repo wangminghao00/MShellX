@@ -1,7 +1,4 @@
-use std::sync::{
-    atomic::{AtomicU64, Ordering},
-    Arc,
-};
+use std::sync::Arc;
 
 use dashmap::DashMap;
 use tokio::sync::RwLock;
@@ -10,13 +7,24 @@ use crate::errors::{AppError, Result};
 use crate::utils;
 
 use super::{
-    DesktopBandwidthMode, DesktopCapabilities, DesktopConnectionState, DesktopPerformanceProfile,
-    DesktopRendererInfo, DesktopSecurityMetadata, DesktopSessionMetadata, DesktopSessionMetrics,
-    DesktopSessionSnapshot, DesktopTransportStats, DesktopWorkerState,
+    DesktopBandwidthMode, DesktopCapabilities, DesktopChannelState, DesktopCompanionState,
+    DesktopConnectionState, DesktopFailureKind, DesktopFrameRecordKindV2,
+    DesktopPerformanceProfile, DesktopRecoveryAction, DesktopRendererInfo, DesktopRouteState,
+    DesktopRemoteResizeMode, DesktopSecurityMetadata, DesktopSessionMetadata, DesktopSessionMetrics,
+    DesktopSessionSnapshot, DesktopTransportStats, DesktopViewerPressureState, DesktopWorkerState,
 };
 
 const VIEWER_BACKPRESSURE_DEGRADED_THRESHOLD: u32 = 8;
 const VIEWER_BACKPRESSURE_RECOVERY_THRESHOLD: u32 = 2;
+const VIEWER_PRESSURE_QUEUE_THRESHOLD: u32 = 1;
+const VIEWER_PRESSURE_CLEAR_REPORTS: u8 = 3;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DesktopViewerPressureTransition {
+    Unchanged,
+    EnteredRecovery,
+    Recovered,
+}
 
 #[derive(Debug)]
 pub struct DesktopSession {
@@ -28,10 +36,18 @@ pub struct DesktopSession {
     pub renderer: DesktopRendererInfo,
     pub worker_state: DesktopWorkerState,
     pub transport: DesktopTransportStats,
+    pub negotiated_security: Option<String>,
+    pub channel_states: Vec<DesktopChannelState>,
+    pub surface_generation: u64,
     pub last_frame_seq: u64,
     pub last_frame_at: i64,
     pub last_error: Option<String>,
+    pub last_failure_kind: Option<DesktopFailureKind>,
+    pub action_required: Option<DesktopRecoveryAction>,
     pub clipboard_text: Option<String>,
+    pub companion: DesktopCompanionState,
+    pub(crate) viewer_pressure_clear_streak: u8,
+    pub(crate) last_frontend_dropped_frames: u64,
 }
 
 #[derive(Debug, Clone)]
@@ -45,25 +61,6 @@ pub struct DesktopSessionRegistry {
     sessions: Arc<DashMap<String, DesktopSessionHandle>>,
 }
 
-#[derive(Debug, Clone)]
-pub struct DesktopEventSequence {
-    seq: Arc<AtomicU64>,
-}
-
-impl Default for DesktopEventSequence {
-    fn default() -> Self {
-        Self {
-            seq: Arc::new(AtomicU64::new(0)),
-        }
-    }
-}
-
-impl DesktopEventSequence {
-    pub fn next(&self) -> u64 {
-        self.seq.fetch_add(1, Ordering::SeqCst) + 1
-    }
-}
-
 impl DesktopSession {
     pub fn snapshot(&self) -> DesktopSessionSnapshot {
         DesktopSessionSnapshot {
@@ -75,10 +72,21 @@ impl DesktopSession {
             renderer: self.renderer.clone(),
             worker_state: self.worker_state,
             transport: self.transport.clone(),
+            negotiated_security: self.negotiated_security.clone(),
+            channel_states: self.channel_states.clone(),
+            route_state: DesktopRouteState {
+                kind: self.transport.route_kind.clone(),
+                label: self.metadata.route_label.clone(),
+                switch_count: self.transport.route_switch_count,
+            },
+            surface_generation: self.surface_generation,
             last_frame_seq: self.last_frame_seq,
             last_frame_at: self.last_frame_at,
             last_error: self.last_error.clone(),
+            last_failure_kind: self.last_failure_kind,
+            action_required: self.action_required,
             clipboard_text: self.clipboard_text.clone(),
+            companion: self.companion.clone(),
         }
     }
 }
@@ -124,6 +132,12 @@ impl DesktopSessionHandle {
         guard.metadata.fullscreen = fullscreen;
     }
 
+    pub async fn update_endpoint(&self, host: String, port: u16) {
+        let mut guard = self.inner.write().await;
+        guard.metadata.host = host;
+        guard.metadata.port = port;
+    }
+
     pub async fn update_display_paused(&self, display_paused: bool) {
         let mut guard = self.inner.write().await;
         guard.metadata.display_paused = display_paused;
@@ -154,9 +168,36 @@ impl DesktopSessionHandle {
         guard.clipboard_text = clipboard;
     }
 
+    pub async fn update_companion(&self, companion: DesktopCompanionState) {
+        let mut guard = self.inner.write().await;
+        guard.companion = companion;
+    }
+
     pub async fn update_security(&self, security: Option<DesktopSecurityMetadata>) {
         let mut guard = self.inner.write().await;
+        guard.negotiated_security = security.as_ref().map(|value| value.security_label.clone());
         guard.metadata.security = security;
+    }
+
+    pub async fn update_remote_resize_mode(&self, mode: DesktopRemoteResizeMode) {
+        let mut guard = self.inner.write().await;
+        guard.capabilities.remote_resize = !matches!(mode, DesktopRemoteResizeMode::Disabled);
+        guard.capabilities.remote_resize_mode = mode;
+    }
+
+    pub async fn update_failure_context(
+        &self,
+        kind: Option<DesktopFailureKind>,
+        action_required: Option<DesktopRecoveryAction>,
+    ) {
+        let mut guard = self.inner.write().await;
+        guard.last_failure_kind = kind;
+        guard.action_required = action_required;
+    }
+
+    pub async fn update_channel_states(&self, channel_states: Vec<DesktopChannelState>) {
+        let mut guard = self.inner.write().await;
+        guard.channel_states = channel_states;
     }
 
     pub async fn update_route_label(&self, route_label: Option<String>) {
@@ -176,6 +217,8 @@ impl DesktopSessionHandle {
             guard.transport.queue_depth = 0;
             guard.transport.backlog = 0;
             guard.transport.viewer_queue_depth = 0;
+            guard.transport.viewer_pressure_state = DesktopViewerPressureState::Healthy;
+            guard.viewer_pressure_clear_streak = 0;
         }
     }
 
@@ -223,6 +266,14 @@ impl DesktopSessionHandle {
         guard.transport.route_kind = Some(route_kind);
     }
 
+    pub async fn surface_generation_for_record(&self, kind: DesktopFrameRecordKindV2) -> u64 {
+        let mut guard = self.inner.write().await;
+        if matches!(kind, DesktopFrameRecordKindV2::SurfaceReset) {
+            guard.surface_generation = guard.surface_generation.saturating_add(1);
+        }
+        guard.surface_generation
+    }
+
     pub async fn update_network_quality(&self, rtt_ms: f64, jitter_ms: f64, loss_pct: f64) {
         let mut guard = self.inner.write().await;
         if rtt_ms >= 0.0 {
@@ -246,26 +297,65 @@ impl DesktopSessionHandle {
         queue_depth: u32,
         backlog: u32,
         dropped_frames: u64,
-    ) {
+    ) -> DesktopViewerPressureTransition {
         let mut guard = self.inner.write().await;
         guard.transport.queue_depth = queue_depth;
         guard.transport.backlog = backlog;
         guard.transport.dropped_frames = guard.transport.dropped_frames.max(dropped_frames);
+        let transition = if queue_depth > VIEWER_PRESSURE_QUEUE_THRESHOLD
+            || backlog > VIEWER_PRESSURE_QUEUE_THRESHOLD
+        {
+            enter_viewer_recovery_mode(&mut guard)
+        } else {
+            DesktopViewerPressureTransition::Unchanged
+        };
         sync_backpressure_worker_state(&mut guard);
+        transition
     }
 
     pub async fn sync_frontend_viewer_metrics(
         &self,
         viewer_queue_depth: u32,
         viewer_dropped_frames: u64,
-    ) {
+        renderer_backend: Option<String>,
+    ) -> DesktopViewerPressureTransition {
         let mut guard = self.inner.write().await;
         guard.transport.viewer_queue_depth = viewer_queue_depth;
         guard.transport.viewer_dropped_frames = guard
             .transport
             .viewer_dropped_frames
             .max(viewer_dropped_frames);
+        if let Some(renderer_backend) = renderer_backend {
+            guard.transport.viewer_renderer_backend = Some(renderer_backend);
+        }
+        let dropped_growing = viewer_dropped_frames > guard.last_frontend_dropped_frames;
+        if viewer_dropped_frames < guard.last_frontend_dropped_frames {
+            guard.last_frontend_dropped_frames = viewer_dropped_frames;
+        } else {
+            guard.last_frontend_dropped_frames = viewer_dropped_frames;
+        }
+        let transition = if viewer_queue_depth > VIEWER_PRESSURE_QUEUE_THRESHOLD || dropped_growing {
+            guard.viewer_pressure_clear_streak = 0;
+            enter_viewer_recovery_mode(&mut guard)
+        } else if matches!(
+            guard.transport.viewer_pressure_state,
+            DesktopViewerPressureState::Recovering
+        ) {
+            guard.viewer_pressure_clear_streak =
+                guard.viewer_pressure_clear_streak.saturating_add(1);
+            if guard.viewer_pressure_clear_streak >= VIEWER_PRESSURE_CLEAR_REPORTS {
+                guard.viewer_pressure_clear_streak = 0;
+                guard.transport.viewer_pressure_state = DesktopViewerPressureState::Healthy;
+                DesktopViewerPressureTransition::Recovered
+            } else {
+                DesktopViewerPressureTransition::Unchanged
+            }
+        } else {
+            guard.viewer_pressure_clear_streak = 0;
+            DesktopViewerPressureTransition::Unchanged
+        };
         sync_backpressure_worker_state(&mut guard);
+        transition
     }
 
     pub async fn sync_worker_transport_metrics(
@@ -313,9 +403,12 @@ impl DesktopSessionHandle {
         guard.metrics.average_frame_bytes = 0;
         guard.metrics.average_fps = 0.0;
         guard.transport.effective_fps = 0.0;
-        guard.last_error = None;
+        guard.transport.viewer_pressure_state = DesktopViewerPressureState::Healthy;
+        guard.surface_generation = 0;
         guard.worker_state = DesktopWorkerState::Running;
         guard.state = DesktopConnectionState::Ready;
+        guard.viewer_pressure_clear_streak = 0;
+        guard.last_frontend_dropped_frames = guard.transport.viewer_dropped_frames;
     }
 
     pub async fn mark_frame(
@@ -355,6 +448,11 @@ impl DesktopSessionHandle {
         if let Some(encoding) = effective_encoding {
             guard.transport.effective_encoding = Some(encoding);
         }
+        if bytes > 0 {
+            guard.last_error = None;
+            guard.last_failure_kind = None;
+            guard.action_required = None;
+        }
         guard.worker_state = DesktopWorkerState::Running;
         sync_backpressure_worker_state(&mut guard);
     }
@@ -375,6 +473,22 @@ impl DesktopSessionHandle {
         }
     }
 
+    pub async fn mark_runtime_failure(
+        &self,
+        kind: Option<DesktopFailureKind>,
+        action_required: Option<DesktopRecoveryAction>,
+        message: Option<String>,
+    ) {
+        let mut guard = self.inner.write().await;
+        guard.metrics.error_count += 1;
+        guard.worker_state = DesktopWorkerState::Error;
+        guard.last_failure_kind = kind;
+        guard.action_required = action_required;
+        if let Some(message) = message {
+            guard.last_error = Some(message);
+        }
+    }
+
     pub(crate) fn session_id_blocking(&self) -> String {
         self.session_id.clone()
     }
@@ -388,6 +502,20 @@ fn ewma(current: f64, next: f64) -> f64 {
     } else {
         current.mul_add(0.8, next * 0.2)
     }
+}
+
+fn enter_viewer_recovery_mode(
+    session: &mut DesktopSession,
+) -> DesktopViewerPressureTransition {
+    if matches!(
+        session.transport.viewer_pressure_state,
+        DesktopViewerPressureState::Recovering
+    ) {
+        return DesktopViewerPressureTransition::Unchanged;
+    }
+    session.transport.viewer_pressure_state = DesktopViewerPressureState::Recovering;
+    session.viewer_pressure_clear_streak = 0;
+    DesktopViewerPressureTransition::EnteredRecovery
 }
 
 fn sync_backpressure_worker_state(session: &mut DesktopSession) {

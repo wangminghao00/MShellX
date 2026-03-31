@@ -211,13 +211,13 @@ async fn read_tight_gradient_filter(
     stream: &mut VncStream,
     width: u16,
     height: u16,
-    _pixel_format: PixelFormat,
+    pixel_format: PixelFormat,
     tight_decoder: &mut TightDecoder,
     stream_id: usize,
 ) -> Result<Vec<u8>> {
     let expected = usize::from(width) * usize::from(height) * 3;
     let data = read_tight_payload(stream, tight_decoder, stream_id, expected).await?;
-    decode_tight_gradient(&data, width, height)
+    decode_tight_gradient(&data, width, height, pixel_format)
         .map_err(|error| AppError::Other(format!("Decode VNC Tight gradient failed: {error}")))
 }
 
@@ -331,6 +331,7 @@ pub(crate) fn decode_tight_gradient(
     data: &[u8],
     width: u16,
     height: u16,
+    pixel_format: PixelFormat,
 ) -> std::result::Result<Vec<u8>, String> {
     if data.len() != usize::from(width) * usize::from(height) * 3 {
         return Err("gradient payload size mismatch".to_string());
@@ -338,18 +339,27 @@ pub(crate) fn decode_tight_gradient(
 
     let width = usize::from(width);
     let height = usize::from(height);
+    let channel_offsets = pixel_format
+        .compact_rgb_channel_offsets()
+        .map_err(|error| error.to_string())?;
     let mut rgba = vec![0_u8; width * height * 4];
     let mut data_index = 0usize;
     let mut left = [0_u8; 3];
 
     for x in 0..width {
+        let encoded = &data[data_index..data_index + 3];
+        data_index += 3;
         let dst = x * 4;
+        let mut cpixel = [0_u8; 3];
         for channel in 0..3 {
-            let value = data[data_index].wrapping_add(left[channel]);
-            data_index += 1;
-            rgba[dst + channel] = value;
+            let value = encoded[channel_offsets[channel]].wrapping_add(left[channel]);
+            cpixel[channel_offsets[channel]] = value;
             left[channel] = value;
         }
+        let decoded = pixel_format
+            .decode_cpixel(&cpixel)
+            .map_err(|error| error.to_string())?;
+        rgba[dst..dst + 4].copy_from_slice(&decoded);
         rgba[dst + 3] = 0xFF;
     }
 
@@ -359,16 +369,22 @@ pub(crate) fn decode_tight_gradient(
         for x in 0..width {
             let upper_idx = ((y - 1) * width + x) * 4;
             let dst = (y * width + x) * 4;
+            let encoded = &data[data_index..data_index + 3];
+            data_index += 3;
+            let mut cpixel = [0_u8; 3];
             for channel in 0..3 {
                 let upper = rgba[upper_idx + channel];
                 let prediction = left[channel] as i16 + upper as i16 - upper_left[channel] as i16;
                 let prediction = prediction.clamp(0, 255) as u8;
-                let value = data[data_index].wrapping_add(prediction);
-                data_index += 1;
-                rgba[dst + channel] = value;
+                let value = encoded[channel_offsets[channel]].wrapping_add(prediction);
+                cpixel[channel_offsets[channel]] = value;
                 upper_left[channel] = upper;
                 left[channel] = value;
             }
+            let decoded = pixel_format
+                .decode_cpixel(&cpixel)
+                .map_err(|error| error.to_string())?;
+            rgba[dst..dst + 4].copy_from_slice(&decoded);
             rgba[dst + 3] = 0xFF;
         }
     }
@@ -433,9 +449,9 @@ pub(super) fn decode_png_to_rgba(data: &[u8], width: u16, height: u16) -> Result
         .read_info()
         .map_err(|error| AppError::Other(format!("Decode VNC Tight PNG header failed: {error}")))?;
     let mut buffer = vec![0; reader.output_buffer_size()];
-    let info = reader
-        .next_frame(&mut buffer)
-        .map_err(|error| AppError::Other(format!("Decode VNC Tight PNG payload failed: {error}")))?;
+    let info = reader.next_frame(&mut buffer).map_err(|error| {
+        AppError::Other(format!("Decode VNC Tight PNG payload failed: {error}"))
+    })?;
     if info.width != u32::from(width) || info.height != u32::from(height) {
         return Err(AppError::Other(format!(
             "VNC Tight PNG size mismatch: expected {}x{}, got {}x{}",
@@ -483,7 +499,8 @@ fn repeat_rgba(color: [u8; 4], count: usize) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::decode_png_to_rgba;
+    use super::{decode_png_to_rgba, decode_tight_gradient};
+    use crate::services::vnc::protocol::PixelFormat;
 
     #[test]
     fn decode_png_to_rgba_reads_simple_rgba_frame() {
@@ -500,5 +517,18 @@ mod tests {
 
         let rgba = decode_png_to_rgba(&bytes, 1, 1).expect("png should decode");
         assert_eq!(rgba, vec![0x12, 0x34, 0x56, 0x78]);
+    }
+
+    #[test]
+    fn decode_tight_gradient_respects_little_endian_compact_pixel_order() {
+        let rgba = decode_tight_gradient(
+            &[0x03, 0x02, 0x01, 0x01, 0x01, 0x01],
+            2,
+            1,
+            PixelFormat::rgba8888(),
+        )
+        .expect("gradient should decode");
+
+        assert_eq!(rgba, vec![0x01, 0x02, 0x03, 0xFF, 0x02, 0x03, 0x04, 0xFF]);
     }
 }

@@ -9,7 +9,9 @@ use tauri::AppHandle;
 use crate::core::runtime_session::RemoteExecResult;
 use crate::errors::{AppError, Result};
 use crate::infrastructure::realtime::WebSocketService;
-use crate::protocols::shared::sftp::{SftpFileInfo, TransferQueue, TransferTaskStatus};
+use crate::protocols::shared::sftp::{
+    SftpFileInfo, SftpTextFile, TransferQueue, TransferTaskStatus,
+};
 use crate::utils;
 
 use super::encoding::decode_bytes;
@@ -301,6 +303,10 @@ impl SshClient {
         sftp_ops::sftp_create_dir(self, session_id, path).await
     }
 
+    pub async fn sftp_create_file(&self, session_id: &str, path: &str) -> Result<()> {
+        sftp_ops::sftp_create_file(self, session_id, path).await
+    }
+
     pub async fn sftp_delete(&self, session_id: &str, path: &str, is_dir: bool) -> Result<()> {
         sftp_ops::sftp_delete(self, session_id, path, is_dir).await
     }
@@ -312,6 +318,19 @@ impl SshClient {
         new_path: &str,
     ) -> Result<()> {
         sftp_ops::sftp_rename(self, session_id, old_path, new_path).await
+    }
+
+    pub async fn sftp_read_file(&self, session_id: &str, path: &str) -> Result<SftpTextFile> {
+        sftp_ops::sftp_read_file(self, session_id, path).await
+    }
+
+    pub async fn sftp_write_file(
+        &self,
+        session_id: &str,
+        path: &str,
+        content: &str,
+    ) -> Result<()> {
+        sftp_ops::sftp_write_file(self, session_id, path, content).await
     }
 
     pub async fn sftp_upload(

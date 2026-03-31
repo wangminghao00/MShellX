@@ -9,7 +9,6 @@ import type { SftpFileInfo } from "@models/runtime/sftp";
 const CONTEXT_MENU_MARGIN = 12;
 const TREE_CONTEXT_MENU_WIDTH = 176;
 const FILE_CONTEXT_MENU_WIDTH = 160;
-const FILE_CONTEXT_MENU_HEIGHT = 178;
 const TREE_CONTEXT_MENU_HEIGHT_ROOT = 118;
 const TREE_CONTEXT_MENU_HEIGHT_NODE = 188;
 
@@ -56,7 +55,6 @@ type RemoteFileEditorState = {
 };
 
 type RemoteEditorOverlayProps = {
-  isEnglish: boolean;
   labels: Labels;
   remoteFileEditor: RemoteFileEditorState;
   onSave: () => void;
@@ -181,14 +179,36 @@ export function TreeContextMenu({ labels, treeContextMenu, onOpenPath, onRefresh
 type FileContextMenuProps = {
   labels: Labels;
   contextMenu: { x: number; y: number; file: SftpFileInfo };
+  showSelectedActions: boolean;
   onOpen: (file: SftpFileInfo) => void;
   onDownload: (file: SftpFileInfo) => void;
+  onBatchDownload: () => void;
   onStat: (file: SftpFileInfo) => void;
   onRename: (file: SftpFileInfo) => void;
   onDelete: (file: SftpFileInfo) => void;
+  onBatchDelete: () => void;
+  onClose: () => void;
 };
 
-export function FileContextMenu({ labels, contextMenu, onOpen, onDownload, onStat, onRename, onDelete }: FileContextMenuProps) {
+function getFileContextMenuHeight(file: SftpFileInfo, showSelectedActions: boolean) {
+  const itemCount = 4 + (file.isDir ? 0 : 1) + (showSelectedActions ? 2 : 0);
+  const dividerHeight = showSelectedActions ? 10 : 0;
+  return 12 + itemCount * 32 + dividerHeight;
+}
+
+export function FileContextMenu({
+  labels,
+  contextMenu,
+  showSelectedActions,
+  onOpen,
+  onDownload,
+  onBatchDownload,
+  onStat,
+  onRename,
+  onDelete,
+  onBatchDelete,
+  onClose,
+}: FileContextMenuProps) {
   if (typeof document === "undefined") {
     return null;
   }
@@ -197,8 +217,13 @@ export function FileContextMenu({ labels, contextMenu, onOpen, onDownload, onSta
     contextMenu.x,
     contextMenu.y,
     FILE_CONTEXT_MENU_WIDTH,
-    FILE_CONTEXT_MENU_HEIGHT,
+    getFileContextMenuHeight(contextMenu.file, showSelectedActions),
   );
+
+  const runAction = (action: () => void) => {
+    onClose();
+    action();
+  };
 
   return createPortal(
     <div
@@ -207,28 +232,43 @@ export function FileContextMenu({ labels, contextMenu, onOpen, onDownload, onSta
       onMouseDown={(event) => event.stopPropagation()}
       onContextMenu={(event) => event.stopPropagation()}
     >
-      <Button variant="ghost" size="sm" onClick={() => onOpen(contextMenu.file)} className="h-8 w-full justify-start px-2 text-xs">
+      {showSelectedActions ? (
+        <>
+          <Button variant="ghost" size="sm" onClick={() => runAction(onBatchDownload)} className="h-8 w-full justify-start px-2 text-xs">
+            <CloudDownload className="h-3.5 w-3.5" />
+            {labels.download}
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => runAction(onBatchDelete)} className="h-8 w-full justify-start px-2 text-xs text-[color:var(--theme-error)]">
+            <Trash2 className="h-3.5 w-3.5" />
+            {labels.remove}
+          </Button>
+          <div className="mx-1 my-1 h-px bg-[color:color-mix(in_srgb,var(--theme-border-primary)_72%,transparent)]" />
+        </>
+      ) : null}
+      <Button variant="ghost" size="sm" onClick={() => runAction(() => onOpen(contextMenu.file))} className="h-8 w-full justify-start px-2 text-xs">
         {contextMenu.file.isDir ? <Folder className="h-3.5 w-3.5" /> : <FileText className="h-3.5 w-3.5" />}
         {labels.open}
       </Button>
-      {!contextMenu.file.isDir ? (
-        <Button variant="ghost" size="sm" onClick={() => onDownload(contextMenu.file)} className="h-8 w-full justify-start px-2 text-xs">
+      {!showSelectedActions && !contextMenu.file.isDir ? (
+        <Button variant="ghost" size="sm" onClick={() => runAction(() => onDownload(contextMenu.file))} className="h-8 w-full justify-start px-2 text-xs">
           <CloudDownload className="h-3.5 w-3.5" />
           {labels.download}
         </Button>
       ) : null}
-      <Button variant="ghost" size="sm" onClick={() => onStat(contextMenu.file)} className="h-8 w-full justify-start px-2 text-xs">
+      <Button variant="ghost" size="sm" onClick={() => runAction(() => onStat(contextMenu.file))} className="h-8 w-full justify-start px-2 text-xs">
         <Info className="h-3.5 w-3.5" />
         {labels.info}
       </Button>
-      <Button variant="ghost" size="sm" onClick={() => onRename(contextMenu.file)} className="h-8 w-full justify-start px-2 text-xs">
+      <Button variant="ghost" size="sm" onClick={() => runAction(() => onRename(contextMenu.file))} className="h-8 w-full justify-start px-2 text-xs">
         <Pencil className="h-3.5 w-3.5" />
         {labels.rename}
       </Button>
-      <Button variant="ghost" size="sm" onClick={() => onDelete(contextMenu.file)} className="h-8 w-full justify-start px-2 text-xs text-[color:var(--theme-error)]">
-        <Trash2 className="h-3.5 w-3.5" />
-        {labels.remove}
-      </Button>
+      {!showSelectedActions ? (
+        <Button variant="ghost" size="sm" onClick={() => runAction(() => onDelete(contextMenu.file))} className="h-8 w-full justify-start px-2 text-xs text-[color:var(--theme-error)]">
+          <Trash2 className="h-3.5 w-3.5" />
+          {labels.remove}
+        </Button>
+      ) : null}
     </div>,
     document.body
   );

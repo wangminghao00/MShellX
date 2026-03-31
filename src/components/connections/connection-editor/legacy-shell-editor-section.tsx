@@ -15,7 +15,7 @@ interface LegacyShellEditorSectionProps extends ProtocolSectionProps {
   activeSection: SectionId;
 }
 
-export function LegacyShellEditorSection({ draft, setDraft, labels, isEnglish }: LegacyShellEditorSectionProps) {
+export function LegacyShellEditorSection({ draft, setDraft, labels }: LegacyShellEditorSectionProps) {
   const title = draft.protocol === "rlogin" ? labels.rlogin : labels.telnet;
 
   return (
@@ -50,7 +50,7 @@ export function LegacyShellEditorSection({ draft, setDraft, labels, isEnglish }:
 
         <label className="space-y-1.5">
           <span className={connectionEditorTypography.label}>{labels.password}</span>
-          <Input type="password" value={draft.password} onChange={(e) => setDraft((prev) => ({ ...prev, password: e.target.value }))} placeholder={isEnglish ? "Leave empty to enter password during login" : "留空时在登录阶段输入密码"} />
+          <Input type="password" value={draft.password} onChange={(e) => setDraft((prev) => ({ ...prev, password: e.target.value }))} placeholder={labels.legacyPasswordDeferredPlaceholder} />
         </label>
       </div>
 
@@ -79,12 +79,12 @@ export function LegacyShellEditorSection({ draft, setDraft, labels, isEnglish }:
 
           <label className="space-y-1.5 sm:col-span-2">
             <span className={connectionEditorTypography.label}>{labels.startupCommand}</span>
-            <Input value={draft.startupCommand} onChange={(e) => setDraft((prev) => ({ ...prev, startupCommand: e.target.value }))} placeholder={isEnglish ? "Login command or macro" : "登录命令或宏"} />
+            <Input value={draft.startupCommand} onChange={(e) => setDraft((prev) => ({ ...prev, startupCommand: e.target.value }))} placeholder={labels.legacyStartupCommandPlaceholder} />
           </label>
 
           <label className="space-y-1.5 sm:col-span-2">
             <span className={connectionEditorTypography.label}>{labels.remark}</span>
-            <Input value={draft.remark} onChange={(e) => setDraft((prev) => ({ ...prev, remark: e.target.value }))} placeholder={isEnglish ? "Legacy terminal profile note" : "传统终端配置备注"} />
+            <Input value={draft.remark} onChange={(e) => setDraft((prev) => ({ ...prev, remark: e.target.value }))} placeholder={labels.legacyRemarkPlaceholder} />
           </label>
         </div>
       </div>

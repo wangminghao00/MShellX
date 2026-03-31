@@ -2,12 +2,16 @@ use std::cmp::Ordering;
 use std::sync::Arc;
 
 use russh_sftp::client::SftpSession;
+use russh_sftp::protocol::OpenFlags;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::errors::{AppError, Result};
 
 use super::provider::SftpProvider;
 use super::retry::with_sftp_retry;
-use super::types::SftpFileInfo;
+use super::types::{SftpFileInfo, SftpTextFile};
+
+const MAX_TEXT_FILE_SIZE_BYTES: u64 = 512 * 1024;
 
 pub(super) async fn list_dir<P>(
     provider: &P,
@@ -93,6 +97,26 @@ where
     .await
 }
 
+pub(super) async fn create_file<P>(provider: &P, session_id: &str, path: &str) -> Result<()>
+where
+    P: SftpProvider + Sync,
+{
+    let path = path.to_string();
+    with_sftp_retry(provider, session_id, move |sftp: Arc<SftpSession>| {
+        let path = path.clone();
+        async move {
+            let mut file = sftp
+                .open_with_flags(path.clone(), OpenFlags::CREATE | OpenFlags::WRITE)
+                .await
+                .map_err(|error| AppError::Ssh(format!("Create remote file failed - {error}")))?;
+            file.shutdown()
+                .await
+                .map_err(|error| AppError::Ssh(format!("Finalize remote file failed - {error}")))
+        }
+    })
+    .await
+}
+
 pub(super) async fn delete<P>(
     provider: &P,
     session_id: &str,
@@ -138,6 +162,99 @@ where
             sftp.rename(old_path.clone(), new_path.clone())
                 .await
                 .map_err(|error| AppError::Ssh(format!("Rename remote path failed - {error}")))
+        }
+    })
+    .await
+}
+
+pub(super) async fn read_file<P>(
+    provider: &P,
+    session_id: &str,
+    path: &str,
+) -> Result<SftpTextFile>
+where
+    P: SftpProvider + Sync,
+{
+    let path = path.to_string();
+    with_sftp_retry(provider, session_id, move |sftp: Arc<SftpSession>| {
+        let path = path.clone();
+        async move {
+            let metadata = sftp
+                .metadata(path.clone())
+                .await
+                .map_err(|error| AppError::Ssh(format!("Read remote file metadata failed - {error}")))?;
+            if metadata.is_dir() {
+                return Err(AppError::Ssh("Remote path is a directory".to_string()));
+            }
+
+            let size = metadata.size.unwrap_or(0);
+            if size > MAX_TEXT_FILE_SIZE_BYTES {
+                return Err(AppError::Ssh(format!(
+                    "Remote file exceeds editable size limit ({MAX_TEXT_FILE_SIZE_BYTES} bytes)"
+                )));
+            }
+
+            let mut file = sftp
+                .open(path.clone())
+                .await
+                .map_err(|error| AppError::Ssh(format!("Open remote file failed - {error}")))?;
+            let mut bytes = Vec::with_capacity(size as usize);
+            file.read_to_end(&mut bytes)
+                .await
+                .map_err(|error| AppError::Ssh(format!("Read remote file failed - {error}")))?;
+
+            if bytes.len() as u64 > MAX_TEXT_FILE_SIZE_BYTES {
+                return Err(AppError::Ssh(format!(
+                    "Remote file exceeds editable size limit ({MAX_TEXT_FILE_SIZE_BYTES} bytes)"
+                )));
+            }
+
+            let content = String::from_utf8(bytes)
+                .map_err(|_| AppError::Ssh("Remote file is not valid UTF-8 text".to_string()))?;
+
+            Ok(SftpTextFile {
+                size: content.len() as u64,
+                content,
+            })
+        }
+    })
+    .await
+}
+
+pub(super) async fn write_file<P>(
+    provider: &P,
+    session_id: &str,
+    path: &str,
+    content: &str,
+) -> Result<()>
+where
+    P: SftpProvider + Sync,
+{
+    let path = path.to_string();
+    let content = content.to_string();
+    with_sftp_retry(provider, session_id, move |sftp: Arc<SftpSession>| {
+        let path = path.clone();
+        let content = content.clone();
+        async move {
+            if content.len() as u64 > MAX_TEXT_FILE_SIZE_BYTES {
+                return Err(AppError::Ssh(format!(
+                    "Remote file exceeds editable size limit ({MAX_TEXT_FILE_SIZE_BYTES} bytes)"
+                )));
+            }
+
+            let mut file = sftp
+                .open_with_flags(
+                    path.clone(),
+                    OpenFlags::CREATE | OpenFlags::WRITE | OpenFlags::TRUNCATE,
+                )
+                .await
+                .map_err(|error| AppError::Ssh(format!("Open remote file for write failed - {error}")))?;
+            file.write_all(content.as_bytes())
+                .await
+                .map_err(|error| AppError::Ssh(format!("Write remote file failed - {error}")))?;
+            file.shutdown()
+                .await
+                .map_err(|error| AppError::Ssh(format!("Finalize remote file write failed - {error}")))
         }
     })
     .await

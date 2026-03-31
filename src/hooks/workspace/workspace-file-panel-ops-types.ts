@@ -33,6 +33,7 @@ export type WorkspaceFilePanelHandlersContext = {
     dragUnsupported: string;
     editorSaveSuccess: string;
     editorTooLarge: string;
+    editorUnsupportedEncoding: string;
     editorOpenSuccess: string;
     downloadPathTitle: string;
     renameTitle: string;
@@ -79,13 +80,4 @@ export type WorkspaceFilePanelHandlersContext = {
   upload: (localPath: string, remotePath: string) => Promise<void>;
   download: (remotePath: string, localPath: string) => Promise<void>;
   downloadEntries: (remotePaths: string[], localTargetDir: string) => Promise<void>;
-  appendTransferRecord: (args: {
-    direction: "upload" | "download";
-    path: string;
-    status: "running" | "completed" | "failed";
-    total: number;
-    transferred: number;
-    error?: string | null;
-    localPath?: string;
-  }) => void;
 };

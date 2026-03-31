@@ -387,7 +387,10 @@ fn persist_state(
 #[cfg(test)]
 mod tests {
     use super::{scheduler_exec_port, to_exec_request};
-    use crate::types::{ConnectionConfigNodeDto, ConnectionNodeKind, ConnectionProtocol, SshAuthMode};
+    use crate::types::{
+        create_default_vnc_config, ConnectionConfigNodeDto, ConnectionNodeKind, ConnectionProtocol,
+        SshAuthMode,
+    };
 
     fn sample_connection(protocol: ConnectionProtocol) -> ConnectionConfigNodeDto {
         ConnectionConfigNodeDto {
@@ -442,27 +445,16 @@ mod tests {
             rdp_color_depth: "32".to_string(),
             rdp_audio_mode: "redirect".to_string(),
             rdp_admin_mode: false,
-            vnc_labels: Vec::new(),
-            vnc_auth_mode: "auto".to_string(),
-            vnc_security_policy: "serverChoice".to_string(),
-            vnc_launch_window_mode: "normal".to_string(),
-            vnc_scaling_mode: "fit".to_string(),
-            vnc_scale_percent: 125,
-            vnc_preserve_aspect_ratio: true,
-            vnc_key_passthrough: true,
-            vnc_cursor_mode: "remote".to_string(),
-            vnc_session_preset: "wanBalanced".to_string(),
-            vnc_target_fps: 30,
-            vnc_bandwidth_mode: "auto".to_string(),
-            vnc_bandwidth_limit_kib: 0,
-            vnc_preferred_encoding: "auto".to_string(),
-            vnc_color_level: "full".to_string(),
-            vnc_compression_level: 6,
-            vnc_quality_level: 6,
-            vnc_view_only: false,
-            vnc_shared_session: true,
-            vnc_map_clipboard: true,
-            vnc_tls_server_name: String::new(),
+            rdp_dynamic_resize: true,
+            rdp_printer_redirect: false,
+            rdp_target_fps: 30,
+            rdp_backup_targets: String::new(),
+            rdp_auto_reconnect: true,
+            rdp_connect_timeout_ms: 8000,
+            rdp_health_check_ms: 5000,
+            rdp_legacy_security_enabled: false,
+            rdp_tls_validation: "systemOrTrustStore".to_string(),
+            vnc: create_default_vnc_config(),
             transport_priority: "tcp,quic,relay".to_string(),
             quic_enabled: false,
             nat_mode: "off".to_string(),

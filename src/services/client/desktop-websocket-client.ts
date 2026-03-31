@@ -10,7 +10,8 @@ import {
 
 type DesktopWebSocketClientOptions = {
   onStateChange?: (state: DesktopSocketConnectionState) => void;
-  onControlEvent?: (message: Extract<DesktopSocketServerMessage, { type: "control" }>) => void;
+  onSnapshot?: (message: Extract<DesktopSocketServerMessage, { type: "snapshot" }>) => void;
+  onDelta?: (message: Extract<DesktopSocketServerMessage, { type: "delta" }>) => void;
   onBinaryFrame?: (payload: ArrayBuffer) => void;
   onError?: (message: string) => void;
 };
@@ -77,11 +78,7 @@ export class DesktopWebSocketClient {
             return;
           }
           if (!settled) {
-            if (message.type !== "auth") {
-              return;
-            }
-            if (!message.ok) {
-              finish(new Error("Desktop websocket auth failed"));
+            if (message.type !== "auth-ok") {
               return;
             }
             this.bindSocket(socket);
@@ -138,13 +135,16 @@ export class DesktopWebSocketClient {
 
   private handleMessage(message: DesktopSocketServerMessage) {
     switch (message.type) {
-      case "control":
-        this.options.onControlEvent?.(message);
+      case "snapshot":
+        this.options.onSnapshot?.(message);
+        return;
+      case "delta":
+        this.options.onDelta?.(message);
         return;
       case "error":
         this.options.onError?.(message.message);
         return;
-      case "auth":
+      case "auth-ok":
       case "pong":
         return;
     }

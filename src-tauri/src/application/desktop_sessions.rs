@@ -1,13 +1,12 @@
-use std::sync::Arc;
-
-use dashmap::DashMap;
 use tauri::AppHandle;
 
+use super::desktop_core::{
+    DesktopBackendRegistry, DesktopCompanionFileSeed, DesktopCompanionStore, DesktopSessionDirectory,
+    DesktopSessionRecord,
+};
 use crate::errors::{AppError, Result};
 use crate::infrastructure::desktop_realtime::DesktopRealtimeSender;
-use crate::protocols::shared::desktop::{
-    DesktopBandwidthMode, DesktopSessionSnapshot, RdpConnectOptions, VncConnectOptions,
-};
+use crate::protocols::shared::desktop::DesktopSessionSnapshot;
 use crate::services::connections::ConnectionService;
 use crate::services::vnc::{VncCustomCaCertificateRecord, VncTrustedFingerprintRecord};
 use crate::services::{RdpClient, VncClient};
@@ -15,23 +14,17 @@ use crate::types::{
     ConnectionProtocol, DesktopBandwidthModeRequest, DesktopClipboardRequest,
     DesktopDisplayPauseRequest, DesktopFullscreenRequest, DesktopKeyRequest, DesktopPointerRequest,
     DesktopProfileRequest, DesktopReconnectRequest, DesktopRefreshRequest, DesktopResizeRequest,
-    DesktopTargetFpsRequest, DesktopViewerStatsRequest, DesktopVncFingerprintRequest,
-    DesktopSessionDescriptorDto, DesktopSessionOpenConnectionRequest, DesktopSessionViewerConfigDto,
-    DesktopVncCustomCaImportRequest,
+    DesktopSessionAction, DesktopSessionDescriptorDto, DesktopSessionOpenConnectionRequest,
+    DesktopTargetFpsRequest, DesktopViewerStatsRequest, DesktopVncCustomCaImportRequest,
+    DesktopVncFingerprintRequest,
 };
-
-#[derive(Debug, Clone)]
-struct DesktopSessionRecord {
-    descriptor: DesktopSessionDescriptorDto,
-    window_label: String,
-}
 
 #[derive(Debug, Clone)]
 pub struct DesktopSessionsApplicationService {
     connections: ConnectionService,
-    rdp: RdpClient,
-    vnc: VncClient,
-    sessions: Arc<DashMap<String, DesktopSessionRecord>>,
+    backends: DesktopBackendRegistry,
+    sessions: DesktopSessionDirectory,
+    companion: DesktopCompanionStore,
 }
 
 impl DesktopSessionsApplicationService {
@@ -39,9 +32,9 @@ impl DesktopSessionsApplicationService {
     pub fn new(connections: ConnectionService, rdp: RdpClient, vnc: VncClient) -> Self {
         Self {
             connections,
-            rdp,
-            vnc,
-            sessions: Arc::new(DashMap::new()),
+            backends: DesktopBackendRegistry::new(rdp, vnc),
+            sessions: DesktopSessionDirectory::new(),
+            companion: DesktopCompanionStore::new(),
         }
     }
 
@@ -57,7 +50,14 @@ impl DesktopSessionsApplicationService {
             .connections
             .get_runtime_config(&request.connection_id)?;
         if let Some(password_override) = request.password_override.as_ref() {
-            config.password = password_override.clone();
+            if matches!(config.protocol, ConnectionProtocol::Vnc) {
+                config.vnc.params.insert(
+                    "Password".to_string(),
+                    serde_json::Value::String(password_override.clone()),
+                );
+            } else {
+                config.password = password_override.clone();
+            }
         }
         if config.protocol != request.protocol {
             return Err(AppError::Other(format!(
@@ -75,91 +75,38 @@ impl DesktopSessionsApplicationService {
             )));
         }
 
-        let descriptor = match request.protocol {
-            ConnectionProtocol::Rdp => {
-                let info = self
-                    .rdp
-                    .connect(app, RdpConnectOptions::from_connection(&config))
-                    .await?;
-                DesktopSessionDescriptorDto {
-                    session_id: info.session_id,
-                    protocol: request.protocol,
-                    connection_id: request.connection_id.clone(),
-                    host: config.host.clone(),
-                    port: config.port as u16,
-                    display_name: config.name.clone(),
-                    viewer: None,
-                }
-            }
-            ConnectionProtocol::Vnc => {
-                let info = self
-                    .vnc
-                    .connect(app, VncConnectOptions::from_connection(&config))
-                    .await?;
-                DesktopSessionDescriptorDto {
-                    session_id: info.session_id,
-                    protocol: request.protocol,
-                    connection_id: request.connection_id.clone(),
-                    host: config.host.clone(),
-                    port: config.port as u16,
-                    display_name: config.name.clone(),
-                    viewer: Some(DesktopSessionViewerConfigDto {
-                        launch_window_mode: config.vnc_launch_window_mode.clone(),
-                        scaling_mode: config.vnc_scaling_mode.clone(),
-                        scale_percent: config.vnc_scale_percent.clamp(25, 300) as u16,
-                        preserve_aspect_ratio: config.vnc_preserve_aspect_ratio,
-                        key_passthrough: config.vnc_key_passthrough,
-                        view_only: config.vnc_view_only,
-                        map_clipboard: config.vnc_map_clipboard,
-                        shared_session: config.vnc_shared_session,
-                        cursor_mode: config.vnc_cursor_mode.clone(),
-                    }),
-                }
-            }
-            other => {
-                return Err(AppError::Other(format!(
-                    "Unsupported desktop window protocol: {other:?}"
-                )))
-            }
-        };
+        let descriptor = self
+            .backends
+            .connect(
+                app,
+                request.protocol,
+                request.connection_id.clone(),
+                &config,
+            )
+            .await?;
 
         let _ = self.connections.record_history(&request.connection_id);
-        self.sessions.insert(
-            descriptor.session_id.clone(),
-            DesktopSessionRecord {
-                descriptor: descriptor.clone(),
-                window_label: window_label.to_string(),
-            },
-        );
+        self.sessions
+            .insert(descriptor.clone(), window_label.to_string());
+        self.companion.init_session(&descriptor.session_id);
 
         Ok(descriptor)
     }
 
     pub async fn close(&self, app: &AppHandle, session_id: &str) -> Result<()> {
         let record = self.record(session_id)?;
-        let result = match record.descriptor.protocol {
-            ConnectionProtocol::Rdp => self.rdp.close_session(app, session_id).await,
-            ConnectionProtocol::Vnc => self.vnc.close_session(app, session_id).await,
-            other => Err(AppError::Other(format!(
-                "Unsupported desktop window protocol: {other:?}"
-            ))),
-        };
-        self.sessions.remove(session_id);
+        let result = self
+            .backends
+            .backend(record.descriptor.protocol)?
+            .close_session(app, session_id)
+            .await;
+        let _ = self.sessions.remove(session_id);
+        self.companion.remove_session(session_id);
         result
     }
 
     pub async fn close_window_sessions(&self, app: &AppHandle, window_label: &str) -> Result<()> {
-        let session_ids = self
-            .sessions
-            .iter()
-            .filter_map(|entry| {
-                if entry.value().window_label == window_label {
-                    Some(entry.key().clone())
-                } else {
-                    None
-                }
-            })
-            .collect::<Vec<_>>();
+        let session_ids = self.sessions.session_ids_for_window(window_label);
 
         for session_id in session_ids {
             let _ = self.close(app, &session_id).await;
@@ -173,30 +120,73 @@ impl DesktopSessionsApplicationService {
         session_id: &str,
         sender: DesktopRealtimeSender,
     ) -> Result<()> {
-        match self.record(session_id)?.descriptor.protocol {
-            ConnectionProtocol::Rdp => {
-                self.rdp
-                    .attach_viewer(session_id, sender)
-                    .await
-            }
-            ConnectionProtocol::Vnc => {
-                self.vnc
-                    .attach_viewer(session_id, sender)
-                    .await
-            }
-            other => Err(AppError::Other(format!(
-                "Unsupported desktop window protocol: {other:?}"
-            ))),
-        }
+        let protocol = self.record(session_id)?.descriptor.protocol;
+        self.backends
+            .backend(protocol)?
+            .attach_viewer(session_id, sender)
+            .await?;
+        let companion = self.companion.snapshot(session_id);
+        self.backends
+            .backend(protocol)?
+            .push_companion(session_id, companion)
+            .await
     }
 
     pub async fn detach_realtime_stream(&self, session_id: &str) -> Result<()> {
-        match self.record(session_id)?.descriptor.protocol {
-            ConnectionProtocol::Rdp => self.rdp.detach_viewer(session_id).await,
-            ConnectionProtocol::Vnc => self.vnc.detach_viewer(session_id).await,
-            other => Err(AppError::Other(format!(
-                "Unsupported desktop window protocol: {other:?}"
-            ))),
+        let protocol = self.record(session_id)?.descriptor.protocol;
+        self.backends.backend(protocol)?.detach_viewer(session_id).await
+    }
+
+    pub async fn dispatch_action(
+        &self,
+        app: &AppHandle,
+        action: DesktopSessionAction,
+    ) -> Result<()> {
+        match action {
+            DesktopSessionAction::Pointer(request) => self.send_pointer(app, request).await,
+            DesktopSessionAction::Key(request) => self.send_key(app, request).await,
+            DesktopSessionAction::Clipboard(request) => self.set_clipboard(app, request).await,
+            DesktopSessionAction::Refresh(request) => self.refresh(app, request).await,
+            DesktopSessionAction::Resize(request) => self.resize(app, request).await,
+            DesktopSessionAction::Pause(request) => self.set_display_paused(app, request).await,
+            DesktopSessionAction::Profile(request) => self.set_profile(request).await,
+            DesktopSessionAction::TargetFps(request) => self.set_target_fps(app, request).await,
+            DesktopSessionAction::Bandwidth(request) => {
+                self.configure_bandwidth(app, request).await
+            }
+            DesktopSessionAction::ViewerMetrics(request) => self.report_viewer_stats(request).await,
+            DesktopSessionAction::CompanionChat(request) => {
+                self.add_companion_chat_message(&request.session_id, &request.text)
+                    .await
+            }
+            DesktopSessionAction::CompanionStageFiles(request) => {
+                let files = request
+                    .files
+                    .into_iter()
+                    .map(|file| DesktopCompanionFileSeed {
+                        name: file.name,
+                        size: file.size,
+                        mime_type: file.mime_type,
+                    })
+                    .collect::<Vec<_>>();
+                self.stage_companion_files(&request.session_id, files, request.legacy_mode)
+                    .await
+            }
+            DesktopSessionAction::CompanionRemoveFile(request) => {
+                self.remove_companion_file(&request.session_id, &request.file_id)
+                    .await
+            }
+            DesktopSessionAction::CompanionScreenshot(request) => {
+                self.note_companion_screenshot(&request.session_id).await
+            }
+            DesktopSessionAction::CompanionPrintPreview(request) => {
+                self.note_companion_print_preview(&request.session_id).await
+            }
+            DesktopSessionAction::CompanionRecording(request) => {
+                self.set_companion_recording(&request.session_id, request.recording)
+                    .await
+            }
+            DesktopSessionAction::Close { session_id } => self.detach_realtime_stream(&session_id).await,
         }
     }
 
@@ -205,51 +195,13 @@ impl DesktopSessionsApplicationService {
         app: &AppHandle,
         request: DesktopPointerRequest,
     ) -> Result<()> {
-        match self.record(&request.session_id)?.descriptor.protocol {
-            ConnectionProtocol::Rdp => {
-                self.rdp
-                    .send_pointer(
-                        app,
-                        &request.session_id,
-                        request.x,
-                        request.y,
-                        request.buttons,
-                    )
-                    .await
-            }
-            ConnectionProtocol::Vnc => {
-                self.vnc
-                    .send_pointer(
-                        app,
-                        &request.session_id,
-                        request.x,
-                        request.y,
-                        request.buttons,
-                    )
-                    .await
-            }
-            other => Err(AppError::Other(format!(
-                "Unsupported desktop window protocol: {other:?}"
-            ))),
-        }
+        let protocol = self.record(&request.session_id)?.descriptor.protocol;
+        self.backends.backend(protocol)?.send_pointer(app, request).await
     }
 
     pub async fn send_key(&self, app: &AppHandle, request: DesktopKeyRequest) -> Result<()> {
-        match self.record(&request.session_id)?.descriptor.protocol {
-            ConnectionProtocol::Rdp => {
-                self.rdp
-                    .send_key(app, &request.session_id, &request.key, request.down)
-                    .await
-            }
-            ConnectionProtocol::Vnc => {
-                self.vnc
-                    .send_key(app, &request.session_id, &request.key, request.down)
-                    .await
-            }
-            other => Err(AppError::Other(format!(
-                "Unsupported desktop window protocol: {other:?}"
-            ))),
-        }
+        let protocol = self.record(&request.session_id)?.descriptor.protocol;
+        self.backends.backend(protocol)?.send_key(app, request).await
     }
 
     pub async fn set_clipboard(
@@ -257,53 +209,18 @@ impl DesktopSessionsApplicationService {
         app: &AppHandle,
         request: DesktopClipboardRequest,
     ) -> Result<()> {
-        match self.record(&request.session_id)?.descriptor.protocol {
-            ConnectionProtocol::Rdp => {
-                self.rdp
-                    .set_clipboard(app, &request.session_id, request.text)
-                    .await
-            }
-            ConnectionProtocol::Vnc => {
-                self.vnc
-                    .set_clipboard(app, &request.session_id, request.text)
-                    .await
-            }
-            other => Err(AppError::Other(format!(
-                "Unsupported desktop window protocol: {other:?}"
-            ))),
-        }
+        let protocol = self.record(&request.session_id)?.descriptor.protocol;
+        self.backends.backend(protocol)?.set_clipboard(app, request).await
     }
 
     pub async fn resize(&self, app: &AppHandle, request: DesktopResizeRequest) -> Result<()> {
-        match self.record(&request.session_id)?.descriptor.protocol {
-            ConnectionProtocol::Rdp => {
-                self.rdp
-                    .resize(app, &request.session_id, request.width, request.height)
-                    .await
-            }
-            ConnectionProtocol::Vnc => {
-                self.vnc
-                    .resize(app, &request.session_id, request.width, request.height)
-                    .await
-            }
-            other => Err(AppError::Other(format!(
-                "Unsupported desktop window protocol: {other:?}"
-            ))),
-        }
+        let protocol = self.record(&request.session_id)?.descriptor.protocol;
+        self.backends.backend(protocol)?.resize(app, request).await
     }
 
     pub async fn refresh(&self, app: &AppHandle, request: DesktopRefreshRequest) -> Result<()> {
-        match self.record(&request.session_id)?.descriptor.protocol {
-            ConnectionProtocol::Rdp => self.rdp.refresh(app, &request.session_id).await,
-            ConnectionProtocol::Vnc => {
-                self.vnc
-                    .refresh(app, &request.session_id, request.full.unwrap_or(false))
-                    .await
-            }
-            other => Err(AppError::Other(format!(
-                "Unsupported desktop window protocol: {other:?}"
-            ))),
-        }
+        let protocol = self.record(&request.session_id)?.descriptor.protocol;
+        self.backends.backend(protocol)?.refresh(app, request).await
     }
 
     pub async fn set_fullscreen(
@@ -311,21 +228,8 @@ impl DesktopSessionsApplicationService {
         app: &AppHandle,
         request: DesktopFullscreenRequest,
     ) -> Result<()> {
-        match self.record(&request.session_id)?.descriptor.protocol {
-            ConnectionProtocol::Rdp => {
-                self.rdp
-                    .set_fullscreen(app, &request.session_id, request.fullscreen)
-                    .await
-            }
-            ConnectionProtocol::Vnc => {
-                self.vnc
-                    .set_fullscreen(app, &request.session_id, request.fullscreen)
-                    .await
-            }
-            other => Err(AppError::Other(format!(
-                "Unsupported desktop window protocol: {other:?}"
-            ))),
-        }
+        let protocol = self.record(&request.session_id)?.descriptor.protocol;
+        self.backends.backend(protocol)?.set_fullscreen(app, request).await
     }
 
     pub async fn set_display_paused(
@@ -333,39 +237,16 @@ impl DesktopSessionsApplicationService {
         app: &AppHandle,
         request: DesktopDisplayPauseRequest,
     ) -> Result<()> {
-        match self.record(&request.session_id)?.descriptor.protocol {
-            ConnectionProtocol::Rdp => {
-                self.rdp
-                    .set_display_paused(app, &request.session_id, request.paused)
-                    .await
-            }
-            ConnectionProtocol::Vnc => {
-                self.vnc
-                    .set_display_paused(app, &request.session_id, request.paused)
-                    .await
-            }
-            other => Err(AppError::Other(format!(
-                "Unsupported desktop window protocol: {other:?}"
-            ))),
-        }
+        let protocol = self.record(&request.session_id)?.descriptor.protocol;
+        self.backends
+            .backend(protocol)?
+            .set_display_paused(app, request)
+            .await
     }
 
     pub async fn set_profile(&self, request: DesktopProfileRequest) -> Result<()> {
-        match self.record(&request.session_id)?.descriptor.protocol {
-            ConnectionProtocol::Rdp => {
-                self.rdp
-                    .set_profile(&request.session_id, request.profile)
-                    .await
-            }
-            ConnectionProtocol::Vnc => {
-                self.vnc
-                    .set_profile(&request.session_id, request.profile)
-                    .await
-            }
-            other => Err(AppError::Other(format!(
-                "Unsupported desktop window protocol: {other:?}"
-            ))),
-        }
+        let protocol = self.record(&request.session_id)?.descriptor.protocol;
+        self.backends.backend(protocol)?.set_profile(request).await
     }
 
     pub async fn set_target_fps(
@@ -373,21 +254,11 @@ impl DesktopSessionsApplicationService {
         app: &AppHandle,
         request: DesktopTargetFpsRequest,
     ) -> Result<()> {
-        match self.record(&request.session_id)?.descriptor.protocol {
-            ConnectionProtocol::Rdp => {
-                self.rdp
-                    .set_target_fps(app, &request.session_id, request.target_fps)
-                    .await
-            }
-            ConnectionProtocol::Vnc => {
-                self.vnc
-                    .set_target_fps(app, &request.session_id, request.target_fps)
-                    .await
-            }
-            other => Err(AppError::Other(format!(
-                "Unsupported desktop window protocol: {other:?}"
-            ))),
-        }
+        let protocol = self.record(&request.session_id)?.descriptor.protocol;
+        self.backends
+            .backend(protocol)?
+            .set_target_fps(app, request)
+            .await
     }
 
     pub async fn configure_bandwidth(
@@ -395,67 +266,26 @@ impl DesktopSessionsApplicationService {
         app: &AppHandle,
         request: DesktopBandwidthModeRequest,
     ) -> Result<()> {
-        match self.record(&request.session_id)?.descriptor.protocol {
-            ConnectionProtocol::Rdp => {
-                self.rdp
-                    .configure_bandwidth(
-                        app,
-                        &request.session_id,
-                        map_bandwidth_mode(request.bandwidth_mode),
-                        request.bandwidth_limit_kib.unwrap_or(0),
-                    )
-                    .await
-            }
-            ConnectionProtocol::Vnc => {
-                self.vnc
-                    .configure_bandwidth(
-                        app,
-                        &request.session_id,
-                        map_bandwidth_mode(request.bandwidth_mode),
-                        request.bandwidth_limit_kib.unwrap_or(0),
-                    )
-                    .await
-            }
-            other => Err(AppError::Other(format!(
-                "Unsupported desktop window protocol: {other:?}"
-            ))),
-        }
+        let protocol = self.record(&request.session_id)?.descriptor.protocol;
+        self.backends
+            .backend(protocol)?
+            .configure_bandwidth(app, request)
+            .await
     }
 
     pub async fn report_viewer_stats(&self, request: DesktopViewerStatsRequest) -> Result<()> {
-        match self.record(&request.session_id)?.descriptor.protocol {
-            ConnectionProtocol::Rdp => {
-                self.rdp
-                    .report_viewer_stats(
-                        &request.session_id,
-                        request.queued_records,
-                        request.dropped_records,
-                    )
-                    .await
-            }
-            ConnectionProtocol::Vnc => {
-                self.vnc
-                    .report_viewer_stats(
-                        &request.session_id,
-                        request.queued_records,
-                        request.dropped_records,
-                    )
-                    .await
-            }
-            other => Err(AppError::Other(format!(
-                "Unsupported desktop window protocol: {other:?}"
-            ))),
-        }
+        let protocol = self.record(&request.session_id)?.descriptor.protocol;
+        self.backends
+            .backend(protocol)?
+            .report_viewer_stats(request)
+            .await
     }
 
     pub async fn snapshot(&self, session_id: &str) -> Result<DesktopSessionSnapshot> {
-        match self.record(session_id)?.descriptor.protocol {
-            ConnectionProtocol::Rdp => self.rdp.get_session_snapshot(session_id).await,
-            ConnectionProtocol::Vnc => self.vnc.get_session_snapshot(session_id).await,
-            other => Err(AppError::Other(format!(
-                "Unsupported desktop window protocol: {other:?}"
-            ))),
-        }
+        let protocol = self.record(session_id)?.descriptor.protocol;
+        let mut snapshot = self.backends.backend(protocol)?.snapshot(session_id).await?;
+        snapshot.companion = self.companion.snapshot(session_id);
+        Ok(snapshot)
     }
 
     pub async fn reconnect(
@@ -464,41 +294,26 @@ impl DesktopSessionsApplicationService {
         request: DesktopReconnectRequest,
     ) -> Result<DesktopSessionDescriptorDto> {
         let record = self.record(&request.session_id)?;
-        match record.descriptor.protocol {
-            ConnectionProtocol::Rdp => {
-                self.rdp.reconnect(app, &request.session_id).await?;
-            }
-            ConnectionProtocol::Vnc => {
-                self.vnc.reconnect(app, &request.session_id).await?;
-            }
-            other => {
-                return Err(AppError::Other(format!(
-                    "Unsupported desktop window protocol: {other:?}"
-                )))
-            }
-        }
+        self.backends
+            .backend(record.descriptor.protocol)?
+            .reconnect(app, request)
+            .await?;
         Ok(record.descriptor)
     }
 
     pub async fn trust_vnc_fingerprint(&self, app: &AppHandle, session_id: &str) -> Result<()> {
-        match self.record(session_id)?.descriptor.protocol {
-            ConnectionProtocol::Vnc => self.vnc.trust_fingerprint(app, session_id).await,
-            _ => Err(AppError::Other(
-                "Only VNC desktop windows support security fingerprint trust".to_string(),
-            )),
-        }
+        let protocol = self.record(session_id)?.descriptor.protocol;
+        self.backends
+            .trust_vnc_fingerprint(protocol, app, session_id)
+            .await
     }
 
     pub async fn list_vnc_fingerprints(
         &self,
         session_id: &str,
     ) -> Result<Vec<VncTrustedFingerprintRecord>> {
-        match self.record(session_id)?.descriptor.protocol {
-            ConnectionProtocol::Vnc => self.vnc.list_trusted_fingerprints(session_id).await,
-            _ => Err(AppError::Other(
-                "Only VNC desktop windows support security fingerprint trust".to_string(),
-            )),
-        }
+        let protocol = self.record(session_id)?.descriptor.protocol;
+        self.backends.list_vnc_fingerprints(protocol, session_id).await
     }
 
     pub async fn revoke_vnc_fingerprint(
@@ -506,20 +321,10 @@ impl DesktopSessionsApplicationService {
         app: &AppHandle,
         request: DesktopVncFingerprintRequest,
     ) -> Result<()> {
-        match self.record(&request.session_id)?.descriptor.protocol {
-            ConnectionProtocol::Vnc => {
-                self.vnc
-                    .revoke_fingerprint_trust(
-                        app,
-                        &request.session_id,
-                        &request.fingerprint_sha256,
-                    )
-                    .await
-            }
-            _ => Err(AppError::Other(
-                "Only VNC desktop windows support security fingerprint trust".to_string(),
-            )),
-        }
+        let protocol = self.record(&request.session_id)?.descriptor.protocol;
+        self.backends
+            .revoke_vnc_fingerprint(protocol, app, request)
+            .await
     }
 
     pub async fn import_vnc_custom_ca(
@@ -528,33 +333,18 @@ impl DesktopSessionsApplicationService {
         request: DesktopVncCustomCaImportRequest,
         certificate_bytes: &[u8],
     ) -> Result<Vec<VncCustomCaCertificateRecord>> {
-        match self.record(&request.session_id)?.descriptor.protocol {
-            ConnectionProtocol::Vnc => {
-                self.vnc
-                    .import_custom_ca_certificate(
-                        app,
-                        &request.session_id,
-                        &request.display_name,
-                        certificate_bytes,
-                    )
-                    .await
-            }
-            _ => Err(AppError::Other(
-                "Only VNC desktop windows support custom CA management".to_string(),
-            )),
-        }
+        let protocol = self.record(&request.session_id)?.descriptor.protocol;
+        self.backends
+            .import_vnc_custom_ca(protocol, app, request, certificate_bytes)
+            .await
     }
 
     pub async fn list_vnc_custom_cas(
         &self,
         session_id: &str,
     ) -> Result<Vec<VncCustomCaCertificateRecord>> {
-        match self.record(session_id)?.descriptor.protocol {
-            ConnectionProtocol::Vnc => self.vnc.list_custom_ca_certificates(session_id).await,
-            _ => Err(AppError::Other(
-                "Only VNC desktop windows support custom CA management".to_string(),
-            )),
-        }
+        let protocol = self.record(session_id)?.descriptor.protocol;
+        self.backends.list_vnc_custom_cas(protocol, session_id).await
     }
 
     pub async fn revoke_vnc_custom_ca(
@@ -562,34 +352,72 @@ impl DesktopSessionsApplicationService {
         app: &AppHandle,
         request: DesktopVncFingerprintRequest,
     ) -> Result<()> {
-        match self.record(&request.session_id)?.descriptor.protocol {
-            ConnectionProtocol::Vnc => {
-                self.vnc
-                    .revoke_custom_ca_certificate(
-                        app,
-                        &request.session_id,
-                        &request.fingerprint_sha256,
-                    )
-                    .await
-            }
-            _ => Err(AppError::Other(
-                "Only VNC desktop windows support custom CA management".to_string(),
-            )),
-        }
+        let protocol = self.record(&request.session_id)?.descriptor.protocol;
+        self.backends
+            .revoke_vnc_custom_ca(protocol, app, request)
+            .await
     }
 
     fn record(&self, session_id: &str) -> Result<DesktopSessionRecord> {
-        self.sessions
-            .get(session_id)
-            .map(|entry| entry.value().clone())
-            .ok_or_else(|| AppError::SessionNotFound(session_id.to_string()))
+        self.sessions.record(session_id)
     }
-}
 
-fn map_bandwidth_mode(mode: crate::types::DesktopBandwidthMode) -> DesktopBandwidthMode {
-    match mode {
-        crate::types::DesktopBandwidthMode::Unlimited => DesktopBandwidthMode::Unlimited,
-        crate::types::DesktopBandwidthMode::Manual => DesktopBandwidthMode::Manual,
-        crate::types::DesktopBandwidthMode::Auto => DesktopBandwidthMode::Auto,
+    async fn add_companion_chat_message(&self, session_id: &str, text: &str) -> Result<()> {
+        let protocol = self.record(session_id)?.descriptor.protocol;
+        let companion = self.companion.add_chat_message(session_id, text)?;
+        self.backends
+            .backend(protocol)?
+            .push_companion(session_id, companion)
+            .await
+    }
+
+    async fn stage_companion_files(
+        &self,
+        session_id: &str,
+        files: Vec<DesktopCompanionFileSeed>,
+        legacy_mode: bool,
+    ) -> Result<()> {
+        let protocol = self.record(session_id)?.descriptor.protocol;
+        let companion = self.companion.stage_files(session_id, files, legacy_mode);
+        self.backends
+            .backend(protocol)?
+            .push_companion(session_id, companion)
+            .await
+    }
+
+    async fn remove_companion_file(&self, session_id: &str, file_id: &str) -> Result<()> {
+        let protocol = self.record(session_id)?.descriptor.protocol;
+        let companion = self.companion.remove_file(session_id, file_id);
+        self.backends
+            .backend(protocol)?
+            .push_companion(session_id, companion)
+            .await
+    }
+
+    async fn note_companion_screenshot(&self, session_id: &str) -> Result<()> {
+        let protocol = self.record(session_id)?.descriptor.protocol;
+        let companion = self.companion.note_screenshot(session_id);
+        self.backends
+            .backend(protocol)?
+            .push_companion(session_id, companion)
+            .await
+    }
+
+    async fn note_companion_print_preview(&self, session_id: &str) -> Result<()> {
+        let protocol = self.record(session_id)?.descriptor.protocol;
+        let companion = self.companion.note_print_preview(session_id);
+        self.backends
+            .backend(protocol)?
+            .push_companion(session_id, companion)
+            .await
+    }
+
+    async fn set_companion_recording(&self, session_id: &str, recording: bool) -> Result<()> {
+        let protocol = self.record(session_id)?.descriptor.protocol;
+        let companion = self.companion.set_recording(session_id, recording);
+        self.backends
+            .backend(protocol)?
+            .push_companion(session_id, companion)
+            .await
     }
 }

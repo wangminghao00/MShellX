@@ -1,8 +1,8 @@
 use aes::cipher::{BlockEncrypt, KeyInit as AesKeyInit};
 use aes::{Aes128, Aes256};
-use eax::aead::generic_array::GenericArray;
 use des::cipher::{BlockCipherEncrypt, KeyInit};
 use des::Des;
+use eax::aead::generic_array::GenericArray;
 use eax::aead::AeadInPlace;
 use eax::Eax;
 use md5::{Digest as Md5Digest, Md5};
@@ -19,8 +19,8 @@ use crate::errors::{AppError, Result};
 use crate::services::vnc::{VncTrustStore, VncTrustTarget};
 
 use super::super::messages::read_vnc_reason;
-use super::super::VncStream;
 use super::super::VncSessionRequest;
+use super::super::VncStream;
 use super::VncSecurityOutcome;
 
 pub(super) fn encode_plain_auth_credentials(
@@ -255,10 +255,9 @@ async fn perform_ra2_rsa_aes_auth(
     };
     let random_len = key_size_bits / 8;
 
-    let server_key_bits = stream
-        .read_u32()
-        .await
-        .map_err(|error| AppError::Other(format!("Read {auth_label} RSA key size failed: {error}")))?;
+    let server_key_bits = stream.read_u32().await.map_err(|error| {
+        AppError::Other(format!("Read {auth_label} RSA key size failed: {error}"))
+    })?;
     if !(1024..=8192).contains(&server_key_bits) {
         return Err(AppError::Other(format!(
             "{auth_label} server sent an unsupported RSA key size: {server_key_bits}"
@@ -266,18 +265,18 @@ async fn perform_ra2_rsa_aes_auth(
     }
 
     let server_key_bytes = usize::try_from(server_key_bits.div_ceil(8)).map_err(|_| {
-        AppError::Other(format!("{auth_label} server key size exceeded local limits"))
+        AppError::Other(format!(
+            "{auth_label} server key size exceeded local limits"
+        ))
     })?;
     let mut server_n = vec![0_u8; server_key_bytes];
     let mut server_e = vec![0_u8; server_key_bytes];
-    stream
-        .read_exact(&mut server_n)
-        .await
-        .map_err(|error| AppError::Other(format!("Read {auth_label} server modulus failed: {error}")))?;
-    stream
-        .read_exact(&mut server_e)
-        .await
-        .map_err(|error| AppError::Other(format!("Read {auth_label} server exponent failed: {error}")))?;
+    stream.read_exact(&mut server_n).await.map_err(|error| {
+        AppError::Other(format!("Read {auth_label} server modulus failed: {error}"))
+    })?;
+    stream.read_exact(&mut server_e).await.map_err(|error| {
+        AppError::Other(format!("Read {auth_label} server exponent failed: {error}"))
+    })?;
 
     let fingerprint = rsa_aes_key_fingerprint(server_key_bits, &server_n, &server_e);
     let trust_target = VncTrustTarget::from_parts(
@@ -291,7 +290,9 @@ async fn perform_ra2_rsa_aes_auth(
             &fingerprint,
             1,
             "rsa-aes-server-key-unapproved",
-            Some(format!("Approve the {auth_label} server key fingerprint and reconnect")),
+            Some(format!(
+                "Approve the {auth_label} server key fingerprint and reconnect"
+            )),
         );
         return Err(AppError::Other(format!(
             "{auth_label} server key is not approved for {}:{} . SHA-256: {}",
@@ -304,56 +305,85 @@ async fn perform_ra2_rsa_aes_auth(
         RsaBigUint::from_bytes_be(&server_n),
         RsaBigUint::from_bytes_be(&server_e),
     )
-    .map_err(|error| AppError::Other(format!("Decode {auth_label} server RSA key failed: {error}")))?;
+    .map_err(|error| {
+        AppError::Other(format!(
+            "Decode {auth_label} server RSA key failed: {error}"
+        ))
+    })?;
 
     let mut rng = rand::rngs::OsRng;
-    let client_key = RsaPrivateKey::new(&mut rng, server_key_bits as usize)
-        .map_err(|error| AppError::Other(format!("Generate {auth_label} client RSA key failed: {error}")))?;
+    let client_key = RsaPrivateKey::new(&mut rng, server_key_bits as usize).map_err(|error| {
+        AppError::Other(format!(
+            "Generate {auth_label} client RSA key failed: {error}"
+        ))
+    })?;
     let client_pub = RsaPublicKey::from(&client_key);
     let client_n = left_pad(client_pub.n().to_bytes_be(), server_key_bytes)?;
     let client_e = left_pad(client_pub.e().to_bytes_be(), server_key_bytes)?;
 
-    stream
-        .write_u32(server_key_bits)
-        .await
-        .map_err(|error| AppError::Other(format!("Write {auth_label} client RSA key size failed: {error}")))?;
-    stream
-        .write_all(&client_n)
-        .await
-        .map_err(|error| AppError::Other(format!("Write {auth_label} client modulus failed: {error}")))?;
-    stream
-        .write_all(&client_e)
-        .await
-        .map_err(|error| AppError::Other(format!("Write {auth_label} client exponent failed: {error}")))?;
+    stream.write_u32(server_key_bits).await.map_err(|error| {
+        AppError::Other(format!(
+            "Write {auth_label} client RSA key size failed: {error}"
+        ))
+    })?;
+    stream.write_all(&client_n).await.map_err(|error| {
+        AppError::Other(format!("Write {auth_label} client modulus failed: {error}"))
+    })?;
+    stream.write_all(&client_e).await.map_err(|error| {
+        AppError::Other(format!(
+            "Write {auth_label} client exponent failed: {error}"
+        ))
+    })?;
 
     let mut client_random = vec![0_u8; random_len];
     rng.fill_bytes(&mut client_random);
     let encrypted_client_random = server_pub
         .encrypt(&mut rng, Pkcs1v15Encrypt, &client_random)
-        .map_err(|error| AppError::Other(format!("Encrypt {auth_label} client random failed: {error}")))?;
+        .map_err(|error| {
+            AppError::Other(format!(
+                "Encrypt {auth_label} client random failed: {error}"
+            ))
+        })?;
     let encrypted_client_random = left_pad(encrypted_client_random, server_key_bytes)?;
     stream
         .write_u16(server_key_bytes as u16)
         .await
-        .map_err(|error| AppError::Other(format!("Write {auth_label} encrypted random size failed: {error}")))?;
+        .map_err(|error| {
+            AppError::Other(format!(
+                "Write {auth_label} encrypted random size failed: {error}"
+            ))
+        })?;
     stream
         .write_all(&encrypted_client_random)
         .await
-        .map_err(|error| AppError::Other(format!("Write {auth_label} encrypted client random failed: {error}")))?;
+        .map_err(|error| {
+            AppError::Other(format!(
+                "Write {auth_label} encrypted client random failed: {error}"
+            ))
+        })?;
 
-    let encrypted_server_random_len = stream
-        .read_u16()
-        .await
-        .map_err(|error| AppError::Other(format!("Read {auth_label} encrypted server random size failed: {error}")))?;
+    let encrypted_server_random_len = stream.read_u16().await.map_err(|error| {
+        AppError::Other(format!(
+            "Read {auth_label} encrypted server random size failed: {error}"
+        ))
+    })?;
     let encrypted_server_random_len = usize::from(encrypted_server_random_len);
     let mut encrypted_server_random = vec![0_u8; encrypted_server_random_len];
     stream
         .read_exact(&mut encrypted_server_random)
         .await
-        .map_err(|error| AppError::Other(format!("Read {auth_label} encrypted server random failed: {error}")))?;
+        .map_err(|error| {
+            AppError::Other(format!(
+                "Read {auth_label} encrypted server random failed: {error}"
+            ))
+        })?;
     let server_random = client_key
         .decrypt(Pkcs1v15Encrypt, &encrypted_server_random)
-        .map_err(|error| AppError::Other(format!("Decrypt {auth_label} server random failed: {error}")))?;
+        .map_err(|error| {
+            AppError::Other(format!(
+                "Decrypt {auth_label} server random failed: {error}"
+            ))
+        })?;
     if server_random.len() != random_len {
         return Err(AppError::Other(format!(
             "{auth_label} server random had invalid size {}",
@@ -386,14 +416,16 @@ async fn perform_ra2_rsa_aes_auth(
         &client_e,
     );
     if server_hash != expected_server_hash {
-        return Err(AppError::Other(
-            format!("{auth_label} server identity hash did not match the negotiated RSA keys"),
-        ));
+        return Err(AppError::Other(format!(
+            "{auth_label} server identity hash did not match the negotiated RSA keys"
+        )));
     }
 
     let subtype = read_ra2_message(stream, &in_key, 1).await?;
     if subtype.len() != 1 {
-        return Err(AppError::Other(format!("{auth_label} sent an invalid subtype payload")));
+        return Err(AppError::Other(format!(
+            "{auth_label} sent an invalid subtype payload"
+        )));
     }
 
     let credentials = match subtype[0] {
@@ -703,7 +735,12 @@ fn rsa_aes_hash(
     }
 }
 
-async fn write_ra2_message(stream: &mut VncStream, key: &[u8], counter: u16, payload: &[u8]) -> Result<()> {
+async fn write_ra2_message(
+    stream: &mut VncStream,
+    key: &[u8],
+    counter: u16,
+    payload: &[u8],
+) -> Result<()> {
     let ciphertext = encrypt_ra2_payload(key, counter, payload)?;
     stream
         .write_u16(payload.len() as u16)
@@ -717,22 +754,19 @@ async fn write_ra2_message(stream: &mut VncStream, key: &[u8], counter: u16, pay
 }
 
 async fn read_ra2_message(stream: &mut VncStream, key: &[u8], counter: u16) -> Result<Vec<u8>> {
-    let length = usize::from(
-        stream
-            .read_u16()
-            .await
-            .map_err(|error| AppError::Other(format!("Read RA2ne payload length failed: {error}")))?,
-    );
+    let length =
+        usize::from(stream.read_u16().await.map_err(|error| {
+            AppError::Other(format!("Read RA2ne payload length failed: {error}"))
+        })?);
     let mut ciphertext = vec![0_u8; length];
     let mut tag = [0_u8; 16];
     stream
         .read_exact(&mut ciphertext)
         .await
         .map_err(|error| AppError::Other(format!("Read RA2ne ciphertext failed: {error}")))?;
-    stream
-        .read_exact(&mut tag)
-        .await
-        .map_err(|error| AppError::Other(format!("Read RA2ne authentication tag failed: {error}")))?;
+    stream.read_exact(&mut tag).await.map_err(|error| {
+        AppError::Other(format!("Read RA2ne authentication tag failed: {error}"))
+    })?;
     ciphertext.extend_from_slice(&tag);
     decrypt_ra2_payload(key, counter, &ciphertext)
 }
@@ -743,8 +777,9 @@ fn encrypt_ra2_payload(key: &[u8], counter: u16, plaintext: &[u8]) -> Result<Vec
 
     if key.len() == 32 {
         type Aes256Eax = Eax<Aes256>;
-        let cipher = Aes256Eax::new_from_slice(key)
-            .map_err(|error| AppError::Other(format!("Prepare RA2 EAX-256 cipher failed: {error}")))?;
+        let cipher = Aes256Eax::new_from_slice(key).map_err(|error| {
+            AppError::Other(format!("Prepare RA2 EAX-256 cipher failed: {error}"))
+        })?;
         let mut ciphertext = plaintext.to_vec();
         let tag = cipher
             .encrypt_in_place_detached(nonce, b"", &mut ciphertext)
@@ -753,8 +788,9 @@ fn encrypt_ra2_payload(key: &[u8], counter: u16, plaintext: &[u8]) -> Result<Vec
         Ok(ciphertext)
     } else {
         type Aes128Eax = Eax<Aes128>;
-        let cipher = Aes128Eax::new_from_slice(key)
-            .map_err(|error| AppError::Other(format!("Prepare RA2 EAX-128 cipher failed: {error}")))?;
+        let cipher = Aes128Eax::new_from_slice(key).map_err(|error| {
+            AppError::Other(format!("Prepare RA2 EAX-128 cipher failed: {error}"))
+        })?;
         let mut ciphertext = plaintext.to_vec();
         let tag = cipher
             .encrypt_in_place_detached(nonce, b"", &mut ciphertext)
@@ -778,18 +814,28 @@ fn decrypt_ra2_payload(key: &[u8], counter: u16, packet: &[u8]) -> Result<Vec<u8
 
     if key.len() == 32 {
         type Aes256Eax = Eax<Aes256>;
-        let cipher = Aes256Eax::new_from_slice(key)
-            .map_err(|error| AppError::Other(format!("Prepare RA2 EAX-256 cipher failed: {error}")))?;
+        let cipher = Aes256Eax::new_from_slice(key).map_err(|error| {
+            AppError::Other(format!("Prepare RA2 EAX-256 cipher failed: {error}"))
+        })?;
         cipher
             .decrypt_in_place_detached(nonce, b"", &mut ciphertext, tag)
-            .map_err(|_| AppError::Other("RealVNC RSA-AES authentication tag verification failed".to_string()))?;
+            .map_err(|_| {
+                AppError::Other(
+                    "RealVNC RSA-AES authentication tag verification failed".to_string(),
+                )
+            })?;
     } else {
         type Aes128Eax = Eax<Aes128>;
-        let cipher = Aes128Eax::new_from_slice(key)
-            .map_err(|error| AppError::Other(format!("Prepare RA2 EAX-128 cipher failed: {error}")))?;
+        let cipher = Aes128Eax::new_from_slice(key).map_err(|error| {
+            AppError::Other(format!("Prepare RA2 EAX-128 cipher failed: {error}"))
+        })?;
         cipher
             .decrypt_in_place_detached(nonce, b"", &mut ciphertext, tag)
-            .map_err(|_| AppError::Other("RealVNC RSA-AES authentication tag verification failed".to_string()))?;
+            .map_err(|_| {
+                AppError::Other(
+                    "RealVNC RSA-AES authentication tag verification failed".to_string(),
+                )
+            })?;
     }
 
     Ok(ciphertext)
@@ -861,16 +907,15 @@ mod tests {
 
     #[test]
     fn ra2_password_credentials_encode_length_prefix() {
-        let payload =
-            build_ra2_password_credentials(Some("pw")).expect("password should encode");
+        let payload = build_ra2_password_credentials(Some("pw")).expect("password should encode");
 
         assert_eq!(payload, vec![2, b'p', b'w']);
     }
 
     #[test]
     fn ard_credentials_block_places_username_and_password_in_fixed_slots() {
-        let payload = ard_credentials_block("operator", "hunter2")
-            .expect("ard credentials should encode");
+        let payload =
+            ard_credentials_block("operator", "hunter2").expect("ard credentials should encode");
 
         assert_eq!(payload.len(), 128);
         assert_eq!(&payload[..8], b"operator");

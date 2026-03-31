@@ -185,4 +185,3 @@ mod tests {
         assert_eq!(request.proxy_type, None);
     }
 }
-

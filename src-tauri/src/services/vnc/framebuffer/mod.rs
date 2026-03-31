@@ -80,8 +80,31 @@ impl VncFramebuffer {
         self.height
     }
 
+    #[cfg(test)]
     pub fn rgba_frame(&self, cursor_mode: VncCursorMode) -> Vec<u8> {
         self.composited_rgba(cursor_mode)
+    }
+
+    pub fn write_composited_rgba_into(
+        &self,
+        cursor_mode: VncCursorMode,
+        output: &mut Vec<u8>,
+    ) {
+        output.resize(self.rgba.len(), 0);
+        output.copy_from_slice(&self.rgba);
+        match cursor_mode {
+            VncCursorMode::Remote => {
+                if let Some(cursor) = &self.cursor {
+                    overlay_cursor(output, self.width, self.height, cursor);
+                }
+            }
+            VncCursorMode::Dot => {
+                if let Some(cursor) = &self.cursor {
+                    overlay_dot_cursor(output, self.width, self.height, cursor.position);
+                }
+            }
+            VncCursorMode::Local => {}
+        }
     }
 
     pub fn region_rgba(

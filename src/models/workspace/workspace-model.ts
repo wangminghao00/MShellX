@@ -38,6 +38,7 @@ export type WorkspaceTerminalTab = {
     | "error";
   errorMessage?: string | null;
   cwdPath?: string;
+  cwdSyncVersion?: number;
   homePath?: string;
   lastHealthCheckAt?: number;
   lastConnectedAt?: number;

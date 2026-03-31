@@ -5,9 +5,7 @@ import { taskDetailsLocaleOverrides } from "./overrides/taskDetails";
 import { connectionPageLocaleOverrides } from "./overrides/connectionPage";
 import { workspaceLocaleOverrides } from "./overrides/workspace";
 import { desktopSessionLocaleOverrides } from "./overrides/desktopSession";
-import { workspaceFilesLocaleOverrides } from "./overrides/workspaceFiles";
 import { workspaceForwardLocaleOverrides } from "./overrides/workspaceForward";
-import { workspaceSessionToolsLocaleOverrides } from "./overrides/workspaceSessionTools";
 import { workspaceSpeedTestLocaleOverrides } from "./overrides/workspaceSpeedTest";
 import { desktopSessionViewLocaleOverrides } from "./overrides/desktopSessionView";
 import { desktopSessionSidebarLocaleOverrides } from "./overrides/desktopSessionSidebar";
@@ -36,9 +34,7 @@ export const localeOverrides = {
     ...connectionPageLocaleOverrides["en-US"],
     ...workspaceLocaleOverrides["en-US"],
     ...desktopSessionLocaleOverrides["en-US"],
-    ...workspaceFilesLocaleOverrides["en-US"],
     ...workspaceForwardLocaleOverrides["en-US"],
-    ...workspaceSessionToolsLocaleOverrides["en-US"],
     ...workspaceSpeedTestLocaleOverrides["en-US"],
     ...desktopSessionViewLocaleOverrides["en-US"],
     ...desktopSessionSidebarLocaleOverrides["en-US"],
@@ -66,9 +62,7 @@ export const localeOverrides = {
     ...connectionPageLocaleOverrides["zh-CN"],
     ...workspaceLocaleOverrides["zh-CN"],
     ...desktopSessionLocaleOverrides["zh-CN"],
-    ...workspaceFilesLocaleOverrides["zh-CN"],
     ...workspaceForwardLocaleOverrides["zh-CN"],
-    ...workspaceSessionToolsLocaleOverrides["zh-CN"],
     ...workspaceSpeedTestLocaleOverrides["zh-CN"],
     ...desktopSessionViewLocaleOverrides["zh-CN"],
     ...desktopSessionSidebarLocaleOverrides["zh-CN"],
@@ -96,9 +90,7 @@ export const localeOverrides = {
     ...connectionPageLocaleOverrides["zh-TW"],
     ...workspaceLocaleOverrides["zh-TW"],
     ...desktopSessionLocaleOverrides["zh-TW"],
-    ...workspaceFilesLocaleOverrides["zh-TW"],
     ...workspaceForwardLocaleOverrides["zh-TW"],
-    ...workspaceSessionToolsLocaleOverrides["zh-TW"],
     ...workspaceSpeedTestLocaleOverrides["zh-TW"],
     ...desktopSessionViewLocaleOverrides["zh-TW"],
     ...desktopSessionSidebarLocaleOverrides["zh-TW"],

@@ -146,7 +146,7 @@ impl DesktopSupervisor {
 #[cfg(test)]
 mod tests {
     use super::{DesktopSupervisor, DesktopWorkerRuntimeKind};
-    use crate::protocols::shared::desktop::DesktopProtocol;
+    use crate::protocols::shared::desktop::{DesktopProtocol, DesktopRemoteResizeMode};
     use crate::protocols::shared::desktop::{
         DesktopCapabilities, DesktopConnectionState, DesktopPerformanceProfile,
         DesktopRendererInfo, DesktopSession, DesktopSessionHandle, DesktopSessionMetadata,
@@ -171,11 +171,14 @@ mod tests {
                 bandwidth_limit_kib: 0,
                 username: Some("viewer".to_string()),
                 security: None,
+                vnc_params: None,
+                resolved_vnc_params: None,
             },
             state: DesktopConnectionState::Connected,
             capabilities: DesktopCapabilities {
                 clipboard: true,
                 remote_resize: true,
+                remote_resize_mode: DesktopRemoteResizeMode::Protocol,
                 viewer_scale: true,
                 pointer_input: true,
                 keyboard_input: true,
@@ -200,10 +203,18 @@ mod tests {
                 viewer_attached: true,
                 ..DesktopTransportStats::default()
             },
+            negotiated_security: None,
+            channel_states: vec![],
+            surface_generation: 0,
             last_frame_seq: 0,
             last_frame_at: 0,
             last_error: None,
+            last_failure_kind: None,
+            action_required: None,
             clipboard_text: None,
+            companion: crate::protocols::shared::desktop::DesktopCompanionState::default(),
+            viewer_pressure_clear_streak: 0,
+            last_frontend_dropped_frames: 0,
         })
     }
 
@@ -225,7 +236,10 @@ mod tests {
 
         let snapshot = session.snapshot().await;
         assert_eq!(snapshot.transport.worker_generation, 2);
-        assert_eq!(snapshot.transport.worker_runtime.as_deref(), Some("in-process"));
+        assert_eq!(
+            snapshot.transport.worker_runtime.as_deref(),
+            Some("in-process")
+        );
     }
 
     #[tokio::test]
@@ -266,5 +280,4 @@ mod tests {
         assert_eq!(snapshot.worker_id, None);
         assert_eq!(snapshot.runtime, None);
     }
-
 }

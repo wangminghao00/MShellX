@@ -1,4 +1,5 @@
 import type { ConnectionFolderNode, ConnectionNode } from "@models/connections/connection-types";
+import { createDefaultVncConfig } from "@models/connections/vnc-params";
 
 export function createSeedNodes(isEnglish: boolean): ConnectionNode[] {
   const now = Date.now();
@@ -90,27 +91,7 @@ export function createSeedNodes(isEnglish: boolean): ConnectionNode[] {
     rdpColorDepth: "32" as const,
     rdpAudioMode: "redirect" as const,
     rdpAdminMode: false,
-    vncLabels: [] as string[],
-    vncAuthMode: "auto" as const,
-    vncSecurityPolicy: "serverChoice" as const,
-    vncLaunchWindowMode: "normal" as const,
-    vncScalingMode: "fit" as const,
-    vncScalePercent: 125,
-    vncPreserveAspectRatio: true,
-    vncKeyPassthrough: true,
-    vncCursorMode: "remote" as const,
-    vncSessionPreset: "wanBalanced" as const,
-    vncTargetFps: 30,
-    vncBandwidthMode: "auto" as const,
-    vncBandwidthLimitKib: 0,
-    vncPreferredEncoding: "auto" as const,
-    vncColorLevel: "full" as const,
-    vncCompressionLevel: 6,
-    vncQualityLevel: 6,
-    vncViewOnly: false,
-    vncSharedSession: true,
-    vncMapClipboard: true,
-    vncTlsServerName: "",
+    vnc: createDefaultVncConfig(),
   };
 
   return [

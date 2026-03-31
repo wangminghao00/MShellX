@@ -1,6 +1,7 @@
 "use client";
 
 import type { ConnectionStatus } from "./terminal-view-types";
+import { normalizeRemotePath } from "@utils/workspace-path";
 
 export const initializedShellSessions = new Set<string>();
 export const CONNECTION_STATUS_TIMEOUT_MS = 15000;
@@ -12,6 +13,10 @@ const TERMINAL_REPORT_PATTERNS = [
   /\x1b\[[?>][0-9;]*c/g,
   /\x1b\[[0-9;?]*\$y/g,
   /\x1b\[[0-9;?]*\$r/g,
+];
+const TERMINAL_ANSI_PATTERNS = [
+  /\x1b\[[0-9;?]*[ -/]*[@-~]/g,
+  /\x1b[@-Z\\-_]/g,
 ];
 
 export function extractPromptTail(history: string) {
@@ -42,27 +47,6 @@ export function mapInitialStatus(
   return "disconnected";
 }
 
-export function normalizeRemotePath(path: string) {
-  const trimmed = path.trim().replace(/\\/g, "/");
-  if (!trimmed) return "/";
-  const isAbsolute = trimmed.startsWith("/");
-  const segments = trimmed.split("/").filter(Boolean);
-  const normalized: string[] = [];
-
-  for (const segment of segments) {
-    if (segment === ".") continue;
-    if (segment === "..") {
-      normalized.pop();
-      continue;
-    }
-    normalized.push(segment);
-  }
-
-  const joined = normalized.join("/");
-  if (!joined) return "/";
-  return isAbsolute ? `/${joined}` : joined;
-}
-
 function stripWrappingQuotes(value: string) {
   const trimmed = value.trim();
   if (
@@ -85,6 +69,18 @@ export function stripTerminalReportSequences(data: string) {
 
   let next = data;
   for (const pattern of TERMINAL_REPORT_PATTERNS) {
+    next = next.replace(pattern, "");
+  }
+  return next;
+}
+
+export function stripTerminalAnsiSequences(data: string) {
+  if (!data.includes("\u001b")) {
+    return data;
+  }
+
+  let next = stripTerminalReportSequences(data);
+  for (const pattern of TERMINAL_ANSI_PATTERNS) {
     next = next.replace(pattern, "");
   }
   return next;
@@ -114,4 +110,42 @@ export function resolveWorkingDirectoryFromCommand(
     return normalizeRemotePath(rawTarget);
   }
   return normalizeRemotePath(`${currentDir || "/"}\/${rawTarget}`);
+}
+
+export function resolveWorkingDirectoryFromPromptLine(
+  line: string,
+  homeDir: string,
+) {
+  const trimmed = stripTerminalAnsiSequences(line).trim();
+  if (!trimmed) return null;
+
+  const matched = trimmed.match(/^[^@\s]+@[^:\s]+:(.+?)[#$]\s*$/);
+  if (!matched) return null;
+
+  const rawPath = matched[1]?.trim();
+  if (!rawPath) return null;
+  if (rawPath === "~") {
+    return normalizeRemotePath(homeDir || "/");
+  }
+  if (rawPath.startsWith("~/")) {
+    return normalizeRemotePath(`${homeDir || "/"}\/${rawPath.slice(2)}`);
+  }
+  if (rawPath.startsWith("/")) {
+    return normalizeRemotePath(rawPath);
+  }
+  return null;
+}
+
+export function resolveWorkingDirectoryFromPromptBuffer(
+  buffer: string,
+  homeDir: string,
+) {
+  const lines = buffer.split(/\r?\n/).slice(-8).reverse();
+  for (const line of lines) {
+    const resolved = resolveWorkingDirectoryFromPromptLine(line, homeDir);
+    if (resolved) {
+      return resolved;
+    }
+  }
+  return null;
 }
