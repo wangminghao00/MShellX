@@ -44,6 +44,8 @@ db
 next-env.d.ts
 
 # Rust/Cargo
-/debug/
-/target/
+debug/
+target/
+src-tauri/target-tests/
+src-tauri/initrd.img*
 **/*.rs.bk
