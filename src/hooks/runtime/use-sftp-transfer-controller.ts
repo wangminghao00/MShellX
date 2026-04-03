@@ -158,9 +158,52 @@ export function useSftpTransferController(sessionId?: string) {
     async (remotePaths: string[], localTargetDir: string) => {
       if (!sessionId || remotePaths.length === 0) return;
       const prefix = `download-batch:${sessionId}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
-      ensureApiSuccess(await downloadRemoteEntries(sessionId, remotePaths, localTargetDir, prefix));
+      const normalizedPaths = remotePaths.map((path) => normalizeRemotePath(path));
+      const pathLabel =
+        normalizedPaths.length === 1
+          ? normalizedPaths[0]
+          : `${normalizedPaths[0]} +${normalizedPaths.length - 1}`;
+
+      upsertTransfer({
+        id: prefix,
+        sessionId,
+        direction: "download",
+        path: pathLabel,
+        localPath: localTargetDir,
+        remotePath: pathLabel,
+        progress: 0,
+        transferred: 0,
+        total: 0,
+        status: "running",
+        error: null,
+        startedAt: Date.now(),
+        finishedAt: null,
+      });
+
+      try {
+        ensureApiSuccess(
+          await downloadRemoteEntries(sessionId, normalizedPaths, localTargetDir, prefix),
+        );
+        patchTransfer(prefix, (current) => ({
+          ...current,
+          status: "completed",
+          progress: 100,
+          finishedAt: Date.now(),
+          error: null,
+        }));
+      } catch (downloadError) {
+        const message =
+          downloadError instanceof Error ? downloadError.message : String(downloadError);
+        patchTransfer(prefix, (current) => ({
+          ...current,
+          status: message.toLowerCase().includes("cancel") ? "canceled" : "failed",
+          error: message,
+          finishedAt: Date.now(),
+        }));
+        throw downloadError;
+      }
     },
-    [sessionId],
+    [patchTransfer, sessionId, upsertTransfer],
   );
 
   useEffect(() => {

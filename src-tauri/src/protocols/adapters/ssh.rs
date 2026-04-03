@@ -117,13 +117,7 @@ impl RemoteFileSystemPort for SshSessionAdapter {
         task_id: Option<&str>,
     ) -> Result<()> {
         self.client
-            .sftp_upload(
-                &self.session_id,
-                local_path,
-                remote_path,
-                task_id,
-                self.realtime.app_handle()?,
-            )
+            .sftp_upload(&self.session_id, local_path, remote_path, task_id)
             .await
     }
 
@@ -134,13 +128,7 @@ impl RemoteFileSystemPort for SshSessionAdapter {
         task_id: Option<&str>,
     ) -> Result<()> {
         self.client
-            .sftp_download(
-                &self.session_id,
-                remote_path,
-                local_path,
-                task_id,
-                self.realtime.app_handle()?,
-            )
+            .sftp_download(&self.session_id, remote_path, local_path, task_id)
             .await
     }
 

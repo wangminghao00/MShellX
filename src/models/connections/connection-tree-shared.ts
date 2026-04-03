@@ -5,8 +5,6 @@ import type {
   ConnectionProtocol,
 } from "@models/connections/connection-types";
 
-export const CONNECTIONS_STORAGE_KEY = "mshellx-connections-v2";
-
 export function isFolderNode(
   node: ConnectionNode | null | undefined,
 ): node is ConnectionFolderNode {

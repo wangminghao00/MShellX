@@ -19,6 +19,8 @@ export type TaskPageLabels = {
   refresh: string;
   toggledOn: string;
   toggledOff: string;
+  enableAction: string;
+  disableAction: string;
   noTask: string;
   noTaskHint: string;
   nameCol: string;
@@ -37,6 +39,18 @@ export type TaskPageLabels = {
   connection: string;
   schedule: string;
   scheduleHint: string;
+  scheduleMode: string;
+  scheduleModeMinutes: string;
+  scheduleModeHours: string;
+  scheduleModeDaily: string;
+  scheduleInterval: string;
+  scheduleMinuteOfHour: string;
+  scheduleTime: string;
+  scheduleSummaryMinutes: (count: number) => string;
+  scheduleSummaryHours: (count: number, minute: string) => string;
+  scheduleSummaryDaily: (time: string) => string;
+  maxRetries: string;
+  retryDelaySeconds: string;
   enabled: string;
   scriptFlow: string;
   scriptFlowHint: string;
@@ -94,6 +108,8 @@ export function getTaskPageLabels(t: TranslateFn): TaskPageLabels {
     refresh: t("taskPage.refresh"),
     toggledOn: t("taskPage.toggledOn"),
     toggledOff: t("taskPage.toggledOff"),
+    enableAction: t("taskPage.enableAction"),
+    disableAction: t("taskPage.disableAction"),
     noTask: t("taskPage.noTask"),
     noTaskHint: t("taskPage.noTaskHint"),
     nameCol: t("taskPage.nameCol"),
@@ -112,6 +128,21 @@ export function getTaskPageLabels(t: TranslateFn): TaskPageLabels {
     connection: t("taskPage.connection"),
     schedule: t("taskPage.schedule"),
     scheduleHint: t("taskPage.scheduleHint"),
+    scheduleMode: t("taskPage.scheduleMode"),
+    scheduleModeMinutes: t("taskPage.scheduleModeMinutes"),
+    scheduleModeHours: t("taskPage.scheduleModeHours"),
+    scheduleModeDaily: t("taskPage.scheduleModeDaily"),
+    scheduleInterval: t("taskPage.scheduleInterval"),
+    scheduleMinuteOfHour: t("taskPage.scheduleMinuteOfHour"),
+    scheduleTime: t("taskPage.scheduleTime"),
+    scheduleSummaryMinutes: (count: number) =>
+      t("taskPage.scheduleSummaryMinutes", { count }),
+    scheduleSummaryHours: (count: number, minute: string) =>
+      t("taskPage.scheduleSummaryHours", { count, minute }),
+    scheduleSummaryDaily: (time: string) =>
+      t("taskPage.scheduleSummaryDaily", { time }),
+    maxRetries: t("taskPage.maxRetries"),
+    retryDelaySeconds: t("taskPage.retryDelaySeconds"),
     enabled: t("taskPage.enabled"),
     scriptFlow: t("taskPage.scriptFlow"),
     scriptFlowHint: t("taskPage.scriptFlowHint"),

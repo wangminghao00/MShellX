@@ -1,7 +1,6 @@
 import { DEFAULT_CONFIG, THEME_MATCHED_SHELL_BACKGROUNDS } from "./defaults";
 import {
   ACCENT_TONE_PRESETS,
-  AI_ASSISTANT_DEFAULT_SCOPES,
   ANIMATION_PRESETS,
   GRID_INTENSITY_PRESETS,
   HOVER_EFFECT_PRESETS,
@@ -11,7 +10,6 @@ import {
   SHADOW_DEPTH_PRESETS,
   SHELL_BACKGROUND_PRESETS,
   TERMINAL_COLOR_PRESETS,
-  type AIAssistantDefaultScope,
   type AccentTonePreset,
   type AnimationPreset,
   type GridIntensityPreset,
@@ -130,25 +128,6 @@ export function normalizeGridIntensityPreset(raw: unknown): GridIntensityPreset 
     return raw as GridIntensityPreset;
   }
   return DEFAULT_CONFIG.gridIntensityPreset;
-}
-
-export function normalizeAIAssistantDefaultScope(raw: unknown): AIAssistantDefaultScope {
-  if (typeof raw === "string" && AI_ASSISTANT_DEFAULT_SCOPES.includes(raw as AIAssistantDefaultScope)) {
-    return raw as AIAssistantDefaultScope;
-  }
-  return DEFAULT_CONFIG.aiAssistantDefaultScope;
-}
-
-export function normalizeAIAssistantSkills(raw: unknown): string[] {
-  if (!Array.isArray(raw)) return DEFAULT_CONFIG.aiAssistantSkills;
-  const next = raw
-    .filter((item): item is string => typeof item === "string")
-    .map((item) => item.trim())
-    .filter(Boolean);
-  if (next.length === 0) {
-    return DEFAULT_CONFIG.aiAssistantSkills;
-  }
-  return Array.from(new Set(next));
 }
 
 export function resolveEffectiveMotionEnabled(config: {

@@ -176,7 +176,6 @@ export function WorkspacePageContent({
     setRecentSearch,
   } = useWorkspaceConnectionBrowser({
     enabled: active,
-    isEnglish,
     locale,
     selectedNodeIp,
     t,

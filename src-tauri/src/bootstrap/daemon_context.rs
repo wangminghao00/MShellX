@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use crate::ai::AiService;
 use crate::application::{
     ConnectionsApplicationService, LoggingApplicationService, MonitoringApplicationService,
     PortForwardsApplicationService, RemoteExecApplicationService,
@@ -33,6 +34,7 @@ pub struct DaemonContext {
     scheduler: SchedulerApplicationService,
     realtime: WebSocketService,
     workspace_windows: WorkspaceWindowsApplicationService,
+    ai: AiService,
 }
 
 impl DaemonContext {
@@ -76,6 +78,14 @@ impl DaemonContext {
             realtime.clone(),
         ));
         let workspace_windows = WorkspaceWindowsApplicationService::new();
+        let ai = AiService::new(
+            connections.clone(),
+            runtime_sessions.clone(),
+            remote_exec.clone(),
+            remote_fs.clone(),
+            scheduler.clone(),
+            realtime.clone(),
+        )?;
 
         Ok(Self {
             connections,
@@ -89,6 +99,7 @@ impl DaemonContext {
             scheduler,
             realtime,
             workspace_windows,
+            ai,
         })
     }
 
@@ -136,6 +147,10 @@ impl DaemonContext {
         &self.workspace_windows
     }
 
+    pub fn ai(&self) -> &AiService {
+        &self.ai
+    }
+
     pub async fn start(&self) -> Result<()> {
         self.logging
             .inner()
@@ -154,6 +169,7 @@ impl DaemonContext {
                 &format!("Recover transfer task state failed: {error}"),
             );
         }
+        self.ai.start().await;
         Ok(())
     }
 }

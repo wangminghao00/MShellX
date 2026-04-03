@@ -1,6 +1,14 @@
 import type { ConnectionProtocol } from "@models/connections/connection-types";
 
 export type TaskCondition = "always" | "onSuccess" | "onFailure";
+export type TaskScheduleKind = "minutes" | "hours" | "daily";
+
+export interface TaskSchedule {
+  kind: TaskScheduleKind;
+  every: number;
+  hour: number;
+  minute: number;
+}
 
 export interface TaskStep {
   id: string;
@@ -12,7 +20,9 @@ export interface TaskRecord {
   id: string;
   name: string;
   connectionId: string;
-  cronExpression: string;
+  schedule: TaskSchedule;
+  maxRetries: number;
+  retryDelaySeconds: number;
   enabled: boolean;
   steps: TaskStep[];
   createdAt: number;
@@ -22,7 +32,9 @@ export interface TaskRecord {
 export interface TaskDraft {
   name: string;
   connectionId: string;
-  cronExpression: string;
+  schedule: TaskSchedule;
+  maxRetries: number;
+  retryDelaySeconds: number;
   enabled: boolean;
   steps: TaskStep[];
 }

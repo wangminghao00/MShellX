@@ -2,8 +2,6 @@ import { zhTWNavMessages } from "../domains/nav/zh-TW";
 import { zhTWHomeMessages } from "../domains/home/zh-TW";
 import { zhTWQuickPanelMessages } from "../domains/quickPanel/zh-TW";
 import { zhTWCommonMessages } from "../domains/common/zh-TW";
-import { zhTWConnectionsMessages } from "../domains/connections/zh-TW";
-import { zhTWConnectionDialogMessages } from "../domains/connectionDialog/zh-TW";
 import { zhTWConnectionDetailsMessages } from "../domains/connectionDetails/zh-TW";
 import { zhTWConnectionEditorMessages } from "../domains/connectionEditor/zh-TW";
 import { zhTWConnectionPageMessages } from "../domains/connectionPage/zh-TW";
@@ -28,8 +26,6 @@ export const zhTWMessages = {
   ...zhTWHomeMessages,
   ...zhTWQuickPanelMessages,
   ...zhTWCommonMessages,
-  ...zhTWConnectionsMessages,
-  ...zhTWConnectionDialogMessages,
   ...zhTWConnectionDetailsMessages,
   ...zhTWConnectionEditorMessages,
   ...zhTWConnectionPageMessages,

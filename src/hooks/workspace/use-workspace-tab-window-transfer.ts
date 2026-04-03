@@ -74,14 +74,12 @@ function wait(ms: number) {
 
 export function useWorkspaceTabWindowTransfer({
   activeTerminalId,
-  isEnglish,
   t,
   setTerminals,
   setActiveTerminalId,
   suppressTabClickRef,
 }: {
   activeTerminalId: number | null;
-  isEnglish: boolean;
   t: TranslateFn;
   setTerminals: (
     updater: TerminalTab[] | ((prev: TerminalTab[]) => TerminalTab[]),
@@ -198,7 +196,7 @@ export function useWorkspaceTabWindowTransfer({
               connectionId: terminal.nodeId,
               nodeName: terminal.nodeName,
               nodeIp: terminal.nodeIp || null,
-              isEnglish,
+              launchFailureMessage: t("connectionPage.detachedWorkspaceOpenFail"),
             });
           } catch (error) {
             debugTabTransfer("spawn-connection-process-error", {
@@ -244,7 +242,7 @@ export function useWorkspaceTabWindowTransfer({
 
           await spawnWorkspaceProcessForTransfer({
             transferId,
-            isEnglish,
+            launchFailureMessage: t("workspaceTransfer.launchFailed"),
           });
           debugTabTransfer("spawn-transfer-process-success", {
             terminalId: terminal.id,
@@ -316,7 +314,6 @@ export function useWorkspaceTabWindowTransfer({
     [
       activeTerminalId,
       commitTransferredTab,
-      isEnglish,
       restoreTransferredTab,
       setTerminals,
       suppressTabClickRef,

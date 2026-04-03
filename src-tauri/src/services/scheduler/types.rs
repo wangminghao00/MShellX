@@ -4,12 +4,8 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "camelCase")]
 pub struct SchedulerTaskStep {
     pub id: String,
-    pub command: String,
+    pub script_id: String,
     pub condition: SchedulerTaskCondition,
-    #[serde(default)]
-    pub source_step_id: Option<String>,
-    #[serde(default)]
-    pub source_script_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -20,13 +16,32 @@ pub enum SchedulerTaskCondition {
     OnFailure,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum SchedulerTaskScheduleKind {
+    Minutes,
+    Hours,
+    Daily,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SchedulerTaskSchedule {
+    pub kind: SchedulerTaskScheduleKind,
+    pub every: u32,
+    pub hour: u32,
+    pub minute: u32,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SchedulerTaskDefinition {
     pub id: String,
     pub name: String,
     pub connection_id: String,
-    pub cron_expression: String,
+    pub schedule: SchedulerTaskSchedule,
+    pub max_retries: u32,
+    pub retry_delay_seconds: u64,
     pub enabled: bool,
     pub steps: Vec<SchedulerTaskStep>,
     #[serde(default = "default_scheduler_timestamp")]

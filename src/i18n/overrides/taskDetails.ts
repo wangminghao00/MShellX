@@ -2,7 +2,11 @@ export const taskDetailsLocaleOverrides = {
   "en-US": {
     taskDetails: {
       title: "Task Details",
-      subtitle: "Review task metadata and the script flow.",
+      subtitle: "Review task metadata, execution flow, and recent diagnostics.",
+      overviewTab: "Overview",
+      stepsTab: "Steps",
+      runsTab: "Runs",
+      failuresTab: "Failures",
       emptyTitle: "No task selected",
       emptyDesc: "Select a task from the left list to inspect and manage it.",
       connection: "Connection",
@@ -52,7 +56,11 @@ export const taskDetailsLocaleOverrides = {
   "zh-CN": {
     taskDetails: {
       title: "任务详情",
-      subtitle: "查看任务元信息与脚本流程。",
+      subtitle: "查看任务核心信息、执行链路和最近诊断。",
+      overviewTab: "概览",
+      stepsTab: "步骤",
+      runsTab: "运行记录",
+      failuresTab: "失败归因",
       emptyTitle: "未选择任务",
       emptyDesc: "从左侧列表中选择一个任务查看和管理。",
       connection: "连接",
@@ -102,7 +110,11 @@ export const taskDetailsLocaleOverrides = {
   "zh-TW": {
     taskDetails: {
       title: "任務詳情",
-      subtitle: "查看任務中繼資料與腳本流程。",
+      subtitle: "查看任務核心資訊、執行鏈路和最近診斷。",
+      overviewTab: "概覽",
+      stepsTab: "步驟",
+      runsTab: "執行記錄",
+      failuresTab: "失敗歸因",
       emptyTitle: "未選擇任務",
       emptyDesc: "從左側列表中選擇一個任務查看和管理。",
       connection: "連線",

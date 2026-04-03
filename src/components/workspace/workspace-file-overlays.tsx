@@ -191,7 +191,8 @@ type FileContextMenuProps = {
 };
 
 function getFileContextMenuHeight(file: SftpFileInfo, showSelectedActions: boolean) {
-  const itemCount = 4 + (file.isDir ? 0 : 1) + (showSelectedActions ? 2 : 0);
+  void file;
+  const itemCount = 5;
   const dividerHeight = showSelectedActions ? 10 : 0;
   return 12 + itemCount * 32 + dividerHeight;
 }
@@ -249,7 +250,7 @@ export function FileContextMenu({
         {contextMenu.file.isDir ? <Folder className="h-3.5 w-3.5" /> : <FileText className="h-3.5 w-3.5" />}
         {labels.open}
       </Button>
-      {!showSelectedActions && !contextMenu.file.isDir ? (
+      {!showSelectedActions ? (
         <Button variant="ghost" size="sm" onClick={() => runAction(() => onDownload(contextMenu.file))} className="h-8 w-full justify-start px-2 text-xs">
           <CloudDownload className="h-3.5 w-3.5" />
           {labels.download}

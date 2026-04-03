@@ -70,7 +70,6 @@ const PROTOCOL_SECTION_COMPONENT: Record<
 
 interface ConnectionEditorDialogProps {
   open: boolean;
-  isEnglish: boolean;
   node: ConnectionNode | null;
   onOpenChange: (open: boolean) => void;
   onSubmit: (draft: ConnectionConfigDraft) => void;
@@ -91,7 +90,6 @@ export function ConnectionEditorDialog(props: ConnectionEditorDialogProps) {
 }
 
 function ConnectionEditorDialogBody({
-  isEnglish,
   node,
   onOpenChange,
   onSubmit,
@@ -197,7 +195,6 @@ function ConnectionEditorDialogBody({
     profile,
     labels: labels as ConnectionEditorLabels,
     checkboxClassName,
-    isEnglish,
   };
 
   return (

@@ -158,6 +158,22 @@ export function TitleBar() {
       }}
       className="app-toolbar-strip app-surface-dense relative z-20 flex h-10 select-none items-center justify-between overflow-visible rounded-none border-x-0 border-t-0 px-4"
     >
+      <div
+        className="pointer-events-none absolute inset-0 opacity-28"
+        style={{
+          backgroundImage: "var(--app-shell-bg-image)",
+          backgroundSize: "cover",
+          backgroundPosition: "center top",
+        }}
+      />
+      <div
+        className="pointer-events-none absolute inset-0 opacity-35"
+        style={{
+          backgroundImage: "var(--app-shell-bg-overlay)",
+          backgroundSize: "cover",
+          backgroundPosition: "center top",
+        }}
+      />
       <div className="absolute inset-0 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--theme-text-primary)_3%,transparent),transparent_32%,color-mix(in_srgb,var(--theme-text-primary)_2%,transparent))]" />
       <div className="pointer-events-none absolute left-5 top-[50%] z-10 flex -translate-y-1/2 items-center justify-start">
         <span className="text-sm font-bold tracking-wide text-[color:var(--theme-text-primary)]">MShellX</span>
@@ -168,7 +184,7 @@ export function TitleBar() {
           data-no-window-drag
           type="button"
           onClick={handleMinimize}
-          className="group rounded p-1.5 transition-colors hover:bg-[color:var(--theme-bg-tertiary)]"
+          className="group rounded p-1.5 transition-colors hover:bg-[color:var(--app-control-hover)]"
           title={t("titleBar.minimize")}
         >
           <Minus className="h-4 w-4 text-[color:var(--theme-text-secondary)] transition-colors group-hover:text-[color:var(--theme-text-primary)]" />
@@ -177,7 +193,7 @@ export function TitleBar() {
           data-no-window-drag
           type="button"
           onClick={handleMaximize}
-          className="group rounded p-1.5 transition-colors hover:bg-[color:var(--theme-bg-tertiary)]"
+          className="group rounded p-1.5 transition-colors hover:bg-[color:var(--app-control-hover)]"
           title={isMaximized ? t("titleBar.restore") : t("titleBar.maximize")}
         >
           <Square className="h-3.5 w-3.5 text-[color:var(--theme-text-secondary)] transition-colors group-hover:text-[color:var(--theme-text-primary)]" />

@@ -1,5 +1,5 @@
+pub mod ai;
 pub mod app_config;
-pub mod assistant_drafts;
 pub mod connections;
 pub mod desktop_process;
 pub mod desktop_realtime;
@@ -23,8 +23,26 @@ macro_rules! command_handler {
         tauri::generate_handler![
             $crate::api::tauri::app_config::config_get,
             $crate::api::tauri::app_config::config_set,
-            $crate::api::tauri::assistant_drafts::assistant_draft_get,
-            $crate::api::tauri::assistant_drafts::assistant_draft_set,
+            $crate::api::tauri::ai::ai_provider_list,
+            $crate::api::tauri::ai::ai_provider_upsert,
+            $crate::api::tauri::ai::ai_provider_delete,
+            $crate::api::tauri::ai::ai_codex_config_get,
+            $crate::api::tauri::ai::ai_codex_config_save,
+            $crate::api::tauri::ai::ai_codex_runtime_patch,
+            $crate::api::tauri::ai::ai_vector_store_list,
+            $crate::api::tauri::ai::ai_vector_store_upsert,
+            $crate::api::tauri::ai::ai_vector_store_delete,
+            $crate::api::tauri::ai::ai_source_list,
+            $crate::api::tauri::ai::ai_source_upsert,
+            $crate::api::tauri::ai::ai_source_delete,
+            $crate::api::tauri::ai::ai_source_sync,
+            $crate::api::tauri::ai::ai_knowledge_search,
+            $crate::api::tauri::ai::ai_thread_list,
+            $crate::api::tauri::ai::ai_thread_detail,
+            $crate::api::tauri::ai::ai_stream_start,
+            $crate::api::tauri::ai::ai_stream_retry,
+            $crate::api::tauri::ai::ai_stream_cancel,
+            $crate::api::tauri::ai::ai_stream_detail,
             $crate::api::tauri::connections::connections_list,
             $crate::api::tauri::connections::connections_get,
             $crate::api::tauri::connections::connections_list_profiles,

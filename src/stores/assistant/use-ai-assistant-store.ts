@@ -5,10 +5,10 @@ export type AIAssistantRole = "system" | "user" | "assistant";
 
 export type AIAssistantMessage = {
   id: string;
-  role: AIAssistantRole;
+  role: AIAssistantRole | string;
   content: string;
   createdAt: number;
-  status?: "running" | "done" | "error";
+  status?: "running" | "done" | "error" | string;
 };
 
 export type AIAssistantPosition = {
@@ -32,29 +32,93 @@ export type AIAssistantSessionContext = {
 
 type AIAssistantState = {
   position: AIAssistantPosition;
+  windowPosition: AIAssistantPosition;
   window: AIAssistantWindowState;
-  messages: AIAssistantMessage[];
+  currentThreadId: string | null;
   context: AIAssistantSessionContext;
   setPosition: (position: AIAssistantPosition) => void;
+  setWindowPosition: (position: AIAssistantPosition) => void;
   setWindowOpen: (open: boolean) => void;
   setWindowMinimized: (minimized: boolean) => void;
   setWindowSize: (width: number, height: number) => void;
+  setCurrentThreadId: (threadId: string | null) => void;
   setContext: (context: Partial<AIAssistantSessionContext>) => void;
-  appendMessage: (message: AIAssistantMessage) => void;
-  patchMessage: (id: string, updater: (message: AIAssistantMessage) => AIAssistantMessage) => void;
-  clearMessages: () => void;
 };
 
-const DEFAULT_POSITION: AIAssistantPosition =
-  typeof window !== "undefined"
-    ? { x: Math.max(12, window.innerWidth - 72), y: Math.max(12, window.innerHeight - 132) }
-    : { x: 24, y: 96 };
+const MIN_AI_ASSISTANT_WIDTH = 480;
+const MAX_AI_ASSISTANT_WIDTH = 820;
+const MIN_AI_ASSISTANT_HEIGHT = 560;
+const MAX_AI_ASSISTANT_HEIGHT = 900;
+const AI_ASSISTANT_EDGE_MARGIN = 12;
+const AI_ASSISTANT_ENTRY_SIZE = 56;
+
 const DEFAULT_WINDOW: AIAssistantWindowState = {
   open: false,
   minimized: false,
-  width: 420,
-  height: 520,
+  width: 540,
+  height: 680,
 };
+
+function getViewportSize() {
+  if (typeof window === "undefined") {
+    return { width: 1440, height: 960 };
+  }
+
+  return {
+    width: window.innerWidth,
+    height: window.innerHeight,
+  };
+}
+
+function clampPosition(position: AIAssistantPosition, width: number, height: number) {
+  const viewport = getViewportSize();
+
+  return {
+    x: Math.min(
+      Math.max(position.x, AI_ASSISTANT_EDGE_MARGIN),
+      Math.max(AI_ASSISTANT_EDGE_MARGIN, viewport.width - width - AI_ASSISTANT_EDGE_MARGIN),
+    ),
+    y: Math.min(
+      Math.max(position.y, AI_ASSISTANT_EDGE_MARGIN),
+      Math.max(AI_ASSISTANT_EDGE_MARGIN, viewport.height - height - AI_ASSISTANT_EDGE_MARGIN),
+    ),
+  };
+}
+
+function getRenderedWindowSize(width: number, height: number) {
+  const viewport = getViewportSize();
+
+  return {
+    width: Math.min(width, Math.max(320, viewport.width - 16)),
+    height: Math.min(height, Math.max(420, viewport.height - 16)),
+  };
+}
+
+function getDefaultEntryPosition() {
+  const viewport = getViewportSize();
+  return clampPosition(
+    {
+      x: Math.max(AI_ASSISTANT_EDGE_MARGIN, viewport.width - 72),
+      y: Math.max(AI_ASSISTANT_EDGE_MARGIN, viewport.height - 132),
+    },
+    AI_ASSISTANT_ENTRY_SIZE,
+    AI_ASSISTANT_ENTRY_SIZE,
+  );
+}
+
+function getDefaultWindowPosition(width = DEFAULT_WINDOW.width, height = DEFAULT_WINDOW.height) {
+  const viewport = getViewportSize();
+  const rendered = getRenderedWindowSize(width, height);
+  return clampPosition(
+    {
+      x: Math.max(AI_ASSISTANT_EDGE_MARGIN, viewport.width - width - 24),
+      y: Math.max(AI_ASSISTANT_EDGE_MARGIN, viewport.height - height - 88),
+    },
+    rendered.width,
+    rendered.height,
+  );
+}
+
 const DEFAULT_CONTEXT: AIAssistantSessionContext = {
   pagePath: "/",
   pageTitle: "MShellX",
@@ -65,11 +129,22 @@ const DEFAULT_CONTEXT: AIAssistantSessionContext = {
 export const useAIAssistantStore = create<AIAssistantState>()(
   persist(
     (set) => ({
-      position: DEFAULT_POSITION,
+      position: getDefaultEntryPosition(),
+      windowPosition: getDefaultWindowPosition(),
       window: DEFAULT_WINDOW,
-      messages: [],
+      currentThreadId: null,
       context: DEFAULT_CONTEXT,
-      setPosition: (position) => set({ position }),
+      setPosition: (position) =>
+        set({
+          position: clampPosition(position, AI_ASSISTANT_ENTRY_SIZE, AI_ASSISTANT_ENTRY_SIZE),
+        }),
+      setWindowPosition: (position) =>
+        set((state) => {
+          const rendered = getRenderedWindowSize(state.window.width, state.window.height);
+          return {
+            windowPosition: clampPosition(position, rendered.width, rendered.height),
+          };
+        }),
       setWindowOpen: (open) =>
         set((state) => ({
           window: { ...state.window, open, minimized: open ? state.window.minimized : false },
@@ -79,13 +154,27 @@ export const useAIAssistantStore = create<AIAssistantState>()(
           window: { ...state.window, minimized, open: minimized ? true : state.window.open },
         })),
       setWindowSize: (width, height) =>
-        set((state) => ({
-          window: {
-            ...state.window,
-            width: Math.max(320, Math.min(760, Math.round(width))),
-            height: Math.max(340, Math.min(840, Math.round(height))),
-          },
-        })),
+        set((state) => {
+          const nextWidth = Math.max(
+            MIN_AI_ASSISTANT_WIDTH,
+            Math.min(MAX_AI_ASSISTANT_WIDTH, Math.round(width)),
+          );
+          const nextHeight = Math.max(
+            MIN_AI_ASSISTANT_HEIGHT,
+            Math.min(MAX_AI_ASSISTANT_HEIGHT, Math.round(height)),
+          );
+          const rendered = getRenderedWindowSize(nextWidth, nextHeight);
+
+          return {
+            window: {
+              ...state.window,
+              width: nextWidth,
+              height: nextHeight,
+            },
+            windowPosition: clampPosition(state.windowPosition, rendered.width, rendered.height),
+          };
+        }),
+      setCurrentThreadId: (currentThreadId) => set({ currentThreadId }),
       setContext: (context) =>
         set((state) => ({
           context: {
@@ -94,26 +183,51 @@ export const useAIAssistantStore = create<AIAssistantState>()(
             updatedAt: Date.now(),
           },
         })),
-      appendMessage: (message) =>
-        set((state) => ({
-          messages: [...state.messages, message].slice(-80),
-        })),
-      patchMessage: (id, updater) =>
-        set((state) => ({
-          messages: state.messages.map((message) =>
-            message.id === id ? updater(message) : message
-          ),
-        })),
-      clearMessages: () => set({ messages: [] }),
     }),
     {
       name: "mshellx-ai-assistant",
-      version: 1,
+      version: 4,
       partialize: (state) => ({
         position: state.position,
+        windowPosition: state.windowPosition,
         window: state.window,
-        messages: state.messages,
+        currentThreadId: state.currentThreadId,
       }),
+      migrate: (persistedState) => {
+        const next = (persistedState as Partial<AIAssistantState> | undefined) ?? {};
+        const window = next.window ?? DEFAULT_WINDOW;
+        const width = Math.max(
+          MIN_AI_ASSISTANT_WIDTH,
+          Math.min(MAX_AI_ASSISTANT_WIDTH, window.width ?? DEFAULT_WINDOW.width),
+        );
+        const height = Math.max(
+          MIN_AI_ASSISTANT_HEIGHT,
+          Math.min(MAX_AI_ASSISTANT_HEIGHT, window.height ?? DEFAULT_WINDOW.height),
+        );
+        const rendered = getRenderedWindowSize(width, height);
+
+        return {
+          ...next,
+          position: clampPosition(
+            next.position ?? getDefaultEntryPosition(),
+            AI_ASSISTANT_ENTRY_SIZE,
+            AI_ASSISTANT_ENTRY_SIZE,
+          ),
+          windowPosition: clampPosition(
+            next.windowPosition ?? getDefaultWindowPosition(width, height),
+            rendered.width,
+            rendered.height,
+          ),
+          currentThreadId: next.currentThreadId ?? null,
+          context: DEFAULT_CONTEXT,
+          window: {
+            open: window.open ?? DEFAULT_WINDOW.open,
+            minimized: window.minimized ?? DEFAULT_WINDOW.minimized,
+            width,
+            height,
+          },
+        };
+      },
     }
   )
 );

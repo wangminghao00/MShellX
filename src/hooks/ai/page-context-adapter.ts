@@ -1,3 +1,4 @@
+import type { PageContextSnapshot } from "@services/api/ai";
 import {
   getWorkspaceRuntimeSessionId,
   getWorkspaceTerminalSessionId,
@@ -98,14 +99,11 @@ function resolveSettingsContext(fallbackTitle: string): PageContextPayload {
   return {
     pageId: "settings",
     title: fallbackTitle,
-    summary: "Global theme, terminal and assistant preferences.",
+    summary: "Global theme, terminal, and shell preference summary.",
     data: {
       theme: config.theme,
       language: config.language,
-      aiAssistantEnabled: config.aiAssistantEnabled,
-      aiAssistantModel: config.aiAssistantModel,
-      aiAssistantAgent: config.aiAssistantAgent,
-      aiAssistantSkills: config.aiAssistantSkills,
+      aiEntryEnabled: config.aiAssistantEnabled,
     },
   };
 }
@@ -156,6 +154,24 @@ export async function resolveCurrentPageContext(
     title: fallbackTitle,
     summary: "No page-specific adapter registered yet.",
     data: {},
+  };
+}
+
+export async function buildPageContextSnapshot(
+  pagePath: string,
+  pageTitle: string,
+  activeSessionId?: string | null,
+): Promise<PageContextSnapshot> {
+  const pageId = pagePath.replace(/^\//, "") || "home";
+  const context = await resolveCurrentPageContext(pageId, pageTitle);
+  return {
+    pageId: context.pageId,
+    pagePath,
+    pageTitle: context.title,
+    summary: context.summary ?? "",
+    activeSessionId: activeSessionId ?? null,
+    selectedEntity: {},
+    data: context.data ?? {},
   };
 }
 

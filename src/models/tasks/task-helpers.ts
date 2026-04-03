@@ -1,22 +1,12 @@
-import type { TaskDraft, TaskStep } from "@models/tasks/task-model";
-
-type ParsedCronField = Set<number>;
-
-type ParsedCronExpression = {
-  minute: ParsedCronField;
-  hour: ParsedCronField;
-  dayOfMonth: ParsedCronField;
-  month: ParsedCronField;
-  dayOfWeek: ParsedCronField;
-  dayOfMonthWildcard: boolean;
-  dayOfWeekWildcard: boolean;
-};
+import type { TaskDraft, TaskSchedule, TaskScheduleKind, TaskStep } from "@models/tasks/task-model";
 
 export type TaskSchedulePreview = {
   valid: boolean;
   error: string | null;
   nextRunAt: number | null;
 };
+
+const TASK_SCHEDULE_KINDS: TaskScheduleKind[] = ["minutes", "hours", "daily"];
 
 export function createId(prefix: string): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -36,6 +26,26 @@ export function createStep(
   };
 }
 
+export function createTaskStepId(taskId: string, index: number): string {
+  return `${taskId}-step-${index + 1}`;
+}
+
+export function assignTaskStepIds(taskId: string, steps: TaskStep[]): TaskStep[] {
+  return steps.map((step, index) => ({
+    ...step,
+    id: createTaskStepId(taskId, index),
+  }));
+}
+
+export function createDefaultTaskSchedule(): TaskSchedule {
+  return {
+    kind: "hours",
+    every: 1,
+    hour: 0,
+    minute: 0,
+  };
+}
+
 export function createDefaultTaskDraft(
   defaultConnectionId: string,
   defaultScriptId: string,
@@ -43,9 +53,57 @@ export function createDefaultTaskDraft(
   return {
     name: "",
     connectionId: defaultConnectionId,
-    cronExpression: "0 * * * *",
+    schedule: createDefaultTaskSchedule(),
+    maxRetries: 3,
+    retryDelaySeconds: 5,
     enabled: true,
     steps: [createStep(defaultScriptId, "always")],
+  };
+}
+
+function clampInteger(
+  value: number,
+  min: number,
+  max: number,
+  fallback: number,
+) {
+  if (!Number.isFinite(value)) {
+    return fallback;
+  }
+  return Math.max(min, Math.min(max, Math.round(value)));
+}
+
+function normalizeTaskScheduleKind(kind: TaskSchedule["kind"]): TaskSchedule["kind"] {
+  return TASK_SCHEDULE_KINDS.includes(kind) ? kind : "hours";
+}
+
+export function normalizeTaskSchedule(schedule: TaskSchedule): TaskSchedule {
+  const kind = normalizeTaskScheduleKind(schedule.kind);
+  const minute = clampInteger(schedule.minute, 0, 59, 0);
+
+  if (kind === "minutes") {
+    return {
+      kind,
+      every: clampInteger(schedule.every, 1, 59, 1),
+      hour: 0,
+      minute: 0,
+    };
+  }
+
+  if (kind === "hours") {
+    return {
+      kind,
+      every: clampInteger(schedule.every, 1, 23, 1),
+      hour: 0,
+      minute,
+    };
+  }
+
+  return {
+    kind,
+    every: 1,
+    hour: clampInteger(schedule.hour, 0, 23, 9),
+    minute,
   };
 }
 
@@ -53,7 +111,13 @@ export function normalizeTaskDraft(draft: TaskDraft): TaskDraft {
   return {
     ...draft,
     name: draft.name.trim(),
-    cronExpression: draft.cronExpression.trim(),
+    schedule: normalizeTaskSchedule(draft.schedule),
+    maxRetries: Number.isFinite(draft.maxRetries)
+      ? Math.max(0, Math.min(10, Math.round(draft.maxRetries)))
+      : 3,
+    retryDelaySeconds: Number.isFinite(draft.retryDelaySeconds)
+      ? Math.max(1, Math.min(300, Math.round(draft.retryDelaySeconds)))
+      : 5,
     steps: draft.steps.map((step, index) => ({
       ...step,
       condition: index === 0 ? "always" : step.condition,
@@ -61,7 +125,7 @@ export function normalizeTaskDraft(draft: TaskDraft): TaskDraft {
   };
 }
 
-function createCronError(message: string): TaskSchedulePreview {
+function createScheduleError(message: string): TaskSchedulePreview {
   return {
     valid: false,
     error: message,
@@ -69,169 +133,32 @@ function createCronError(message: string): TaskSchedulePreview {
   };
 }
 
-function parseCronValue(
-  raw: string,
-  min: number,
-  max: number,
-  normalizer?: (value: number) => number,
-) {
-  const value = Number(raw);
-  if (!Number.isInteger(value)) {
-    return null;
-  }
-  const normalized = normalizer ? normalizer(value) : value;
-  if (normalized < min || normalized > max) {
-    return null;
-  }
-  return normalized;
-}
-
-function expandCronToken(
-  token: string,
-  min: number,
-  max: number,
-  normalizer?: (value: number) => number,
-) {
-  const values = new Set<number>();
-  const trimmed = token.trim();
-  if (!trimmed) {
-    return null;
+function matchesTaskSchedule(schedule: TaskSchedule, candidate: Date) {
+  if (schedule.kind === "minutes") {
+    return candidate.getMinutes() % schedule.every === 0;
   }
 
-  if (trimmed === "*") {
-    for (let value = min; value <= max; value += 1) {
-      values.add(value);
-    }
-    return values;
+  if (schedule.kind === "hours") {
+    return (
+      candidate.getMinutes() === schedule.minute &&
+      candidate.getHours() % schedule.every === 0
+    );
   }
 
-  const [rangePart, stepPart] = trimmed.split("/");
-  const step = stepPart === undefined ? 1 : Number(stepPart);
-  if (!Number.isInteger(step) || step <= 0) {
-    return null;
-  }
-
-  let start = min;
-  let end = max;
-
-  if (rangePart !== "*") {
-    if (rangePart.includes("-")) {
-      const [startRaw, endRaw] = rangePart.split("-");
-      const parsedStart = parseCronValue(startRaw, min, max, normalizer);
-      const parsedEnd = parseCronValue(endRaw, min, max, normalizer);
-      if (parsedStart === null || parsedEnd === null || parsedStart > parsedEnd) {
-        return null;
-      }
-      start = parsedStart;
-      end = parsedEnd;
-    } else {
-      const parsedValue = parseCronValue(rangePart, min, max, normalizer);
-      if (parsedValue === null) {
-        return null;
-      }
-      start = parsedValue;
-      end = stepPart === undefined ? parsedValue : max;
-    }
-  }
-
-  for (let value = start; value <= end; value += step) {
-    values.add(normalizer ? normalizer(value) : value);
-  }
-
-  return values;
-}
-
-function parseCronField(
-  raw: string,
-  min: number,
-  max: number,
-  normalizer?: (value: number) => number,
-) {
-  const values = new Set<number>();
-  const tokens = raw.split(",");
-  for (const token of tokens) {
-    const expanded = expandCronToken(token, min, max, normalizer);
-    if (!expanded || expanded.size === 0) {
-      return null;
-    }
-    for (const value of expanded) {
-      values.add(value);
-    }
-  }
-  return values;
-}
-
-function parseCronExpression(expression: string): ParsedCronExpression | null {
-  const fields = expression.trim().split(/\s+/);
-  if (fields.length !== 5) {
-    return null;
-  }
-
-  const minute = parseCronField(fields[0]!, 0, 59);
-  const hour = parseCronField(fields[1]!, 0, 23);
-  const dayOfMonth = parseCronField(fields[2]!, 1, 31);
-  const month = parseCronField(fields[3]!, 1, 12);
-  const dayOfWeek = parseCronField(
-    fields[4]!,
-    0,
-    6,
-    (value) => (value === 7 ? 0 : value),
+  return (
+    candidate.getHours() === schedule.hour &&
+    candidate.getMinutes() === schedule.minute
   );
-
-  if (!minute || !hour || !dayOfMonth || !month || !dayOfWeek) {
-    return null;
-  }
-
-  return {
-    minute,
-    hour,
-    dayOfMonth,
-    month,
-    dayOfWeek,
-    dayOfMonthWildcard: fields[2] === "*",
-    dayOfWeekWildcard: fields[4] === "*",
-  };
 }
 
-function matchesCron(parsed: ParsedCronExpression, candidate: Date) {
-  const minute = candidate.getMinutes();
-  const hour = candidate.getHours();
-  const dayOfMonth = candidate.getDate();
-  const month = candidate.getMonth() + 1;
-  const dayOfWeek = candidate.getDay();
-
-  if (
-    !parsed.minute.has(minute) ||
-    !parsed.hour.has(hour) ||
-    !parsed.month.has(month)
-  ) {
-    return false;
-  }
-
-  const matchesDayOfMonth = parsed.dayOfMonth.has(dayOfMonth);
-  const matchesDayOfWeek = parsed.dayOfWeek.has(dayOfWeek);
-
-  if (parsed.dayOfMonthWildcard && parsed.dayOfWeekWildcard) {
-    return true;
-  }
-  if (parsed.dayOfMonthWildcard) {
-    return matchesDayOfWeek;
-  }
-  if (parsed.dayOfWeekWildcard) {
-    return matchesDayOfMonth;
-  }
-
-  return matchesDayOfMonth || matchesDayOfWeek;
-}
-
-function findNextCronOccurrence(parsed: ParsedCronExpression, from = new Date()) {
+function findNextTaskScheduleOccurrence(schedule: TaskSchedule, from = new Date()) {
   const candidate = new Date(from);
   candidate.setSeconds(0, 0);
   candidate.setMinutes(candidate.getMinutes() + 1);
 
   const maxIterations = 60 * 24 * 366;
   for (let index = 0; index < maxIterations; index += 1) {
-    if (matchesCron(parsed, candidate)) {
+    if (matchesTaskSchedule(schedule, candidate)) {
       return candidate;
     }
     candidate.setMinutes(candidate.getMinutes() + 1);
@@ -241,31 +168,64 @@ function findNextCronOccurrence(parsed: ParsedCronExpression, from = new Date())
 }
 
 export function getTaskSchedulePreview(
-  expression: string,
+  schedule: TaskSchedule,
   isEnglish: boolean,
 ): TaskSchedulePreview {
-  const normalized = expression.trim();
-  if (!normalized) {
-    return createCronError(
-      isEnglish ? "Cron expression is required." : "请填写 Cron 表达式。",
-    );
-  }
+  const kind = normalizeTaskScheduleKind(schedule.kind);
 
-  const parsed = parseCronExpression(normalized);
-  if (!parsed) {
-    return createCronError(
+  if (kind === "minutes" && (!Number.isFinite(schedule.every) || schedule.every < 1 || schedule.every > 59)) {
+    return createScheduleError(
       isEnglish
-        ? "Invalid cron expression. Use 5 fields like: 0 * * * *"
-        : "Cron 表达式格式无效，请使用 5 段格式，例如：0 * * * *",
+        ? "Minute interval must be between 1 and 59."
+        : "分钟间隔需要在 1 到 59 之间。",
     );
   }
 
-  const nextRun = findNextCronOccurrence(parsed);
+  if (kind === "hours" && (!Number.isFinite(schedule.every) || schedule.every < 1 || schedule.every > 23)) {
+    return createScheduleError(
+      isEnglish
+        ? "Hour interval must be between 1 and 23."
+        : "小时间隔需要在 1 到 23 之间。",
+    );
+  }
+
+  if (kind === "hours" && (!Number.isFinite(schedule.minute) || schedule.minute < 0 || schedule.minute > 59)) {
+    return createScheduleError(
+      isEnglish
+        ? "Minute of hour must be between 0 and 59."
+        : "小时内分钟需要在 0 到 59 之间。",
+    );
+  }
+
+  if (
+    kind === "daily" &&
+    (!Number.isFinite(schedule.hour) || schedule.hour < 0 || schedule.hour > 23)
+  ) {
+    return createScheduleError(
+      isEnglish
+        ? "Daily hour must be between 0 and 23."
+        : "每日执行小时需要在 0 到 23 之间。",
+    );
+  }
+
+  if (
+    kind === "daily" &&
+    (!Number.isFinite(schedule.minute) || schedule.minute < 0 || schedule.minute > 59)
+  ) {
+    return createScheduleError(
+      isEnglish
+        ? "Daily minute must be between 0 and 59."
+        : "每日执行分钟需要在 0 到 59 之间。",
+    );
+  }
+
+  const normalized = normalizeTaskSchedule(schedule);
+  const nextRun = findNextTaskScheduleOccurrence(normalized);
   if (!nextRun) {
-    return createCronError(
+    return createScheduleError(
       isEnglish
-        ? "Unable to resolve the next run time from this cron expression."
-        : "无法从当前 Cron 表达式解析出下一次触发时间。",
+        ? "Unable to resolve the next run time from this schedule."
+        : "无法从当前调度设置解析出下一次触发时间。",
     );
   }
 

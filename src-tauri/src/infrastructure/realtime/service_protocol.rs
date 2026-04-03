@@ -5,6 +5,9 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, watch};
 use tokio::time::Duration;
 
+use crate::ai::types::{
+    AiRunEventDto, AiRunSnapshotDto,
+};
 use crate::core::terminal::{TerminalEventPayload, TerminalEventSnapshot};
 use crate::services::scheduler::SchedulerTaskEvent;
 use crate::types::{ProcessDetailPage, SystemInfoSnapshot};
@@ -15,6 +18,7 @@ pub(super) const SLOT_WORKSPACE_SUMMARY: &str = "workspace-summary";
 pub(super) const SLOT_SYSTEM_INFO_DETAIL: &str = "system-info-detail";
 pub(super) const SLOT_PROCESS_MANAGER_DETAIL: &str = "process-manager-detail";
 pub(super) const SLOT_SCHEDULER_EVENTS: &str = "scheduler-events";
+pub(super) const SLOT_AI_RUN_STREAM: &str = "ai-run-stream";
 pub(super) const TERMINAL_HISTORY_LINE_LIMIT: usize = 500;
 
 #[derive(Debug, Clone)]
@@ -249,6 +253,8 @@ pub(super) enum RealtimeSubscribeRequest {
     ProcessManagerDetail(RealtimeMonitorDetailRequest),
     #[serde(rename = "scheduler-events")]
     SchedulerEvents { session_id: String, generation: u64 },
+    #[serde(rename = "ai-run-stream")]
+    AiRunStream { session_id: String, generation: u64 },
 }
 
 impl RealtimeSubscribeRequest {
@@ -259,6 +265,7 @@ impl RealtimeSubscribeRequest {
             Self::SystemInfoDetail(_) => SLOT_SYSTEM_INFO_DETAIL,
             Self::ProcessManagerDetail(_) => SLOT_PROCESS_MANAGER_DETAIL,
             Self::SchedulerEvents { .. } => SLOT_SCHEDULER_EVENTS,
+            Self::AiRunStream { .. } => SLOT_AI_RUN_STREAM,
         }
     }
 
@@ -270,6 +277,7 @@ impl RealtimeSubscribeRequest {
                 &request.session_id
             }
             Self::SchedulerEvents { session_id, .. } => session_id,
+            Self::AiRunStream { session_id, .. } => session_id,
         }
     }
 
@@ -281,6 +289,7 @@ impl RealtimeSubscribeRequest {
                 request.generation
             }
             Self::SchedulerEvents { generation, .. } => *generation,
+            Self::AiRunStream { generation, .. } => *generation,
         }
     }
 }
@@ -348,6 +357,18 @@ pub(super) enum RealtimeServerMessage {
         generation: u64,
         event: SchedulerTaskEvent,
     },
+    AiRunSnapshot {
+        slot_id: String,
+        session_id: String,
+        generation: u64,
+        snapshot: AiRunSnapshotDto,
+    },
+    AiRunEvent {
+        slot_id: String,
+        session_id: String,
+        generation: u64,
+        event: AiRunEventDto,
+    },
     Pong {
         ts: u64,
     },
@@ -360,7 +381,9 @@ pub(super) enum RealtimeServerMessage {
 mod tests {
     use serde_json::json;
 
-    use super::{RealtimeServerMessage, RealtimeSubscribeRequest, SLOT_SCHEDULER_EVENTS};
+    use super::{
+        RealtimeServerMessage, RealtimeSubscribeRequest, SLOT_AI_RUN_STREAM, SLOT_SCHEDULER_EVENTS,
+    };
     use crate::services::scheduler::SchedulerTaskEvent;
 
     #[test]
@@ -387,6 +410,18 @@ mod tests {
         assert_eq!(request.slot_id(), "scheduler-events");
         assert_eq!(request.session_id(), "scheduler");
         assert_eq!(request.generation(), 4);
+    }
+
+    #[test]
+    fn ai_run_stream_slot_metadata_stays_stable() {
+        let request = RealtimeSubscribeRequest::AiRunStream {
+            session_id: "run-42".to_string(),
+            generation: 7,
+        };
+
+        assert_eq!(request.slot_id(), SLOT_AI_RUN_STREAM);
+        assert_eq!(request.session_id(), "run-42");
+        assert_eq!(request.generation(), 7);
     }
 
     #[test]

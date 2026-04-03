@@ -1,14 +1,13 @@
 use std::sync::OnceLock;
 
 use dashmap::DashMap;
-use tauri::{AppHandle, Emitter};
 
 use crate::db;
+use crate::infrastructure::events::{publish_system_topic, SystemTopic};
 use crate::utils;
 
 use super::types::SftpProgressPayload;
 
-pub const SFTP_PROGRESS_EVENT: &str = "sftp-progress";
 const PROGRESS_PERSIST_INTERVAL_MS: i64 = 1000;
 const PROGRESS_PERSIST_STEP: u8 = 10;
 
@@ -40,7 +39,6 @@ pub(super) fn clear_progress_checkpoint(task_id: &str) {
 }
 
 pub(super) fn emit_sftp_progress(
-    app: &AppHandle,
     task_id: &str,
     session_id: &str,
     direction: &'static str,
@@ -107,7 +105,7 @@ pub(super) fn emit_sftp_progress(
         }
     }
 
-    let _ = app.emit(SFTP_PROGRESS_EVENT, payload);
+    publish_system_topic(SystemTopic::Sftp, payload);
 }
 
 #[cfg(test)]

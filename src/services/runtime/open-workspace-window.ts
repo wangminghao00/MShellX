@@ -72,11 +72,16 @@ function isTauriRuntime() {
 
 async function spawnWorkspaceProcessCore(params: {
   launchContext: WorkspaceWindowLaunchContext;
-  isEnglish: boolean;
+  launchFailureMessage: string;
   browserFallbackUrl?: string;
   debugPayload: Record<string, unknown>;
 }) {
-  const { launchContext, isEnglish, browserFallbackUrl, debugPayload } = params;
+  const {
+    launchContext,
+    launchFailureMessage,
+    browserFallbackUrl,
+    debugPayload,
+  } = params;
 
   if (typeof window === "undefined") {
     throw new Error("Window runtime is not available.");
@@ -90,9 +95,7 @@ async function spawnWorkspaceProcessCore(params: {
       }
     }
     throw new Error(
-      isEnglish
-        ? "Failed to start detached workspace process."
-        : "启动独立工作区进程失败。",
+      launchFailureMessage,
     );
   }
 
@@ -117,14 +120,14 @@ async function spawnWorkspaceProcessCore(params: {
 
 export async function spawnWorkspaceProcessForTransfer(params: {
   transferId: string;
-  isEnglish: boolean;
+  launchFailureMessage: string;
 }) {
   await spawnWorkspaceProcessCore({
     launchContext: {
       kind: "transferExistingTerminal",
       transferId: params.transferId,
     },
-    isEnglish: params.isEnglish,
+    launchFailureMessage: params.launchFailureMessage,
     debugPayload: {
       transferId: params.transferId,
     },
@@ -135,7 +138,7 @@ export async function spawnWorkspaceProcessForConnection(params: {
   connectionId: string;
   nodeName: string;
   nodeIp?: string | null;
-  isEnglish: boolean;
+  launchFailureMessage: string;
 }) {
   await spawnWorkspaceProcessCore({
     launchContext: {
@@ -144,7 +147,7 @@ export async function spawnWorkspaceProcessForConnection(params: {
       nodeName: params.nodeName,
       nodeIp: params.nodeIp ?? null,
     },
-    isEnglish: params.isEnglish,
+    launchFailureMessage: params.launchFailureMessage,
     browserFallbackUrl: buildWorkspaceConnectionUrl(params.connectionId),
     debugPayload: {
       connectionId: params.connectionId,

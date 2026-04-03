@@ -5,7 +5,6 @@ use std::sync::{Arc, OnceLock};
 use dashmap::DashMap;
 use russh_sftp::client::SftpSession;
 use russh_sftp::protocol::OpenFlags;
-use tauri::AppHandle;
 use tokio::fs::{self, File, OpenOptions};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 
@@ -61,7 +60,6 @@ pub(super) async fn upload<P>(
     local_path: &str,
     remote_path: &str,
     task_id: Option<&str>,
-    app: AppHandle,
 ) -> Result<()>
 where
     P: SftpProvider + Sync,
@@ -85,7 +83,6 @@ where
             local_path.clone(),
             remote_path.clone(),
             cancel_flag.clone(),
-            app.clone(),
         )
     })
     .await;
@@ -110,7 +107,6 @@ pub(super) async fn download<P>(
     remote_path: &str,
     local_path: &str,
     task_id: Option<&str>,
-    app: AppHandle,
 ) -> Result<()>
 where
     P: SftpProvider + Sync,
@@ -134,7 +130,6 @@ where
             remote_path.clone(),
             local_path.clone(),
             cancel_flag.clone(),
-            app.clone(),
         )
     })
     .await;
@@ -160,16 +155,15 @@ async fn upload_once(
     local_path: String,
     remote_path: String,
     cancel_flag: Arc<AtomicBool>,
-    app: AppHandle,
 ) -> Result<()> {
     ensure_not_cancelled(cancel_flag.as_ref())?;
     let mut local_file = File::open(&local_path)
         .await
-        .map_err(|error| AppError::Ssh(format!("Open local upload file failed - {error}")))?;
+        .map_err(|error| AppError::Transfer(format!("Open local upload file failed - {error}")))?;
     let total_size = local_file
         .metadata()
         .await
-        .map_err(|error| AppError::Ssh(format!("Read local file metadata failed - {error}")))?
+        .map_err(|error| AppError::Transfer(format!("Read local file metadata failed - {error}")))?
         .len();
 
     let remote_size = sftp
@@ -183,7 +177,6 @@ async fn upload_once(
         (remote_size, OpenFlags::CREATE | OpenFlags::WRITE)
     } else if remote_size == total_size && total_size > 0 {
         emit_sftp_progress(
-            &app,
             &task_id,
             &session_id,
             "upload",
@@ -208,7 +201,9 @@ async fn upload_once(
         local_file
             .seek(std::io::SeekFrom::Start(start_offset))
             .await
-            .map_err(|error| AppError::Ssh(format!("Seek local upload file failed - {error}")))?;
+            .map_err(|error| {
+                AppError::Transfer(format!("Seek local upload file failed - {error}"))
+            })?;
         remote_file
             .seek(std::io::SeekFrom::Start(start_offset))
             .await
@@ -220,7 +215,6 @@ async fn upload_once(
     let mut transferred = start_offset;
     let mut buffer = vec![0_u8; TRANSFER_BUFFER_SIZE];
     emit_sftp_progress(
-        &app,
         &task_id,
         &session_id,
         "upload",
@@ -231,10 +225,9 @@ async fn upload_once(
 
     loop {
         ensure_not_cancelled(cancel_flag.as_ref())?;
-        let size = local_file
-            .read(&mut buffer)
-            .await
-            .map_err(|error| AppError::Ssh(format!("Read local upload chunk failed - {error}")))?;
+        let size = local_file.read(&mut buffer).await.map_err(|error| {
+            AppError::Transfer(format!("Read local upload chunk failed - {error}"))
+        })?;
 
         if size == 0 {
             break;
@@ -249,7 +242,6 @@ async fn upload_once(
 
         transferred += size as u64;
         emit_sftp_progress(
-            &app,
             &task_id,
             &session_id,
             "upload",
@@ -274,13 +266,12 @@ async fn download_once(
     remote_path: String,
     local_path: String,
     cancel_flag: Arc<AtomicBool>,
-    app: AppHandle,
 ) -> Result<()> {
     ensure_not_cancelled(cancel_flag.as_ref())?;
     if let Some(parent) = Path::new(&local_path).parent() {
         if !parent.as_os_str().is_empty() {
             fs::create_dir_all(parent).await.map_err(|error| {
-                AppError::Ssh(format!("Prepare local download directory failed - {error}"))
+                AppError::Transfer(format!("Prepare local download directory failed - {error}"))
             })?;
         }
     }
@@ -313,14 +304,12 @@ async fn download_once(
     if truncate_local {
         options.truncate(true);
     }
-    let mut local_file = options
-        .open(&local_path)
-        .await
-        .map_err(|error| AppError::Ssh(format!("Open local download target failed - {error}")))?;
+    let mut local_file = options.open(&local_path).await.map_err(|error| {
+        AppError::Transfer(format!("Open local download target failed - {error}"))
+    })?;
 
     if start_offset == total_size && total_size > 0 {
         emit_sftp_progress(
-            &app,
             &task_id,
             &session_id,
             "download",
@@ -342,14 +331,13 @@ async fn download_once(
             .seek(std::io::SeekFrom::Start(start_offset))
             .await
             .map_err(|error| {
-                AppError::Ssh(format!("Seek local download target failed - {error}"))
+                AppError::Transfer(format!("Seek local download target failed - {error}"))
             })?;
     }
 
     let mut transferred = start_offset;
     let mut buffer = vec![0_u8; TRANSFER_BUFFER_SIZE];
     emit_sftp_progress(
-        &app,
         &task_id,
         &session_id,
         "download",
@@ -372,12 +360,11 @@ async fn download_once(
             .write_all(&buffer[..size])
             .await
             .map_err(|error| {
-                AppError::Ssh(format!("Write local download chunk failed - {error}"))
+                AppError::Transfer(format!("Write local download chunk failed - {error}"))
             })?;
 
         transferred += size as u64;
         emit_sftp_progress(
-            &app,
             &task_id,
             &session_id,
             "download",
@@ -387,10 +374,9 @@ async fn download_once(
         );
     }
 
-    local_file
-        .flush()
-        .await
-        .map_err(|error| AppError::Ssh(format!("Finalize local download file failed - {error}")))?;
+    local_file.flush().await.map_err(|error| {
+        AppError::Transfer(format!("Finalize local download file failed - {error}"))
+    })?;
 
     Ok(())
 }

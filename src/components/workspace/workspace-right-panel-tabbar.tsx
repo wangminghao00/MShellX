@@ -90,7 +90,7 @@ export function WorkspaceRightPanelTabbar({
       <div
         className={[
           tabbar.wrapper,
-          "app-surface-dense rounded-none px-2 py-2",
+          "app-surface-dense rounded-none px-2 py-1",
         ].join(" ")}
       >
         <div className={tabbar.glow} />
@@ -152,7 +152,7 @@ export function WorkspaceRightPanelTabbar({
                   onMouseDown={triggerWorkspaceRipple}
                   className={tabbar.tabClose}
                 >
-                  <X className="h-3.5 w-3.5" />
+                  <X className="h-3 w-3" />
                 </button>
               </div>
             );
@@ -165,8 +165,9 @@ export function WorkspaceRightPanelTabbar({
             onMouseDown={triggerWorkspaceRipple}
             aria-label={t("workspace.newTerminal")}
             title={t("workspace.newTerminal")}
+            className="h-7 w-7 rounded-md"
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-3.5 w-3.5" />
           </Button>
         </div>
 
@@ -179,8 +180,9 @@ export function WorkspaceRightPanelTabbar({
               onMouseDown={triggerWorkspaceRipple}
               aria-label={t("workspaceRightPanel.searchTerminalOutput")}
               title={t("workspaceRightPanel.searchTerminalOutput")}
+              className="h-7 w-7 rounded-md"
             >
-              <Search className="h-4 w-4" />
+              <Search className="h-3.5 w-3.5" />
             </Button>
           ) : null}
           <Button
@@ -202,15 +204,15 @@ export function WorkspaceRightPanelTabbar({
             title={t("workspaceRightPanel.sessionTools")}
             disabled={!sessionToolsAvailable}
             className={[
-              "relative h-8 w-8",
+              "relative h-7 w-7 rounded-md",
               hasActiveTransfers
                 ? "bg-[color:color-mix(in_srgb,var(--theme-warning)_16%,var(--theme-bg-secondary)_84%)] text-[color:var(--theme-warning)] shadow-[0_0_0_1px_color-mix(in_srgb,var(--theme-warning)_40%,transparent)]"
                 : "text-[var(--theme-text-secondary)]",
             ].join(" ")}
           >
-            <PanelsTopLeft className="h-4 w-4" />
+            <PanelsTopLeft className="h-3.5 w-3.5" />
             {hasActiveTransfers ? (
-              <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[color:var(--theme-warning)] shadow-[0_0_10px_color-mix(in_srgb,var(--theme-warning)_72%,transparent)]" />
+              <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-[color:var(--theme-warning)] shadow-[0_0_10px_color-mix(in_srgb,var(--theme-warning)_72%,transparent)]" />
             ) : null}
           </Button>
         </div>

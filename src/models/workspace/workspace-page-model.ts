@@ -1,6 +1,7 @@
 import type { WorkspaceConnectionTreeNode } from "@models/connections/connection-types";
 import type { ConnectionProtocol } from "@models/connections/connection-types";
 import type { Locale } from "@i18n/messages";
+import { formatLocaleRelativeTime } from "@i18n/format";
 
 export type ConnectionTreeNode = {
   id: string;
@@ -16,8 +17,17 @@ export type ConnectionTreeNode = {
 export type RecentConnection = {
   id: string;
   name: string;
+  protocol: ConnectionProtocol;
   ip: string;
   lastConnect: string;
+};
+
+type RecentConnectionSource = {
+  id: string;
+  name: string;
+  protocol: ConnectionProtocol;
+  host: string;
+  updatedAt: number;
 };
 
 export type ResizeTarget = "outer" | "inner";
@@ -159,31 +169,29 @@ export function mapWorkspaceTreeNode(
 }
 
 export function formatRelativeTime(timestamp: number, locale: Locale) {
-  const isEnglish = locale === "en-US";
-  const isTraditionalChinese = locale === "zh-TW";
-  const diffMinutes = Math.max(0, Math.floor((Date.now() - timestamp) / 60000));
-  if (diffMinutes < 1) {
-    return isEnglish ? "just now" : isTraditionalChinese ? "剛剛" : "刚刚";
+  return formatLocaleRelativeTime(timestamp, locale);
+}
+
+export function buildRecentConnections(
+  recent: RecentConnectionSource[],
+  locale: Locale,
+): RecentConnection[] {
+  const seen = new Set<string>();
+  const next: RecentConnection[] = [];
+
+  for (const item of recent) {
+    if (seen.has(item.id)) {
+      continue;
+    }
+    seen.add(item.id);
+    next.push({
+      id: item.id,
+      name: item.name,
+      protocol: item.protocol,
+      ip: item.host,
+      lastConnect: formatRelativeTime(item.updatedAt, locale),
+    });
   }
-  if (diffMinutes < 60) {
-    return isEnglish
-      ? `${diffMinutes}m ago`
-      : isTraditionalChinese
-        ? `${diffMinutes} 分鐘前`
-        : `${diffMinutes} 分钟前`;
-  }
-  const diffHours = Math.floor(diffMinutes / 60);
-  if (diffHours < 24) {
-    return isEnglish
-      ? `${diffHours}h ago`
-      : isTraditionalChinese
-        ? `${diffHours} 小時前`
-        : `${diffHours} 小时前`;
-  }
-  const diffDays = Math.floor(diffHours / 24);
-  return isEnglish
-    ? `${diffDays}d ago`
-    : isTraditionalChinese
-      ? `${diffDays} 天前`
-      : `${diffDays} 天前`;
+
+  return next;
 }

@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo } from "react";
+import { useI18n } from "@hooks/app/use-i18n";
+import type { TranslateFn } from "@i18n/messages";
 import { Input } from "@components/ui/input";
 import {
   Select,
@@ -47,26 +49,6 @@ const SECTION_MAP: Record<SectionId, string | null> = {
   vncViewer: "viewer",
   vncPerformance: "performance",
 };
-
-const VNC_GROUP_LABELS = {
-  alerts: { en: "Alerts", zh: "提醒" },
-  transport: { en: "Transport", zh: "传输" },
-  input: { en: "Input", zh: "输入" },
-  security: { en: "Security", zh: "安全" },
-  printing: { en: "Printing", zh: "打印" },
-  clipboard: { en: "Clipboard", zh: "剪贴板" },
-  display: { en: "Display", zh: "显示" },
-  features: { en: "Features", zh: "功能" },
-  viewer: { en: "Viewer", zh: "查看器" },
-  files: { en: "Files", zh: "文件" },
-  logging: { en: "Logging", zh: "日志" },
-  team: { en: "Team", zh: "团队" },
-  authentication: { en: "Authentication", zh: "认证" },
-  performance: { en: "Performance", zh: "性能" },
-  identity: { en: "Identity", zh: "身份" },
-  recording: { en: "Recording", zh: "录制" },
-  session: { en: "Session", zh: "会话" },
-} as const;
 
 const DEDICATED_VNC_PARAM_KEYS = new Set(["DesktopSize"]);
 
@@ -138,12 +120,10 @@ export function getVisibleVncParamKeys(activeSection: SectionId) {
   });
 }
 
-function getGroupLabel(group: string, isEnglish: boolean) {
-  const localized = VNC_GROUP_LABELS[group as keyof typeof VNC_GROUP_LABELS];
-  if (!localized) {
-    return group;
-  }
-  return isEnglish ? localized.en : localized.zh;
+function getGroupLabel(group: string, t: TranslateFn) {
+  const key = `connectionEditor.vncGroups.${group}`;
+  const localized = t(key);
+  return localized === key ? group : localized;
 }
 
 function getSectionTitle(
@@ -169,20 +149,20 @@ function ParamField({
   draft,
   setDraft,
   checkboxClassName,
-  isEnglish,
   labels,
+  t,
 }: {
   paramKey: string;
   draft: VncEditorSectionProps["draft"];
   setDraft: VncEditorSectionProps["setDraft"];
   checkboxClassName: string;
-  isEnglish: boolean;
   labels: VncEditorSectionProps["labels"];
+  t: TranslateFn;
 }) {
   const entry = vncParamsManifest[paramKey];
   const value = draft.vnc.params[paramKey] ?? entry.default;
   const modified = isVncParamModified(draft, paramKey);
-  const groupLabel = getGroupLabel(entry.group, isEnglish);
+  const groupLabel = getGroupLabel(entry.group, t);
 
   if (entry.type === "boolean") {
     return (
@@ -296,8 +276,8 @@ export function VncEditorSection({
   setDraft,
   labels,
   checkboxClassName,
-  isEnglish,
 }: VncEditorSectionProps) {
+  const { t } = useI18n();
   const visibleParamKeys = useMemo(
     () => getVisibleVncParamKeys(activeSection),
     [activeSection],
@@ -391,7 +371,7 @@ export function VncEditorSection({
                 className={connectionEditorUi.input}
                 value={draft.remark}
                 onChange={(event) => setDraft((prev) => ({ ...prev, remark: event.target.value }))}
-                placeholder={isEnglish ? "Profile note" : "配置备注"}
+                placeholder={labels.profileNotePlaceholder}
               />
             </label>
           </div>
@@ -409,7 +389,7 @@ export function VncEditorSection({
             <div key={group} className="space-y-2">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-semibold uppercase tracking-[0.14em] text-[color:var(--theme-text-secondary)]">
-                  {getGroupLabel(group, isEnglish)}
+                  {getGroupLabel(group, t)}
                 </span>
                 <span className="rounded-full border border-[color:var(--theme-border-primary)] px-2 py-0.5 text-[11px] leading-none text-[color:var(--theme-text-secondary)]">
                   {keys.length}
@@ -423,8 +403,8 @@ export function VncEditorSection({
                     draft={draft}
                     setDraft={setDraft}
                     checkboxClassName={checkboxClassName}
-                    isEnglish={isEnglish}
                     labels={labels}
+                    t={t}
                   />
                 ))}
               </div>

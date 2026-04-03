@@ -1,5 +1,6 @@
 import { cn } from "@utils/cn";
 import { Input } from "@components/ui/input";
+import { useI18n } from "@hooks/app/use-i18n";
 import { defaultPortByProtocol } from "@models/connections/connection-tree";
 import { useHostEnvironmentStore } from "@stores/system/use-host-environment-store";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@components/ui/select";
@@ -30,7 +31,8 @@ const RDP_RESOLUTION_OPTIONS = [
 ] as const;
 
 export function RdpEditorSection(props: RdpEditorSectionProps) {
-  const { draft, setDraft, labels, checkboxClassName, isEnglish } = props;
+  const { draft, setDraft, labels, checkboxClassName } = props;
+  const { t } = useI18n();
   const rdpCredSsp = useHostEnvironmentStore(
     (state) => state.environment.hostCapabilities.rdpCredSsp,
   );
@@ -40,14 +42,10 @@ export function RdpEditorSection(props: RdpEditorSectionProps) {
       {!rdpCredSsp ? (
         <div className="rounded-xl border border-[color:color-mix(in_srgb,var(--theme-warning)_32%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-warning)_10%,transparent)] px-3 py-2.5 text-xs leading-5 text-[color:var(--theme-text-primary)]">
           <div className="font-medium">
-            {isEnglish
-              ? "This host cannot use Windows CredSSP / NLA as a local RDP client."
-              : "当前宿主无法以本地 RDP 客户端方式使用 Windows CredSSP / NLA。"}
+            {t("connectionEditor.rdpCredSspFallbackTitle")}
           </div>
           <div className="mt-1 text-[color:var(--theme-text-secondary)]">
-            {isEnglish
-              ? "MShellX will fall back to non-CredSSP negotiation on this machine. If the remote server requires strict NLA, use the Windows host build."
-              : "MShellX 会在当前机器上回退到非 CredSSP 协商；如果远端服务器强制要求 NLA，请使用 Windows 宿主版本。"}
+            {t("connectionEditor.rdpCredSspFallbackDesc")}
           </div>
         </div>
       ) : null}
@@ -94,7 +92,7 @@ export function RdpEditorSection(props: RdpEditorSectionProps) {
               }))}
           >
             <SelectTrigger className="h-10">
-              <SelectValue placeholder={isEnglish ? "Select resolution" : "选择分辨率"} />
+              <SelectValue placeholder={t("connectionEditor.rdpResolutionPlaceholder")} />
             </SelectTrigger>
             <SelectContent>
               {RDP_RESOLUTION_OPTIONS.map((option) => (
@@ -111,7 +109,7 @@ export function RdpEditorSection(props: RdpEditorSectionProps) {
           <Input
             value={draft.remark}
             onChange={(e) => setDraft((prev) => ({ ...prev, remark: e.target.value }))}
-            placeholder={isEnglish ? "Profile note" : "配置备注"}
+            placeholder={labels.profileNotePlaceholder}
           />
         </label>
       </div>
@@ -139,7 +137,7 @@ export function RdpEditorSection(props: RdpEditorSectionProps) {
               type="password"
               value={draft.password}
               onChange={(e) => setDraft((prev) => ({ ...prev, password: e.target.value }))}
-              placeholder={isEnglish ? "Store password for direct sign-in" : "保存密码用于直接登录"}
+              placeholder={t("connectionEditor.rdpDirectSignInPasswordPlaceholder")}
             />
           </label>
 
@@ -152,7 +150,7 @@ export function RdpEditorSection(props: RdpEditorSectionProps) {
                   ...prev,
                   rdp: { ...prev.rdp, domain: e.target.value },
                 }))}
-              placeholder={isEnglish ? "Windows domain" : "Windows 域"}
+              placeholder={t("connectionEditor.rdpDomainPlaceholder")}
             />
           </label>
         </div>
@@ -202,9 +200,9 @@ export function RdpEditorSection(props: RdpEditorSectionProps) {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="redirect">{isEnglish ? "Redirect remote audio" : "重定向远端音频"}</SelectItem>
-                <SelectItem value="local">{isEnglish ? "Play on server" : "在远端播放"}</SelectItem>
-                <SelectItem value="mute">{isEnglish ? "Mute" : "静音"}</SelectItem>
+                <SelectItem value="redirect">{t("connectionEditor.rdpAudioModeRedirect")}</SelectItem>
+                <SelectItem value="local">{t("connectionEditor.rdpAudioModeLocal")}</SelectItem>
+                <SelectItem value="mute">{t("connectionEditor.rdpAudioModeMute")}</SelectItem>
               </SelectContent>
             </Select>
           </label>
@@ -318,7 +316,7 @@ export function RdpEditorSection(props: RdpEditorSectionProps) {
                 }))}
               className={checkboxClassName}
             />
-            <span>{isEnglish ? "Auto Reconnect" : "自动重连"}</span>
+            <span>{t("connectionEditor.rdpAutoReconnect")}</span>
           </label>
 
           <label className={cn("inline-flex items-center gap-2", connectionEditorTypography.body, "text-[var(--theme-text-primary)]")}>
@@ -342,7 +340,7 @@ export function RdpEditorSection(props: RdpEditorSectionProps) {
 
       <div className="border-t border-[var(--theme-border)] pt-4">
         <h4 className={cn("mb-3", connectionEditorTypography.sectionTitle, "text-[var(--theme-text-primary)]")}>
-          {isEnglish ? "Security & HA" : "安全与高可用"}
+          {t("connectionEditor.rdpSecurityAndHa")}
         </h4>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="space-y-1.5">
@@ -363,10 +361,10 @@ export function RdpEditorSection(props: RdpEditorSectionProps) {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="systemOrTrustStore">
-                  {isEnglish ? "System / Trust Store" : "系统 / 信任库"}
+                  {t("connectionEditor.rdpTlsValidationSystemOrTrustStore")}
                 </SelectItem>
                 <SelectItem value="insecureNoValidation">
-                  {isEnglish ? "Insecure / No Validation" : "不安全 / 不校验"}
+                  {t("connectionEditor.rdpTlsValidationInsecureNoValidation")}
                 </SelectItem>
               </SelectContent>
             </Select>
@@ -399,7 +397,7 @@ export function RdpEditorSection(props: RdpEditorSectionProps) {
                   ...prev,
                   rdp: { ...prev.rdp, backupTargets: e.target.value },
                 }))}
-              placeholder={isEnglish ? "host:port, host:port" : "主机:端口, 主机:端口"}
+              placeholder={t("connectionEditor.rdpBackupTargetsPlaceholder")}
             />
           </label>
 

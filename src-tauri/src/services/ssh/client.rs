@@ -4,7 +4,6 @@ use std::sync::Arc;
 
 use dashmap::DashMap;
 use russh_sftp::client::SftpSession;
-use tauri::AppHandle;
 
 use crate::core::runtime_session::RemoteExecResult;
 use crate::errors::{AppError, Result};
@@ -339,9 +338,8 @@ impl SshClient {
         local_path: &str,
         remote_path: &str,
         task_id: Option<&str>,
-        app: AppHandle,
     ) -> Result<()> {
-        sftp_ops::sftp_upload(self, session_id, local_path, remote_path, task_id, app).await
+        sftp_ops::sftp_upload(self, session_id, local_path, remote_path, task_id).await
     }
 
     pub async fn sftp_download(
@@ -350,9 +348,8 @@ impl SshClient {
         remote_path: &str,
         local_path: &str,
         task_id: Option<&str>,
-        app: AppHandle,
     ) -> Result<()> {
-        sftp_ops::sftp_download(self, session_id, remote_path, local_path, task_id, app).await
+        sftp_ops::sftp_download(self, session_id, remote_path, local_path, task_id).await
     }
 
     pub fn cancel_transfer(&self, task_id: &str) -> bool {

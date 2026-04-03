@@ -4,11 +4,10 @@ import {
   clearConnectionHistory,
   deleteConnectionHistory,
   listRecentConnections,
-  type RecentConnectionItem,
 } from "@services/api/connections";
 import { ensureApiArray, ensureApiSuccess } from "@services/client/tauri-client";
 import {
-  formatRelativeTime,
+  buildRecentConnections,
   type RecentConnection,
 } from "@models/workspace/workspace-page-model";
 import type { Locale, TranslateFn } from "@i18n/messages";
@@ -29,21 +28,14 @@ export function useWorkspaceRecentHistoryActions({
       try {
         ensureApiSuccess(await deleteConnectionHistory(connection.id));
         const recent = ensureApiArray(await listRecentConnections());
-        setRecentConnections(
-          recent.map((item: RecentConnectionItem) => ({
-            id: item.id,
-            name: item.name,
-            ip: item.host,
-            lastConnect: formatRelativeTime(item.updatedAt, locale),
-          }))
-        );
+        setRecentConnections(buildRecentConnections(recent, locale));
       } catch (error) {
         toast.error(
           error instanceof Error ? error.message : t("workspace.historyDeleteFailed"),
         );
       }
     },
-    [locale, setRecentConnections, t]
+    [locale, setRecentConnections, t],
   );
 
   const clearRecentConnections = useCallback(async () => {

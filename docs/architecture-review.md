@@ -16,8 +16,8 @@ MShellX 已经不是一个“前端套壳 Tauri”的简单桌面项目，而是
 1. secrets 当前使用固定种子派生主密钥，既不能提供真正的本地安全，也和“类似 FinalShell / Xshell、支持相互导入、默认导出密码”的产品目标不一致。
 2. 前端和后端都出现超大文件，核心运行时逻辑过度集中，后续维护成本会快速上升。
 3. 自带架构检查已经报出跨层依赖违规，说明分层规范正在被业务压力侵蚀。
-4. 脚本、任务、连接、设置、AI 草稿的持久化策略不统一，未来多窗口/多进程/跨端同步会越来越难；后续应统一收敛到 SQLite。
-5. AI 助手、调度器、实时通道都已经有雏形，但契约治理、测试与安全收口还没跟上。
+4. 脚本、任务、连接、设置与 AI 运行时数据已经逐步收敛到后端真源，但前端与后端的契约治理、可观测性和测试还需要继续补强。
+5. AI 助手已经从前端本地规则壳层切到 daemon 内运行时，后续重点不再是“是否接模型”，而是高可用、执行边界与回放恢复的工程收口。
 
 结论很明确：这个项目值得继续沿当前方向演进，但现在最需要的不是再叠功能，而是做一次“安全 + 边界 + 拆分 + 规范化”的工程整顿。
 
@@ -28,12 +28,12 @@ MShellX 已经不是一个“前端套壳 Tauri”的简单桌面项目，而是
 | 层次 | 主要技术 | 作用 |
 | --- | --- | --- |
 | 前端 UI | Next.js 16、React 19、TypeScript、Tailwind CSS 4、Framer Motion、Radix UI | 页面结构、交互、主题系统、动画与组件基础设施 |
-| 状态管理 | Zustand | 配置、工作区、AI 助手、传输等客户端状态 |
+| 状态管理 | Zustand | 配置、工作区、AI 窗口临时态、传输等客户端状态 |
 | 终端/桌面视图 | xterm.js、自定义桌面视图组件、VNC/RDP 页面层 | 终端渲染与桌面会话展示 |
 | 桌面壳层 | Tauri 2 | WebView、窗口能力、命令桥接、打包分发 |
 | Rust 后端 | Tokio、rusqlite、sysinfo、tokio-tungstenite、tokio-cron-scheduler | 会话调度、数据库、监控、WebSocket、任务计划 |
 | 协议能力 | russh、russh-sftp、ironrdp、自研 VNC 栈、serialport | SSH/SFTP、RDP、VNC、串口等协议支持 |
-| 数据存储 | SQLite（bundled）为主，本地文件用于脚本资产，浏览器存储仅作过渡缓存 | 连接配置、任务、传输状态、设置、AI 草稿，以及本地脚本文件 |
+| 数据存储 | SQLite（bundled）为主，本地文件用于脚本资产，浏览器存储仅作过渡缓存 | 连接配置、任务、传输状态、设置、AI provider/route/knowledge/chat/agent 数据，以及本地脚本文件 |
 | 安全 | XChaCha20Poly1305、SSH known hosts、VNC trust store/custom CA | 密钥存储、主机信任、证书信任 |
 | 工程约束 | ESLint、`check-architecture.mjs`、`check-file-lines.mjs` | 分层约束与文件规模约束 |
 
@@ -250,16 +250,17 @@ React hooks
 
 ### 5.7 AI 助手
 
-当前实现更接近“本地工具壳层”而不是完整模型接入：
+当前 AI 已经切换为 daemon 内的正式运行时，而不是前端本地规则助手：
 
-- `GlobalAIAssistantPanel` 主要按关键词决定调用哪个工具。
-- `assistant-tool-runner.ts` 目前只支持读页面内容、读本地数据、写本地 draft、改部分设置。
-- 仓库里能看到 AI 配置、技能、草稿、Scope 的基础设施，但没有看到成熟的在线模型调用编排闭环。
+- 后端新增独立 `ai` 领域，包含 `ProviderRouter`、`KnowledgeService`、`AgentRuntime`、`ExecutionPolicyService`。
+- 模型适配层已经抽象成 provider / route / vector store 三段，支持 OpenAI、Claude、Ollama，以及 Qdrant、Weaviate。
+- 聊天、RAG、agent run、tool call、execution policy、provider health 都进入 SQLite 结构化表和本地 WebSocket 事件流。
+- 前端 `GlobalAIAssistantPanel` 已改成 daemon 客户端，页面只负责生成 `PageContextSnapshot`、提交问题、展示 token 流、run trace 和 tool log。
 
 结论：
 
-- UI 和状态基础已经有了。
-- 当前更适合作为“未来 AI 能力接入点”，还不应被视为稳定产品能力。
+- AI 已不再是“未来接入点”，而是当前架构主干的一部分。
+- 后续重点是 provider failover、契约测试、执行审计、取消/恢复和 UI 运维面板继续补强。
 
 ### 5.8 Scripts 与 Tasks 的差异
 
@@ -270,7 +271,7 @@ React hooks
 
 修订后的统一持久化方案：
 
-- SQLite 作为连接、任务、设置、AI 草稿的长期持久化真源。
+- SQLite 作为连接、任务、设置与 AI 运行时数据的长期持久化真源。
 - `scripts` 改为 Rust 后端管理的本地文件存储，不再走浏览器存储。
 - Zustand store 只保留运行时状态与页面缓存，不再作为配置长期存储介质。
 - 浏览器 `localStorage` / `persist` 只保留短期 UI cache，后续逐步降级或移除。
@@ -436,7 +437,7 @@ Desktop component
 - `tasks` 使用 Rust + SQLite。
 - `scripts` 仍使用浏览器存储。
 - `config` 使用 Zustand persist。
-- `AI draft` 也走本地前端存储。
+- 旧 `AI draft` 已下线，AI 消息、run trace、tool call 与知识同步状态都以后端为真源。
 
 影响：
 
@@ -444,10 +445,10 @@ Desktop component
 
 落地改造：
 
-- 统一把连接、任务、设置、AI 草稿收敛到 SQLite。
+- 统一把连接、任务、设置与 AI 运行时数据收敛到 SQLite。
 - `scripts` 改成 Rust API + 本地文件目录存储。
 - `config` 改成 Rust API + SQLite 表，前端 store 只负责加载、编辑、提交、回填。
-- `AI draft` 改成 Rust API + SQLite 表，不再只存在浏览器本地。
+- AI 运行配置、线程消息、run/step/tool call 已改成 Rust API + SQLite 结构化存储，不再落在浏览器本地。
 - 浏览器侧 `persist` 与 `localStorage` 退化为临时 cache，不再作为真源。
 
 #### 6. 调度器能力边界与协议模型可能不一致
@@ -522,19 +523,19 @@ Desktop component
 - 保留 `check-locale-keys.mjs`，但把校验单位从“整包语言对象”改成“领域命名空间”。
 - 前端页面只从所属领域取消息，减少全局 message 聚合耦合。
 
-#### 10. AI 助手当前更像本地规则工具，而非真正的模型编排层
+#### 10. AI 域已经成形，但高可用和执行治理仍需继续加固
 
 表现：
 
-- 当前主要是关键词判断 + 本地工具执行。
+- 当前已经具备 provider router、RAG、agent run、tool call、execution policy、local worker 与 realtime 事件流。
 
 风险：
 
-- 容易让产品侧误以为“AI 能力已接入完成”。
+- 生产级风险主要转到 provider 熔断/fallback、执行取消、契约测试覆盖率和前端运维可视化完整度。
 
 建议：
 
-- 明确区分“AI 外壳基础设施”和“模型接入能力”两个阶段。
+- 继续沿“高可用 + 审计 + 恢复 + 契约测试”补齐，而不是回到前端规则助手模式。
 
 #### 11. 后端文件体量未纳入现有 line check
 
@@ -671,13 +672,16 @@ pnpm check:lines
 
 ### 阶段 3：统一持久化模型
 
-目标：让“连接、任务、设置、AI 草稿”统一落到 SQLite，同时让脚本改为本地文件存储；前端不再各自持久化。
+目标：让“连接、任务、设置、AI 运行时数据”统一落到后端真源，同时让脚本改为本地文件存储；前端不再各自持久化。
 
 任务：
 
 - 新增或整理 SQLite 表：
   - `app_config`
-  - `assistant_drafts`
+  - `ai_provider_profiles` / `ai_routes` / `ai_vector_store_profiles`
+  - `ai_knowledge_sources` / `ai_ingestion_jobs` / `ai_knowledge_documents` / `ai_knowledge_chunks`
+  - `ai_chat_threads` / `ai_chat_messages` / `ai_agent_runs` / `ai_agent_steps` / `ai_tool_call_records`
+  - `ai_execution_policy`
 - 保持 `connections`、`tasks`、`transfer_task_state` 继续使用 SQLite。
 - 设计本地脚本目录结构：
   - 例如 `scripts/<script-id>/meta.json`
@@ -685,11 +689,11 @@ pnpm check:lines
 - 新增 Rust API：
   - `config_get/config_update`
   - `scripts_list/scripts_get/scripts_upsert/scripts_delete`
-  - `assistant_draft_get/assistant_draft_set`
+  - `ai_provider_*` / `ai_route_*` / `ai_source_*` / `ai_chat_*` / `ai_run_*` / `ai_policy_*`
 - 改造前端数据流：
   - `use-config-store` 从“浏览器持久化”改成“启动时拉取 SQLite + 修改时提交 SQLite”
   - `scripts-storage` 改成通过 Tauri API 访问本地文件
-  - `assistant-draft-storage` 改成通过 Tauri API 访问 SQLite
+  - AI 面板改成通过 Tauri API + 本地 WebSocket 访问 daemon AI runtime
 - 明确哪些数据属于设备级，哪些属于窗口级，哪些属于会话级。
 - 为后续可选能力预留格式位：
   - 脱敏导出
@@ -748,7 +752,7 @@ pnpm check:lines
 3. 修复架构越界并把后端纳入行数治理。
 4. 拆 `runtime_sessions.rs` 与 `realtime/service.rs`。
 5. 重做前端多语言结构，拆掉 `src/i18n/locale-overrides.ts` 巨型文件。
-6. 把 Config / AI Draft 迁到 SQLite，并把 Scripts 改为本地文件存储。
+6. 把 Config / AI runtime 数据迁到后端真源，并把 Scripts 改为本地文件存储。
 7. 为 JS/Rust 契约补自动测试。
 
 ---
@@ -761,8 +765,8 @@ pnpm check:lines
 | 安全审计收口 | 已完成（当前方案范围内） | secrets 已切到 `plaintext` 断代方案，CSP 已恢复 |
 | 分层违规修复 | 已完成 | `check:arch` 当前已通过 |
 | 巨石文件拆分 | 已完成（首轮） | 前后端行数治理已完成，baseline 已清空 |
-| 持久化统一 | 已完成（当前方案范围内） | connections/tasks/config/AI draft 已后端化，scripts 已切本地文件 |
-| IPC 契约测试 | 进行中 | 已覆盖 daemon protocol、realtime、connections、profiles、scripts、assistant drafts、workspace window、sftp、desktop、runtime session requests 等主干 DTO，`contract_` 测试已达到 29 个 |
+| 持久化统一 | 已完成（当前方案范围内） | connections/tasks/config/AI runtime 已后端化，scripts 已切本地文件 |
+| IPC 契约测试 | 进行中 | 已覆盖 daemon protocol、realtime、connections、profiles、scripts、AI domain、workspace window、sftp、desktop、runtime session requests 等主干 DTO，`contract_` 测试已达到 29 个 |
 | CI 质量门禁 | 已完成 | `lint` / `check:arch` / `check:i18n` / `check:lines` / Rust check / scheduler tests 已接入 CI |
 | 可观测性收口 | 进行中 | daemon RPC / realtime / scheduler / viewer / monitor 已补统一日志，`docs/tracing-guidelines.md` 与 `docs/performance-baseline.md` 已落地，仍待后续积累 profiling 实测数据 |
 | 打包与 smoke 验收 | 已完成（Windows 首轮） | Windows 预检脚本、NSIS bundling、MSI bundling、release smoke workflow、release checklist 已落地 |

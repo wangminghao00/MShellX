@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { ChevronDown, ChevronRight, Folder, Server } from "lucide-react";
+import { getProtocolLabel } from "@models/connections/connection-protocols";
 import type { ConnectionTreeNode } from "@models/workspace/workspace-page-model";
 import { cn } from "@utils/cn";
 
@@ -29,17 +30,20 @@ function renderNode({
 }: WorkspaceConnectionTreeProps & { level: number }): ReactNode {
   const isExpanded = forceExpand || expandedFolders.includes(node.id);
   const hasChildren = (node.children?.length ?? 0) > 0;
-  const indent = `${Math.max(level, 0) * 16}px`;
+  const indent = `${Math.max(level, 0) * 14}px`;
   const nodeGuide =
     level > 0 ? (
       <span className="ws-text-muted h-px w-2 shrink-0 bg-current" />
     ) : null;
 
   if (node.type === "server") {
+    const protocolLabel = node.protocol
+      ? getProtocolLabel(node.protocol, t)
+      : null;
     return (
       <div
         key={node.id}
-        className="ws-tree-node group flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1.5 text-sm hover:bg-[color:color-mix(in_srgb,var(--theme-bg-hover)_70%,transparent)] transition-colors"
+        className="ws-tree-node group flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-1.5 text-sm hover:bg-[color:color-mix(in_srgb,var(--theme-bg-hover)_70%,transparent)] transition-colors"
         style={{ paddingLeft: indent }}
         onDoubleClick={() =>
           onConnect({ ...node, ip: node.ip ?? selectedNodeIp })
@@ -62,18 +66,25 @@ function renderNode({
             event.clientX <= window.innerWidth &&
             event.clientY <= window.innerHeight;
           if (!insideWindow) {
-            onDetachConnection({ ...node, ip: node.ip ?? selectedNodeIp });
+            void onDetachConnection({ ...node, ip: node.ip ?? selectedNodeIp });
           }
         }}
         title={t("workspace.doubleClickConnect")}
       >
         {nodeGuide}
         {/* 占位符与文件夹的箭头对齐 */}
-        <span className="h-4 w-4 shrink-0" />
+        <span className="h-4 w-3 shrink-0" />
         <Server className="ws-text-accent h-4 w-4 shrink-0" />
-        <span className="ws-text-primary truncate text-sm font-medium">
-          {node.name}
-        </span>
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <span className="ws-text-primary min-w-0 flex-1 truncate text-sm font-medium">
+            {node.name}
+          </span>
+          {protocolLabel ? (
+            <span className="ws-tree-meta shrink-0 text-[11px]">
+              {protocolLabel}
+            </span>
+          ) : null}
+        </div>
       </div>
     );
   }

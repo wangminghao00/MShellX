@@ -3,6 +3,8 @@
 import { getRealtimeConfig } from "@services/api/realtime";
 import { ensureApiValue } from "@services/client/tauri-client";
 import {
+  SLOT_AI_RUN_STREAM,
+  type AIRunStreamSocketMessage,
   emitToListeners,
   parseIncomingMessage,
   SLOT_ACTIVE_TERMINAL,
@@ -20,6 +22,7 @@ import {
 } from "./app-websocket-types";
 
 export type {
+  AIRunStreamSocketMessage,
   MonitorSocketMessage,
   SchedulerSocketMessage,
   SessionStatusMessage,
@@ -40,15 +43,28 @@ class AppWebSocketClient {
   private terminalListeners = new Set<(event: TerminalSocketMessage) => void>();
   private monitorListeners = new Set<(event: MonitorSocketMessage) => void>();
   private schedulerListeners = new Set<(event: SchedulerSocketMessage) => void>();
+  private aiRunStreamListeners = new Set<(event: AIRunStreamSocketMessage) => void>();
   private sessionStatusListeners = new Set<(event: SessionStatusMessage) => void>();
   private stateListeners = new Set<(state: SocketConnectionState) => void>();
   private slotSubscriptions = new Map<string, SubscribeFrame>();
   private slotGenerations = new Map<string, number>();
+  private slotReadyGenerations = new Map<string, number>();
+  private slotReadyWaiters = new Map<
+    string,
+    {
+      generation: number;
+      promise: Promise<number>;
+      resolve: (generation: number) => void;
+      reject: (error: Error) => void;
+    }
+  >();
   private activeTerminalViewSessionId: string | null = null;
   private activeTerminalViewGeneration = 0;
   private activeTerminalViewRefCount = 0;
   private activeTerminalViewReleaseTimer: number | null = null;
   private schedulerEventsRefCount = 0;
+  private aiRunStreamSessionId: string | null = null;
+  private aiRunStreamGeneration = 0;
 
   getState() {
     return this.state;
@@ -84,6 +100,14 @@ class AppWebSocketClient {
       if (this.schedulerEventsRefCount === 0) {
         void this.setSchedulerEvents(false).catch(() => undefined);
       }
+    };
+  }
+
+  subscribeAIRunStream(listener: (event: AIRunStreamSocketMessage) => void) {
+    this.aiRunStreamListeners.add(listener);
+    void this.ensureConnected().catch(() => undefined);
+    return () => {
+      this.aiRunStreamListeners.delete(listener);
     };
   }
 
@@ -266,6 +290,36 @@ class AppWebSocketClient {
     return generation;
   }
 
+  async setAIRunStream(sessionId?: string | null) {
+    if (!sessionId) {
+      this.aiRunStreamSessionId = null;
+      this.aiRunStreamGeneration = 0;
+      await this.clearSlot(SLOT_AI_RUN_STREAM);
+      return 0;
+    }
+    if (this.aiRunStreamSessionId === sessionId) {
+      return this.aiRunStreamGeneration;
+    }
+    const generation = this.nextGeneration(SLOT_AI_RUN_STREAM);
+    this.aiRunStreamSessionId = sessionId;
+    this.aiRunStreamGeneration = generation;
+    await this.upsertSlot({
+      type: "subscribe",
+      slotId: SLOT_AI_RUN_STREAM,
+      sessionId,
+      generation,
+    });
+    return generation;
+  }
+
+  async waitForSlotReady(slotId: string, generation: number) {
+    await this.ensureConnected();
+    if (this.slotReadyGenerations.get(slotId) === generation) {
+      return generation;
+    }
+    return this.prepareSlotReadyWaiter(slotId, generation).promise;
+  }
+
   setTerminalSessionPaused(..._args: [string, boolean]) {
     void _args;
     // No-op in native websocket mode. Only the active terminal slot receives live data.
@@ -376,6 +430,7 @@ class AppWebSocketClient {
     this.socket = socket;
     this.closedByUser = false;
     this.reconnectAttempts = 0;
+    this.slotReadyGenerations.clear();
     this.setState("open");
     this.flushSubscriptions();
     this.startPingLoop();
@@ -406,13 +461,23 @@ class AppWebSocketClient {
       case "schedulerEvent":
         emitToListeners(this.schedulerListeners, message);
         return;
+      case "aiRunSnapshot":
+      case "aiRunEvent":
+        emitToListeners(this.aiRunStreamListeners, message);
+        return;
       case "sessionStatus":
         emitToListeners(this.sessionStatusListeners, message);
         return;
       case "pong":
-      case "subscribed":
-      case "unsubscribed":
       case "auth":
+        return;
+      case "subscribed":
+        this.slotReadyGenerations.set(message.slotId, message.generation);
+        this.resolveSlotWaiter(message.slotId, message.generation);
+        return;
+      case "unsubscribed":
+        this.slotReadyGenerations.delete(message.slotId);
+        this.rejectSlotWaiter(message.slotId, "Subscription was removed");
         return;
       case "error":
         console.error("Realtime websocket error:", message.message);
@@ -427,6 +492,12 @@ class AppWebSocketClient {
 
   private async clearSlot(slotId: string) {
     this.slotSubscriptions.delete(slotId);
+    this.slotReadyGenerations.delete(slotId);
+    this.rejectSlotWaiter(slotId, "Subscription cleared");
+    if (slotId === SLOT_AI_RUN_STREAM) {
+      this.aiRunStreamSessionId = null;
+      this.aiRunStreamGeneration = 0;
+    }
     if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
       return;
     }
@@ -490,6 +561,8 @@ class AppWebSocketClient {
     this.stopPingLoop();
     this.socket = null;
     this.config = null;
+    this.slotReadyGenerations.clear();
+    this.rejectAllSlotWaiters("WebSocket closed before subscription was confirmed");
     this.setState("closed");
 
     if (!this.closedByUser) {
@@ -515,6 +588,52 @@ class AppWebSocketClient {
     if (this.state === next) return;
     this.state = next;
     emitToListeners(this.stateListeners, next);
+  }
+
+  private prepareSlotReadyWaiter(slotId: string, generation: number) {
+    const existing = this.slotReadyWaiters.get(slotId);
+    if (existing && existing.generation === generation) {
+      return existing;
+    }
+    if (existing) {
+      existing.reject(new Error(`Subscription generation changed for ${slotId}`));
+      this.slotReadyWaiters.delete(slotId);
+    }
+
+    let resolve!: (generation: number) => void;
+    let reject!: (error: Error) => void;
+    const promise = new Promise<number>((innerResolve, innerReject) => {
+      resolve = innerResolve;
+      reject = innerReject;
+    });
+    const waiter = { generation, promise, resolve, reject };
+    this.slotReadyWaiters.set(slotId, waiter);
+    return waiter;
+  }
+
+  private resolveSlotWaiter(slotId: string, generation: number) {
+    const waiter = this.slotReadyWaiters.get(slotId);
+    if (!waiter || waiter.generation !== generation) {
+      return;
+    }
+    waiter.resolve(generation);
+    this.slotReadyWaiters.delete(slotId);
+  }
+
+  private rejectSlotWaiter(slotId: string, message: string) {
+    const waiter = this.slotReadyWaiters.get(slotId);
+    if (!waiter) {
+      return;
+    }
+    waiter.reject(new Error(message));
+    this.slotReadyWaiters.delete(slotId);
+  }
+
+  private rejectAllSlotWaiters(message: string) {
+    for (const waiter of this.slotReadyWaiters.values()) {
+      waiter.reject(new Error(message));
+    }
+    this.slotReadyWaiters.clear();
   }
 }
 

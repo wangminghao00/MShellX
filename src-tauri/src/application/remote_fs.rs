@@ -1,5 +1,5 @@
 use crate::core::runtime_session::RuntimeSessionRegistry;
-use crate::errors::Result;
+use crate::errors::{AppError, Result};
 use crate::protocols::shared::sftp::{
     SftpFileInfo, SftpTextFile, TransferStatus, TransferTaskStatus,
 };
@@ -77,9 +77,11 @@ impl RemoteFileSystemApplicationService {
         local_path: &str,
         task_id: Option<&str>,
     ) -> Result<()> {
+        let local_path = sanitize_download_target_path(Path::new(local_path));
+        ensure_absolute_local_path(&local_path, "local_path")?;
         self.registry
             .remote_fs(session_id)?
-            .download(remote_path, local_path, task_id)
+            .download(remote_path, local_path.to_string_lossy().as_ref(), task_id)
             .await
     }
 
@@ -155,7 +157,10 @@ impl RemoteFileSystemApplicationService {
     ) -> Result<()> {
         let remote_fs = self.registry.remote_fs(session_id)?;
         let local_target_dir = PathBuf::from(local_target_dir);
-        fs::create_dir_all(&local_target_dir).await?;
+        ensure_absolute_local_path(&local_target_dir, "local_target_dir")?;
+        fs::create_dir_all(&local_target_dir)
+            .await
+            .map_err(|error| transfer_error("Prepare batch download directory failed", error))?;
         let tasks = collect_download_tasks(
             remote_fs.clone(),
             remote_paths,
@@ -229,9 +234,15 @@ async fn collect_upload_tasks(
 
         if metadata.is_dir() {
             ensure_remote_dir(remote_fs.clone(), &remote_target_path).await?;
-            let mut read_dir = fs::read_dir(&current_local_path).await?;
+            let mut read_dir = fs::read_dir(&current_local_path)
+                .await
+                .map_err(|error| transfer_error("Read local upload directory failed", error))?;
             let mut children = Vec::new();
-            while let Some(entry) = read_dir.next_entry().await? {
+            while let Some(entry) = read_dir
+                .next_entry()
+                .await
+                .map_err(|error| transfer_error("Enumerate local upload directory failed", error))?
+            {
                 children.push(entry.path());
             }
             children.sort();
@@ -259,17 +270,23 @@ async fn collect_download_tasks(
 
     for remote_path in remote_paths {
         let info = remote_fs.stat(remote_path).await?;
-        let root_name = get_remote_name(remote_path);
+        let root_name = sanitize_local_entry_name(&get_remote_name(remote_path));
         let root_local_path = local_target_dir.join(root_name);
 
         if info.is_dir {
-            fs::create_dir_all(&root_local_path).await?;
+            fs::create_dir_all(&root_local_path)
+                .await
+                .map_err(|error| {
+                    transfer_error("Prepare download target directory failed", error)
+                })?;
             let mut stack = vec![(remote_path.to_string(), root_local_path)];
             while let Some((current_remote, current_local)) = stack.pop() {
-                fs::create_dir_all(&current_local).await?;
+                fs::create_dir_all(&current_local).await.map_err(|error| {
+                    transfer_error("Prepare nested download directory failed", error)
+                })?;
                 let children = remote_fs.list_dir(&current_remote).await?;
                 for child in children {
-                    let child_local = current_local.join(&child.name);
+                    let child_local = current_local.join(sanitize_local_entry_name(&child.name));
                     if child.is_dir {
                         stack.push((child.path, child_local));
                     } else {
@@ -301,13 +318,15 @@ async fn run_upload_tasks(
         let remote_fs = remote_fs.clone();
         let local_path_string = local_path.to_string_lossy().to_string();
         tasks.spawn(async move {
-            remote_fs.upload(&local_path_string, &remote_path, None).await
+            remote_fs
+                .upload(&local_path_string, &remote_path, None)
+                .await
         });
     }
 
     while let Some(result) = tasks.join_next().await {
         let task_result =
-            result.map_err(|error| crate::errors::AppError::Other(format!("Upload task join failed: {error}")))?;
+            result.map_err(|error| transfer_error("Join batch upload task failed", error))?;
         task_result?;
     }
 
@@ -331,9 +350,8 @@ async fn run_download_tasks(
     }
 
     while let Some(result) = tasks.join_next().await {
-        let task_result = result.map_err(|error| {
-            crate::errors::AppError::Other(format!("Download task join failed: {error}"))
-        })?;
+        let task_result =
+            result.map_err(|error| transfer_error("Join batch download task failed", error))?;
         task_result?;
     }
 
@@ -345,6 +363,111 @@ fn get_remote_name(path: &str) -> String {
         .find(|segment| !segment.is_empty())
         .map(ToString::to_string)
         .unwrap_or_else(|| "root".to_string())
+}
+
+fn ensure_absolute_local_path(path: &Path, field: &str) -> Result<()> {
+    if path.is_absolute() {
+        return Ok(());
+    }
+    Err(AppError::InvalidArgumentAbsolutePath(field))
+}
+
+fn sanitize_download_target_path(path: &Path) -> PathBuf {
+    let Some(file_name) = path.file_name().and_then(|value| value.to_str()) else {
+        return path.to_path_buf();
+    };
+
+    let sanitized_file_name = sanitize_local_entry_name(file_name);
+    if sanitized_file_name == file_name {
+        return path.to_path_buf();
+    }
+
+    match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.join(sanitized_file_name),
+        _ => PathBuf::from(sanitized_file_name),
+    }
+}
+
+fn sanitize_local_entry_name(name: &str) -> String {
+    #[cfg(target_os = "windows")]
+    {
+        sanitize_windows_entry_name(name)
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let trimmed = name.trim();
+        if trimmed.is_empty() {
+            "download".to_string()
+        } else {
+            trimmed.to_string()
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn sanitize_windows_entry_name(name: &str) -> String {
+    let invalid = ['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
+    let mut sanitized = name
+        .chars()
+        .map(|ch| {
+            if ch.is_control() || invalid.contains(&ch) {
+                '_'
+            } else {
+                ch
+            }
+        })
+        .collect::<String>();
+
+    sanitized = sanitized.trim_end_matches(['.', ' ']).to_string();
+    if sanitized.is_empty() || sanitized == "." || sanitized == ".." {
+        return "download".to_string();
+    }
+
+    let stem = sanitized.split('.').next().unwrap_or_default();
+    if is_windows_reserved_name(stem) {
+        if let Some((prefix, suffix)) = sanitized.split_once('.') {
+            sanitized = format!("{prefix}_.{suffix}");
+        } else {
+            sanitized.push('_');
+        }
+    }
+
+    sanitized
+}
+
+#[cfg(target_os = "windows")]
+fn is_windows_reserved_name(name: &str) -> bool {
+    let normalized = name.trim().to_ascii_uppercase();
+    matches!(
+        normalized.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    )
+}
+
+fn transfer_error(context: &str, error: impl std::fmt::Display) -> AppError {
+    AppError::Transfer(format!("{context} - {error}"))
 }
 
 async fn ensure_remote_dir(
@@ -406,13 +529,17 @@ async fn delete_remote_entry_tree(
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
+    use std::path::Path;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
 
     use async_trait::async_trait;
     use tokio::time::{sleep, Duration};
 
-    use super::{delete_remote_entry_tree, RemoteFileSystemApplicationService};
+    use super::{
+        delete_remote_entry_tree, sanitize_download_target_path, RemoteFileSystemApplicationService,
+    };
+    use crate::api::response::{ApiErrorCode, ApiLocale};
     use crate::core::runtime_session::{
         RemoteFileSystemPort, RuntimeSessionCapability, RuntimeSessionControlPort,
         RuntimeSessionDescriptor, RuntimeSessionRegistration, RuntimeSessionRegistry,
@@ -528,7 +655,9 @@ mod tests {
     #[async_trait]
     impl RemoteFileSystemPort for RecordingRemoteFs {
         async fn list_dir(&self, path: &str) -> Result<Vec<SftpFileInfo>> {
-            Err(AppError::Other(format!("Unexpected list_dir call for {path}")))
+            Err(AppError::Other(format!(
+                "Unexpected list_dir call for {path}"
+            )))
         }
 
         async fn stat(&self, path: &str) -> Result<SftpFileInfo> {
@@ -536,7 +665,9 @@ mod tests {
         }
 
         async fn create_dir(&self, path: &str) -> Result<()> {
-            Err(AppError::Other(format!("Unexpected create_dir call for {path}")))
+            Err(AppError::Other(format!(
+                "Unexpected create_dir call for {path}"
+            )))
         }
 
         async fn create_file(&self, path: &str) -> Result<()> {
@@ -671,7 +802,9 @@ mod tests {
         }
 
         async fn create_file(&self, path: &str) -> Result<()> {
-            Err(AppError::Other(format!("Unexpected create_file call for {path}")))
+            Err(AppError::Other(format!(
+                "Unexpected create_file call for {path}"
+            )))
         }
 
         async fn delete(&self, path: &str, is_dir: bool) -> Result<()> {
@@ -687,7 +820,9 @@ mod tests {
         }
 
         async fn read_file(&self, path: &str) -> Result<SftpTextFile> {
-            Err(AppError::Other(format!("Unexpected read_file call for {path}")))
+            Err(AppError::Other(format!(
+                "Unexpected read_file call for {path}"
+            )))
         }
 
         async fn write_file(&self, path: &str, content: &str) -> Result<()> {
@@ -878,6 +1013,80 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn single_download_rejects_relative_local_path() {
+        let service = build_service(Arc::new(RecordingRemoteFs::default()));
+
+        let error = service
+            .download("session-1", "/tmp/demo.txt", "downloads/demo.txt", None)
+            .await
+            .expect_err("relative local download path should be rejected");
+
+        assert_eq!(error.code(), ApiErrorCode::InvalidArgument);
+        assert_eq!(
+            error.localized_message(ApiLocale::EnUs),
+            "Parameter `local_path` must be an absolute path"
+        );
+    }
+
+    #[tokio::test]
+    async fn batch_download_rejects_relative_target_directory() {
+        let service = build_service(Arc::new(RecordingRemoteFs::default()));
+
+        let error = service
+            .download_entries(
+                "session-1",
+                &["/tmp/demo.txt".to_string()],
+                "downloads",
+                Some("batch"),
+            )
+            .await
+            .expect_err("relative batch download directory should be rejected");
+
+        assert_eq!(error.code(), ApiErrorCode::InvalidArgument);
+        assert_eq!(
+            error.localized_message(ApiLocale::EnUs),
+            "Parameter `local_target_dir` must be an absolute path"
+        );
+    }
+
+    #[test]
+    fn download_leaf_name_is_sanitized_for_host_filesystem() {
+        let local_path = sanitize_download_target_path(Path::new(
+            r"C:\Users\Administrator\Downloads\report:demo?.txt",
+        ));
+
+        #[cfg(target_os = "windows")]
+        assert_eq!(
+            local_path.to_string_lossy(),
+            r"C:\Users\Administrator\Downloads\report_demo_.txt"
+        );
+
+        #[cfg(not(target_os = "windows"))]
+        assert_eq!(
+            local_path.to_string_lossy(),
+            r"C:\Users\Administrator\Downloads\report:demo?.txt"
+        );
+    }
+
+    #[test]
+    fn windows_reserved_device_name_is_sanitized() {
+        let local_path =
+            sanitize_download_target_path(Path::new(r"C:\Users\Administrator\Downloads\CON.txt"));
+
+        #[cfg(target_os = "windows")]
+        assert_eq!(
+            local_path.to_string_lossy(),
+            r"C:\Users\Administrator\Downloads\CON_.txt"
+        );
+
+        #[cfg(not(target_os = "windows"))]
+        assert_eq!(
+            local_path.to_string_lossy(),
+            r"C:\Users\Administrator\Downloads\CON.txt"
+        );
+    }
+
+    #[tokio::test]
     async fn download_entries_dispatches_multiple_downloads_concurrently() {
         let mock = ConcurrentTransferRemoteFs::new(HashMap::from([(
             "/batch".to_string(),
@@ -901,10 +1110,7 @@ mod tests {
             .await
             .expect("batch download should succeed");
 
-        assert_eq!(
-            downloads.lock().expect("download log should lock").len(),
-            2
-        );
+        assert_eq!(downloads.lock().expect("download log should lock").len(), 2);
         assert!(
             max_downloads.load(Ordering::SeqCst) >= 2,
             "expected concurrent downloads, observed max concurrency {}",

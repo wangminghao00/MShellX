@@ -108,7 +108,12 @@ type WorkspacePageContentLayoutProps = {
     forceExpand?: boolean,
   ) => ReactNode;
   filteredRecentConnections: RecentConnection[];
-  onDetachConnection: (connection: { id: string; name: string; ip?: string }) => Promise<boolean>;
+  onDetachConnection: (connection: {
+    id: string;
+    name: string;
+    ip?: string;
+    protocol?: ConnectionTreeNode["protocol"];
+  }) => Promise<boolean>;
   connectToTerminalFromRecent: (connection: RecentConnection) => void;
   removeRecentConnection: (connection: RecentConnection) => void;
   clearRecentConnections: () => void;

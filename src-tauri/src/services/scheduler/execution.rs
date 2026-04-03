@@ -1,66 +1,73 @@
+use std::sync::Arc;
 use std::time::Instant;
 
 use tokio::time::{sleep, Duration};
 
-use crate::core::runtime_session::{EphemeralExecRequest, EphemeralRemoteExecPort};
+use crate::core::runtime_session::{
+    EphemeralExecRequest, EphemeralRemoteExecPort, EphemeralRemoteExecSession,
+};
 use crate::db;
 use crate::errors::{AppError, Result};
 use crate::infrastructure::realtime::WebSocketService;
 use crate::protocols::shared::desktop::{DesktopProxyOptions, DesktopProxyType};
 use crate::services::scheduler::SchedulerTaskEvent;
-use crate::services::ConnectionService;
+use crate::services::{scripts, ConnectionService};
 use crate::types::{ConnectionConfigNodeDto, ConnectionProtocol};
 
 use super::storage::{delete_run_state, get_run_state, upsert_run_state};
-use super::{SchedulerRunState, SchedulerTaskCondition, SchedulerTaskDefinition};
-
-const SCHEDULER_MAX_RETRIES: usize = 3;
-const SCHEDULER_RETRY_DELAY_SECS: u64 = 5;
+use super::{SchedulerRunState, SchedulerTaskCondition, SchedulerTaskDefinition, SchedulerTaskStep};
 
 pub(super) async fn execute_task(
     connections: &ConnectionService,
-    remote_exec: std::sync::Arc<dyn EphemeralRemoteExecPort>,
+    remote_exec: Arc<dyn EphemeralRemoteExecPort>,
     realtime: &WebSocketService,
     task: &SchedulerTaskDefinition,
 ) -> Result<()> {
     let execution_id = crate::utils::generate_id();
     let previous_state = get_run_state(&task.id)?;
+    let total_attempts = task.max_retries as usize + 1;
     let mut attempt = previous_state
         .as_ref()
         .map(|state| state.attempt.max(1) as usize)
         .unwrap_or(1usize);
+
     log::info!(
-        "[scheduler-run] start execution_id={} task_id={} task_name={} connection_id={} step_count={} resumed={}",
+        "[scheduler-run] start execution_id={} task_id={} task_name={} connection_id={} step_count={} resumed={} total_attempts={}",
         execution_id,
         task.id,
         task.name,
         task.connection_id,
         task.steps.len(),
-        previous_state.is_some()
+        previous_state.is_some(),
+        total_attempts
     );
 
     loop {
-        emit_scheduler_event(
-            realtime,
-            task,
-            "running",
-            &format!("Task started (attempt {attempt}/{SCHEDULER_MAX_RETRIES})"),
-        );
-        persist_run(
-            task,
-            "running",
-            &format!("Task started (attempt {attempt}/{SCHEDULER_MAX_RETRIES})"),
-        )?;
+        let attempt_state = get_run_state(&task.id)?;
+        let resume_from_running = attempt_state
+            .as_ref()
+            .is_some_and(|state| state.status == "running");
+        let start_message = format!("Task started (attempt {attempt}/{total_attempts})");
+        emit_scheduler_event(realtime, task, "running", &start_message);
+        persist_run(task, "running", &start_message)?;
         persist_state(
             task,
             "running",
             attempt,
-            previous_state
+            attempt_state
                 .as_ref()
                 .map(|state| state.current_step_index.max(0) as usize)
                 .unwrap_or(0),
-            true,
-            "",
+            attempt_state
+                .as_ref()
+                .filter(|_| resume_from_running)
+                .map(|state| state.last_success)
+                .unwrap_or(true),
+            attempt_state
+                .as_ref()
+                .filter(|_| resume_from_running)
+                .map(|state| state.last_message.as_str())
+                .unwrap_or(""),
         )?;
 
         let attempt_started = Instant::now();
@@ -94,18 +101,19 @@ pub(super) async fn execute_task(
                 persist_run(task, "failed", &message)?;
                 persist_state(task, "failed", attempt, task.steps.len(), false, &message)?;
 
-                if attempt >= SCHEDULER_MAX_RETRIES {
+                if attempt >= total_attempts {
                     return Err(error);
                 }
 
                 attempt += 1;
                 let retry_message = format!(
-                    "Retrying in {SCHEDULER_RETRY_DELAY_SECS}s (attempt {attempt}/{SCHEDULER_MAX_RETRIES})"
+                    "Retrying in {}s (attempt {attempt}/{total_attempts})",
+                    task.retry_delay_seconds
                 );
                 emit_scheduler_event(realtime, task, "retrying", &retry_message);
                 persist_run(task, "retrying", &retry_message)?;
                 persist_state(task, "retrying", attempt, 0, false, &retry_message)?;
-                sleep(Duration::from_secs(SCHEDULER_RETRY_DELAY_SECS)).await;
+                sleep(Duration::from_secs(task.retry_delay_seconds)).await;
             }
         }
     }
@@ -113,7 +121,7 @@ pub(super) async fn execute_task(
 
 async fn execute_task_attempt(
     connections: &ConnectionService,
-    remote_exec: std::sync::Arc<dyn EphemeralRemoteExecPort>,
+    remote_exec: Arc<dyn EphemeralRemoteExecPort>,
     realtime: &WebSocketService,
     task: &SchedulerTaskDefinition,
     attempt: usize,
@@ -142,6 +150,11 @@ async fn execute_task_attempt(
         .as_ref()
         .map(|state| state.last_success)
         .unwrap_or(true);
+    let mut last_message = previous_state
+        .as_ref()
+        .map(|state| state.last_message.clone())
+        .unwrap_or_default();
+
     for (index, step) in task.steps.iter().enumerate().skip(start_step_index) {
         let should_run = match step.condition {
             SchedulerTaskCondition::Always => true,
@@ -151,97 +164,60 @@ async fn execute_task_attempt(
 
         if !should_run {
             log::info!(
-                "[scheduler-run] step-skip task_id={} attempt={} step_index={} source_step_id={} source_script_id={} condition={:?}",
+                "[scheduler-run] step-skip task_id={} attempt={} step_index={} step_id={} script_id={} condition={:?}",
                 task.id,
                 attempt,
                 index,
-                step.source_step_id.as_deref().unwrap_or("-"),
-                step.source_script_id.as_deref().unwrap_or("-"),
+                step.id,
+                step.script_id,
                 step.condition
             );
+            persist_state(task, "running", attempt, index + 1, last_success, &last_message)?;
             continue;
         }
 
         let step_started = Instant::now();
+        let script = load_step_script(step)?;
         log::info!(
-            "[scheduler-run] step-start task_id={} attempt={} step_index={} source_step_id={} source_script_id={} command_len={}",
+            "[scheduler-run] step-start task_id={} attempt={} step_index={} step_id={} script_id={} command_count={}",
             task.id,
             attempt,
             index,
-            step.source_step_id.as_deref().unwrap_or("-"),
-            step.source_script_id.as_deref().unwrap_or("-"),
-            step.command.len()
+            step.id,
+            step.script_id,
+            script.commands.len()
         );
-        match session.exec_with_status(&step.command).await {
-            Ok(result) if result.exit_code.unwrap_or_default() == 0 => {
+
+        match execute_script_commands(session.clone(), &script.name, &script.commands).await {
+            Ok(message) => {
                 last_success = true;
+                last_message = message.clone();
                 log::info!(
-                    "[scheduler-run] step-finish task_id={} attempt={} step_index={} duration_ms={} outcome=success exit_code={} stdout_len={}",
+                    "[scheduler-run] step-finish task_id={} attempt={} step_index={} duration_ms={} outcome=success message={}",
                     task.id,
                     attempt,
                     index,
                     step_started.elapsed().as_millis(),
-                    result.exit_code.unwrap_or_default(),
-                    result.stdout.len()
+                    truncate_scheduler_message(&message)
                 );
-                emit_scheduler_event(realtime, task, "stepSuccess", result.stdout.trim());
-                persist_run(task, "stepSuccess", result.stdout.trim())?;
-                persist_state(
-                    task,
-                    "running",
-                    attempt,
-                    index + 1,
-                    true,
-                    result.stdout.trim(),
-                )?;
+                emit_scheduler_event(realtime, task, "stepSuccess", &message);
+                persist_run(task, "stepSuccess", &message)?;
+                persist_state(task, "running", attempt, index + 1, true, &message)?;
             }
-            Ok(result) => {
+            Err(message) => {
                 last_success = false;
-                let message = if result.stderr.trim().is_empty() {
-                    format!(
-                        "Command exited with code {}",
-                        result.exit_code.unwrap_or(-1)
-                    )
-                } else {
-                    format!(
-                        "Command exited with code {}: {}",
-                        result.exit_code.unwrap_or(-1),
-                        result.stderr.trim()
-                    )
-                };
+                last_message = message.clone();
                 log::warn!(
-                    "[scheduler-run] step-finish task_id={} attempt={} step_index={} duration_ms={} outcome=failed exit_code={} message={}",
+                    "[scheduler-run] step-finish task_id={} attempt={} step_index={} duration_ms={} outcome=failed message={}",
                     task.id,
                     attempt,
                     index,
                     step_started.elapsed().as_millis(),
-                    result.exit_code.unwrap_or(-1),
                     truncate_scheduler_message(&message)
                 );
                 emit_scheduler_event(realtime, task, "stepFailed", &message);
                 persist_run(task, "stepFailed", &message)?;
                 persist_state(task, "running", attempt, index + 1, false, &message)?;
-            }
-            Err(error) => {
-                last_success = false;
-                log::warn!(
-                    "[scheduler-run] step-finish task_id={} attempt={} step_index={} duration_ms={} outcome=error message={}",
-                    task.id,
-                    attempt,
-                    index,
-                    step_started.elapsed().as_millis(),
-                    truncate_scheduler_message(&error.to_string())
-                );
-                emit_scheduler_event(realtime, task, "stepFailed", &error.to_string());
-                persist_run(task, "stepFailed", &error.to_string())?;
-                persist_state(
-                    task,
-                    "running",
-                    attempt,
-                    index + 1,
-                    false,
-                    &error.to_string(),
-                )?;
             }
         }
     }
@@ -249,9 +225,100 @@ async fn execute_task_attempt(
     let _ = session.close().await;
     if last_success {
         Ok(())
-    } else {
+    } else if last_message.trim().is_empty() {
         Err(AppError::Other(format!("Task {} failed", task.name)))
+    } else {
+        Err(AppError::Other(last_message))
     }
+}
+
+async fn execute_script_commands(
+    session: Arc<dyn EphemeralRemoteExecSession>,
+    script_name: &str,
+    commands: &[String],
+) -> std::result::Result<String, String> {
+    if commands.is_empty() {
+        return Err(format!("Script `{script_name}` has no commands."));
+    }
+
+    let mut last_output = String::new();
+    for command in commands {
+        match session.exec_with_status(command).await {
+            Ok(result) if result.exit_code.unwrap_or_default() == 0 => {
+                if !result.stdout.trim().is_empty() {
+                    last_output = result.stdout.trim().to_string();
+                } else if !result.combined.trim().is_empty() {
+                    last_output = result.combined.trim().to_string();
+                }
+            }
+            Ok(result) => {
+                let detail = if result.stderr.trim().is_empty() {
+                    format!("command exited with code {}", result.exit_code.unwrap_or(-1))
+                } else {
+                    format!(
+                        "command exited with code {}: {}",
+                        result.exit_code.unwrap_or(-1),
+                        result.stderr.trim()
+                    )
+                };
+                return Err(build_script_failure_message(script_name, command, &detail));
+            }
+            Err(error) => {
+                return Err(build_script_failure_message(
+                    script_name,
+                    command,
+                    &error.to_string(),
+                ));
+            }
+        }
+    }
+
+    Ok(build_script_success_message(
+        script_name,
+        commands.len(),
+        &last_output,
+    ))
+}
+
+fn load_step_script(step: &SchedulerTaskStep) -> Result<scripts::ScriptRecord> {
+    let script = scripts::get_script(&step.script_id)?.ok_or_else(|| {
+        AppError::Other(format!(
+            "Script `{}` referenced by task step `{}` was not found.",
+            step.script_id, step.id
+        ))
+    })?;
+
+    if script.commands.is_empty() {
+        return Err(AppError::Other(format!(
+            "Script `{}` referenced by task step `{}` has no commands.",
+            step.script_id, step.id
+        )));
+    }
+
+    Ok(script)
+}
+
+fn build_script_success_message(
+    script_name: &str,
+    command_count: usize,
+    last_output: &str,
+) -> String {
+    if last_output.trim().is_empty() {
+        return format!("Script `{script_name}` completed ({command_count} commands).");
+    }
+
+    format!(
+        "Script `{script_name}` completed: {}",
+        truncate_scheduler_message(last_output)
+    )
+}
+
+fn build_script_failure_message(script_name: &str, command: &str, detail: &str) -> String {
+    format!(
+        "Script `{script_name}` failed on `{}`: {}",
+        truncate_scheduler_message(command),
+        detail.trim()
+    )
 }
 
 fn emit_scheduler_event(
@@ -352,7 +419,8 @@ fn non_empty(value: &str) -> Option<String> {
 
 fn persist_run(task: &SchedulerTaskDefinition, status: &str, message: &str) -> Result<()> {
     db::execute(
-        "INSERT INTO scheduler_task_runs (id, task_id, task_name, status, message, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        "INSERT INTO scheduler_task_runs (id, task_id, task_name, status, message, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         rusqlite::params![
             uuid::Uuid::new_v4().to_string(),
             task.id,

@@ -33,9 +33,6 @@ export type ShadowDepthPreset = (typeof SHADOW_DEPTH_PRESETS)[number];
 export const GRID_INTENSITY_PRESETS = ["off", "subtle", "balanced", "strong"] as const;
 export type GridIntensityPreset = (typeof GRID_INTENSITY_PRESETS)[number];
 
-export const AI_ASSISTANT_DEFAULT_SCOPES = ["current-page", "workspace", "global"] as const;
-export type AIAssistantDefaultScope = (typeof AI_ASSISTANT_DEFAULT_SCOPES)[number];
-
 export const MIN_FONT_SIZE = 12;
 export const MAX_FONT_SIZE = 24;
 
@@ -63,8 +60,4 @@ export interface AppConfig {
   lowPerfMode: boolean;
   monitorRefreshInterval: MonitorRefreshInterval;
   aiAssistantEnabled: boolean;
-  aiAssistantModel: string;
-  aiAssistantAgent: string;
-  aiAssistantSkills: string[];
-  aiAssistantDefaultScope: AIAssistantDefaultScope;
 }

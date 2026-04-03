@@ -10,6 +10,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import { useI18n } from "@hooks/app/use-i18n";
 import { cn } from "@utils/cn";
 import { useTransition } from "@hooks/app/use-animation-config";
 import { isConfigNode, isFolderNode } from "@models/connections/connection-tree";
@@ -21,7 +22,6 @@ interface ConnectionContextMenuProps {
   y: number;
   node: ConnectionNode | null;
   hasClipboard: boolean;
-  isEnglish: boolean;
   onClose: () => void;
   onAction: (action: ConnectionContextAction) => void;
 }
@@ -40,11 +40,11 @@ export function ConnectionContextMenu({
   y,
   node,
   hasClipboard,
-  isEnglish,
   onClose,
   onAction,
 }: ConnectionContextMenuProps) {
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const { t } = useI18n();
   const transition = useTransition();
 
   useEffect(() => {
@@ -79,15 +79,15 @@ export function ConnectionContextMenu({
 
   const labels = useMemo(
     () => ({
-      addNode: isEnglish ? "Add Node" : "添加节点",
-      addConfig: isEnglish ? "Add Config" : "添加配置",
-      edit: isEnglish ? "Edit" : "编辑",
-      remove: isEnglish ? "Delete" : "删除",
-      copy: isEnglish ? "Copy Config" : "复制配置",
-      paste: isEnglish ? "Paste Config" : "粘贴配置",
-      noTarget: isEnglish ? "No actions available" : "暂无可用操作",
+      addNode: t("connectionPage.contextAddNode"),
+      addConfig: t("connectionPage.contextAddConfig"),
+      edit: t("connectionPage.contextEdit"),
+      remove: t("connectionPage.contextDelete"),
+      copy: t("connectionPage.contextCopy"),
+      paste: t("connectionPage.contextPaste"),
+      noTarget: t("connectionPage.contextNoTarget"),
     }),
-    [isEnglish]
+    [t]
   );
 
   const items = useMemo<ActionItem[]>(() => {
@@ -133,11 +133,11 @@ export function ConnectionContextMenu({
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: -8 }}
           transition={transition}
-          className="fixed z-[90] w-[220px] overflow-hidden rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-primary)] p-1 shadow-2xl"
+          className="app-surface-floating fixed z-[90] w-[220px] overflow-hidden rounded-xl border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_92%,var(--theme-bg-secondary)_8%)] p-1.5 shadow-[var(--app-panel-shadow)]"
           style={{ left, top }}
         >
           {items.length === 0 && (
-            <div className="px-3 py-2 text-xs text-[var(--theme-text-tertiary)]">{labels.noTarget}</div>
+            <div className="px-3 py-2 text-xs text-[color:var(--theme-text-tertiary)]">{labels.noTarget}</div>
           )}
           {items.map((item, index) => {
             const Icon = item.icon;
@@ -156,7 +156,7 @@ export function ConnectionContextMenu({
                 }}
                 className={cn(
                   "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors",
-                  "text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-tertiary)]",
+                  "text-[color:var(--theme-text-primary)] hover:bg-[color:var(--theme-bg-hover)]",
                   item.danger ? "text-[var(--theme-error)] hover:bg-[var(--theme-error)]/10" : "",
                   item.disabled ? "cursor-not-allowed opacity-45 hover:bg-transparent" : ""
                 )}

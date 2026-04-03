@@ -1,3 +1,4 @@
+mod ai;
 mod common;
 mod connections;
 mod monitoring;
@@ -10,6 +11,7 @@ mod scheduler;
 mod terminal_sessions;
 mod workspace_windows;
 
+pub use self::ai::AiProxyService;
 pub use self::connections::ConnectionsProxyService;
 pub use self::monitoring::MonitoringProxyService;
 pub use self::port_forwards::PortForwardsProxyService;

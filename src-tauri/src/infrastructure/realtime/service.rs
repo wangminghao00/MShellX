@@ -24,6 +24,7 @@ use crate::infrastructure::events::{
 };
 use crate::infrastructure::monitoring::build_monitor_summary;
 use crate::infrastructure::monitoring::SystemMonitor;
+use crate::ai::types::{AiRunEventDto, AiRunSnapshotDto};
 use crate::services::scheduler::SchedulerTaskEvent;
 use crate::types::{ProcessInfo, SystemInfoSnapshot};
 
@@ -32,8 +33,8 @@ use self::service_protocol::{
     ProcessDetailSubscription, RealtimeConnection, RealtimeServerMessage, RealtimeServerRuntime,
     RealtimeSubscribeRequest, SessionMonitorDemand, SessionSupervisorHandle, SubscriptionState,
     SummarySubscription, SystemInfoDetailSubscription, TerminalHistoryBuffer, TerminalViewOwner,
-    SLOT_PROCESS_MANAGER_DETAIL, SLOT_SCHEDULER_EVENTS, SLOT_SYSTEM_INFO_DETAIL,
-    SLOT_WORKSPACE_SUMMARY,
+    SLOT_AI_RUN_STREAM, SLOT_PROCESS_MANAGER_DETAIL, SLOT_SCHEDULER_EVENTS,
+    SLOT_SYSTEM_INFO_DETAIL, SLOT_WORKSPACE_SUMMARY,
 };
 use super::config::WebSocketRuntimeConfig;
 
@@ -45,6 +46,7 @@ pub struct WebSocketService {
     runtime: Arc<AsyncMutex<Option<RealtimeServerRuntime>>>,
     terminal_seq: Arc<DashMap<String, Arc<AtomicU64>>>,
     terminal_history: Arc<DashMap<String, Arc<TerminalHistoryBuffer>>>,
+    ai_run_snapshots: Arc<DashMap<String, AiRunSnapshotDto>>,
     connections: Arc<DashMap<String, RealtimeConnection>>,
     subscriptions: Arc<DashMap<String, SubscriptionState>>,
     terminal_view_owners: Arc<DashMap<String, TerminalViewOwner>>,
@@ -72,6 +74,7 @@ impl WebSocketService {
             runtime: Arc::new(AsyncMutex::new(None)),
             terminal_seq: Arc::new(DashMap::new()),
             terminal_history: Arc::new(DashMap::new()),
+            ai_run_snapshots: Arc::new(DashMap::new()),
             connections: Arc::new(DashMap::new()),
             subscriptions: Arc::new(DashMap::new()),
             terminal_view_owners: Arc::new(DashMap::new()),
@@ -132,6 +135,50 @@ impl WebSocketService {
             event.status,
             self.subscriptions.len()
         );
+    }
+
+    pub fn store_ai_run_snapshot(&self, snapshot: AiRunSnapshotDto) {
+        self.ai_run_snapshots
+            .insert(snapshot.run.id.clone(), snapshot);
+    }
+
+    #[must_use]
+    pub fn get_ai_run_snapshot(&self, run_id: &str) -> Option<AiRunSnapshotDto> {
+        self.ai_run_snapshots
+            .get(run_id)
+            .map(|entry| entry.value().clone())
+    }
+
+    pub fn broadcast_ai_run_stream_event(&self, event: AiRunEventDto) {
+        if let Some(mut snapshot) = self.ai_run_snapshots.get_mut(&event.run_id) {
+            snapshot.last_seq = snapshot.last_seq.max(event.seq);
+            snapshot.buffered_events.push(event.clone());
+            const EVENT_RING_LIMIT: usize = 256;
+            if snapshot.buffered_events.len() > EVENT_RING_LIMIT {
+                let overflow = snapshot.buffered_events.len() - EVENT_RING_LIMIT;
+                snapshot.buffered_events.drain(0..overflow);
+            }
+        }
+
+        for entry in &*self.subscriptions {
+            if let RealtimeSubscribeRequest::AiRunStream {
+                session_id,
+                generation,
+            } = &entry.value().request
+            {
+                if session_id == &event.run_id {
+                    self.send_to_connection(
+                        &entry.value().connection_id,
+                        RealtimeServerMessage::AiRunEvent {
+                            slot_id: SLOT_AI_RUN_STREAM.to_string(),
+                            session_id: session_id.clone(),
+                            generation: *generation,
+                            event: event.clone(),
+                        },
+                    );
+                }
+            }
+        }
     }
 
     pub fn clear_terminal_session(&self, session_id: &str) {

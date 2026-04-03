@@ -1,3 +1,4 @@
+mod dispatch_ai;
 mod dispatch_common;
 mod dispatch_connections;
 mod dispatch_realtime;
@@ -38,6 +39,9 @@ pub async fn handle_invoke(
     if let Some(result) =
         dispatch_workspace_windows::handle_workspace_windows(context, command, &payload)?
     {
+        return result;
+    }
+    if let Some(result) = dispatch_ai::handle_ai(context, command, &payload).await? {
         return result;
     }
 

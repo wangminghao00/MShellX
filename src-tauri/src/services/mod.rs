@@ -6,6 +6,7 @@ pub mod proxy;
 pub mod rdp;
 pub mod rlogin;
 pub mod scheduler;
+pub mod scripts;
 pub mod serial;
 pub mod ssh;
 pub mod telnet;

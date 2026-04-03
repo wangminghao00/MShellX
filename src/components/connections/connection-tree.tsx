@@ -10,8 +10,10 @@ import {
   Server,
 } from "lucide-react";
 import { motion } from "framer-motion";
+import { useI18n } from "@hooks/app/use-i18n";
 import { cn } from "@utils/cn";
 import { useTransition } from "@hooks/app/use-animation-config";
+import { createLocaleDateTimeFormatter } from "@i18n/format";
 import {
   buildVisibleTreeRows,
   isConfigNode,
@@ -29,7 +31,6 @@ interface ConnectionTreeProps {
   checkedIds: Set<string>;
   selectedId: string | null;
   query: string;
-  isEnglish: boolean;
   onToggleExpand: (id: string) => void;
   onToggleChecked: (id: string) => void;
   onSelect: (id: string) => void;
@@ -47,7 +48,6 @@ export function ConnectionTree({
   checkedIds,
   selectedId,
   query,
-  isEnglish,
   onToggleExpand,
   onToggleChecked,
   onSelect,
@@ -59,28 +59,33 @@ export function ConnectionTree({
     () => buildVisibleTreeRows(nodes, expandedIds, query),
     [expandedIds, nodes, query],
   );
+  const { t, locale } = useI18n();
   const transition = useTransition();
   const enableVirtualization = rows.length > 100;
   const enableRowAnimation = !enableVirtualization;
 
   const dateFormatter = useMemo(
     () =>
-      new Intl.DateTimeFormat(isEnglish ? "en-US" : "zh-CN", {
+      createLocaleDateTimeFormatter(locale, {
         month: "2-digit",
         day: "2-digit",
         hour: "2-digit",
         minute: "2-digit",
       }),
-    [isEnglish],
+    [locale],
   );
 
   const labels = useMemo(
     () => ({
-      empty: isEnglish ? "No matching connection records." : "没有匹配的连接记录。",
-      nodeType: isEnglish ? "Folder" : "目录",
-      connectHint: isEnglish ? "Double-click to connect" : "双击连接",
+      empty: t("connectionPage.treeEmpty"),
+      nodeType: t("connectionPage.treeFolderType"),
+      connectHint: t("connectionPage.treeConnectHint"),
+      columnName: t("connectionPage.treeColumnName"),
+      columnHost: t("connectionPage.treeColumnHost"),
+      columnType: t("connectionPage.treeColumnType"),
+      columnUpdated: t("connectionPage.treeColumnUpdated"),
     }),
-    [isEnglish],
+    [t],
   );
 
   const renderRow = (row: (typeof rows)[number], index: number) => {
@@ -114,7 +119,7 @@ export function ConnectionTree({
               "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border transition-colors",
               checked
                 ? "border-[var(--theme-accent-primary)] bg-[var(--theme-accent-primary)] text-[color:var(--theme-bg-primary)]"
-                : "border-[var(--theme-border)] bg-[var(--theme-bg-primary)] text-transparent hover:border-[var(--theme-accent-primary)]",
+                : "border-[color:var(--theme-border-primary)] bg-[color:var(--theme-bg-primary)] text-transparent hover:border-[var(--theme-accent-primary)]",
             )}
           >
             <Check className="h-3 w-3" strokeWidth={2.75} />
@@ -217,19 +222,19 @@ export function ConnectionTree({
 
   return (
     <div
-      className="flex h-full min-h-0 flex-col px-2 py-2"
+      className="app-surface-dense flex h-full min-h-0 flex-col rounded-[14px] px-2 py-2"
       onContextMenu={onBlankContextMenu}
     >
       <div className="mb-1 grid shrink-0 grid-cols-[112px_minmax(0,1.15fr)_minmax(0,0.95fr)_78px_88px] gap-2 px-2 text-[11px] font-medium uppercase tracking-[0.14em] text-[color:var(--theme-text-secondary)]">
         <span />
-        <span>{isEnglish ? "Name" : "名称"}</span>
-        <span>{isEnglish ? "IP" : "IP"}</span>
-        <span>{isEnglish ? "Type" : "类型"}</span>
-        <span>{isEnglish ? "Updated" : "更新时间"}</span>
+        <span>{labels.columnName}</span>
+        <span>{labels.columnHost}</span>
+        <span>{labels.columnType}</span>
+        <span>{labels.columnUpdated}</span>
       </div>
 
       {rows.length === 0 ? (
-        <div className="border border-dashed border-[var(--theme-border)] px-4 py-10 text-center text-sm text-[var(--theme-text-secondary)]">
+        <div className="app-surface-dense rounded-[14px] border border-dashed border-[color:var(--theme-border-primary)] px-4 py-10 text-center text-sm text-[color:var(--theme-text-secondary)]">
           {labels.empty}
         </div>
       ) : enableVirtualization ? (

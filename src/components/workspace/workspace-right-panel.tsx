@@ -39,6 +39,13 @@ type WorkspaceOverlay =
   | "command-history"
   | "port-forward";
 
+function getSessionToolsPanelWidth(viewportWidth: number) {
+  const margin = 12;
+  const availableWidth = Math.max(240, viewportWidth - margin * 2);
+  const desiredWidth = Math.max(320, Math.floor(availableWidth / 3));
+  return Math.min(540, desiredWidth, availableWidth);
+}
+
 export function WorkspaceRightPanel({
   active,
   t,
@@ -86,6 +93,7 @@ export function WorkspaceRightPanel({
   const [sessionToolsAnchor, setSessionToolsAnchor] = useState<{
     left: number;
     top: number;
+    width: number;
   } | null>(null);
   const [tabContextMenu, setTabContextMenu] = useState<{
     x: number;
@@ -251,7 +259,6 @@ export function WorkspaceRightPanel({
   );
   const { handleTabDragStart, handleTabDragEnd } = useWorkspaceTabWindowTransfer({
     activeTerminalId,
-    isEnglish,
     t,
     setTerminals,
     setActiveTerminalId,
@@ -291,7 +298,7 @@ export function WorkspaceRightPanel({
       setSessionToolsAnchor(null);
       return;
     }
-    const panelWidth = 260;
+    const panelWidth = getSessionToolsPanelWidth(window.innerWidth);
     const gap = 8;
     const margin = 12;
     const left = Math.max(
@@ -305,7 +312,7 @@ export function WorkspaceRightPanel({
       margin,
       Math.min(rect.bottom + gap, window.innerHeight - margin),
     );
-    setSessionToolsAnchor({ left, top });
+    setSessionToolsAnchor({ left, top, width: panelWidth });
   }, []);
   useEffect(() => {
     if (overlay !== "session-tools") return;
@@ -442,10 +449,11 @@ export function WorkspaceRightPanel({
       {effectiveSessionToolsOpen && sessionToolsAnchor ? (
         <div
           ref={sessionToolsLayerRef}
-          className="fixed z-40 w-[260px] max-w-[calc(100vw-0.75rem)]"
+          className="fixed z-40 max-w-[calc(100vw-0.75rem)]"
           style={{
             left: sessionToolsAnchor.left,
             top: sessionToolsAnchor.top,
+            width: sessionToolsAnchor.width,
           }}
         >
           <div className="app-surface-floating overflow-hidden rounded-xl border border-[color:var(--theme-border-primary)] shadow-[0_18px_48px_color-mix(in_srgb,var(--theme-shadow)_22%,transparent)]">

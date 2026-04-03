@@ -8,8 +8,6 @@ mod retry;
 mod transfer;
 mod types;
 
-use tauri::AppHandle;
-
 use crate::errors::Result;
 
 pub use provider::SftpProvider;
@@ -84,12 +82,11 @@ pub async fn upload<P>(
     local_path: &str,
     remote_path: &str,
     task_id: Option<&str>,
-    app: AppHandle,
 ) -> Result<()>
 where
     P: SftpProvider + Sync,
 {
-    transfer::upload(provider, session_id, local_path, remote_path, task_id, app).await
+    transfer::upload(provider, session_id, local_path, remote_path, task_id).await
 }
 
 pub async fn download<P>(
@@ -98,10 +95,9 @@ pub async fn download<P>(
     remote_path: &str,
     local_path: &str,
     task_id: Option<&str>,
-    app: AppHandle,
 ) -> Result<()>
 where
     P: SftpProvider + Sync,
 {
-    transfer::download(provider, session_id, remote_path, local_path, task_id, app).await
+    transfer::download(provider, session_id, remote_path, local_path, task_id).await
 }
