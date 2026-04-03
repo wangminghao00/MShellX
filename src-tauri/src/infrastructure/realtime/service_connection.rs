@@ -360,6 +360,19 @@ impl WebSocketService {
                 self.notify_supervisor(session_id).await;
             }
             RealtimeSubscribeRequest::SchedulerEvents { .. } => {}
+            RealtimeSubscribeRequest::AiRunStream { session_id, generation } => {
+                if let Some(snapshot) = self.get_ai_run_snapshot(session_id) {
+                    self.send_to_connection(
+                        connection_id,
+                        RealtimeServerMessage::AiRunSnapshot {
+                            slot_id: request.slot_id().to_string(),
+                            session_id: session_id.clone(),
+                            generation: *generation,
+                            snapshot,
+                        },
+                    );
+                }
+            }
         }
 
         Ok(())
@@ -508,5 +521,6 @@ fn describe_subscription_request(request: &RealtimeSubscribeRequest) -> &'static
         RealtimeSubscribeRequest::SystemInfoDetail(_) => "system-info-detail",
         RealtimeSubscribeRequest::ProcessManagerDetail(_) => "process-manager-detail",
         RealtimeSubscribeRequest::SchedulerEvents { .. } => "scheduler-events",
+        RealtimeSubscribeRequest::AiRunStream { .. } => "ai-run-stream",
     }
 }

@@ -1,10 +1,10 @@
 use crate::errors::Result;
 use crate::services::connections::ConnectionService;
 use crate::types::{
-    ConnectionConfigNodeDto, ConnectionExportPayloadDto, ConnectionFolderNodeDto,
-    ConnectionNodeDto, ConnectionProfileDto, CreateConfigRequest, CreateFolderRequest,
-    CreateProfileRequest, ImportConnectionsRequest, RecentConnectionDto, UpdateConfigRequest,
-    UpdateFolderRequest, UpdateProfileRequest, WorkspaceConnectionTreeNode,
+    ConnectionExportPayloadDto, ConnectionFolderNodeDto, ConnectionNodeDto,
+    ConnectionProfileDto, CreateFolderRequest, CreateProfileRequest, ImportConnectionsRequest,
+    RecentConnectionDto, UpdateFolderRequest, UpdateProfileRequest,
+    WorkspaceConnectionTreeNode,
 };
 
 #[derive(Debug, Clone)]
@@ -73,18 +73,6 @@ impl ConnectionsApplicationService {
         request: UpdateFolderRequest,
     ) -> Result<ConnectionFolderNodeDto> {
         self.inner.update_folder(id, request)
-    }
-
-    pub fn create_config(&self, request: CreateConfigRequest) -> Result<ConnectionConfigNodeDto> {
-        self.inner.create_config(request)
-    }
-
-    pub fn update_config(
-        &self,
-        id: &str,
-        request: UpdateConfigRequest,
-    ) -> Result<ConnectionConfigNodeDto> {
-        self.inner.update_config(id, request)
     }
 
     pub fn create_profile(&self, request: CreateProfileRequest) -> Result<ConnectionProfileDto> {

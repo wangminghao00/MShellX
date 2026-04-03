@@ -116,23 +116,29 @@ CREATE TABLE IF NOT EXISTS scheduler_tasks (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   connection_id TEXT NOT NULL REFERENCES connection_nodes(id) ON DELETE CASCADE,
-  cron_expression TEXT NOT NULL,
+  schedule_kind TEXT NOT NULL CHECK (schedule_kind IN ('minutes', 'hours', 'daily')),
+  schedule_every INTEGER NOT NULL DEFAULT 1 CHECK (schedule_every BETWEEN 1 AND 59),
+  schedule_hour INTEGER NOT NULL DEFAULT 0 CHECK (schedule_hour BETWEEN 0 AND 23),
+  schedule_minute INTEGER NOT NULL DEFAULT 0 CHECK (schedule_minute BETWEEN 0 AND 59),
   enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
-  source_task_json TEXT NOT NULL DEFAULT '',
+  max_retries INTEGER NOT NULL DEFAULT 3 CHECK (max_retries BETWEEN 0 AND 20),
+  retry_delay_seconds INTEGER NOT NULL DEFAULT 5 CHECK (retry_delay_seconds BETWEEN 1 AND 3600),
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
 
 -- =========================================================
 -- 表：scheduler_task_steps
--- 用途：保存定时任务步骤，使用已编译命令，避免运行时依赖前端脚本缓存。
+-- 用途：保存定时任务步骤，按脚本引用顺序执行。
 -- =========================================================
 CREATE TABLE IF NOT EXISTS scheduler_task_steps (
-  id TEXT PRIMARY KEY,
+  id TEXT NOT NULL,
   task_id TEXT NOT NULL REFERENCES scheduler_tasks(id) ON DELETE CASCADE,
-  command TEXT NOT NULL,
+  script_id TEXT NOT NULL,
   condition TEXT NOT NULL CHECK (condition IN ('always', 'onSuccess', 'onFailure')),
-  step_order INTEGER NOT NULL
+  step_order INTEGER NOT NULL,
+  PRIMARY KEY (task_id, id),
+  UNIQUE(task_id, step_order)
 );
 
 -- =========================================================
@@ -312,10 +318,172 @@ CREATE TABLE IF NOT EXISTS app_config (
   updated_at INTEGER NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS assistant_drafts (
-  draft_key TEXT PRIMARY KEY,
-  value TEXT NOT NULL DEFAULT '',
-  source TEXT NOT NULL DEFAULT '',
+CREATE TABLE IF NOT EXISTS ai_provider_profiles (
+  profile_id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('codex', 'openAi', 'claude', 'ollama')),
+  base_url TEXT NOT NULL DEFAULT '',
+  default_model TEXT NOT NULL DEFAULT '',
+  default_embedding_model TEXT NOT NULL DEFAULT '',
+  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+  timeout_ms INTEGER NOT NULL DEFAULT 30000,
+  max_retries INTEGER NOT NULL DEFAULT 2,
+  secret_ref TEXT NOT NULL DEFAULT '',
+  config_json TEXT NOT NULL DEFAULT '{}',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ai_provider_health (
+  profile_id TEXT PRIMARY KEY REFERENCES ai_provider_profiles(profile_id) ON DELETE CASCADE,
+  status TEXT NOT NULL CHECK (status IN ('unknown', 'healthy', 'degraded', 'unhealthy', 'circuitOpen')),
+  last_error TEXT NOT NULL DEFAULT '',
+  consecutive_failures INTEGER NOT NULL DEFAULT 0,
+  circuit_open_until INTEGER NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ai_routes (
+  route_id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  route_kind TEXT NOT NULL CHECK (route_kind IN ('chat', 'embedding', 'vectorStore')),
+  entries_json TEXT NOT NULL DEFAULT '[]',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ai_vector_store_profiles (
+  profile_id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('qdrant', 'weaviate')),
+  base_url TEXT NOT NULL DEFAULT '',
+  collection_name TEXT NOT NULL DEFAULT '',
+  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+  timeout_ms INTEGER NOT NULL DEFAULT 30000,
+  max_retries INTEGER NOT NULL DEFAULT 2,
+  secret_ref TEXT NOT NULL DEFAULT '',
+  config_json TEXT NOT NULL DEFAULT '{}',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ai_knowledge_sources (
+  source_id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('localPath', 'remotePath', 'scripts', 'tasks', 'connections')),
+  location TEXT NOT NULL DEFAULT '',
+  connection_id TEXT NULL REFERENCES connection_nodes(id) ON DELETE SET NULL,
+  session_id TEXT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+  status TEXT NOT NULL DEFAULT 'idle',
+  config_json TEXT NOT NULL DEFAULT '{}',
+  last_indexed_at INTEGER NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ai_ingestion_jobs (
+  job_id TEXT PRIMARY KEY,
+  source_id TEXT NOT NULL REFERENCES ai_knowledge_sources(source_id) ON DELETE CASCADE,
+  status TEXT NOT NULL CHECK (status IN ('pending', 'running', 'indexed', 'degraded', 'failed', 'canceled')),
+  step TEXT NOT NULL DEFAULT '',
+  message TEXT NOT NULL DEFAULT '',
+  processed_documents INTEGER NOT NULL DEFAULT 0,
+  processed_chunks INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ai_knowledge_documents (
+  document_id TEXT PRIMARY KEY,
+  source_id TEXT NOT NULL REFERENCES ai_knowledge_sources(source_id) ON DELETE CASCADE,
+  path TEXT NOT NULL DEFAULT '',
+  title TEXT NOT NULL DEFAULT '',
+  body_hash TEXT NOT NULL DEFAULT '',
+  metadata_json TEXT NOT NULL DEFAULT '{}',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ai_knowledge_chunks (
+  chunk_id TEXT PRIMARY KEY,
+  document_id TEXT NOT NULL REFERENCES ai_knowledge_documents(document_id) ON DELETE CASCADE,
+  source_id TEXT NOT NULL REFERENCES ai_knowledge_sources(source_id) ON DELETE CASCADE,
+  chunk_index INTEGER NOT NULL DEFAULT 0,
+  title TEXT NOT NULL DEFAULT '',
+  content TEXT NOT NULL DEFAULT '',
+  metadata_json TEXT NOT NULL DEFAULT '{}',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ai_chat_threads (
+  thread_id TEXT PRIMARY KEY,
+  title TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ai_agent_runs (
+  run_id TEXT PRIMARY KEY,
+  thread_id TEXT NOT NULL REFERENCES ai_chat_threads(thread_id) ON DELETE CASCADE,
+  status TEXT NOT NULL CHECK (status IN ('pending', 'running', 'succeeded', 'failed', 'canceled')),
+  question TEXT NOT NULL DEFAULT '',
+  answer TEXT NOT NULL DEFAULT '',
+  error TEXT NOT NULL DEFAULT '',
+  page_context_json TEXT NOT NULL DEFAULT '{}',
+  chat_options_json TEXT NOT NULL DEFAULT '{}',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ai_chat_messages (
+  message_id TEXT PRIMARY KEY,
+  thread_id TEXT NOT NULL REFERENCES ai_chat_threads(thread_id) ON DELETE CASCADE,
+  run_id TEXT NULL REFERENCES ai_agent_runs(run_id) ON DELETE SET NULL,
+  role TEXT NOT NULL,
+  content TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'done',
+  context_json TEXT NOT NULL DEFAULT '{}',
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ai_agent_steps (
+  step_id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL REFERENCES ai_agent_runs(run_id) ON DELETE CASCADE,
+  step_order INTEGER NOT NULL DEFAULT 0,
+  step_type TEXT NOT NULL DEFAULT '',
+  title TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL CHECK (status IN ('pending', 'running', 'succeeded', 'failed', 'canceled')),
+  detail TEXT NOT NULL DEFAULT '',
+  input_json TEXT NOT NULL DEFAULT '{}',
+  output_json TEXT NOT NULL DEFAULT '{}',
+  started_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  finished_at INTEGER NULL
+);
+
+CREATE TABLE IF NOT EXISTS ai_tool_call_records (
+  record_id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL REFERENCES ai_agent_runs(run_id) ON DELETE CASCADE,
+  step_id TEXT NOT NULL REFERENCES ai_agent_steps(step_id) ON DELETE CASCADE,
+  tool_name TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT '',
+  input_json TEXT NOT NULL DEFAULT '{}',
+  output_json TEXT NOT NULL DEFAULT '{}',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ai_execution_policy (
+  policy_id INTEGER PRIMARY KEY CHECK (policy_id = 1),
+  local_enabled INTEGER NOT NULL DEFAULT 1 CHECK (local_enabled IN (0, 1)),
+  remote_enabled INTEGER NOT NULL DEFAULT 1 CHECK (remote_enabled IN (0, 1)),
+  allowed_local_roots_json TEXT NOT NULL DEFAULT '[]',
+  env_allowlist_json TEXT NOT NULL DEFAULT '[]',
+  default_timeout_ms INTEGER NOT NULL DEFAULT 60000,
+  max_parallelism INTEGER NOT NULL DEFAULT 2,
+  max_output_bytes INTEGER NOT NULL DEFAULT 524288,
   updated_at INTEGER NOT NULL
 );
 
@@ -375,3 +543,27 @@ CREATE INDEX IF NOT EXISTS idx_scheduler_run_state_updated_at
   ON scheduler_run_state(updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_transfer_task_state_session_updated
   ON transfer_task_state(session_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ai_provider_profiles_updated_at
+  ON ai_provider_profiles(updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ai_routes_kind_updated_at
+  ON ai_routes(route_kind, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ai_vector_store_profiles_updated_at
+  ON ai_vector_store_profiles(updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ai_knowledge_sources_updated_at
+  ON ai_knowledge_sources(updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ai_ingestion_jobs_source_updated
+  ON ai_ingestion_jobs(source_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ai_knowledge_documents_source_updated
+  ON ai_knowledge_documents(source_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ai_knowledge_chunks_source_document
+  ON ai_knowledge_chunks(source_id, document_id, chunk_index ASC);
+CREATE INDEX IF NOT EXISTS idx_ai_chat_threads_updated_at
+  ON ai_chat_threads(updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ai_chat_messages_thread_created
+  ON ai_chat_messages(thread_id, created_at ASC);
+CREATE INDEX IF NOT EXISTS idx_ai_agent_runs_thread_created
+  ON ai_agent_runs(thread_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ai_agent_steps_run_order
+  ON ai_agent_steps(run_id, step_order ASC);
+CREATE INDEX IF NOT EXISTS idx_ai_tool_calls_run_created
+  ON ai_tool_call_records(run_id, created_at ASC);

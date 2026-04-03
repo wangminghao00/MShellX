@@ -30,21 +30,6 @@ impl PixelFormat {
         }
     }
 
-    pub fn from_server_init(bytes: [u8; 16]) -> Self {
-        Self {
-            bits_per_pixel: bytes[0],
-            depth: bytes[1],
-            big_endian: bytes[2] != 0,
-            true_color: bytes[3] != 0,
-            red_max: u16::from_be_bytes([bytes[4], bytes[5]]),
-            green_max: u16::from_be_bytes([bytes[6], bytes[7]]),
-            blue_max: u16::from_be_bytes([bytes[8], bytes[9]]),
-            red_shift: bytes[10],
-            green_shift: bytes[11],
-            blue_shift: bytes[12],
-        }
-    }
-
     pub fn as_wire_bytes(&self) -> [u8; 16] {
         let red_max = self.red_max.to_be_bytes();
         let green_max = self.green_max.to_be_bytes();
@@ -86,23 +71,6 @@ impl PixelFormat {
         } else {
             self.bytes_per_pixel()
         }
-    }
-
-    pub fn label(&self) -> String {
-        format!(
-            "{} bpp, {}, {}",
-            self.bits_per_pixel,
-            if self.big_endian {
-                "big-endian"
-            } else {
-                "little-endian"
-            },
-            if self.true_color {
-                "true-color"
-            } else {
-                "indexed"
-            }
-        )
     }
 
     pub fn decode_pixel(&self, bytes: &[u8]) -> Result<[u8; 4]> {

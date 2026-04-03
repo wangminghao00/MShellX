@@ -1,8 +1,6 @@
 import type {
   ConnectionNode,
-  ConnectionTreeExportPayload,
 } from "@models/connections/connection-types";
-import type { ConnectionProfile } from "@models/connections/connection-profile";
 import {
   createDefaultVncConfig,
   normalizeVncConfig,
@@ -211,16 +209,4 @@ export function deserializeConnectionNodes(input: unknown): ConnectionNode[] {
     .filter((node): node is ConnectionNode => node !== null);
   if (parsedNodes.length === 0) return [];
   return normalizeImportedNodes(parsedNodes);
-}
-
-export function serializeConnectionNodes(
-  nodes: ConnectionNode[],
-  profiles: ConnectionProfile[] = [],
-): ConnectionTreeExportPayload {
-  return {
-    version: 2,
-    exportedAt: Date.now(),
-    nodes,
-    profiles,
-  };
 }

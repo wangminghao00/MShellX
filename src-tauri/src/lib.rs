@@ -8,6 +8,7 @@
 )]
 
 pub mod api;
+pub mod ai;
 pub mod application;
 pub mod bootstrap;
 pub mod config;
@@ -23,6 +24,8 @@ mod services;
 pub mod types;
 pub mod utils;
 
+pub use ai::worker::maybe_run_agent_worker_from_env;
+pub use ai::codex_mcp_server::maybe_run_codex_mcp_server_from_env;
 pub use daemon::maybe_run_backend_daemon_from_env;
 pub use errors::{AppError, Result};
 use host::supports_tray;

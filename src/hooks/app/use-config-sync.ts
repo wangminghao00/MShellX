@@ -17,6 +17,7 @@ import {
   resolveEffectiveMonitorRefreshInterval,
   resolveEffectiveMotionEnabled,
 } from "@models/config";
+import { isUsableDownloadBasePath } from "@utils/local-path";
 
 const ACCENT_TONES: Record<string, { primary: string; primaryRgb: string; secondary: string; secondaryRgb: string }> = {
   theme: { primary: "", primaryRgb: "", secondary: "", secondaryRgb: "" },
@@ -41,8 +42,9 @@ const SHADOW_DEPTH: Record<string, string> = {
 };
 
 export function useConfigSync() {
-  const { config, updateConfig } = useConfigStore();
+  const { config, hydrated: configHydrated, updateConfig } = useConfigStore();
   const hostEnvironment = useHostEnvironmentStore((state) => state.environment);
+  const hostEnvironmentHydrated = useHostEnvironmentStore((state) => state.hydrated);
 
   useEffect(() => {
     const font = config.fontFamily ?? DEFAULT_CONFIG.fontFamily;
@@ -63,16 +65,33 @@ export function useConfigSync() {
     if (typeof window === "undefined") {
       return;
     }
-    if (config.defaultDownloadPath.trim()) {
+    // Wait for both stores to hydrate before repairing persisted config,
+    // or startup defaults can overwrite saved theme and terminal settings.
+    if (!configHydrated || !hostEnvironmentHydrated) {
       return;
     }
     const downloadsDir = hostEnvironment.hostPaths.downloadsDir.trim();
     if (!downloadsDir) {
       return;
     }
+    if (
+      isUsableDownloadBasePath(
+        config.defaultDownloadPath,
+        hostEnvironment.hostPlatform,
+      )
+    ) {
+      return;
+    }
 
     updateConfig({ defaultDownloadPath: downloadsDir });
-  }, [config.defaultDownloadPath, hostEnvironment.hostPaths.downloadsDir, updateConfig]);
+  }, [
+    config.defaultDownloadPath,
+    configHydrated,
+    hostEnvironment.hostPaths.downloadsDir,
+    hostEnvironment.hostPlatform,
+    hostEnvironmentHydrated,
+    updateConfig,
+  ]);
 
   useEffect(() => {
     const motionEnabled = resolveEffectiveMotionEnabled(config);

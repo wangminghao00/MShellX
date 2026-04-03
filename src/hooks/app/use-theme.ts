@@ -9,6 +9,7 @@ import {
   getThemeClassName,
   resolveThemeMode,
 } from "@models/theme/schema";
+import { applyThemeCssVars, createThemeCssVars } from "@models/theme/css-vars";
 
 /**
  * 主题 Hook 返回值
@@ -36,25 +37,6 @@ export interface UseThemeReturn {
 function getSystemTheme(): "light" | "dark" {
   if (typeof window === "undefined") return "light";
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
-
-/**
- * 将 hex 颜色转换为 RGB 值
- */
-function hexToRgb(hex: string): string {
-  // 移除 # 号
-  hex = hex.replace(/^#/, "");
-
-  // 处理 3 位 hex
-  if (hex.length === 3) {
-    hex = hex.split("").map(c => c + c).join("");
-  }
-
-  const r = parseInt(hex.substring(0, 2), 16);
-  const g = parseInt(hex.substring(2, 4), 16);
-  const b = parseInt(hex.substring(4, 6), 16);
-
-  return `${r}, ${g}, ${b}`;
 }
 
 /**
@@ -135,80 +117,7 @@ export function useTheme(): UseThemeReturn {
       .concat(themeClassName)
       .join(" ");
 
-    // 应用 CSS 变量
-    const { colors, spacing, radius, shadow, font, motion } = themeConfig.variables;
-
-    // 颜色变量
-    root.style.setProperty("--theme-bg-primary", colors.bgPrimary);
-    root.style.setProperty("--theme-bg-secondary", colors.bgSecondary);
-    root.style.setProperty("--theme-bg-tertiary", colors.bgTertiary);
-    root.style.setProperty("--theme-bg-hover", colors.bgHover);
-    root.style.setProperty("--theme-bg-active", colors.bgActive);
-
-    root.style.setProperty("--theme-text-primary", colors.textPrimary);
-    root.style.setProperty("--theme-text-secondary", colors.textSecondary);
-    root.style.setProperty("--theme-text-tertiary", colors.textTertiary);
-    root.style.setProperty("--theme-text-disabled", colors.textDisabled);
-
-    root.style.setProperty("--theme-accent-primary", colors.accentPrimary);
-    root.style.setProperty("--theme-accent-secondary", colors.accentSecondary);
-    root.style.setProperty("--theme-accent-hover", colors.accentHover);
-    root.style.setProperty("--theme-accent-active", colors.accentActive);
-
-    // RGB 变量用于动画效果
-    root.style.setProperty("--theme-accent-primary-rgb", hexToRgb(colors.accentPrimary));
-    root.style.setProperty("--theme-accent-secondary-rgb", hexToRgb(colors.accentSecondary));
-
-    root.style.setProperty("--theme-border-primary", colors.borderPrimary);
-    root.style.setProperty("--theme-border-secondary", colors.borderSecondary);
-    root.style.setProperty("--theme-border-focus", colors.borderFocus);
-
-    root.style.setProperty("--theme-success", colors.success);
-    root.style.setProperty("--theme-warning", colors.warning);
-    root.style.setProperty("--theme-error", colors.error);
-    root.style.setProperty("--theme-info", colors.info);
-
-    root.style.setProperty("--theme-shadow-color", colors.shadowColor);
-    root.style.setProperty("--theme-glow-color", colors.glowColor);
-    root.style.setProperty("--theme-overlay-bg", colors.overlayBg);
-
-    // 间距变量
-    root.style.setProperty("--spacing-xs", spacing.xs);
-    root.style.setProperty("--spacing-sm", spacing.sm);
-    root.style.setProperty("--spacing-md", spacing.md);
-    root.style.setProperty("--spacing-lg", spacing.lg);
-    root.style.setProperty("--spacing-xl", spacing.xl);
-    root.style.setProperty("--spacing-2xl", spacing["2xl"]);
-
-    // 圆角变量
-    root.style.setProperty("--radius-sm", radius.sm);
-    root.style.setProperty("--radius-md", radius.md);
-    root.style.setProperty("--radius-lg", radius.lg);
-    root.style.setProperty("--radius-xl", radius.xl);
-    root.style.setProperty("--radius-full", radius.full);
-
-    // 阴影变量
-    root.style.setProperty("--shadow-sm", shadow.sm);
-    root.style.setProperty("--shadow-md", shadow.md);
-    root.style.setProperty("--shadow-lg", shadow.lg);
-    root.style.setProperty("--shadow-xl", shadow.xl);
-
-    // 字体变量
-    root.style.setProperty("--font-family", font.family);
-    root.style.setProperty("--font-size-xs", font.size.xs);
-    root.style.setProperty("--font-size-sm", font.size.sm);
-    root.style.setProperty("--font-size-base", font.size.base);
-    root.style.setProperty("--font-size-lg", font.size.lg);
-    root.style.setProperty("--font-size-xl", font.size.xl);
-    root.style.setProperty("--font-size-2xl", font.size["2xl"]);
-    root.style.setProperty("--font-weight-normal", font.weight.normal);
-    root.style.setProperty("--font-weight-medium", font.weight.medium);
-    root.style.setProperty("--font-weight-semibold", font.weight.semibold);
-    root.style.setProperty("--font-weight-bold", font.weight.bold);
-
-    // 动画变量
-    root.style.setProperty("--motion-duration", motion.duration);
-    root.style.setProperty("--motion-ease", motion.ease);
+    applyThemeCssVars(root.style, createThemeCssVars(themeConfig.variables));
 
     // 特殊效果开关
     if (themeConfig.enableEffects) {

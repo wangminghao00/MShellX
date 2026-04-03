@@ -1,8 +1,6 @@
 import type { AppConfig, ThemePreset } from "@models/config/schema";
 import {
   normalizeAccentTonePreset,
-  normalizeAIAssistantDefaultScope,
-  normalizeAIAssistantSkills,
   normalizeAnimationPreset,
   normalizeFontSize,
   getThemeMatchedShellBackground,
@@ -117,16 +115,6 @@ export function migrateConfigState(persistedState: unknown, persistedVersion: nu
     typeof state.config?.aiAssistantEnabled === "boolean"
       ? state.config.aiAssistantEnabled
       : DEFAULT_CONFIG.aiAssistantEnabled;
-  const nextAiAssistantModel =
-    typeof state.config?.aiAssistantModel === "string" && state.config.aiAssistantModel.trim()
-      ? state.config.aiAssistantModel.trim()
-      : DEFAULT_CONFIG.aiAssistantModel;
-  const nextAiAssistantAgent =
-    typeof state.config?.aiAssistantAgent === "string" && state.config.aiAssistantAgent.trim()
-      ? state.config.aiAssistantAgent.trim()
-      : DEFAULT_CONFIG.aiAssistantAgent;
-  const nextAiAssistantSkills = normalizeAIAssistantSkills(state.config?.aiAssistantSkills);
-  const nextAiAssistantDefaultScope = normalizeAIAssistantDefaultScope(state.config?.aiAssistantDefaultScope);
   const nextHoverEffectPreset = normalizeHoverEffectPreset(state.config?.hoverEffectPreset);
   const nextAccentTonePreset = normalizeAccentTonePreset(state.config?.accentTonePreset);
   const nextSurfaceOpacity = normalizeSurfaceOpacity(state.config?.surfaceOpacity);
@@ -161,10 +149,6 @@ export function migrateConfigState(persistedState: unknown, persistedVersion: nu
       lowPerfMode: nextLowPerfMode,
       monitorRefreshInterval: nextMonitorRefreshInterval,
       aiAssistantEnabled: nextAiAssistantEnabled,
-      aiAssistantModel: nextAiAssistantModel,
-      aiAssistantAgent: nextAiAssistantAgent,
-      aiAssistantSkills: nextAiAssistantSkills,
-      aiAssistantDefaultScope: nextAiAssistantDefaultScope,
     },
   };
 }

@@ -8,7 +8,7 @@ import {
   useCallback,
 } from "react";
 import { toast } from "sonner";
-import type { ConnectionPageText } from "./connection-text";
+import type { ConnectionPageText } from "@models/connections/connection-page-text";
 import type { ConnectionProfile } from "@models/connections/connection-profile";
 import type { ConnectionConfigDraft, ConnectionNode } from "@models/connections/connection-types";
 import {

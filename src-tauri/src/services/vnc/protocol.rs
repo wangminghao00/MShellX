@@ -178,12 +178,13 @@ pub async fn handshake_vnc(
         .await
         .map_err(|error| AppError::Other(format!("Read VNC height failed: {error}")))?;
 
+    // ServerInit always includes the server's advertised pixel format and desktop name.
+    // We must consume both fields before switching the session to the client-requested format.
     let mut pixel_format = [0_u8; 16];
     stream
         .read_exact(&mut pixel_format)
         .await
         .map_err(|error| AppError::Other(format!("Read VNC pixel format failed: {error}")))?;
-    let server_pixel_format = PixelFormat::from_server_init(pixel_format);
 
     let name_len = stream.read_u32().await.map_err(|error| {
         AppError::Other(format!("Read VNC desktop name length failed: {error}"))
@@ -193,7 +194,6 @@ pub async fn handshake_vnc(
         .read_exact(&mut name_bytes)
         .await
         .map_err(|error| AppError::Other(format!("Read VNC desktop name failed: {error}")))?;
-    let name = String::from_utf8_lossy(&name_bytes).to_string();
 
     let requested_pixel_format = request.requested_pixel_format();
     send_set_pixel_format(&mut stream, &requested_pixel_format).await?;
@@ -251,10 +251,7 @@ pub async fn handshake_vnc(
         stream,
         width,
         height,
-        name,
-        security_label: security_metadata.security_label.clone(),
         pixel_format: requested_pixel_format,
-        server_pixel_format,
         security: security_metadata,
     })
 }

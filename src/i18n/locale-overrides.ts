@@ -2,7 +2,6 @@ import { homeScreenLocaleOverrides } from "./overrides/homeScreen";
 import { scriptsPageLocaleOverrides } from "./overrides/scriptsPage";
 import { taskPageLocaleOverrides } from "./overrides/taskPage";
 import { taskDetailsLocaleOverrides } from "./overrides/taskDetails";
-import { connectionPageLocaleOverrides } from "./overrides/connectionPage";
 import { workspaceLocaleOverrides } from "./overrides/workspace";
 import { desktopSessionLocaleOverrides } from "./overrides/desktopSession";
 import { workspaceForwardLocaleOverrides } from "./overrides/workspaceForward";
@@ -31,7 +30,6 @@ export const localeOverrides = {
     ...scriptsPageLocaleOverrides["en-US"],
     ...taskPageLocaleOverrides["en-US"],
     ...taskDetailsLocaleOverrides["en-US"],
-    ...connectionPageLocaleOverrides["en-US"],
     ...workspaceLocaleOverrides["en-US"],
     ...desktopSessionLocaleOverrides["en-US"],
     ...workspaceForwardLocaleOverrides["en-US"],
@@ -59,7 +57,6 @@ export const localeOverrides = {
     ...scriptsPageLocaleOverrides["zh-CN"],
     ...taskPageLocaleOverrides["zh-CN"],
     ...taskDetailsLocaleOverrides["zh-CN"],
-    ...connectionPageLocaleOverrides["zh-CN"],
     ...workspaceLocaleOverrides["zh-CN"],
     ...desktopSessionLocaleOverrides["zh-CN"],
     ...workspaceForwardLocaleOverrides["zh-CN"],
@@ -87,7 +84,6 @@ export const localeOverrides = {
     ...scriptsPageLocaleOverrides["zh-TW"],
     ...taskPageLocaleOverrides["zh-TW"],
     ...taskDetailsLocaleOverrides["zh-TW"],
-    ...connectionPageLocaleOverrides["zh-TW"],
     ...workspaceLocaleOverrides["zh-TW"],
     ...desktopSessionLocaleOverrides["zh-TW"],
     ...workspaceForwardLocaleOverrides["zh-TW"],

@@ -88,7 +88,7 @@ type PasswordPromptState = {
 function DesktopSessionScreenContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const { confirm } = useAppDialog();
   const [descriptor, setDescriptor] = useState<DesktopSessionDescriptor | null>(null);
   const [headerSnapshot, setHeaderSnapshot] = useState<DesktopSessionSnapshot | null>(null);
@@ -107,30 +107,13 @@ function DesktopSessionScreenContent() {
   const connectionId = searchParams.get("connectionId")?.trim() ?? "";
   const protocol = parseProtocol(searchParams.get("protocol"));
 
-  const passwordPromptTitle =
-    locale === "en-US" ? "Enter VNC Password" : locale === "zh-TW" ? "輸入 VNC 密碼" : "输入 VNC 密码";
-  const passwordPromptMessage =
-    locale === "en-US"
-      ? "This VNC connection needs a password, or the saved password is no longer valid."
-      : locale === "zh-TW"
-        ? "這個 VNC 連線需要密碼，或目前保存的密碼已失效。"
-        : "这个 VNC 连接需要密码，或者当前保存的密码已经失效。";
-  const passwordPromptPlaceholder =
-    locale === "en-US" ? "Password" : locale === "zh-TW" ? "密碼" : "密码";
-  const retryPasswordLabel =
-    locale === "en-US" ? "Retry Connection" : locale === "zh-TW" ? "重新連線" : "重新连接";
-  const rememberPasswordLabel =
-    locale === "en-US"
-      ? "Remember password for this connection"
-      : locale === "zh-TW"
-        ? "記住這個連線的密碼"
-        : "记住这个连接的密码";
-  const savePasswordFailedMessage =
-    locale === "en-US"
-      ? "Connected, but saving the VNC password failed."
-      : locale === "zh-TW"
-        ? "已連線，但保存 VNC 密碼失敗。"
-        : "已连接，但保存 VNC 密码失败。";
+  const passwordPromptTitle = t("desktopSession.promptPasswordTitle");
+  const passwordPromptMessage = t("desktopSession.promptPasswordMessage");
+  const passwordPromptPlaceholder = t("desktopSession.promptPasswordPlaceholder");
+  const retryPasswordLabel = t("desktopSession.retryConnection");
+  const rememberPasswordLabel = t("desktopSession.rememberPassword");
+  const savePasswordFailedMessage = t("desktopSession.savePasswordFailed");
+  const disconnectLabel = t("desktopSession.disconnect");
 
   const passwordStoreOffer = descriptor?.viewer?.passwordStoreOffer ?? true;
   const hideCloseAlert = descriptor?.viewer?.hideCloseAlert ?? false;
@@ -204,14 +187,7 @@ function DesktopSessionScreenContent() {
         resolve,
       });
     });
-  }, [
-    passwordPromptMessage,
-    passwordPromptPlaceholder,
-    passwordPromptTitle,
-    passwordStoreOffer,
-    retryPasswordLabel,
-    t,
-  ]);
+  }, [passwordStoreOffer]);
 
   const persistPassword = useCallback(
     async (password: string) => {
@@ -238,12 +214,12 @@ function DesktopSessionScreenContent() {
       return true;
     }
     return confirm({
-      title: "Close VNC Session",
-      message: "Disconnect this VNC session and close the viewer window?",
-      confirmText: "Disconnect",
-      cancelText: "Cancel",
+      title: t("desktopSession.closeConfirmTitle"),
+      message: t("desktopSession.closeConfirmMessage"),
+      confirmText: disconnectLabel,
+      cancelText: t("common.cancel"),
     });
-  }, [confirm, descriptor?.sessionId, hideCloseAlert, protocol]);
+  }, [confirm, descriptor?.sessionId, disconnectLabel, hideCloseAlert, protocol, t]);
 
   const attemptOpenDesktopSession = useCallback(
     async (passwordOverride?: string | null) => {

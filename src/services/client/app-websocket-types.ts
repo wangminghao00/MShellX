@@ -1,3 +1,4 @@
+import type { AiRunEvent, AiRunSnapshot } from "@services/api/ai";
 import type {
   MonitorSummarySnapshot,
   ProcessDetailPage,
@@ -70,6 +71,22 @@ export type SchedulerSocketMessage = {
   };
 };
 
+export type AIRunStreamSocketMessage =
+  | {
+      type: "aiRunSnapshot";
+      slotId: "ai-run-stream";
+      sessionId: string;
+      generation: number;
+      snapshot: AiRunSnapshot;
+    }
+  | {
+      type: "aiRunEvent";
+      slotId: "ai-run-stream";
+      sessionId: string;
+      generation: number;
+      event: AiRunEvent;
+    };
+
 type AuthMessage = {
   type: "auth";
   ok: boolean;
@@ -105,6 +122,7 @@ export type IncomingMessage =
   | MonitorSocketMessage
   | SessionStatusMessage
   | SchedulerSocketMessage
+  | AIRunStreamSocketMessage
   | PongMessage
   | ErrorMessage;
 
@@ -148,6 +166,12 @@ export type SubscribeFrame =
       slotId: "scheduler-events";
       sessionId: string;
       generation: number;
+    }
+  | {
+      type: "subscribe";
+      slotId: "ai-run-stream";
+      sessionId: string;
+      generation: number;
     };
 
 export const SLOT_ACTIVE_TERMINAL = "active-terminal-view" as const;
@@ -155,6 +179,7 @@ export const SLOT_WORKSPACE_SUMMARY = "workspace-summary" as const;
 export const SLOT_SYSTEM_INFO_DETAIL = "system-info-detail" as const;
 export const SLOT_PROCESS_MANAGER_DETAIL = "process-manager-detail" as const;
 export const SLOT_SCHEDULER_EVENTS = "scheduler-events" as const;
+export const SLOT_AI_RUN_STREAM = "ai-run-stream" as const;
 
 export function parseIncomingMessage(raw: unknown): IncomingMessage | null {
   if (typeof raw !== "string") return null;

@@ -1,5 +1,3 @@
-use tauri::AppHandle;
-
 use crate::errors::Result;
 use crate::protocols::shared::sftp::{self, SftpFileInfo, SftpTextFile};
 
@@ -78,9 +76,8 @@ pub(crate) async fn sftp_upload(
     local_path: &str,
     remote_path: &str,
     task_id: Option<&str>,
-    app: AppHandle,
 ) -> Result<()> {
-    sftp::upload(client, session_id, local_path, remote_path, task_id, app).await
+    sftp::upload(client, session_id, local_path, remote_path, task_id).await
 }
 
 pub(crate) async fn sftp_download(
@@ -89,7 +86,6 @@ pub(crate) async fn sftp_download(
     remote_path: &str,
     local_path: &str,
     task_id: Option<&str>,
-    app: AppHandle,
 ) -> Result<()> {
-    sftp::download(client, session_id, remote_path, local_path, task_id, app).await
+    sftp::download(client, session_id, remote_path, local_path, task_id).await
 }

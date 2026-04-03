@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import {
   Clock3,
   Copy,
@@ -15,6 +16,7 @@ import {
 } from "lucide-react";
 import { Button } from "@components/ui/button";
 import { useI18n } from "@hooks/app/use-i18n";
+import { createLocaleDateTimeFormatter } from "@i18n/format";
 import type { ConnectionProfile } from "@models/connections/connection-profile";
 import {
   getAuthModeLabel,
@@ -29,7 +31,6 @@ import { cn } from "@utils/cn";
 import type { ConnectionNode } from "@models/connections/connection-types";
 
 type ConnectionDetailsPanelProps = {
-  isEnglish: boolean;
   selectedNode: ConnectionNode | null;
   selectedProfile: ConnectionProfile | null;
   selectedChildrenCount: number;
@@ -38,21 +39,9 @@ type ConnectionDetailsPanelProps = {
   onConnect: (nodeId: string, nodeName: string) => void;
   onEdit: (node: ConnectionNode) => void;
   onDelete: (node: ConnectionNode) => void;
-  onAddFolder: () => void;
-  onAddConfig: () => void;
   onCopyConfig: (node: ConnectionNode) => void;
   onPasteConfig: () => void;
 };
-
-function formatDateTime(value: number, isEnglish: boolean) {
-  return new Intl.DateTimeFormat(isEnglish ? "en-US" : "zh-CN", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(value));
-}
 
 function DetailField({
   label,
@@ -80,8 +69,72 @@ function DetailField({
   );
 }
 
+function resolveTlsValidationLabel(
+  value: string,
+  text: {
+    tlsValidationSystem: string;
+    tlsValidationInsecure: string;
+  },
+) {
+  if (value === "systemOrTrustStore") {
+    return text.tlsValidationSystem;
+  }
+  if (value === "insecureNoValidation") {
+    return text.tlsValidationInsecure;
+  }
+  return value;
+}
+
+function resolveSerialParityLabel(
+  value: string,
+  text: {
+    serialParityNone: string;
+    serialParityOdd: string;
+    serialParityEven: string;
+    serialParityMark: string;
+    serialParitySpace: string;
+  },
+) {
+  if (value === "odd") return text.serialParityOdd;
+  if (value === "even") return text.serialParityEven;
+  if (value === "mark") return text.serialParityMark;
+  if (value === "space") return text.serialParitySpace;
+  return text.serialParityNone;
+}
+
+function resolveSerialFlowControlLabel(
+  value: string,
+  text: {
+    serialFlowControlNone: string;
+    serialFlowControlXonXoff: string;
+    serialFlowControlRtsCts: string;
+    serialFlowControlDsrDtr: string;
+  },
+) {
+  if (value === "xon-xoff") return text.serialFlowControlXonXoff;
+  if (value === "rts-cts") return text.serialFlowControlRtsCts;
+  if (value === "dsr-dtr") return text.serialFlowControlDsrDtr;
+  return text.serialFlowControlNone;
+}
+
+function resolveVncAuthModeLabel(
+  params: Record<string, unknown>,
+  text: {
+    vncAuthModeUserPass: string;
+    vncAuthModePassword: string;
+    vncAuthModeAuto: string;
+  },
+) {
+  if (typeof params["UserName"] === "string" && params["UserName"]) {
+    return text.vncAuthModeUserPass;
+  }
+  if (typeof params["Password"] === "string" && params["Password"]) {
+    return text.vncAuthModePassword;
+  }
+  return text.vncAuthModeAuto;
+}
+
 export function ConnectionDetailsPanel({
-  isEnglish,
   selectedNode,
   selectedProfile,
   selectedChildrenCount,
@@ -93,57 +146,97 @@ export function ConnectionDetailsPanel({
   onCopyConfig,
   onPasteConfig,
 }: ConnectionDetailsPanelProps) {
-  const { t } = useI18n();
-  const text = {
-    title: t("connectionDetails.title"),
-    subtitle: t("connectionDetails.subtitle"),
-    emptyTitle: t("connectionDetails.emptyTitle"),
-    emptyDesc: t("connectionDetails.emptyDesc"),
-    directChildren: t("connectionDetails.directChildren"),
-    descendants: t("connectionDetails.descendants"),
-    createdAt: t("connectionDetails.createdAt"),
-    updatedAt: t("connectionDetails.updatedAt"),
-    name: t("connectionDetails.name"),
-    protocol: t("connectionDetails.protocol"),
-    endpoint: t("connectionDetails.endpoint"),
-    username: t("connectionDetails.username"),
-    remark: t("connectionDetails.remark"),
-    authMode: t("connectionDetails.authMode"),
-    encoding: t("connectionDetails.encoding"),
-    proxy: t("connectionDetails.proxy"),
-    tunnel: t("connectionDetails.tunnel"),
-    resolution: t("connectionDetails.resolution"),
-    display: t("connectionDetails.display"),
-    clipboard: t("connectionDetails.clipboard"),
-    drives: t("connectionDetails.drives"),
-    acceleration: t("connectionDetails.acceleration"),
-    capabilities: t("connectionDetails.capabilities"),
-    folderSummary: t("connectionDetails.folderSummary"),
-    connectionSummary: t("connectionDetails.connectionSummary"),
-    modifyHint: t("connectionDetails.modifyHint"),
-    createFolder: t("connectionDetails.createFolder"),
-    createConfig: t("connectionDetails.createConfig"),
-    edit: t("connectionDetails.edit"),
-    connect: t("connectionDetails.connect"),
-    copy: t("connectionDetails.copy"),
-    paste: t("connectionDetails.paste"),
-    delete: t("connectionDetails.delete"),
-    none: t("connectionDetails.none"),
-    enabled: t("connectionDetails.enabled"),
-    disabled: t("connectionDetails.disabled"),
-    fullScreen: t("connectionDetails.fullScreen"),
-    windowed: t("connectionDetails.windowed"),
-    folder: t("connectionDetails.folder"),
-    backupTargets: t("connectionDetails.backupTargets"),
-    targetFps: t("connectionDetails.targetFps"),
-    tlsValidation: t("connectionDetails.tlsValidation"),
-    dynamicResize: t("connectionDetails.dynamicResize"),
-    printerRedirect: t("connectionDetails.printerRedirect"),
-    autoReconnect: t("connectionDetails.autoReconnect"),
-    connectTimeout: t("connectionDetails.connectTimeout"),
-    healthCheck: t("connectionDetails.healthCheck"),
-    legacySecurity: t("connectionDetails.legacySecurity"),
-  };
+  const { t, locale } = useI18n();
+  const dateFormatter = useMemo(
+    () =>
+      createLocaleDateTimeFormatter(locale, {
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+    [locale],
+  );
+  const text = useMemo(
+    () => ({
+      title: t("connectionDetails.title"),
+      subtitle: t("connectionDetails.subtitle"),
+      emptyTitle: t("connectionDetails.emptyTitle"),
+      emptyDesc: t("connectionDetails.emptyDesc"),
+      directChildren: t("connectionDetails.directChildren"),
+      descendants: t("connectionDetails.descendants"),
+      createdAt: t("connectionDetails.createdAt"),
+      updatedAt: t("connectionDetails.updatedAt"),
+      name: t("connectionDetails.name"),
+      protocol: t("connectionDetails.protocol"),
+      endpoint: t("connectionDetails.endpoint"),
+      username: t("connectionDetails.username"),
+      remark: t("connectionDetails.remark"),
+      authMode: t("connectionDetails.authMode"),
+      encoding: t("connectionDetails.encoding"),
+      proxy: t("connectionDetails.proxy"),
+      tunnel: t("connectionDetails.tunnel"),
+      resolution: t("connectionDetails.resolution"),
+      display: t("connectionDetails.display"),
+      clipboard: t("connectionDetails.clipboard"),
+      drives: t("connectionDetails.drives"),
+      acceleration: t("connectionDetails.acceleration"),
+      capabilities: t("connectionDetails.capabilities"),
+      folderSummary: t("connectionDetails.folderSummary"),
+      connectionSummary: t("connectionDetails.connectionSummary"),
+      modifyHint: t("connectionDetails.modifyHint"),
+      edit: t("connectionDetails.edit"),
+      connect: t("connectionDetails.connect"),
+      copy: t("connectionDetails.copy"),
+      paste: t("connectionDetails.paste"),
+      delete: t("connectionDetails.delete"),
+      none: t("connectionDetails.none"),
+      enabled: t("connectionDetails.enabled"),
+      disabled: t("connectionDetails.disabled"),
+      fullScreen: t("connectionDetails.fullScreen"),
+      windowed: t("connectionDetails.windowed"),
+      maximized: t("connectionDetails.maximized"),
+      folder: t("connectionDetails.folder"),
+      backupTargets: t("connectionDetails.backupTargets"),
+      targetFps: t("connectionDetails.targetFps"),
+      tlsValidation: t("connectionDetails.tlsValidation"),
+      tlsValidationSystem: t("connectionDetails.tlsValidationSystemOrTrustStore"),
+      tlsValidationInsecure: t("connectionDetails.tlsValidationInsecureNoValidation"),
+      dynamicResize: t("connectionDetails.dynamicResize"),
+      printerRedirect: t("connectionDetails.printerRedirect"),
+      autoReconnect: t("connectionDetails.autoReconnect"),
+      connectTimeout: t("connectionDetails.connectTimeout"),
+      healthCheck: t("connectionDetails.healthCheck"),
+      legacySecurity: t("connectionDetails.legacySecurity"),
+      vncEncoding: t("connectionDetails.vncEncoding"),
+      vncColor: t("connectionDetails.vncColor"),
+      vncSharedSession: t("connectionDetails.vncSharedSession"),
+      vncAuthModeLabel: t("connectionDetails.vncAuthModeLabel"),
+      vncAuthModeUserPass: t("connectionDetails.vncAuthModeUserPass"),
+      vncAuthModePassword: t("connectionDetails.vncAuthModePassword"),
+      vncAuthModeAuto: t("connectionDetails.vncAuthModeAuto"),
+      vncEncryption: t("connectionDetails.vncEncryption"),
+      vncQuality: t("connectionDetails.vncQuality"),
+      vncRecordFps: t("connectionDetails.vncRecordFps"),
+      vncTlsName: t("connectionDetails.vncTlsName"),
+      dataBits: t("connectionDetails.dataBits"),
+      parity: t("connectionDetails.parity"),
+      flowControl: t("connectionDetails.flowControl"),
+      localEcho: t("connectionDetails.localEcho"),
+      serialParityNone: t("connectionDetails.serialParityNone"),
+      serialParityOdd: t("connectionDetails.serialParityOdd"),
+      serialParityEven: t("connectionDetails.serialParityEven"),
+      serialParityMark: t("connectionDetails.serialParityMark"),
+      serialParitySpace: t("connectionDetails.serialParitySpace"),
+      serialFlowControlNone: t("connectionDetails.serialFlowControlNone"),
+      serialFlowControlXonXoff: t("connectionDetails.serialFlowControlXonXoff"),
+      serialFlowControlRtsCts: t("connectionDetails.serialFlowControlRtsCts"),
+      serialFlowControlDsrDtr: t("connectionDetails.serialFlowControlDsrDtr"),
+      canonicalVncParams: t("connectionDetails.canonicalVncParams"),
+    }),
+    [t],
+  );
 
   if (!selectedNode) {
     return (
@@ -302,11 +395,11 @@ export function ConnectionDetailsPanel({
         <div className="grid gap-3 sm:grid-cols-2">
           <DetailField
             label={text.createdAt}
-            value={formatDateTime(selectedNode.createdAt, isEnglish)}
+            value={dateFormatter.format(new Date(selectedNode.createdAt))}
           />
           <DetailField
             label={text.updatedAt}
-            value={formatDateTime(selectedNode.updatedAt, isEnglish)}
+            value={dateFormatter.format(new Date(selectedNode.updatedAt))}
           />
           {folder ? (
             <>
@@ -399,7 +492,10 @@ export function ConnectionDetailsPanel({
                       />
                       <DetailField
                         label={text.tlsValidation}
-                        value={selectedProfile.rdp.security.tlsValidation}
+                        value={resolveTlsValidationLabel(
+                          selectedProfile.rdp.security.tlsValidation,
+                          text,
+                        )}
                       />
                       <DetailField
                         label={text.dynamicResize}
@@ -456,7 +552,7 @@ export function ConnectionDetailsPanel({
                     label={text.display}
                     value={
                       selectedNode.vnc.params["FullScreen"] === true
-                        ? (isEnglish ? "Maximized" : "最大化")
+                        ? text.maximized
                         : text.windowed
                     }
                   />
@@ -470,43 +566,35 @@ export function ConnectionDetailsPanel({
                     }
                   />
                   <DetailField
-                    label={isEnglish ? "Encoding" : "编码"}
+                    label={text.vncEncoding}
                     value={String(selectedNode.vnc.params["PreferredEncoding"] ?? text.none)}
                   />
                   <DetailField
-                    label={isEnglish ? "Color" : "颜色"}
+                    label={text.vncColor}
                     value={String(selectedNode.vnc.params["ColorLevel"] ?? text.none)}
                   />
                   <DetailField
-                    label={isEnglish ? "Shared Session" : "共享会话"}
+                    label={text.vncSharedSession}
                     value={selectedNode.vnc.params["Shared"] === true ? text.enabled : text.disabled}
                   />
                   <DetailField
-                    label={isEnglish ? "Auth Mode" : "认证方式"}
-                    value={
-                      typeof selectedNode.vnc.params["UserName"] === "string" &&
-                      selectedNode.vnc.params["UserName"]
-                        ? "UserPass"
-                        : typeof selectedNode.vnc.params["Password"] === "string" &&
-                            selectedNode.vnc.params["Password"]
-                          ? "VncPassword"
-                          : "Auto"
-                    }
+                    label={text.vncAuthModeLabel}
+                    value={resolveVncAuthModeLabel(selectedNode.vnc.params, text)}
                   />
                   <DetailField
-                    label={isEnglish ? "Encryption" : "加密策略"}
+                    label={text.vncEncryption}
                     value={String(selectedNode.vnc.params["Encryption"] ?? text.none)}
                   />
                   <DetailField
-                    label={isEnglish ? "Quality" : "质量"}
+                    label={text.vncQuality}
                     value={String(selectedNode.vnc.params["Quality"] ?? text.none)}
                   />
                   <DetailField
-                    label={isEnglish ? "Record FPS" : "录制帧率"}
+                    label={text.vncRecordFps}
                     value={String(selectedNode.vnc.params["SessionRecordEncodingFrameRate"] ?? text.none)}
                   />
                   <DetailField
-                    label={isEnglish ? "TLS Name" : "TLS 名称"}
+                    label={text.vncTlsName}
                     value={String(selectedNode.vnc.params["AuthCertificate"] ?? text.none)}
                     mono
                   />
@@ -515,19 +603,22 @@ export function ConnectionDetailsPanel({
               {selectedNode.protocol === "serial" ? (
                 <>
                   <DetailField
-                    label={isEnglish ? "Data Bits" : "数据位"}
+                    label={text.dataBits}
                     value={String(selectedNode.serialDataBits)}
                   />
                   <DetailField
-                    label={isEnglish ? "Parity" : "校验位"}
-                    value={selectedNode.serialParity}
+                    label={text.parity}
+                    value={resolveSerialParityLabel(selectedNode.serialParity, text)}
                   />
                   <DetailField
-                    label={isEnglish ? "Flow Control" : "流控"}
-                    value={selectedNode.serialFlowControl}
+                    label={text.flowControl}
+                    value={resolveSerialFlowControlLabel(
+                      selectedNode.serialFlowControl,
+                      text,
+                    )}
                   />
                   <DetailField
-                    label={isEnglish ? "Local Echo" : "本地回显"}
+                    label={text.localEcho}
                     value={selectedNode.serialLocalEcho ? text.enabled : text.disabled}
                   />
                 </>
@@ -571,7 +662,7 @@ export function ConnectionDetailsPanel({
           <div className="app-surface-dense mt-4 rounded-[14px] p-4">
             <div className="mb-2 flex items-center gap-2 text-xs text-[color:var(--theme-text-secondary)]">
               <ScrollText className="h-4 w-4" />
-              <span>{isEnglish ? "Canonical VNC Params" : "Canonical VNC 参数"}</span>
+              <span>{text.canonicalVncParams}</span>
             </div>
             <pre className="overflow-auto whitespace-pre-wrap break-all rounded-[12px] bg-[color:color-mix(in_srgb,var(--theme-bg-hover)_72%,transparent)] p-3 text-xs leading-6 text-[color:var(--theme-text-primary)]">
               {JSON.stringify(selectedNode.vnc.params, null, 2)}
@@ -604,7 +695,7 @@ export function ConnectionDetailsPanel({
               <span>{text.updatedAt}</span>
             </div>
             <div className="mt-2 text-sm font-medium text-[color:var(--theme-text-primary)]">
-              {formatDateTime(selectedNode.updatedAt, isEnglish)}
+              {dateFormatter.format(new Date(selectedNode.updatedAt))}
             </div>
           </div>
         </div>

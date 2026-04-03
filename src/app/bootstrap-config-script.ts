@@ -1,13 +1,8 @@
 import { DEFAULT_CONFIG, THEME_MATCHED_SHELL_BACKGROUNDS } from "@models/config/defaults";
 import {
-  CYBER_BLACK_THEME_COLORS,
-  DARK_THEME_COLORS,
-  HIGH_CONTRAST_THEME_COLORS,
-  LIGHT_THEME_COLORS,
-  TECH_BLUE_THEME_COLORS,
-  WARM_LIGHT_THEME_COLORS,
-  type ThemeColors,
+  getThemeConfig,
 } from "@models/theme/schema";
+import { createThemeCssVars } from "@models/theme/css-vars";
 
 const STORAGE_KEY = "mshellx-config";
 
@@ -62,63 +57,13 @@ const SHADOW_DEPTH = {
     "0 24px 56px color-mix(in srgb, var(--theme-shadow-color) 42%, transparent)",
 } as const;
 
-function hexToRgb(hex: string) {
-  const normalized = hex.replace(/^#/, "");
-  const value =
-    normalized.length === 3
-      ? normalized
-          .split("")
-          .map((part) => `${part}${part}`)
-          .join("")
-      : normalized;
-  const r = Number.parseInt(value.slice(0, 2), 16);
-  const g = Number.parseInt(value.slice(2, 4), 16);
-  const b = Number.parseInt(value.slice(4, 6), 16);
-  return `${r}, ${g}, ${b}`;
-}
-
-function createThemeStyleVars(colors: ThemeColors) {
-  return {
-    "--theme-bg-primary": colors.bgPrimary,
-    "--theme-bg-secondary": colors.bgSecondary,
-    "--theme-bg-tertiary": colors.bgTertiary,
-    "--theme-bg-hover": colors.bgHover,
-    "--theme-bg-active": colors.bgActive,
-    "--theme-text-primary": colors.textPrimary,
-    "--theme-text-secondary": colors.textSecondary,
-    "--theme-text-tertiary": colors.textTertiary,
-    "--theme-text-disabled": colors.textDisabled,
-    "--theme-accent-primary": colors.accentPrimary,
-    "--theme-accent-secondary": colors.accentSecondary,
-    "--theme-accent-primary-rgb": hexToRgb(colors.accentPrimary),
-    "--theme-accent-secondary-rgb": hexToRgb(colors.accentSecondary),
-    "--theme-accent-hover": colors.accentHover,
-    "--theme-accent-active": colors.accentActive,
-    "--theme-border-primary": colors.borderPrimary,
-    "--theme-border-secondary": colors.borderSecondary,
-    "--theme-border-focus": colors.borderFocus,
-    "--theme-success": colors.success,
-    "--theme-warning": colors.warning,
-    "--theme-error": colors.error,
-    "--theme-info": colors.info,
-    "--theme-shadow-color": colors.shadowColor,
-    "--theme-glow-color": colors.glowColor,
-    "--theme-overlay-bg": colors.overlayBg,
-    "--app-page-bg": `linear-gradient(180deg, ${colors.bgPrimary} 0%, ${colors.bgSecondary} 100%)`,
-    "--app-panel-bg": `color-mix(in srgb, ${colors.bgSecondary} 82%, transparent)`,
-    "--app-panel-border": `color-mix(in srgb, ${colors.borderPrimary} 72%, transparent)`,
-    "--app-panel-shadow": `0 16px 36px ${colors.shadowColor}`,
-    "--app-grid-line": `color-mix(in srgb, ${colors.borderSecondary} 26%, transparent)`,
-  };
-}
-
 const THEME_STYLE_VARS = {
-  light: createThemeStyleVars(LIGHT_THEME_COLORS),
-  dark: createThemeStyleVars(DARK_THEME_COLORS),
-  "tech-blue": createThemeStyleVars(TECH_BLUE_THEME_COLORS),
-  "high-contrast": createThemeStyleVars(HIGH_CONTRAST_THEME_COLORS),
-  "warm-light": createThemeStyleVars(WARM_LIGHT_THEME_COLORS),
-  "cyber-black": createThemeStyleVars(CYBER_BLACK_THEME_COLORS),
+  light: createThemeCssVars(getThemeConfig("light").variables),
+  dark: createThemeCssVars(getThemeConfig("dark").variables),
+  "tech-blue": createThemeCssVars(getThemeConfig("tech-blue").variables),
+  "high-contrast": createThemeCssVars(getThemeConfig("high-contrast").variables),
+  "warm-light": createThemeCssVars(getThemeConfig("warm-light").variables),
+  "cyber-black": createThemeCssVars(getThemeConfig("cyber-black").variables),
 } as const;
 
 export function getConfigBootstrapScript() {

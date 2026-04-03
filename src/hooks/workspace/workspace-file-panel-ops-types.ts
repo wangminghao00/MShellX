@@ -1,11 +1,14 @@
 import type { Dispatch, SetStateAction } from "react";
 import type { SftpFileInfo } from "@models/runtime/sftp";
+import type { HostPlatform } from "@models/runtime/host-environment";
 import type { DirectoryNode, SortKey } from "@models/workspace/remote-files-shared";
 import type { RemoteFileEditorState } from "@models/workspace/workspace-file-panel-shared";
 
 export type WorkspaceFilePanelHandlersContext = {
   isTauriRuntime: boolean;
+  hostPlatform: HostPlatform;
   defaultDownloadPath: string;
+  suggestedDownloadPath: string;
   confirm: (options: {
     title?: string;
     message: string;

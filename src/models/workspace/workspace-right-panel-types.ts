@@ -51,6 +51,7 @@ export type WorkspaceRightPanelProps = {
     id: string;
     name: string;
     ip?: string;
+    protocol?: ConnectionTreeNode["protocol"];
   }) => Promise<boolean>;
   onConnectRecent: (connection: RecentConnection) => void;
   onDeleteRecent: (connection: RecentConnection) => void;

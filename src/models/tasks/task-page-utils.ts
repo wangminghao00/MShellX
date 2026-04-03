@@ -2,8 +2,26 @@ import type {
   ScriptOption,
   TaskCondition,
   TaskRecord,
+  TaskSchedule,
 } from "@models/tasks/task-model";
 import type { TranslateFn } from "@i18n/messages";
+
+type SchedulerTaskRecordSource = {
+  id: string;
+  name: string;
+  connectionId: string;
+  schedule: TaskSchedule;
+  maxRetries: number;
+  retryDelaySeconds: number;
+  enabled: boolean;
+  steps: Array<{
+    id: string;
+    scriptId: string;
+    condition: TaskCondition;
+  }>;
+  createdAt?: number;
+  updatedAt?: number;
+};
 
 export function describeTaskSteps(
   task: TaskRecord,
@@ -23,41 +41,52 @@ export function describeTaskSteps(
   return parts.join(" -> ");
 }
 
-export function mapSchedulerTaskToRecord(task: {
-  id: string;
-  name: string;
-  connectionId: string;
-  cronExpression: string;
-  enabled: boolean;
-  steps: Array<{
-    sourceStepId?: string | null;
-    sourceScriptId?: string | null;
-    condition: TaskCondition;
-  }>;
-  createdAt?: number;
-  updatedAt?: number;
-}): TaskRecord {
-  const uniqueSteps = new Map<string, TaskRecord["steps"][number]>();
-  task.steps.forEach((step, index) => {
-    const sourceStepId = step.sourceStepId ?? `${task.id}-step-${index}`;
-    const sourceScriptId = step.sourceScriptId ?? "";
-    if (!uniqueSteps.has(sourceStepId)) {
-      uniqueSteps.set(sourceStepId, {
-        id: sourceStepId,
-        scriptId: sourceScriptId,
-        condition: step.condition,
-      });
-    }
-  });
+export function mapSchedulerTaskToRecord(task: SchedulerTaskRecordSource): TaskRecord {
+  const createdAt = task.createdAt ?? task.updatedAt ?? Date.now();
+  const updatedAt = task.updatedAt ?? task.createdAt ?? createdAt;
 
   return {
     id: task.id,
     name: task.name,
     connectionId: task.connectionId,
-    cronExpression: task.cronExpression,
+    schedule: task.schedule,
+    maxRetries: task.maxRetries,
+    retryDelaySeconds: task.retryDelaySeconds,
     enabled: task.enabled,
-    steps: [...uniqueSteps.values()].filter((step) => step.scriptId),
-    createdAt: task.createdAt ?? 0,
-    updatedAt: task.updatedAt ?? 0,
+    steps: task.steps.map((step) => ({
+      id: step.id,
+      scriptId: step.scriptId,
+      condition: step.condition,
+    })),
+    createdAt,
+    updatedAt,
   };
+}
+
+function formatClockPart(value: number) {
+  return String(value).padStart(2, "0");
+}
+
+export function formatTaskScheduleTime(schedule: TaskSchedule) {
+  return `${formatClockPart(schedule.hour)}:${formatClockPart(schedule.minute)}`;
+}
+
+export function formatTaskSchedule(
+  schedule: TaskSchedule,
+  t: TranslateFn,
+): string {
+  if (schedule.kind === "minutes") {
+    return t("taskPage.scheduleSummaryMinutes", { count: schedule.every });
+  }
+
+  if (schedule.kind === "hours") {
+    return t("taskPage.scheduleSummaryHours", {
+      count: schedule.every,
+      minute: formatClockPart(schedule.minute),
+    });
+  }
+
+  return t("taskPage.scheduleSummaryDaily", {
+    time: formatTaskScheduleTime(schedule),
+  });
 }

@@ -5,22 +5,42 @@ import type { AIAssistantPosition } from "@stores/assistant/use-ai-assistant-sto
 
 type UseAIAssistantDragArgs = {
   position: AIAssistantPosition;
+  size: {
+    width: number;
+    height: number;
+  };
   onPositionChange: (position: AIAssistantPosition) => void;
 };
 
 const EDGE_MARGIN = 12;
-const BUTTON_SIZE = 52;
 
-function clampPosition(position: AIAssistantPosition) {
+function normalizeSize(value: number) {
+  return Math.max(1, Math.round(value));
+}
+
+export function clampAIAssistantPosition(
+  position: AIAssistantPosition,
+  size: { width: number; height: number },
+) {
   const width = typeof window !== "undefined" ? window.innerWidth : 1920;
   const height = typeof window !== "undefined" ? window.innerHeight : 1080;
+
+  const boxWidth = normalizeSize(size.width);
+  const boxHeight = normalizeSize(size.height);
+
   return {
-    x: Math.min(Math.max(position.x, EDGE_MARGIN), Math.max(EDGE_MARGIN, width - BUTTON_SIZE - EDGE_MARGIN)),
-    y: Math.min(Math.max(position.y, EDGE_MARGIN), Math.max(EDGE_MARGIN, height - BUTTON_SIZE - EDGE_MARGIN)),
+    x: Math.min(
+      Math.max(position.x, EDGE_MARGIN),
+      Math.max(EDGE_MARGIN, width - boxWidth - EDGE_MARGIN),
+    ),
+    y: Math.min(
+      Math.max(position.y, EDGE_MARGIN),
+      Math.max(EDGE_MARGIN, height - boxHeight - EDGE_MARGIN),
+    ),
   };
 }
 
-export function useAIAssistantDrag({ position, onPositionChange }: UseAIAssistantDragArgs) {
+export function useAIAssistantDrag({ position, size, onPositionChange }: UseAIAssistantDragArgs) {
   const dragStateRef = useRef<{
     pointerId: number;
     startX: number;
@@ -53,8 +73,11 @@ export function useAIAssistantDrag({ position, onPositionChange }: UseAIAssistan
       if (!drag || drag.pointerId !== event.pointerId) return;
       const rawX = event.clientX - drag.offsetX;
       const rawY = event.clientY - drag.offsetY;
-      const next = clampPosition({ x: rawX, y: rawY });
-      drag.moved = drag.moved || Math.abs(event.clientX - drag.startX) > 3 || Math.abs(event.clientY - drag.startY) > 3;
+      const next = clampAIAssistantPosition({ x: rawX, y: rawY }, size);
+      drag.moved =
+        drag.moved ||
+        Math.abs(event.clientX - drag.startX) > 3 ||
+        Math.abs(event.clientY - drag.startY) > 3;
       onPositionChange(next);
     };
 
@@ -66,7 +89,7 @@ export function useAIAssistantDrag({ position, onPositionChange }: UseAIAssistan
     };
 
     const onResize = () => {
-      onPositionChange(clampPosition(position));
+      onPositionChange(clampAIAssistantPosition(position, size));
     };
 
     window.addEventListener("pointermove", onPointerMove);
@@ -80,7 +103,7 @@ export function useAIAssistantDrag({ position, onPositionChange }: UseAIAssistan
       window.removeEventListener("pointercancel", onPointerUp);
       window.removeEventListener("resize", onResize);
     };
-  }, [onPositionChange, position]);
+  }, [onPositionChange, position, size]);
 
   const consumeSuppressClick = useCallback(() => {
     if (!suppressClickRef.current) return false;

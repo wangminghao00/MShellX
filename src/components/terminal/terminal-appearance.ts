@@ -145,25 +145,25 @@ export function getTerminalSearchDecorations(theme: AppConfig["theme"]) {
 export function getTerminalTabbarClasses() {
   return {
     wrapper:
-      "relative flex min-h-11 shrink-0 items-start gap-2 bg-transparent px-0 py-0",
-    tabsRow: "relative z-10 flex min-w-0 flex-1 flex-wrap items-start gap-1.5",
-    actionsRow: "relative z-10 flex shrink-0 items-center justify-end gap-1.5 self-start",
+      "relative flex min-h-9 shrink-0 items-center gap-1.5 bg-transparent px-0 py-0",
+    tabsRow: "relative z-10 flex min-w-0 flex-1 flex-wrap items-center gap-1 content-center",
+    actionsRow: "relative z-10 flex shrink-0 items-center justify-end gap-1 self-center",
     glow:
       "pointer-events-none absolute inset-x-0 top-0 h-full bg-[linear-gradient(180deg,color-mix(in_srgb,var(--theme-accent-primary)_5%,transparent),transparent_72%)] opacity-40",
     emptyTab:
-      "flex h-8 min-w-[72px] items-center justify-center rounded-md border border-[color:var(--ws-card-border)] bg-[color:var(--ws-card-bg)] px-3 text-center text-xs font-medium text-[color:var(--theme-text-primary)]",
-    tabBase: "group flex h-8 shrink-0 items-center gap-1 rounded-md border border-transparent px-1.5 text-xs transition-all",
+      "flex h-7 min-w-[68px] items-center justify-center rounded-md border border-[color:var(--ws-card-border)] bg-[color:var(--ws-card-bg)] px-2.5 text-center text-[11px] font-medium text-[color:var(--theme-text-primary)]",
+    tabBase: "group flex h-7 shrink-0 items-center gap-1 rounded-md border border-transparent px-1 text-xs transition-all",
     tabActive: "border-[color:var(--ws-card-border-hover)] bg-[color:var(--ws-card-hover-bg)] text-[color:var(--theme-text-primary)] shadow-[var(--ws-tab-active-highlight)]",
     tabIdle: "bg-transparent text-[color:var(--theme-text-secondary)] hover:border-[color:var(--ws-card-border)] hover:bg-[color:var(--ws-card-bg)] hover:text-[color:var(--theme-text-primary)]",
-    tabButton: "flex h-6 min-w-0 max-w-[10rem] items-center gap-1.5 rounded-sm px-1.5 text-xs font-medium",
+    tabButton: "flex h-5 min-w-0 max-w-[9rem] items-center gap-1.5 rounded-sm px-1.5 text-[11px] font-medium",
     tabClose:
-      "flex h-6 w-6 items-center justify-center rounded-sm text-[color:var(--theme-text-tertiary)] transition-colors hover:bg-[color:var(--ws-card-bg)] hover:text-[color:var(--theme-text-primary)]",
+      "flex h-5 w-5 items-center justify-center rounded-sm text-[color:var(--theme-text-tertiary)] transition-colors hover:bg-[color:var(--ws-card-bg)] hover:text-[color:var(--theme-text-primary)]",
     createButton:
-      "ml-1 flex h-8 w-8 items-center justify-center rounded-md border border-[color:var(--ws-card-border)] bg-[color:var(--ws-card-bg)] text-[color:var(--theme-text-secondary)] transition-all hover:bg-[color:var(--ws-card-hover-bg)] hover:text-[color:var(--theme-text-primary)]",
+      "ml-1 flex h-7 w-7 items-center justify-center rounded-md border border-[color:var(--ws-card-border)] bg-[color:var(--ws-card-bg)] text-[color:var(--theme-text-secondary)] transition-all hover:bg-[color:var(--ws-card-hover-bg)] hover:text-[color:var(--theme-text-primary)]",
     actionButton:
-      "flex h-8 items-center justify-center rounded-md border border-[color:var(--ws-card-border)] bg-[color:var(--ws-card-bg)] px-2.5 text-[11px] font-medium text-[color:var(--theme-text-secondary)] transition-all hover:bg-[color:var(--ws-card-hover-bg)] hover:text-[color:var(--theme-text-primary)]",
+      "flex h-7 items-center justify-center rounded-md border border-[color:var(--ws-card-border)] bg-[color:var(--ws-card-bg)] px-2 text-[11px] font-medium text-[color:var(--theme-text-secondary)] transition-all hover:bg-[color:var(--ws-card-hover-bg)] hover:text-[color:var(--theme-text-primary)]",
     iconButton:
-      "flex h-8 w-8 items-center justify-center rounded-md border border-[color:var(--ws-card-border)] bg-[color:var(--ws-card-bg)] text-[color:var(--theme-text-secondary)] transition-all hover:bg-[color:var(--ws-card-hover-bg)] hover:text-[color:var(--theme-text-primary)]",
+      "flex h-7 w-7 items-center justify-center rounded-md border border-[color:var(--ws-card-border)] bg-[color:var(--ws-card-bg)] text-[color:var(--theme-text-secondary)] transition-all hover:bg-[color:var(--ws-card-hover-bg)] hover:text-[color:var(--theme-text-primary)]",
   };
 }
 

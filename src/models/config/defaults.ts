@@ -33,8 +33,4 @@ export const DEFAULT_CONFIG: AppConfig = {
   lowPerfMode: false,
   monitorRefreshInterval: 5000,
   aiAssistantEnabled: true,
-  aiAssistantModel: "gpt-5",
-  aiAssistantAgent: "default",
-  aiAssistantSkills: ["readPageContent", "readData"],
-  aiAssistantDefaultScope: "current-page",
 };

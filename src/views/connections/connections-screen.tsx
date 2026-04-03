@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { useI18n } from "@hooks/app/use-i18n";
 import { useAppDialog } from "@hooks/app/use-app-dialog";
+import { getConnectionPageText } from "@models/connections/connection-page-text";
 import {
   createConnectionConfig,
   createConnectionFolder,
@@ -24,7 +25,6 @@ import {
   isFolderNode,
   resolveFolderTargetId,
 } from "@models/connections/connection-tree";
-import { getConnectionPageText } from "@views/connections/connection-text";
 import { ConnectionsWorkbench } from "@components/connections/connections-workbench";
 import { ConnectionContextMenu } from "@components/connections/connection-context-menu";
 import { ConnectionEditorDialog } from "@components/connections/connection-editor-dialog";
@@ -60,7 +60,7 @@ function ConnectionsPageContent({
 }: ConnectionsScreenProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { t, isEnglish } = useI18n();
+  const { t } = useI18n();
   const { confirm } = useAppDialog();
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const handledIntentRef = useRef<string | null>(null);
@@ -438,7 +438,6 @@ function ConnectionsPageContent({
       <div onClick={closeContextMenu} className="h-full">
         <ConnectionsWorkbench
           labels={labels}
-          isEnglish={isEnglish}
           foldersCount={foldersCount}
           connectionsCount={connectionsCount}
           query={query}
@@ -507,7 +506,6 @@ function ConnectionsPageContent({
       <ConnectionEditorDialog
         key={configDialogKey}
         open={configDialogOpen}
-        isEnglish={isEnglish}
         node={editingConfigNode}
         onOpenChange={(open) => {
           setConfigDialogOpen(open);
@@ -522,7 +520,6 @@ function ConnectionsPageContent({
       <FolderEditorDialog
         key={folderDialogKey}
         open={folderDialogOpen}
-        isEnglish={isEnglish}
         initialName={editingFolderNode?.name ?? ""}
         editing={Boolean(folderDialogEditingId)}
         onOpenChange={(open) => {
@@ -541,7 +538,6 @@ function ConnectionsPageContent({
         y={contextMenu.y}
         node={contextNode}
         hasClipboard={Boolean(clipboardDraft)}
-        isEnglish={isEnglish}
         onClose={closeContextMenu}
         onAction={handleContextAction}
       />
@@ -551,11 +547,10 @@ function ConnectionsPageContent({
 
 export default function ConnectionsPage({
   active = true,
-  preloaded = false,
 }: ConnectionsScreenProps) {
   return (
     <Suspense fallback={null}>
-      <ConnectionsPageContent active={active} preloaded={preloaded} />
+      <ConnectionsPageContent active={active} />
     </Suspense>
   );
 }

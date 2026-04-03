@@ -159,12 +159,12 @@ export function DesktopSessionView({
       return true;
     }
     return confirm({
-      title: "Close VNC Session",
-      message: "Disconnect this VNC session and close the viewer window?",
-      confirmText: "Disconnect",
-      cancelText: "Cancel",
+      title: t("desktopSession.closeConfirmTitle"),
+      message: t("desktopSession.closeConfirmMessage"),
+      confirmText: t("desktopSession.disconnect"),
+      cancelText: t("common.cancel"),
     });
-  }, [confirm, hideCloseAlert, protocol]);
+  }, [confirm, hideCloseAlert, protocol, t]);
 
   const runtime = useVncViewerRuntime({
     sessionId,

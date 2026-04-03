@@ -59,6 +59,31 @@ assertIncludes(
   "Config sync should derive the default download path from host environment paths",
 );
 assertIncludes(
+  "src/hooks/workspace/use-workspace-file-panel-ops.ts",
+  "ctx.suggestedDownloadPath.trim()",
+  "Workspace downloads should fall back to the host downloads directory when no custom path is configured",
+);
+assertIncludes(
+  "src/hooks/workspace/use-workspace-file-panel-ops.ts",
+  "isUsableDownloadBasePath",
+  "Workspace downloads should ignore invalid persisted download paths before dispatching transfers",
+);
+assertExcludes(
+  "src/hooks/workspace/use-workspace-file-panel-ops.ts",
+  "ctx.defaultDownloadPath.trim() || ctx.labels.download",
+  "Workspace downloads should not treat the localized download label as a filesystem path fallback",
+);
+assertIncludes(
+  "src/hooks/app/use-config-sync.ts",
+  "isUsableDownloadBasePath",
+  "Config sync should repair invalid persisted download paths with the host downloads directory",
+);
+assertIncludes(
+  "src/hooks/app/use-config-sync.ts",
+  "if (!configHydrated || !hostEnvironmentHydrated) {",
+  "Config sync should wait for both config and host environment hydration before repairing persisted download paths",
+);
+assertIncludes(
   "src/components/layout/title-bar.tsx",
   "hostEnvironment.hostCapabilities.customTitleBar",
   "Title bar should be gated by host capabilities",

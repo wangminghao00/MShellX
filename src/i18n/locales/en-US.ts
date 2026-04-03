@@ -2,8 +2,6 @@ import { enUSNavMessages } from "../domains/nav/en-US";
 import { enUSHomeMessages } from "../domains/home/en-US";
 import { enUSQuickPanelMessages } from "../domains/quickPanel/en-US";
 import { enUSCommonMessages } from "../domains/common/en-US";
-import { enUSConnectionsMessages } from "../domains/connections/en-US";
-import { enUSConnectionDialogMessages } from "../domains/connectionDialog/en-US";
 import { enUSConnectionDetailsMessages } from "../domains/connectionDetails/en-US";
 import { enUSConnectionEditorMessages } from "../domains/connectionEditor/en-US";
 import { enUSConnectionPageMessages } from "../domains/connectionPage/en-US";
@@ -28,8 +26,6 @@ export const enUSMessages = {
   ...enUSHomeMessages,
   ...enUSQuickPanelMessages,
   ...enUSCommonMessages,
-  ...enUSConnectionsMessages,
-  ...enUSConnectionDialogMessages,
   ...enUSConnectionDetailsMessages,
   ...enUSConnectionEditorMessages,
   ...enUSConnectionPageMessages,

@@ -59,8 +59,14 @@ export function WorkspaceFilePanel({
     value: string;
   } | null>(null);
   const defaultDownloadPath = useConfigStore((state) => state.config.defaultDownloadPath);
+  const hostPlatform = useHostEnvironmentStore(
+    (state) => state.environment.hostPlatform,
+  );
   const nativeDropSupported = useHostEnvironmentStore(
     (state) => state.environment.hostCapabilities.nativeDrop,
+  );
+  const suggestedDownloadPath = useHostEnvironmentStore(
+    (state) => state.environment.hostPaths.downloadsDir,
   );
   const { confirm, prompt } = useAppDialog();
   const isTauriRuntime = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -213,7 +219,9 @@ export function WorkspaceFilePanel({
     () =>
       createWorkspaceFilePanelHandlers({
         isTauriRuntime,
+        hostPlatform,
         defaultDownloadPath,
+        suggestedDownloadPath,
         confirm,
         prompt,
         labels,
@@ -255,6 +263,8 @@ export function WorkspaceFilePanel({
       createDir,
       currentPath,
       defaultDownloadPath,
+      hostPlatform,
+      suggestedDownloadPath,
       confirm,
       prompt,
       deleteFile,
@@ -276,6 +286,7 @@ export function WorkspaceFilePanel({
       upload,
       downloadEntries,
       isTauriRuntime,
+      hostPlatform,
     ]
   );
   const {

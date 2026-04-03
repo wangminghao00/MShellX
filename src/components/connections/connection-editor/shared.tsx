@@ -221,7 +221,6 @@ export interface ProtocolSectionProps {
   profile: ConnectionProfile | null;
   labels: ConnectionEditorLabels;
   checkboxClassName: string;
-  isEnglish: boolean;
 }
 
 interface EditorCardProps {
@@ -325,32 +324,3 @@ export function EditorChoiceButton({
   );
 }
 
-interface EditorToggleProps {
-  label: string;
-  checked: boolean;
-  onToggle: () => void;
-}
-
-export function EditorToggle({ label, checked, onToggle }: EditorToggleProps) {
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      className={connectionEditorUi.toggleRow}
-    >
-      <span className="text-[13px] font-medium text-[color:var(--theme-text-primary)]">
-        {label}
-      </span>
-      <span
-        className={cn(
-          "rounded-full border px-2 py-0.5 text-[11px]",
-          checked
-            ? "border-[color:color-mix(in_srgb,var(--theme-accent-primary)_45%,transparent)] bg-[color:var(--theme-accent-primary)] text-[color:var(--theme-bg-primary)]"
-            : "app-surface-dense border-[color:var(--theme-border-primary)] text-[color:var(--theme-text-secondary)]",
-        )}
-      >
-        {checked ? "On" : "Off"}
-      </span>
-    </button>
-  );
-}

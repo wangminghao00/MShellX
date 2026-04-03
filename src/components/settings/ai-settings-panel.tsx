@@ -1,154 +1,159 @@
 "use client";
 
-import { Textarea } from "@components/ui/input";
-import { SettingsChoice, SettingsGroup, SettingsInfoList, SettingsPane } from "./settings-primitives";
-import { useConfigStore } from "@stores/config/use-config-store";
-import type { AIAssistantDefaultScope } from "@models/config";
+import { useCallback, useEffect, useState } from "react";
+import { RefreshCw } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@components/ui/button";
+import { listConnectionProfiles } from "@services/api/connections";
+import {
+  listAIKnowledgeSources,
+  listAIProviderProfiles,
+  listAIVectorStoreProfiles,
+  type KnowledgeSource,
+  type ProviderProfile,
+  type VectorStoreProfile,
+} from "@services/api/ai";
+import { ensureApiArray } from "@services/client/tauri-client";
 import { useI18n } from "@hooks/app/use-i18n";
-import { parseDelimitedList, toggleArrayItem } from "@utils/array";
+import type { ConnectionProfile } from "@models/connections/connection-profile";
+import { AIKnowledgeSourcesPane } from "./ai-settings/knowledge-pane";
+import { AIProvidersPane } from "./ai-settings/provider-pane";
+import { toErrorMessage, type NoticeState } from "./ai-settings/shared";
+import { AIVectorStoresPane } from "./ai-settings/vector-store-pane";
 
-const DEFAULT_MODEL_OPTIONS = ["gpt-5", "gpt-5-mini", "gpt-4.1", "custom"];
-const DEFAULT_AGENT_OPTIONS = ["default", "planner", "operator", "reviewer"];
-const SCOPE_OPTIONS: AIAssistantDefaultScope[] = ["current-page", "workspace", "global"];
+type DashboardState = {
+  providers: ProviderProfile[];
+  vectorStores: VectorStoreProfile[];
+  sources: KnowledgeSource[];
+  connections: ConnectionProfile[];
+};
+
+const EMPTY_STATE: DashboardState = {
+  providers: [],
+  vectorStores: [],
+  sources: [],
+  connections: [],
+};
 
 export function AiSettingsPanel() {
-  const { config, updateConfig } = useConfigStore();
   const { t } = useI18n();
+  const [state, setState] = useState<DashboardState>(EMPTY_STATE);
+  const [loading, setLoading] = useState(false);
 
-  const scopeLabelMap: Record<AIAssistantDefaultScope, string> = {
-    "current-page": t("aiSettings.scopeCurrent"),
-    workspace: t("aiSettings.scopeWorkspace"),
-    global: t("aiSettings.scopeGlobal"),
-  };
+  const handleNotice = useCallback((notice: NoticeState | null) => {
+    if (!notice) {
+      return;
+    }
+
+    if (notice.tone === "error") {
+      toast.error(notice.message);
+      return;
+    }
+
+    toast.success(notice.message);
+  }, []);
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [providers, vectorStores, sources, connections] = await Promise.all([
+        listAIProviderProfiles(),
+        listAIVectorStoreProfiles(),
+        listAIKnowledgeSources(),
+        listConnectionProfiles(),
+      ]);
+
+      setState({
+        providers: ensureApiArray(providers),
+        vectorStores: ensureApiArray(vectorStores),
+        sources: ensureApiArray(sources),
+        connections: ensureApiArray(connections),
+      });
+    } catch (error) {
+      handleNotice({
+        tone: "error",
+        message: toErrorMessage(error, t("aiSettings.operationFailed")),
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [handleNotice, t]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
 
   return (
-    <div className="grid gap-3 xl:grid-cols-[minmax(0,1.06fr)_320px]">
-      <div className="space-y-3 xl:sticky xl:top-0 xl:self-start">
-        <SettingsPane>
-          <div className="grid gap-3 xl:grid-cols-[1fr_1fr]">
-            <SettingsGroup title={t("aiSettings.model")} subtitle={t("aiSettings.modelDesc")}>
-              <div className="grid gap-2">
-                {DEFAULT_MODEL_OPTIONS.map((option) => (
-                  <SettingsChoice
-                    key={option}
-                    active={config.aiAssistantModel === option}
-                    label={option}
-                    onClick={() => updateConfig({ aiAssistantModel: option })}
-                    accent="var(--theme-accent-primary)"
-                  />
-                ))}
-              </div>
-            </SettingsGroup>
-
-            <SettingsGroup title={t("aiSettings.agent")} subtitle={t("aiSettings.agentDesc")}>
-              <div className="grid gap-2">
-                {DEFAULT_AGENT_OPTIONS.map((option) => (
-                  <SettingsChoice
-                    key={option}
-                    active={config.aiAssistantAgent === option}
-                    label={option}
-                    onClick={() => updateConfig({ aiAssistantAgent: option })}
-                    accent="var(--theme-accent-secondary)"
-                  />
-                ))}
-              </div>
-            </SettingsGroup>
-          </div>
-        </SettingsPane>
-
-        <SettingsPane>
-          <div className="grid gap-3 xl:grid-cols-[1fr_1fr]">
-            <SettingsGroup title={t("aiSettings.skills")} subtitle={t("aiSettings.skillsDesc")}>
-              <Textarea
-                value={config.aiAssistantSkills.join("\n")}
-                onChange={(event) =>
-                  updateConfig({ aiAssistantSkills: parseDelimitedList(event.target.value) })
-                }
-                className="h-36 resize-y text-xs"
-              />
-            </SettingsGroup>
-
-            <SettingsGroup title={t("aiSettings.scope")} subtitle={t("aiSettings.scopeDesc")}>
-              <div className="grid gap-2">
-                {SCOPE_OPTIONS.map((scope) => (
-                  <SettingsChoice
-                    key={scope}
-                    active={config.aiAssistantDefaultScope === scope}
-                    label={scopeLabelMap[scope]}
-                    onClick={() => updateConfig({ aiAssistantDefaultScope: scope })}
-                    accent="var(--theme-info)"
-                  />
-                ))}
-              </div>
-            </SettingsGroup>
-          </div>
-        </SettingsPane>
-      </div>
-
-      <aside className="app-surface-card self-start rounded-[18px] p-3 xl:max-h-[calc(100vh-9rem)] xl:overflow-auto">
-        <div className="space-y-3">
-          <SettingsGroup title={t("aiSettings.runtime")}>
-            <SettingsInfoList
-              items={[
-                {
-                  label: t("aiSettings.runtimeEnabled"),
-                  value: config.aiAssistantEnabled ? t("aiSettings.on") : t("aiSettings.off"),
-                },
-                { label: t("aiSettings.runtimeModel"), value: config.aiAssistantModel },
-                { label: t("aiSettings.runtimeAgent"), value: config.aiAssistantAgent },
-                {
-                  label: t("aiSettings.runtimeSkills"),
-                  value: String(config.aiAssistantSkills.length),
-                },
-              ]}
-            />
-          </SettingsGroup>
-
-          <SettingsGroup title={t("aiSettings.capabilities")}>
-            <div className="grid gap-2">
-              <SettingsChoice
-                active={config.aiAssistantSkills.includes("readPageContent")}
-                label="readPageContent"
-                description={t("aiSettings.inspectPage")}
-                onClick={() =>
-                  updateConfig({
-                    aiAssistantSkills: toggleArrayItem(
-                      config.aiAssistantSkills,
-                      "readPageContent",
-                    ),
-                  })
-                }
-                accent="var(--theme-success)"
-              />
-              <SettingsChoice
-                active={config.aiAssistantSkills.includes("readData")}
-                label="readData"
-                description={t("aiSettings.readWhitelistedData")}
-                onClick={() =>
-                  updateConfig({
-                    aiAssistantSkills: toggleArrayItem(config.aiAssistantSkills, "readData"),
-                  })
-                }
-                accent="var(--theme-accent-primary)"
-              />
-              <SettingsChoice
-                active={config.aiAssistantSkills.includes("applyChanges")}
-                label="applyChanges"
-                description={t("aiSettings.applyGuardedChanges")}
-                onClick={() =>
-                  updateConfig({
-                    aiAssistantSkills: toggleArrayItem(
-                      config.aiAssistantSkills,
-                      "applyChanges",
-                    ),
-                  })
-                }
-                accent="var(--theme-warning)"
-              />
+    <div className="space-y-4 xl:flex xl:h-full xl:min-h-0 xl:flex-col xl:overflow-hidden xl:pr-1">
+      <section className="rounded-[24px] border border-[color:color-mix(in_srgb,var(--theme-border-primary)_72%,transparent)] bg-[linear-gradient(180deg,color-mix(in_srgb,var(--theme-bg-secondary)_78%,transparent),color-mix(in_srgb,var(--theme-bg-primary)_52%,transparent))] px-4 py-4 shadow-[0_10px_26px_color-mix(in_srgb,var(--theme-shadow-color)_5%,transparent)] sm:px-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="text-base font-semibold text-[var(--theme-text-primary)]">
+              {t("aiSettings.title")}
             </div>
-          </SettingsGroup>
+            <div className="mt-1 text-xs leading-5 text-[var(--theme-text-secondary)]">
+              {t("aiSettings.subtitle")}
+            </div>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            className="rounded-2xl px-3.5"
+            onClick={() => {
+              void refresh();
+            }}
+            disabled={loading}
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+            {t("aiSettings.refresh")}
+          </Button>
         </div>
-      </aside>
+
+        <div className="mt-4 flex flex-wrap gap-2.5 text-[11px]">
+          <div className="rounded-full border border-[color:color-mix(in_srgb,var(--theme-border-primary)_70%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_54%,transparent)] px-3 py-1.5 text-[var(--theme-text-secondary)]">
+            {t("aiSettings.providersCount", { count: state.providers.length })}
+          </div>
+          <div className="rounded-full border border-[color:color-mix(in_srgb,var(--theme-border-primary)_70%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_54%,transparent)] px-3 py-1.5 text-[var(--theme-text-secondary)]">
+            {t("aiSettings.knowledgeCount", { count: state.sources.length })}
+          </div>
+          <div className="rounded-full border border-[color:color-mix(in_srgb,var(--theme-border-primary)_70%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_54%,transparent)] px-3 py-1.5 text-[var(--theme-text-secondary)]">
+            {t("aiSettings.vectorCount", { count: state.vectorStores.length })}
+          </div>
+        </div>
+      </section>
+
+      <div className="grid gap-3 xl:min-h-0 xl:flex-1 xl:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)]">
+        <div className="min-w-0 xl:min-h-0">
+          <AIProvidersPane
+            providers={state.providers}
+            loading={loading}
+            onRefresh={refresh}
+            onNotice={handleNotice}
+          />
+        </div>
+
+        <div className="grid gap-3 xl:min-h-0 xl:grid-rows-[minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="min-w-0 xl:min-h-0">
+            <AIKnowledgeSourcesPane
+              sources={state.sources}
+              connections={state.connections}
+              loading={loading}
+              onRefresh={refresh}
+              onNotice={handleNotice}
+            />
+          </div>
+
+          <div className="min-w-0 xl:min-h-0">
+            <AIVectorStoresPane
+              vectorStores={state.vectorStores}
+              loading={loading}
+              onRefresh={refresh}
+              onNotice={handleNotice}
+            />
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

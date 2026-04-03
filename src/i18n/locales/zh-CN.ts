@@ -2,8 +2,6 @@ import { zhCNNavMessages } from "../domains/nav/zh-CN";
 import { zhCNHomeMessages } from "../domains/home/zh-CN";
 import { zhCNQuickPanelMessages } from "../domains/quickPanel/zh-CN";
 import { zhCNCommonMessages } from "../domains/common/zh-CN";
-import { zhCNConnectionsMessages } from "../domains/connections/zh-CN";
-import { zhCNConnectionDialogMessages } from "../domains/connectionDialog/zh-CN";
 import { zhCNConnectionDetailsMessages } from "../domains/connectionDetails/zh-CN";
 import { zhCNConnectionEditorMessages } from "../domains/connectionEditor/zh-CN";
 import { zhCNConnectionPageMessages } from "../domains/connectionPage/zh-CN";
@@ -28,8 +26,6 @@ export const zhCNMessages = {
   ...zhCNHomeMessages,
   ...zhCNQuickPanelMessages,
   ...zhCNCommonMessages,
-  ...zhCNConnectionsMessages,
-  ...zhCNConnectionDialogMessages,
   ...zhCNConnectionDetailsMessages,
   ...zhCNConnectionEditorMessages,
   ...zhCNConnectionPageMessages,

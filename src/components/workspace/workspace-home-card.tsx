@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { Button } from "@components/ui/button";
 import { Input } from "@components/ui/input";
+import { getProtocolLabel } from "@models/connections/connection-protocols";
 import { cn } from "@utils/cn";
 import { triggerWorkspaceRipple } from "./workspace-ripple";
 import type {
@@ -38,7 +39,12 @@ type WorkspaceHomeCardProps = {
     forceExpand?: boolean,
   ) => ReactNode;
   filteredRecentConnections: RecentConnection[];
-  onDetachConnection: (connection: { id: string; name: string; ip?: string }) => Promise<boolean>;
+  onDetachConnection: (connection: {
+    id: string;
+    name: string;
+    ip?: string;
+    protocol?: ConnectionTreeNode["protocol"];
+  }) => Promise<boolean>;
   onConnectRecent: (connection: RecentConnection) => void;
   onDeleteRecent: (connection: RecentConnection) => void;
   onClearRecent: () => void;
@@ -67,7 +73,12 @@ export function WorkspaceHomeCard({
   const router = useRouter();
   const handleDetachConnection = (
     event: DragEvent<HTMLDivElement>,
-    connection: { id: string; name: string; ip?: string },
+    connection: {
+      id: string;
+      name: string;
+      ip?: string;
+      protocol?: ConnectionTreeNode["protocol"];
+    },
   ) => {
     const insideWindow =
       event.clientX >= 0 &&
@@ -75,7 +86,7 @@ export function WorkspaceHomeCard({
       event.clientX <= window.innerWidth &&
       event.clientY <= window.innerHeight;
     if (!insideWindow) {
-      onDetachConnection(connection);
+      void onDetachConnection(connection);
     }
   };
 
@@ -217,18 +228,24 @@ export function WorkspaceHomeCard({
                           id: conn.id,
                           name: conn.name,
                           ip: conn.ip,
+                          protocol: conn.protocol,
                         })
                       }
                       title={t("workspace.doubleClickConnect")}
                     >
                       <History className="h-4 w-4 shrink-0 text-[var(--theme-accent-primary)]" />
-                      <span className="flex-1 truncate font-medium text-[var(--theme-text-primary)]">
-                        {conn.name}
-                      </span>
-                      <span className="text-[0.6875rem] text-[var(--theme-text-tertiary)]">
-                        {conn.ip}
-                      </span>
-                      <span className="text-[0.6875rem] text-[var(--theme-accent-primary)]">
+                      <div className="min-w-0 flex flex-1 items-center gap-2">
+                        <span className="min-w-0 flex-1 truncate font-medium text-[var(--theme-text-primary)]">
+                          {conn.name}
+                        </span>
+                        <span className="shrink-0 rounded-full border border-[color:color-mix(in_srgb,var(--theme-border-primary)_72%,transparent)] px-1.5 py-0.5 text-[10px] text-[var(--theme-text-secondary)]">
+                          {getProtocolLabel(conn.protocol, t)}
+                        </span>
+                        <span className="max-w-[9rem] truncate font-mono text-[0.6875rem] text-[var(--theme-text-tertiary)]">
+                          {conn.ip}
+                        </span>
+                      </div>
+                      <span className="shrink-0 text-[0.6875rem] text-[var(--theme-accent-primary)]">
                         {conn.lastConnect}
                       </span>
                       <Button

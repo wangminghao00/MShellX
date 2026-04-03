@@ -20,6 +20,7 @@ import {
   normalizeRemotePath,
   sortDirectoryPaths,
 } from "@utils/workspace-path";
+import { isUsableDownloadBasePath } from "@utils/local-path";
 import { MAX_EDITABLE_FILE_SIZE } from "@models/workspace/workspace-file-panel-shared";
 import type { WorkspaceFilePanelHandlersContext } from "./workspace-file-panel-ops-types";
 
@@ -46,21 +47,29 @@ function joinLocalPath(basePath: string, fileName: string) {
 export function createWorkspaceFilePanelHandlers(ctx: WorkspaceFilePanelHandlersContext) {
   const resolveDownloadBasePath = async (suggested: string) => {
     const configured = ctx.defaultDownloadPath.trim();
-    if (configured) {
+    if (isUsableDownloadBasePath(configured, ctx.hostPlatform)) {
       return configured;
     }
     if (!ctx.isTauriRuntime) {
-      return ctx.labels.download;
+      return isUsableDownloadBasePath(suggested, ctx.hostPlatform)
+        ? suggested
+        : null;
     }
+    const defaultValue = isUsableDownloadBasePath(suggested, ctx.hostPlatform)
+      ? suggested
+      : "";
     const input = await ctx.prompt({
       title: ctx.labels.downloadPathTitle,
       message: ctx.labels.savePathPrompt,
-      defaultValue: suggested,
-      placeholder: suggested,
+      defaultValue,
+      placeholder: defaultValue || undefined,
       confirmText: ctx.labels.confirmText,
       cancelText: ctx.labels.cancelText ?? "Cancel",
     });
-    return input?.trim() || null;
+    const nextPath = input?.trim() || "";
+    return isUsableDownloadBasePath(nextPath, ctx.hostPlatform)
+      ? nextPath
+      : null;
   };
 
   const createDirAtPath = async (basePath: string, name: string) => {
@@ -216,7 +225,12 @@ export function createWorkspaceFilePanelHandlers(ctx: WorkspaceFilePanelHandlers
   const downloadFileAtPath = async (remotePath: string) => {
     if (!ctx.connectionSessionId) return;
     const fileName = getRemotePathName(remotePath);
-    const suggestedBasePath = ctx.defaultDownloadPath.trim() || ctx.labels.download;
+    const suggestedBasePath = isUsableDownloadBasePath(
+      ctx.defaultDownloadPath,
+      ctx.hostPlatform,
+    )
+      ? ctx.defaultDownloadPath.trim()
+      : ctx.suggestedDownloadPath.trim();
     const basePath = await resolveDownloadBasePath(suggestedBasePath);
     if (!basePath) return;
 
@@ -224,14 +238,31 @@ export function createWorkspaceFilePanelHandlers(ctx: WorkspaceFilePanelHandlers
     await ctx.download(remotePath, targetPath);
   };
 
-  const downloadSelectedFiles = async () => {
-    if (!ctx.connectionSessionId || ctx.selectedPaths.length === 0) {
+  const downloadEntryAtPath = async (file: SftpFileInfo) => {
+    if (file.isDir) {
+      await downloadSelectedEntries([file.path]);
       return;
     }
-    const suggestedBasePath = ctx.defaultDownloadPath.trim() || ctx.labels.download;
+    await downloadFileAtPath(file.path);
+  };
+
+  const downloadSelectedEntries = async (remotePaths: string[]) => {
+    if (!ctx.connectionSessionId || remotePaths.length === 0) {
+      return;
+    }
+    const suggestedBasePath = isUsableDownloadBasePath(
+      ctx.defaultDownloadPath,
+      ctx.hostPlatform,
+    )
+      ? ctx.defaultDownloadPath.trim()
+      : ctx.suggestedDownloadPath.trim();
     const basePath = await resolveDownloadBasePath(suggestedBasePath);
     if (!basePath) return;
-    await ctx.downloadEntries(ctx.selectedPaths, basePath);
+    await ctx.downloadEntries(remotePaths, basePath);
+  };
+
+  const downloadSelectedFiles = async () => {
+    await downloadSelectedEntries(ctx.selectedPaths);
   };
 
   const saveRemoteFileEditor = async () => {
@@ -492,7 +523,11 @@ export function createWorkspaceFilePanelHandlers(ctx: WorkspaceFilePanelHandlers
   };
 
   const handleDownload = async (file: SftpFileInfo) => {
-    await downloadFileAtPath(file.path);
+    try {
+      await downloadEntryAtPath(file);
+    } catch (error) {
+      toast.error(formatErrorMessage(error));
+    }
   };
 
   const toggleSelected = (path: string) => {
@@ -509,7 +544,11 @@ export function createWorkspaceFilePanelHandlers(ctx: WorkspaceFilePanelHandlers
   };
 
   const handleBatchDownload = async () => {
-    await downloadSelectedFiles();
+    try {
+      await downloadSelectedFiles();
+    } catch (error) {
+      toast.error(formatErrorMessage(error));
+    }
   };
 
   const handleSortChange = (nextSortKey: SortKey) => {

@@ -3,122 +3,18 @@ import type {
   ConnectionNode,
   ConnectionTreeRow,
 } from "@models/connections/connection-types";
+import { normalizeVncConfig } from "@models/connections/vnc-params";
 import {
-  createDefaultVncConfig,
-  normalizeVncConfig,
-} from "@models/connections/vnc-params";
-import {
-  generateNodeId,
   isConfigNode,
   isFolderNode,
-  normalizeHost,
-  normalizeMoshSshPort,
-  normalizeName,
-  normalizePort,
-  normalizeProxyPort,
-  normalizeProxyType,
-  normalizeRemark,
-  normalizeText,
-  normalizeTunnelPort,
 } from "@models/connections/connection-tree-shared";
 
 export {
-  CONNECTIONS_STORAGE_KEY,
   defaultPortByProtocol,
-  generateNodeId,
   isConfigNode,
   isFolderNode,
 } from "@models/connections/connection-tree-shared";
-export {
-  deserializeConnectionNodes,
-  serializeConnectionNodes,
-} from "@models/connections/connection-tree-codec";
-export { createSeedNodes } from "@models/connections/connection-tree-seeds";
-
-export function createFolderNode(
-  name: string,
-  parentId: string | null,
-) {
-  const now = Date.now();
-  return {
-    id: generateNodeId("folder"),
-    kind: "folder" as const,
-    parentId,
-    name: normalizeName(name),
-    createdAt: now,
-    updatedAt: now,
-  };
-}
-
-export function createConfigNode(
-  draft: ConnectionConfigDraft,
-  parentId: string | null,
-) {
-  const now = Date.now();
-  return {
-    id: generateNodeId("conn"),
-    kind: "config" as const,
-    parentId,
-    name: normalizeName(draft.name),
-    protocol: draft.protocol,
-    host: normalizeHost(draft.host),
-    port: normalizePort(draft.port, draft.protocol),
-    remark: normalizeRemark(draft.remark),
-    sshAuthMode: draft.sshAuthMode,
-    username: draft.username.trim(),
-    password: draft.password,
-    privateKey: draft.privateKey,
-    privateKeyPassphrase: draft.privateKeyPassphrase,
-    terminalEncoding: normalizeText(draft.terminalEncoding) || "utf-8",
-    terminalType: normalizeText(draft.terminalType) || "xterm-256color",
-    startupCommand:
-      typeof draft.startupCommand === "string"
-        ? draft.startupCommand.trim()
-        : "",
-    proxyType: normalizeProxyType(draft.proxyType),
-    proxyHost: normalizeHost(draft.proxyHost),
-    proxyPort: normalizeProxyPort(draft.proxyPort),
-    proxyUsername: draft.proxyUsername.trim(),
-    proxyPassword: draft.proxyPassword,
-    tunnelEnabled: Boolean(draft.tunnelEnabled),
-    tunnelHost: normalizeHost(draft.tunnelHost),
-    tunnelPort: normalizeTunnelPort(draft.tunnelPort),
-    rdpResolution: normalizeText(draft.rdp.resolution) || "1920x1080",
-    rdpFullscreen: Boolean(draft.rdp.fullscreen),
-    rdpMapClipboard: Boolean(draft.rdp.mapClipboard),
-    rdpLocalDrives: Boolean(draft.rdp.localDrives),
-    rdpSmartAcceleration: Boolean(draft.rdp.smartAcceleration),
-    sshAgentForward: Boolean(draft.sshAgentForward),
-    sshCompression: Boolean(draft.sshCompression),
-    sshStrictHostKey: Boolean(draft.sshStrictHostKey),
-    sshX11Forward: Boolean(draft.sshX11Forward),
-    sshKeepaliveSeconds: Math.max(
-      0,
-      Math.min(3600, Math.round(Number(draft.sshKeepaliveSeconds) || 30)),
-    ),
-    moshSshPort: normalizeMoshSshPort(draft.moshSshPort),
-    moshPredictMode: draft.moshPredictMode,
-    moshServerCommand: draft.moshServerCommand,
-    moshUdpPortRange: draft.moshUdpPortRange,
-    serialDataBits: draft.serialDataBits,
-    serialStopBits: draft.serialStopBits,
-    serialParity: draft.serialParity,
-    serialFlowControl: draft.serialFlowControl,
-    serialLocalEcho: Boolean(draft.serialLocalEcho),
-    serialRtsOnConnect: Boolean(draft.serialRtsOnConnect),
-    serialDtrOnConnect: Boolean(draft.serialDtrOnConnect),
-    rdpDomain: typeof draft.rdp.domain === "string" ? draft.rdp.domain.trim() : "",
-    rdpColorDepth: draft.rdp.colorDepth,
-    rdpAudioMode: draft.rdp.audioMode,
-    rdpAdminMode: Boolean(draft.rdp.adminMode),
-    vnc:
-      draft.protocol === "vnc"
-        ? normalizeVncConfig(draft.vnc)
-        : createDefaultVncConfig(),
-    createdAt: now,
-    updatedAt: now,
-  };
-}
+export { deserializeConnectionNodes } from "@models/connections/connection-tree-codec";
 
 export function configDraftFromNode(node: Extract<ConnectionNode, { kind: "config" }>): ConnectionConfigDraft {
   return {

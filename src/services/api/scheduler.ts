@@ -1,21 +1,21 @@
 import { tauriInvoke } from "@services/client/tauri-client";
-import type { TaskRuntimeEvent } from "@models/tasks/task-model";
+import type { TaskRuntimeEvent, TaskSchedule } from "@models/tasks/task-model";
 
 export type SchedulerTaskCondition = "always" | "onSuccess" | "onFailure";
 
 export type SchedulerTaskStep = {
   id: string;
-  command: string;
+  scriptId: string;
   condition: SchedulerTaskCondition;
-  sourceStepId?: string | null;
-  sourceScriptId?: string | null;
 };
 
 export type SchedulerTaskDefinition = {
   id: string;
   name: string;
   connectionId: string;
-  cronExpression: string;
+  schedule: TaskSchedule;
+  maxRetries: number;
+  retryDelaySeconds: number;
   enabled: boolean;
   steps: SchedulerTaskStep[];
   createdAt?: number;

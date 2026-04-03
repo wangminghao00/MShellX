@@ -17,7 +17,7 @@ use crate::types::{
 };
 
 use super::proxy::{
-    ConnectionsProxyService, MonitoringProxyService, PortForwardsProxyService,
+    AiProxyService, ConnectionsProxyService, MonitoringProxyService, PortForwardsProxyService,
     RealtimeProxyService, RemoteExecProxyService, RemoteFileSystemProxyService,
     RuntimeSessionsProxyService, SchedulerProxyService, TerminalSessionsProxyService,
     WorkspaceWindowsProxyService,
@@ -101,6 +101,7 @@ pub struct AppContext {
     scheduler: SchedulerProxyService,
     realtime: RealtimeProxyService,
     workspace_windows: WorkspaceWindowsProxyService,
+    ai: AiProxyService,
     desktop_sessions: DesktopSessionsApplicationService,
     desktop_realtime: DesktopWebSocketService,
 }
@@ -135,6 +136,7 @@ impl AppContext {
             monitoring: MonitoringProxyService::new(client.clone()),
             scheduler: SchedulerProxyService::new(client.clone()),
             realtime: RealtimeProxyService::new(client.clone()),
+            ai: AiProxyService::new(client.clone()),
             workspace_windows: WorkspaceWindowsProxyService::new(client),
             desktop_sessions,
             desktop_realtime,
@@ -197,6 +199,10 @@ impl AppContext {
 
     pub fn workspace_windows(&self) -> &WorkspaceWindowsProxyService {
         &self.workspace_windows
+    }
+
+    pub fn ai(&self) -> &AiProxyService {
+        &self.ai
     }
 
     pub fn desktop_sessions(&self) -> &DesktopSessionsApplicationService {

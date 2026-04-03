@@ -10,6 +10,7 @@ pub enum AppErrorKind {
     Config,
     InvalidArgumentRequired { field: String },
     InvalidArgumentPositive { field: String },
+    InvalidArgumentAbsolutePath { field: String },
     InvalidPayload { context: String },
     Serialization { context: String },
     UnsupportedCommand { command: String },
@@ -23,6 +24,7 @@ pub enum AppErrorKind {
     SshAuth,
     SshNetwork,
     SshPty,
+    Transfer { detail: String },
     Http,
     WebSocket,
     Auth,
@@ -65,7 +67,8 @@ impl AppError {
         match &self.kind {
             AppErrorKind::Config => ApiErrorCode::ConfigFailure,
             AppErrorKind::InvalidArgumentRequired { .. }
-            | AppErrorKind::InvalidArgumentPositive { .. } => ApiErrorCode::InvalidArgument,
+            | AppErrorKind::InvalidArgumentPositive { .. }
+            | AppErrorKind::InvalidArgumentAbsolutePath { .. } => ApiErrorCode::InvalidArgument,
             AppErrorKind::InvalidPayload { .. } => ApiErrorCode::InvalidPayload,
             AppErrorKind::Serialization { .. } => ApiErrorCode::SerializationFailure,
             AppErrorKind::UnsupportedCommand { .. } => ApiErrorCode::UnsupportedCommand,
@@ -81,6 +84,7 @@ impl AppError {
             AppErrorKind::SshAuth => ApiErrorCode::SshAuthenticationFailure,
             AppErrorKind::SshNetwork => ApiErrorCode::SshNetworkFailure,
             AppErrorKind::SshPty => ApiErrorCode::SshPtyFailure,
+            AppErrorKind::Transfer { .. } => ApiErrorCode::TransferFailure,
             AppErrorKind::Http => ApiErrorCode::RpcTransportFailure,
             AppErrorKind::WebSocket => ApiErrorCode::RealtimeFailure,
             AppErrorKind::Auth => ApiErrorCode::AuthenticationFailure,
@@ -100,6 +104,11 @@ impl AppError {
                 ApiLocale::ZhCn => format!("参数 `{field}` 必须大于 0"),
                 ApiLocale::ZhTw => format!("參數 `{field}` 必須大於 0"),
                 ApiLocale::EnUs => format!("Parameter `{field}` must be greater than 0"),
+            },
+            AppErrorKind::InvalidArgumentAbsolutePath { field } => match locale {
+                ApiLocale::ZhCn => format!("参数 `{field}` 必须是绝对路径"),
+                ApiLocale::ZhTw => format!("參數 `{field}` 必須是絕對路徑"),
+                ApiLocale::EnUs => format!("Parameter `{field}` must be an absolute path"),
             },
             AppErrorKind::SessionNotFound { .. } => {
                 localize(locale, "会话不存在", "會話不存在", "Session not found")
@@ -141,11 +150,12 @@ impl AppError {
                 "資料庫操作失敗",
                 "Database operation failed",
             ),
-            AppErrorKind::Ssh => localize(
+            AppErrorKind::Ssh => localize_detail(
                 locale,
                 "SSH 操作失败",
                 "SSH 操作失敗",
                 "SSH operation failed",
+                extract_error_detail(&self.to_string(), "SSH error: "),
             ),
             AppErrorKind::SshAuth => localize(
                 locale,
@@ -165,6 +175,11 @@ impl AppError {
                 "SSH 終端初始化失敗",
                 "SSH PTY initialization failed",
             ),
+            AppErrorKind::Transfer { detail } => match locale {
+                ApiLocale::ZhCn => format!("文件传输失败：{detail}"),
+                ApiLocale::ZhTw => format!("檔案傳輸失敗：{detail}"),
+                ApiLocale::EnUs => format!("File transfer failed: {detail}"),
+            },
             AppErrorKind::Http | AppErrorKind::RpcTransport => localize(
                 locale,
                 "本地服务通信失败",
@@ -220,6 +235,16 @@ impl AppError {
         Self::with_kind(
             anyhow!("Invalid {field}: value must be greater than 0"),
             AppErrorKind::InvalidArgumentPositive { field },
+        )
+    }
+
+    #[allow(non_snake_case)]
+    #[must_use]
+    pub fn InvalidArgumentAbsolutePath(field: impl Into<String>) -> Self {
+        let field = field.into();
+        Self::with_kind(
+            anyhow!("Invalid {field}: value must be an absolute path"),
+            AppErrorKind::InvalidArgumentAbsolutePath { field },
         )
     }
 
@@ -336,6 +361,15 @@ impl AppError {
 
     #[allow(non_snake_case)]
     #[must_use]
+    pub fn Transfer(message: String) -> Self {
+        Self::with_kind(
+            anyhow!("Transfer error: {message}"),
+            AppErrorKind::Transfer { detail: message },
+        )
+    }
+
+    #[allow(non_snake_case)]
+    #[must_use]
     pub fn Http(message: String) -> Self {
         Self::with_kind(anyhow!("HTTP server error: {message}"), AppErrorKind::Http)
     }
@@ -412,6 +446,24 @@ fn localize(locale: ApiLocale, zh_cn: &str, zh_tw: &str, en_us: &str) -> String 
         ApiLocale::ZhTw => zh_tw.to_string(),
         ApiLocale::EnUs => en_us.to_string(),
     }
+}
+
+fn localize_detail(
+    locale: ApiLocale,
+    zh_cn: &str,
+    zh_tw: &str,
+    en_us: &str,
+    detail: Option<&str>,
+) -> String {
+    let base = localize(locale, zh_cn, zh_tw, en_us);
+    match detail.map(str::trim).filter(|value| !value.is_empty()) {
+        Some(value) => format!("{base}：{value}"),
+        None => base,
+    }
+}
+
+fn extract_error_detail<'a>(message: &'a str, prefix: &str) -> Option<&'a str> {
+    message.strip_prefix(prefix)
 }
 
 fn classify_other_code(message: &str) -> ApiErrorCode {
@@ -579,6 +631,27 @@ mod tests {
     fn ssh_auth_maps_to_security_domain_code() {
         let error = AppError::SshAuth("permission denied".to_string());
         assert_eq!(error.code(), ApiErrorCode::SshAuthenticationFailure);
+    }
+
+    #[test]
+    fn transfer_error_keeps_transfer_code_and_detail() {
+        let error = AppError::Transfer(
+            "Prepare local download directory failed - Access is denied".to_string(),
+        );
+        assert_eq!(error.code(), ApiErrorCode::TransferFailure);
+        assert_eq!(
+            error.localized_message(ApiLocale::EnUs),
+            "File transfer failed: Prepare local download directory failed - Access is denied"
+        );
+    }
+
+    #[test]
+    fn ssh_error_localizes_with_detail() {
+        let error = AppError::Ssh("Open remote download source failed - Permission denied".into());
+        assert_eq!(
+            error.localized_message(ApiLocale::ZhCn),
+            "SSH 操作失败：Open remote download source failed - Permission denied"
+        );
     }
 
     #[test]

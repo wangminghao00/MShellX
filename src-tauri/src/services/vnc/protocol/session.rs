@@ -5,10 +5,7 @@ pub struct VncSessionInit {
     pub stream: VncStream,
     pub width: u16,
     pub height: u16,
-    pub name: String,
-    pub security_label: String,
     pub pixel_format: PixelFormat,
-    pub server_pixel_format: PixelFormat,
     pub security: VncSecurityMetadata,
 }
 
