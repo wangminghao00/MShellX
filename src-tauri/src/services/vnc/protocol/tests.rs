@@ -254,7 +254,9 @@ fn extended_desktop_size_payload_parser_rejects_truncated_payload() {
     let error = parse_extended_desktop_size_payload(1, &[0; 12])
         .expect_err("truncated payload should fail");
 
-    assert!(error.to_string().contains("Invalid VNC extended desktop payload"));
+    assert!(error
+        .to_string()
+        .contains("Invalid VNC extended desktop payload"));
 }
 
 #[test]
@@ -332,9 +334,7 @@ fn read_zrle_tile_decodes_palette_rle_with_single_color_palette() {
 
     assert_eq!(
         rgba,
-        vec![
-            0x11, 0x22, 0x33, 0xFF, 0x11, 0x22, 0x33, 0xFF, 0x11, 0x22, 0x33, 0xFF
-        ]
+        vec![0x11, 0x22, 0x33, 0xFF, 0x11, 0x22, 0x33, 0xFF, 0x11, 0x22, 0x33, 0xFF]
     );
 }
 

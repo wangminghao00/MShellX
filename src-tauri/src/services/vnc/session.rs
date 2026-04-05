@@ -7,10 +7,9 @@ use tokio::sync::mpsc;
 use crate::errors::{AppError, Result};
 use crate::protocols::shared::desktop::{
     DesktopConnectionState, DesktopFailureKind, DesktopProtocol, DesktopRecoveryAction,
-    DesktopRendererInfo, DesktopSecurityMetadata,
-    DesktopSession, DesktopSessionHandle, DesktopSessionMetadata, DesktopSessionMetrics,
-    DesktopSessionSnapshot, DesktopTransportStats, DesktopWorkerRuntimeKind, DesktopWorkerState,
-    VncConnectOptions,
+    DesktopRendererInfo, DesktopSecurityMetadata, DesktopSession, DesktopSessionHandle,
+    DesktopSessionMetadata, DesktopSessionMetrics, DesktopSessionSnapshot, DesktopTransportStats,
+    DesktopWorkerRuntimeKind, DesktopWorkerState, VncConnectOptions,
 };
 use crate::types::{redact_vnc_params, redact_vnc_value};
 use crate::utils;
@@ -22,8 +21,7 @@ use super::render::emit_placeholder_frame;
 use super::runtime::{run_vnc_loop, schedule_auto_reconnect, security_from_observation};
 use super::transport::{connect_status_message, connect_vnc_transport, route_kind, route_label};
 use super::{
-    VncClient, VncInputEvent, VncInteractionState, VncSessionInfo, VncSessionState,
-    VncStartOutcome,
+    VncClient, VncInputEvent, VncInteractionState, VncSessionInfo, VncSessionState, VncStartOutcome,
 };
 
 impl VncClient {
@@ -221,13 +219,7 @@ impl VncClient {
             Err(error) => {
                 let message = error.to_string();
                 let outcome = self
-                    .handle_start_failure(
-                        &session_id,
-                        &session,
-                        &request,
-                        &message,
-                        None,
-                    )
+                    .handle_start_failure(&session_id, &session, &request, &message, None)
                     .await;
                 return Ok(outcome);
             }
@@ -354,7 +346,8 @@ impl VncClient {
         raw_message: &str,
         trust_observation: Option<&crate::services::vnc::VncTrustObservation>,
     ) -> VncStartOutcome {
-        let (kind, action_required) = classify_start_failure(request, raw_message, trust_observation);
+        let (kind, action_required) =
+            classify_start_failure(request, raw_message, trust_observation);
         let message = normalize_start_failure_message(kind, raw_message);
 
         if let Some(observation) = trust_observation {
@@ -380,7 +373,9 @@ impl VncClient {
             &[("Error", message.clone())],
         )
         .await;
-        let _ = self.push_viewer_status(session_id, Some(message.clone())).await;
+        let _ = self
+            .push_viewer_status(session_id, Some(message.clone()))
+            .await;
         if matches!(kind, DesktopFailureKind::Trust) {
             let _ = self.push_viewer_trust(session_id).await;
         }
@@ -476,7 +471,11 @@ fn normalize_start_failure_message(kind: DesktopFailureKind, raw_message: &str) 
     let reason = raw_message
         .trim()
         .strip_prefix("VNC authentication failed: ")
-        .or_else(|| raw_message.trim().strip_prefix("VNC server rejected connection: "))
+        .or_else(|| {
+            raw_message
+                .trim()
+                .strip_prefix("VNC server rejected connection: ")
+        })
         .unwrap_or(raw_message.trim());
     format!("VNC authentication rejected by server: {reason}")
 }

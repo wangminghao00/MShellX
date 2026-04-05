@@ -1,8 +1,8 @@
 use serde_json::Value;
 
-use crate::ai::types::{
-    AiStreamRetryRequestDto, AiStreamStartRequestDto, CodexConfigInputDto, CodexRuntimePatchDto,
-    KnowledgeSourceInputDto, ProviderProfileInputDto, VectorStoreProfileInputDto,
+use crate::ai::models::{
+    AiStreamRetryRequestDto, AiStreamStartRequestDto, CodexConfigInputDto, KnowledgeSourceInputDto,
+    ProviderProfileInputDto, VectorStoreProfileInputDto,
 };
 use crate::bootstrap::DaemonContext;
 use crate::errors::Result;
@@ -30,10 +30,6 @@ pub(super) async fn handle_ai(
             let input: CodexConfigInputDto = field(payload, "input")?;
             Some(to_value(context.ai().save_codex_config(input)?))
         }
-        "ai_codex_runtime_patch" => {
-            let input: CodexRuntimePatchDto = field(payload, "input")?;
-            Some(to_value(context.ai().patch_codex_runtime(input)?))
-        }
         "ai_vector_store_list" => Some(to_value(context.ai().list_vector_store_profiles()?)),
         "ai_vector_store_upsert" => {
             let profile: VectorStoreProfileInputDto = field(payload, "profile")?;
@@ -58,13 +54,6 @@ pub(super) async fn handle_ai(
             let source_id: String = field(payload, "sourceId")?;
             Some(to_value(context.ai().sync_source(&source_id).await?))
         }
-        "ai_knowledge_search" => {
-            let query: String = field(payload, "query")?;
-            let limit: Option<usize> = field(payload, "limit")?;
-            Some(to_value(
-                context.ai().search_knowledge(&query, limit.unwrap_or(8)).await?,
-            ))
-        }
         "ai_thread_list" => Some(to_value(context.ai().list_threads()?)),
         "ai_thread_detail" => {
             let thread_id: String = field(payload, "threadId")?;
@@ -87,12 +76,12 @@ pub(super) async fn handle_ai(
             let run_id: String = field(payload, "runId")?;
             Some(to_value(context.ai().get_stream_detail(&run_id)?))
         }
-        "ai_codex_tool_invoke" => {
+        "ai_tool_execute" => {
             let run_id: String = field(payload, "runId")?;
             let tool_name: String = field(payload, "toolName")?;
             let args: Value = field(payload, "args")?;
             Some(to_value(
-                context.ai().invoke_codex_tool(&run_id, &tool_name, args).await?,
+                context.ai().execute_tool(&run_id, &tool_name, args).await?,
             ))
         }
         _ => None,

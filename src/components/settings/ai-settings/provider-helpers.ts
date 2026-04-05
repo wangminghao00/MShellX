@@ -62,20 +62,32 @@ export function providerKindLabel(kind: ProviderKind, t: TranslateFn) {
   switch (kind) {
     case "codex":
       return t("aiSettings.providerKindCodex");
-    case "openAi":
-      return t("aiSettings.providerKindOpenAi");
-    case "claude":
-      return t("aiSettings.providerKindClaude");
-    case "ollama":
-      return t("aiSettings.providerKindOllama");
+    case "claudeCode":
+      return t("aiSettings.providerKindClaudeCode");
+    case "local":
+      return t("aiSettings.providerKindLocal");
   }
 }
 
 export function providerMeta(profile: ProviderProfile) {
+  if (profile.kind === "local") {
+    const transport = profile.config["transport"];
+    return typeof transport === "string" && transport.trim()
+      ? `${profile.baseUrl} · ${transport}`
+      : profile.baseUrl;
+  }
+
   if (profile.kind !== "codex") {
     return profile.baseUrl;
   }
 
-  const configPath = profile.config["configPath"];
-  return typeof configPath === "string" && configPath.trim() ? configPath : "~/.codex";
+  const cliVersion = profile.config["cliVersion"];
+  const defaultProfile = profile.config["defaultProfile"];
+  if (typeof cliVersion === "string" && cliVersion.trim()) {
+    return typeof defaultProfile === "string" && defaultProfile.trim()
+      ? `${cliVersion} · ${defaultProfile}`
+      : cliVersion;
+  }
+  const cliPath = profile.config["cliPath"];
+  return typeof cliPath === "string" && cliPath.trim() ? cliPath : "~/.codex";
 }

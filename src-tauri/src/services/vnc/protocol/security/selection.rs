@@ -138,7 +138,9 @@ pub(super) fn select_vencrypt_subtype(
         return Ok(selected);
     }
 
-    if let Some(selected) = select_relaxed_auto_vencrypt_subtype(subtypes, auth_mode, encryption_policy) {
+    if let Some(selected) =
+        select_relaxed_auto_vencrypt_subtype(subtypes, auth_mode, encryption_policy)
+    {
         return Ok(selected);
     }
 

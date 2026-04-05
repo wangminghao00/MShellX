@@ -17,11 +17,11 @@ use crate::protocols::shared::desktop::{
 };
 use crate::types::{
     DesktopBandwidthMode, DesktopBandwidthModeRequest, DesktopClipboardRequest,
-    DesktopCompanionChatRequest, DesktopCompanionRemoveFileRequest, DesktopCompanionStageFilesRequest,
-    DesktopCompanionRecordingRequest, DesktopCompanionToolRequest,
-    DesktopDisplayPauseRequest, DesktopKeyRequest, DesktopPointerRequest, DesktopProfileRequest,
-    DesktopRefreshRequest, DesktopResizeRequest, DesktopSessionAction, DesktopTargetFpsRequest,
-    DesktopViewerStatsRequest,
+    DesktopCompanionChatRequest, DesktopCompanionRecordingRequest,
+    DesktopCompanionRemoveFileRequest, DesktopCompanionStageFilesRequest,
+    DesktopCompanionToolRequest, DesktopDisplayPauseRequest, DesktopKeyRequest,
+    DesktopPointerRequest, DesktopProfileRequest, DesktopRefreshRequest, DesktopResizeRequest,
+    DesktopSessionAction, DesktopTargetFpsRequest, DesktopViewerStatsRequest,
 };
 use crate::utils;
 
@@ -62,11 +62,21 @@ enum DesktopSocketOutbound {
 )]
 enum DesktopSocketServerMessage {
     #[serde(rename = "auth-ok")]
-    AuthOk { session_id: String },
-    Snapshot { snapshot: DesktopSessionSnapshot },
-    Delta { event: DesktopViewerControlEventV2 },
-    Error { message: String },
-    Pong { ts: u64 },
+    AuthOk {
+        session_id: String,
+    },
+    Snapshot {
+        snapshot: DesktopSessionSnapshot,
+    },
+    Delta {
+        event: DesktopViewerControlEventV2,
+    },
+    Error {
+        message: String,
+    },
+    Pong {
+        ts: u64,
+    },
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -83,41 +93,21 @@ enum DesktopSocketClientMessage {
         session_id: String,
     },
     #[serde(rename = "pointer")]
-    Pointer {
-        x: u16,
-        y: u16,
-        buttons: u8,
-    },
+    Pointer { x: u16, y: u16, buttons: u8 },
     #[serde(rename = "key")]
-    Key {
-        key: String,
-        down: bool,
-    },
+    Key { key: String, down: bool },
     #[serde(rename = "clipboard.set")]
-    Clipboard {
-        text: Option<String>,
-    },
+    Clipboard { text: Option<String> },
     #[serde(rename = "session.refresh")]
-    Refresh {
-        full: Option<bool>,
-    },
+    Refresh { full: Option<bool> },
     #[serde(rename = "session.resize")]
-    Resize {
-        width: u16,
-        height: u16,
-    },
+    Resize { width: u16, height: u16 },
     #[serde(rename = "session.pause")]
-    Pause {
-        paused: bool,
-    },
+    Pause { paused: bool },
     #[serde(rename = "session.profile")]
-    Profile {
-        profile: DesktopPerformanceProfile,
-    },
+    Profile { profile: DesktopPerformanceProfile },
     #[serde(rename = "session.targetFps")]
-    TargetFps {
-        target_fps: u16,
-    },
+    TargetFps { target_fps: u16 },
     #[serde(rename = "session.bandwidth")]
     Bandwidth {
         bandwidth_mode: DesktopBandwidthMode,
@@ -130,32 +120,24 @@ enum DesktopSocketClientMessage {
         renderer_backend: Option<String>,
     },
     #[serde(rename = "companion.chat.send")]
-    CompanionChatSend {
-        text: String,
-    },
+    CompanionChatSend { text: String },
     #[serde(rename = "companion.files.stage")]
     CompanionFilesStage {
         files: Vec<DesktopSocketCompanionFileSeed>,
         legacy_mode: bool,
     },
     #[serde(rename = "companion.files.remove")]
-    CompanionFilesRemove {
-        file_id: String,
-    },
+    CompanionFilesRemove { file_id: String },
     #[serde(rename = "companion.screenshot")]
     CompanionScreenshot,
     #[serde(rename = "companion.print.preview")]
     CompanionPrintPreview,
     #[serde(rename = "companion.recording")]
-    CompanionRecording {
-        recording: bool,
-    },
+    CompanionRecording { recording: bool },
     #[serde(rename = "session.close")]
     Close,
     #[serde(rename = "ping")]
-    Ping {
-        ts: u64,
-    },
+    Ping { ts: u64 },
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -639,18 +621,20 @@ impl DesktopWebSocketService {
                 self.desktop_sessions
                     .dispatch_action(
                         &app_handle,
-                        DesktopSessionAction::CompanionStageFiles(DesktopCompanionStageFilesRequest {
-                            session_id: session_id.to_string(),
-                            files: files
-                                .into_iter()
-                                .map(|file| crate::types::DesktopCompanionFileSeedDto {
-                                    name: file.name,
-                                    size: file.size,
-                                    mime_type: file.mime_type,
-                                })
-                                .collect(),
-                            legacy_mode,
-                        }),
+                        DesktopSessionAction::CompanionStageFiles(
+                            DesktopCompanionStageFilesRequest {
+                                session_id: session_id.to_string(),
+                                files: files
+                                    .into_iter()
+                                    .map(|file| crate::types::DesktopCompanionFileSeedDto {
+                                        name: file.name,
+                                        size: file.size,
+                                        mime_type: file.mime_type,
+                                    })
+                                    .collect(),
+                                legacy_mode,
+                            },
+                        ),
                     )
                     .await?;
             }
@@ -658,10 +642,12 @@ impl DesktopWebSocketService {
                 self.desktop_sessions
                     .dispatch_action(
                         &app_handle,
-                        DesktopSessionAction::CompanionRemoveFile(DesktopCompanionRemoveFileRequest {
-                            session_id: session_id.to_string(),
-                            file_id,
-                        }),
+                        DesktopSessionAction::CompanionRemoveFile(
+                            DesktopCompanionRemoveFileRequest {
+                                session_id: session_id.to_string(),
+                                file_id,
+                            },
+                        ),
                     )
                     .await?;
             }
@@ -689,10 +675,12 @@ impl DesktopWebSocketService {
                 self.desktop_sessions
                     .dispatch_action(
                         &app_handle,
-                        DesktopSessionAction::CompanionRecording(DesktopCompanionRecordingRequest {
-                            session_id: session_id.to_string(),
-                            recording,
-                        }),
+                        DesktopSessionAction::CompanionRecording(
+                            DesktopCompanionRecordingRequest {
+                                session_id: session_id.to_string(),
+                                recording,
+                            },
+                        ),
                     )
                     .await?;
             }
@@ -739,9 +727,7 @@ impl DesktopWebSocketService {
         let expired = self
             .auth_grants
             .iter()
-            .filter_map(|entry| {
-                (entry.value().expires_at <= now).then(|| entry.key().clone())
-            })
+            .filter_map(|entry| (entry.value().expires_at <= now).then(|| entry.key().clone()))
             .collect::<Vec<_>>();
         for token in expired {
             self.auth_grants.remove(&token);

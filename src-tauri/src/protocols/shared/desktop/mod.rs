@@ -11,17 +11,15 @@ pub use self::frame::{
     DesktopFrameRecordRef, DesktopFrameRecordV2, DESKTOP_FRAME_RECORD_VERSION,
 };
 pub use self::models::{
-    DesktopCapabilities, DesktopChannelState, DesktopConnectionRequest, DesktopConnectionState,
-    DesktopCompanionChatMessage, DesktopCompanionSharedFile, DesktopCompanionState,
-    DesktopCompanionToolState,
-    DesktopCursorMetadata, DesktopEndpointTarget, DesktopEventPayload, DesktopFailureKind,
-    DesktopFramePatch, DesktopPerformanceProfile, DesktopProtocol, DesktopRecoveryAction,
-    DesktopRemoteResizeMode,
-    DesktopRendererInfo, DesktopRouteState, DesktopSecurityMetadata, DesktopSessionMetadata,
-    DesktopSessionMetadataDelta,
-    DesktopSessionMetrics, DesktopSessionSnapshot, DesktopTransportStats,
-    DesktopViewerPressureState,
-    DesktopViewerControlEventV2, DesktopViewerControlKind, DesktopWorkerState,
+    DesktopCapabilities, DesktopChannelState, DesktopCompanionChatMessage,
+    DesktopCompanionSharedFile, DesktopCompanionState, DesktopCompanionToolState,
+    DesktopConnectionRequest, DesktopConnectionState, DesktopCursorMetadata, DesktopEndpointTarget,
+    DesktopEventPayload, DesktopFailureKind, DesktopFramePatch, DesktopPerformanceProfile,
+    DesktopProtocol, DesktopRecoveryAction, DesktopRemoteResizeMode, DesktopRendererInfo,
+    DesktopRouteState, DesktopSecurityMetadata, DesktopSessionMetadata,
+    DesktopSessionMetadataDelta, DesktopSessionMetrics, DesktopSessionSnapshot,
+    DesktopTransportStats, DesktopViewerControlEventV2, DesktopViewerControlKind,
+    DesktopViewerPressureState, DesktopWorkerState,
 };
 pub use self::options::{
     DesktopDisplaySize, DesktopProxyOptions, DesktopProxyType, RdpConnectOptions, VncAuthMode,

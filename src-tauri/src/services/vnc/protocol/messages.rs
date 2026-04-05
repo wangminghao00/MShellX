@@ -27,10 +27,9 @@ pub(crate) async fn handle_set_color_map_entries(stream: &mut VncStream) -> Resu
         .read_u8()
         .await
         .map_err(|error| AppError::Other(format!("Read VNC color-map padding failed: {error}")))?;
-    let _ = stream
-        .read_u16()
-        .await
-        .map_err(|error| AppError::Other(format!("Read VNC color-map first-color failed: {error}")))?;
+    let _ = stream.read_u16().await.map_err(|error| {
+        AppError::Other(format!("Read VNC color-map first-color failed: {error}"))
+    })?;
     let count = stream
         .read_u16()
         .await
@@ -155,10 +154,11 @@ pub(crate) async fn send_set_desktop_size(
     height: u16,
 ) -> Result<()> {
     let payload = encode_set_desktop_size_message(width, height);
-    stream
-        .write_all(&payload)
-        .await
-        .map_err(|error| AppError::Other(format!("Write VNC set-desktop-size payload failed: {error}")))?;
+    stream.write_all(&payload).await.map_err(|error| {
+        AppError::Other(format!(
+            "Write VNC set-desktop-size payload failed: {error}"
+        ))
+    })?;
     Ok(())
 }
 

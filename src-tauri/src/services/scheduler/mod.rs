@@ -97,10 +97,9 @@ impl SchedulerService {
 
         let guid = job.guid();
         if let Some(scheduler) = self.scheduler.read().await.as_ref() {
-            scheduler
-                .add(job)
-                .await
-                .map_err(|error| AppError::Other(format!("Register scheduled job failed - {error}")))?;
+            scheduler.add(job).await.map_err(|error| {
+                AppError::Other(format!("Register scheduled job failed - {error}"))
+            })?;
         }
 
         self.jobs.insert(task.id.clone(), guid);
@@ -230,16 +229,14 @@ fn validate_task_schedule(schedule: &SchedulerTaskSchedule) -> Result<()> {
         SchedulerTaskScheduleKind::Minutes => {
             if schedule.every == 0 || schedule.every > 59 {
                 return Err(AppError::InvalidPayload(
-                    "task.schedule.every must be between 1 and 59 for minute schedules"
-                        .to_string(),
+                    "task.schedule.every must be between 1 and 59 for minute schedules".to_string(),
                 ));
             }
         }
         SchedulerTaskScheduleKind::Hours => {
             if schedule.every == 0 || schedule.every > 23 {
                 return Err(AppError::InvalidPayload(
-                    "task.schedule.every must be between 1 and 23 for hourly schedules"
-                        .to_string(),
+                    "task.schedule.every must be between 1 and 23 for hourly schedules".to_string(),
                 ));
             }
             if schedule.minute > 59 {
@@ -298,11 +295,11 @@ fn validate_task_shape(task: &SchedulerTaskDefinition) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{build_schedule_expression, supports_scheduler_protocol, validate_task_shape};
-    use crate::types::ConnectionProtocol;
     use crate::services::scheduler::{
         SchedulerTaskCondition, SchedulerTaskDefinition, SchedulerTaskSchedule,
         SchedulerTaskScheduleKind, SchedulerTaskStep,
     };
+    use crate::types::ConnectionProtocol;
     use tokio_cron_scheduler::Job;
 
     #[test]

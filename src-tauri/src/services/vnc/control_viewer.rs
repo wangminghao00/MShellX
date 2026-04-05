@@ -71,9 +71,7 @@ impl VncClient {
     ) -> Result<()> {
         let mut snapshot = self.sessions.get(session_id)?.snapshot().await;
         snapshot.companion = companion.clone();
-        self.viewers.send_control(
-            session_id,
-            DesktopViewerControlEventV2::companion(snapshot),
-        )
+        self.viewers
+            .send_control(session_id, DesktopViewerControlEventV2::companion(snapshot))
     }
 }

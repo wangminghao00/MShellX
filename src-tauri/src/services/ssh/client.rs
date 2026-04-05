@@ -323,12 +323,7 @@ impl SshClient {
         sftp_ops::sftp_read_file(self, session_id, path).await
     }
 
-    pub async fn sftp_write_file(
-        &self,
-        session_id: &str,
-        path: &str,
-        content: &str,
-    ) -> Result<()> {
+    pub async fn sftp_write_file(&self, session_id: &str, path: &str, content: &str) -> Result<()> {
         sftp_ops::sftp_write_file(self, session_id, path, content).await
     }
 

@@ -60,14 +60,14 @@ fn sample_session() -> DesktopSessionHandle {
         surface_generation: 0,
         last_frame_seq: 0,
         last_frame_at: 0,
-            last_error: None,
-            last_failure_kind: None,
-            action_required: None,
-            clipboard_text: None,
-            companion: crate::protocols::shared::desktop::DesktopCompanionState::default(),
-            viewer_pressure_clear_streak: 0,
-            last_frontend_dropped_frames: 0,
-        })
+        last_error: None,
+        last_failure_kind: None,
+        action_required: None,
+        clipboard_text: None,
+        companion: crate::protocols::shared::desktop::DesktopCompanionState::default(),
+        viewer_pressure_clear_streak: 0,
+        last_frontend_dropped_frames: 0,
+    })
 }
 
 #[tokio::test]
@@ -161,7 +161,10 @@ async fn viewer_pressure_state_enters_recovery_and_clears_after_stable_reports()
         .sync_frontend_viewer_metrics(2, 1, Some("webgl1".to_string()))
         .await;
     let recovering = session.snapshot().await;
-    assert_eq!(recovering.transport.viewer_pressure_state, super::DesktopViewerPressureState::Recovering);
+    assert_eq!(
+        recovering.transport.viewer_pressure_state,
+        super::DesktopViewerPressureState::Recovering
+    );
     assert_eq!(
         recovering.transport.viewer_renderer_backend.as_deref(),
         Some("webgl1")
@@ -268,7 +271,10 @@ async fn mark_connected_resets_connection_scoped_frame_metrics() {
     assert_eq!(snapshot.metrics.average_frame_bytes, 0);
     assert_eq!(snapshot.metrics.average_fps, 0.0);
     assert_eq!(snapshot.transport.effective_fps, 0.0);
-    assert_eq!(snapshot.last_error.as_deref(), Some("pre-frame runtime error"));
+    assert_eq!(
+        snapshot.last_error.as_deref(),
+        Some("pre-frame runtime error")
+    );
     assert_eq!(snapshot.transport.restart_count, 1);
     assert_eq!(snapshot.metrics.reconnect_count, 1);
 }

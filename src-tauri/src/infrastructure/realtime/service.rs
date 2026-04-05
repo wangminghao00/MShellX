@@ -16,6 +16,8 @@ use tauri::AppHandle;
 use tokio::sync::{watch, Mutex as AsyncMutex};
 use tokio::time::{sleep, Duration};
 
+use crate::ai::models::ChatChunk;
+use crate::ai::transport::ws::{map_chat_chunk, AiWsEnvelope};
 use crate::core::runtime_session::RuntimeSessionRegistry;
 use crate::core::terminal::{TerminalEventPayload, TerminalEventSnapshot};
 use crate::errors::{AppError, Result};
@@ -24,7 +26,6 @@ use crate::infrastructure::events::{
 };
 use crate::infrastructure::monitoring::build_monitor_summary;
 use crate::infrastructure::monitoring::SystemMonitor;
-use crate::ai::types::{AiRunEventDto, AiRunSnapshotDto};
 use crate::services::scheduler::SchedulerTaskEvent;
 use crate::types::{ProcessInfo, SystemInfoSnapshot};
 
@@ -46,7 +47,6 @@ pub struct WebSocketService {
     runtime: Arc<AsyncMutex<Option<RealtimeServerRuntime>>>,
     terminal_seq: Arc<DashMap<String, Arc<AtomicU64>>>,
     terminal_history: Arc<DashMap<String, Arc<TerminalHistoryBuffer>>>,
-    ai_run_snapshots: Arc<DashMap<String, AiRunSnapshotDto>>,
     connections: Arc<DashMap<String, RealtimeConnection>>,
     subscriptions: Arc<DashMap<String, SubscriptionState>>,
     terminal_view_owners: Arc<DashMap<String, TerminalViewOwner>>,
@@ -74,7 +74,6 @@ impl WebSocketService {
             runtime: Arc::new(AsyncMutex::new(None)),
             terminal_seq: Arc::new(DashMap::new()),
             terminal_history: Arc::new(DashMap::new()),
-            ai_run_snapshots: Arc::new(DashMap::new()),
             connections: Arc::new(DashMap::new()),
             subscriptions: Arc::new(DashMap::new()),
             terminal_view_owners: Arc::new(DashMap::new()),
@@ -137,45 +136,46 @@ impl WebSocketService {
         );
     }
 
-    pub fn store_ai_run_snapshot(&self, snapshot: AiRunSnapshotDto) {
-        self.ai_run_snapshots
-            .insert(snapshot.run.id.clone(), snapshot);
-    }
-
-    #[must_use]
-    pub fn get_ai_run_snapshot(&self, run_id: &str) -> Option<AiRunSnapshotDto> {
-        self.ai_run_snapshots
-            .get(run_id)
-            .map(|entry| entry.value().clone())
-    }
-
-    pub fn broadcast_ai_run_stream_event(&self, event: AiRunEventDto) {
-        if let Some(mut snapshot) = self.ai_run_snapshots.get_mut(&event.run_id) {
-            snapshot.last_seq = snapshot.last_seq.max(event.seq);
-            snapshot.buffered_events.push(event.clone());
-            const EVENT_RING_LIMIT: usize = 256;
-            if snapshot.buffered_events.len() > EVENT_RING_LIMIT {
-                let overflow = snapshot.buffered_events.len() - EVENT_RING_LIMIT;
-                snapshot.buffered_events.drain(0..overflow);
-            }
-        }
-
+    pub fn broadcast_ai_chunk(&self, chunk: ChatChunk) {
+        let run_id = ai_chunk_run_id(&chunk).to_string();
         for entry in &*self.subscriptions {
             if let RealtimeSubscribeRequest::AiRunStream {
                 session_id,
                 generation,
             } = &entry.value().request
             {
-                if session_id == &event.run_id {
-                    self.send_to_connection(
-                        &entry.value().connection_id,
-                        RealtimeServerMessage::AiRunEvent {
-                            slot_id: SLOT_AI_RUN_STREAM.to_string(),
-                            session_id: session_id.clone(),
-                            generation: *generation,
-                            event: event.clone(),
-                        },
-                    );
+                if session_id == &run_id {
+                    let message =
+                        match map_chat_chunk(SLOT_AI_RUN_STREAM, *generation, chunk.clone()) {
+                            AiWsEnvelope::Chunk(frame) => RealtimeServerMessage::Chunk {
+                                slot_id: frame.slot_id,
+                                session_id: frame.session_id,
+                                generation: frame.generation,
+                                run_id: frame.run_id,
+                                seq: frame.seq,
+                                payload: frame.payload,
+                            },
+                            AiWsEnvelope::Done(frame) => RealtimeServerMessage::Done {
+                                slot_id: frame.slot_id,
+                                session_id: frame.session_id,
+                                generation: frame.generation,
+                                run_id: frame.run_id,
+                            },
+                            AiWsEnvelope::Error(frame) => RealtimeServerMessage::AiError {
+                                slot_id: frame.slot_id,
+                                session_id: frame.session_id,
+                                generation: frame.generation,
+                                run_id: frame.run_id,
+                                message: frame.message,
+                            },
+                            AiWsEnvelope::Cancel(frame) => RealtimeServerMessage::Cancel {
+                                slot_id: frame.slot_id,
+                                session_id: frame.session_id,
+                                generation: frame.generation,
+                                run_id: frame.run_id,
+                            },
+                        };
+                    self.send_to_connection(&entry.value().connection_id, message);
                 }
             }
         }
@@ -603,5 +603,14 @@ impl WebSocketService {
             .entry(session_id.to_string())
             .or_insert_with(|| Arc::new(TerminalHistoryBuffer::default()))
             .clone()
+    }
+}
+
+fn ai_chunk_run_id(chunk: &ChatChunk) -> &str {
+    match chunk {
+        ChatChunk::Chunk { run_id, .. }
+        | ChatChunk::Done { run_id }
+        | ChatChunk::Error { run_id, .. }
+        | ChatChunk::Canceled { run_id } => run_id,
     }
 }

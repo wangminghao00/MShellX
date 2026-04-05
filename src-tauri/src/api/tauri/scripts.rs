@@ -3,9 +3,7 @@ use serde::Deserialize;
 use crate::api::response::ApiResponse;
 use crate::api::tauri::support::{normalize_required_string, ok_local};
 use crate::errors::Result;
-use crate::services::scripts::{
-    self as script_store, ScriptRecord as ScriptRecordDto,
-};
+use crate::services::scripts::{self as script_store, ScriptRecord as ScriptRecordDto};
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]

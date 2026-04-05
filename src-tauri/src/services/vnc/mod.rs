@@ -12,19 +12,19 @@ mod transport;
 mod trust;
 mod trust_store;
 
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::Arc;
 use std::sync::RwLock as StdRwLock;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 
 use dashmap::DashMap;
 use tokio::sync::mpsc;
 
+use self::framebuffer::VncFramebuffer;
 use crate::infrastructure::desktop_realtime::DesktopRealtimeSessionHub;
 use crate::protocols::shared::desktop::{
     DesktopBandwidthMode, DesktopCursorMetadata, DesktopFailureKind, DesktopFrameRecordV2,
     DesktopRecoveryAction, DesktopSessionRegistry, DesktopSupervisor, VncCursorMode,
 };
-use self::framebuffer::VncFramebuffer;
 
 #[cfg(test)]
 use self::bandwidth::BandwidthLimiter;
@@ -102,13 +102,11 @@ impl VncInteractionState {
         if now.saturating_sub(deferred_at) < INTERACTIVE_DRAG_WINDOW_MS {
             return false;
         }
-        self.deferred_recovery_frame
-            .swap(false, Ordering::Relaxed)
+        self.deferred_recovery_frame.swap(false, Ordering::Relaxed)
     }
 
     fn note_full_frame_during_drag(&self) {
-        self.full_frames_during_drag
-            .fetch_add(1, Ordering::Relaxed);
+        self.full_frames_during_drag.fetch_add(1, Ordering::Relaxed);
     }
 }
 

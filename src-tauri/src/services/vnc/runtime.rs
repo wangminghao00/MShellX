@@ -5,9 +5,9 @@ mod runtime_adaptive;
 #[path = "runtime_worker.rs"]
 mod runtime_worker;
 
+use std::collections::VecDeque;
 use std::sync::{Arc, RwLock as StdRwLock};
 use std::time::Instant as StdInstant;
-use std::collections::VecDeque;
 
 use dashmap::DashMap;
 use tauri::AppHandle;
@@ -21,10 +21,10 @@ use crate::protocols::shared::desktop::{
 };
 
 pub(super) use self::helpers::security_from_observation;
-pub(crate) use self::reconnect::schedule_auto_reconnect;
 use self::helpers::{handle_runtime_error, is_active_runtime};
 #[cfg(test)]
 pub(crate) use self::helpers::{is_session_stalled, stall_check_period, stalled_session_message};
+pub(crate) use self::reconnect::schedule_auto_reconnect;
 use self::runtime_adaptive::{ewma, select_adaptive_encoding};
 use self::runtime_worker::{prepare_local_cursor_update, publish_local_cursor_update};
 use super::bandwidth::BandwidthLimiter;
@@ -32,9 +32,9 @@ use super::config::VncSessionRequest;
 use super::framebuffer::VncFramebuffer;
 use super::protocol::{
     handle_framebuffer_update, handle_server_cut_text, handle_set_color_map_entries,
-    send_framebuffer_update_request, send_set_desktop_size,
-    send_set_encodings, write_client_cut_text, write_key_event, write_pointer_event, TightDecoder,
-    VncSessionInit, ZlibDecoder, ZrleDecoder,
+    send_framebuffer_update_request, send_set_desktop_size, send_set_encodings,
+    write_client_cut_text, write_key_event, write_pointer_event, TightDecoder, VncSessionInit,
+    ZlibDecoder, ZrleDecoder,
 };
 use super::render::{frame_request_period, prepare_frame_update, send_prepared_frame};
 use super::{VncClient, VncInputEvent, VncInteractionState, VncSessionState};

@@ -321,7 +321,7 @@ CREATE TABLE IF NOT EXISTS app_config (
 CREATE TABLE IF NOT EXISTS ai_provider_profiles (
   profile_id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
-  kind TEXT NOT NULL CHECK (kind IN ('codex', 'openAi', 'claude', 'ollama')),
+  kind TEXT NOT NULL CHECK (kind IN ('codex', 'claudeCode', 'local')),
   base_url TEXT NOT NULL DEFAULT '',
   default_model TEXT NOT NULL DEFAULT '',
   default_embedding_model TEXT NOT NULL DEFAULT '',
@@ -343,19 +343,10 @@ CREATE TABLE IF NOT EXISTS ai_provider_health (
   updated_at INTEGER NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS ai_routes (
-  route_id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  route_kind TEXT NOT NULL CHECK (route_kind IN ('chat', 'embedding', 'vectorStore')),
-  entries_json TEXT NOT NULL DEFAULT '[]',
-  created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
-);
-
 CREATE TABLE IF NOT EXISTS ai_vector_store_profiles (
   profile_id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
-  kind TEXT NOT NULL CHECK (kind IN ('qdrant', 'weaviate')),
+  kind TEXT NOT NULL CHECK (kind IN ('qdrant')),
   base_url TEXT NOT NULL DEFAULT '',
   collection_name TEXT NOT NULL DEFAULT '',
   enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
@@ -432,7 +423,10 @@ CREATE TABLE IF NOT EXISTS ai_agent_runs (
   answer TEXT NOT NULL DEFAULT '',
   error TEXT NOT NULL DEFAULT '',
   page_context_json TEXT NOT NULL DEFAULT '{}',
-  chat_options_json TEXT NOT NULL DEFAULT '{}',
+  provider_id TEXT NULL,
+  provider_kind TEXT NULL CHECK (provider_kind IS NULL OR provider_kind IN ('codex', 'claudeCode', 'local')),
+  model_snapshot TEXT NOT NULL DEFAULT '',
+  task_hint TEXT NOT NULL DEFAULT 'general' CHECK (task_hint IN ('code', 'general')),
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
@@ -472,18 +466,6 @@ CREATE TABLE IF NOT EXISTS ai_tool_call_records (
   input_json TEXT NOT NULL DEFAULT '{}',
   output_json TEXT NOT NULL DEFAULT '{}',
   created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS ai_execution_policy (
-  policy_id INTEGER PRIMARY KEY CHECK (policy_id = 1),
-  local_enabled INTEGER NOT NULL DEFAULT 1 CHECK (local_enabled IN (0, 1)),
-  remote_enabled INTEGER NOT NULL DEFAULT 1 CHECK (remote_enabled IN (0, 1)),
-  allowed_local_roots_json TEXT NOT NULL DEFAULT '[]',
-  env_allowlist_json TEXT NOT NULL DEFAULT '[]',
-  default_timeout_ms INTEGER NOT NULL DEFAULT 60000,
-  max_parallelism INTEGER NOT NULL DEFAULT 2,
-  max_output_bytes INTEGER NOT NULL DEFAULT 524288,
   updated_at INTEGER NOT NULL
 );
 
@@ -545,8 +527,6 @@ CREATE INDEX IF NOT EXISTS idx_transfer_task_state_session_updated
   ON transfer_task_state(session_id, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_ai_provider_profiles_updated_at
   ON ai_provider_profiles(updated_at DESC);
-CREATE INDEX IF NOT EXISTS idx_ai_routes_kind_updated_at
-  ON ai_routes(route_kind, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_ai_vector_store_profiles_updated_at
   ON ai_vector_store_profiles(updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_ai_knowledge_sources_updated_at

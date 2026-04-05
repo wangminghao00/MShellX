@@ -9,8 +9,7 @@ use crate::errors::{AppError, Result};
 use crate::infrastructure::desktop_realtime::DesktopRealtimeSender;
 use crate::protocols::shared::desktop::{
     DesktopBandwidthMode, DesktopPerformanceProfile, DesktopRemoteResizeMode,
-    DesktopViewerControlEventV2,
-    DesktopViewerPressureTransition,
+    DesktopViewerControlEventV2, DesktopViewerPressureTransition,
 };
 
 use self::control_profile::apply_profile_to_vnc_request;
@@ -151,9 +150,10 @@ impl VncClient {
             .get(session_id)
             .ok_or_else(|| AppError::SessionNotFound(session_id.to_string()))?;
         let (prepared, full_frame_rgba) = {
-            let framebuffer = state.framebuffer.read().map_err(|_| {
-                AppError::Other("VNC framebuffer lock poisoned".to_string())
-            })?;
+            let framebuffer = state
+                .framebuffer
+                .read()
+                .map_err(|_| AppError::Other("VNC framebuffer lock poisoned".to_string()))?;
             let mut frame_scratch = Vec::new();
             framebuffer.write_composited_rgba_into(state.cursor_mode, &mut frame_scratch);
             (prepare_recovery_frame(&framebuffer), frame_scratch)
@@ -275,9 +275,10 @@ impl VncClient {
             && matches!(
                 resize_mode,
                 DesktopRemoteResizeMode::Protocol | DesktopRemoteResizeMode::Probing
+            ) {
+            format!(
+                "Requested VNC server resize to {width}x{height}; waiting for remote confirmation"
             )
-        {
-            format!("Requested VNC server resize to {width}x{height}; waiting for remote confirmation")
         } else {
             session.update_dimensions(width, height).await;
             format!(

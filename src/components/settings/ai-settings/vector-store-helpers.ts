@@ -50,7 +50,6 @@ export function toVectorStoreForm(profile: VectorStoreProfile | null): VectorSto
 }
 
 export function vectorKindLabel(kind: VectorStoreKind, t: TranslateFn) {
-  return kind === "qdrant"
-    ? t("aiSettings.vectorKindQdrant")
-    : t("aiSettings.vectorKindWeaviate");
+  void kind;
+  return t("aiSettings.vectorKindQdrant");
 }

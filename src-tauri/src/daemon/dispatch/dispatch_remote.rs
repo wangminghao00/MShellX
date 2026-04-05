@@ -194,7 +194,12 @@ pub(super) async fn handle_remote(
                 })?;
             let session_id = normalize_required_string(args.session_id, "session_id")?;
             ensure_non_blank(&args.path, "path")?;
-            to_value(context.remote_fs().read_file(&session_id, &args.path).await?)
+            to_value(
+                context
+                    .remote_fs()
+                    .read_file(&session_id, &args.path)
+                    .await?,
+            )
         }),
         "remote_fs_write_file" => Some({
             let args: SessionFileWriteArgs =

@@ -20,13 +20,13 @@ tauri-build = { version = "2.5", features = [] }
 anyhow = "1.0"
 thiserror = "2.0.18"
 toml = "1.0.6"
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
 
 # Async and concurrency
 async-trait = "0.1"
 dashmap = "6"
 pin-project-lite = "0.2"
-tokio = { version = "1", features = ["sync", "rt-multi-thread", "time", "fs", "net", "io-util", "macros"] }
+tokio = { version = "1", features = ["sync", "rt-multi-thread", "time", "fs", "net", "io-util", "macros", "process"] }
 tokio-cron-scheduler = "0.15.1"
 tokio-rustls = "0.26"
 tokio-stream = "0.1"
@@ -37,6 +37,8 @@ base64 = "0.22"
 bytes = "1.10"
 futures-util = "0.3"
 log = "0.4"
+rmcp = { version = "0.8.2", features = ["server", "macros", "transport-io"] }
+schemars = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 
@@ -76,6 +78,7 @@ sysinfo = "0.38"
 
 # Application framework
 tauri = { version = "2.10", features = ["tray-icon"] }
+tauri-plugin-log = "2"
 
 # Utilities
 portable-pty = "0.9"

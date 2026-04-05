@@ -8,6 +8,7 @@ use serde_json::json;
 use crate::api::response::{from_result, ApiResponse};
 use crate::bootstrap::DaemonContext;
 use crate::errors::{AppError, Result};
+use crate::infrastructure::logging::init_process_logger;
 
 use super::dispatch::handle_invoke;
 use super::{
@@ -38,6 +39,7 @@ pub fn maybe_run_backend_daemon_from_env() -> Option<i32> {
 }
 
 pub fn run_backend_daemon() -> Result<()> {
+    init_process_logger("backend-daemon");
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -151,7 +153,7 @@ fn handle_connection(
             let peer = describe_peer_addr(&stream);
             let payload_bytes = measure_payload_bytes(&payload);
             let started_at = Instant::now();
-            log::info!(
+            log::debug!(
                 "[daemon-rpc] start request_id={} peer={} locale={} command={} payload_bytes={}",
                 request_id,
                 peer,
@@ -238,7 +240,7 @@ fn log_daemon_rpc_finish(
 ) {
     let duration_ms = started_at.elapsed().as_millis();
     if response.is_success() {
-        log::info!(
+        log::debug!(
             "[daemon-rpc] finish request_id={} command={} duration_ms={} code={} outcome=success",
             request_id,
             command,

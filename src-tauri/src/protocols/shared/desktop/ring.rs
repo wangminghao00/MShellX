@@ -155,14 +155,14 @@ impl DesktopFrameRing {
     pub fn has_pending_renderable(&self) -> bool {
         self.entries.iter().any(|entry| {
             matches!(
-                    entry.descriptor.kind,
-                    DesktopFrameRecordKindV2::SurfaceReset
-                        | DesktopFrameRecordKindV2::FullFrame
-                        | DesktopFrameRecordKindV2::FullFrameChunk
-                        | DesktopFrameRecordKindV2::PatchBatch
-                        | DesktopFrameRecordKindV2::FrameEnd
-                )
-            })
+                entry.descriptor.kind,
+                DesktopFrameRecordKindV2::SurfaceReset
+                    | DesktopFrameRecordKindV2::FullFrame
+                    | DesktopFrameRecordKindV2::FullFrameChunk
+                    | DesktopFrameRecordKindV2::PatchBatch
+                    | DesktopFrameRecordKindV2::FrameEnd
+            )
+        })
     }
 
     pub fn has_pending_priority_renderable(&self) -> bool {
@@ -191,7 +191,9 @@ impl DesktopFrameRing {
     }
 
     pub fn clear_patch_batches(&mut self) {
-        self.drop_matching(|queued_kind| matches!(queued_kind, DesktopFrameRecordKindV2::PatchBatch));
+        self.drop_matching(|queued_kind| {
+            matches!(queued_kind, DesktopFrameRecordKindV2::PatchBatch)
+        });
     }
 
     pub fn record_drop(&mut self, count: u64) {

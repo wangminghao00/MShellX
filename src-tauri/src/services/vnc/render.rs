@@ -86,9 +86,7 @@ pub(super) fn prepare_frame_update(
     })
 }
 
-pub(super) fn prepare_recovery_frame(
-    framebuffer: &VncFramebuffer,
-) -> PreparedVncFrame {
+pub(super) fn prepare_recovery_frame(framebuffer: &VncFramebuffer) -> PreparedVncFrame {
     PreparedVncFrame {
         reset_dimensions: None,
         payload_bytes: u64::from(framebuffer.width()) * u64::from(framebuffer.height()) * 4,
@@ -154,9 +152,7 @@ pub(super) async fn emit_placeholder_frame(
             .send_frame_record(&snapshot.metadata.session_id, &frame)
             .await;
     }
-    session
-        .mark_frame(0, 0.0, 0.0, None)
-        .await;
+    session.mark_frame(0, 0.0, 0.0, None).await;
 }
 
 pub(super) fn frame_request_period(target_fps: u16) -> std::time::Duration {

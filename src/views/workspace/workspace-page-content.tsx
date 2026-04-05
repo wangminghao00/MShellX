@@ -163,6 +163,7 @@ export function WorkspacePageContent({
   const selectedNodeIp = hasActiveRemoteSession ? selectedNode.ip : "";
 
   const {
+    connectionManagementLayer,
     connectionSearch,
     connectionTree,
     filteredConnections,
@@ -291,77 +292,80 @@ export function WorkspacePageContent({
   };
 
   return (
-    <WorkspacePageContentLayout
-      active={active}
-      t={t}
-      isEnglish={isEnglish}
-      outerContainerRef={outerContainerRef}
-      resizeState={resizeState}
-      outerLeftWidth={outerLeftWidth}
-      selectedNode={selectedNode}
-      hostNetwork={{
-        rx: formatRate(latestLocalTrend?.rx ?? 0),
-        tx: formatRate(latestLocalTrend?.tx ?? 0),
-      }}
-      remoteTrend={remoteTrend}
-      disks={disks}
-      uiProcesses={uiProcesses}
-      localTrend={localTrend}
-      copiedIp={copiedIp}
-      copyIp={copyIp}
-      openSystemInfo={openSystemInfo}
-      openProcessManager={openProcessManager}
-      refreshSystemInfo={refreshSystemInfoDetail}
-      refreshProcesses={refreshProcessDetail}
-      systemInfoOpen={systemInfoOpen}
-      setSystemInfoOpen={setSystemInfoOpen}
-      systemInfo={systemInfoDetail}
-      processManagerOpen={processManagerOpen}
-      setProcessManagerOpen={setProcessManagerOpen}
-      processes={processDetailPage?.rows ?? []}
-      processDetailPage={processDetailPage}
-      processDetailQuery={processDetailQuery}
-      processDetailSortKey={processDetailSortKey}
-      processDetailSortDirection={processDetailSortDirection}
-      processDetailStatusFilter={processDetailStatusFilter}
-      processDetailPageIndex={processDetailPageIndex}
-      setProcessDetailQuery={setProcessDetailQuery}
-      setProcessDetailSortKey={setProcessDetailSortKey}
-      setProcessDetailSortDirection={setProcessDetailSortDirection}
-      setProcessDetailStatusFilter={setProcessDetailStatusFilter}
-      setProcessDetailPage={setProcessDetailPage}
-      handleKillProcess={handleKillProcess}
-      startResize={startResize}
-      terminals={terminals}
-      setTerminals={setTerminals}
-      activeTerminalId={activeTerminalId}
-      setActiveTerminalId={setActiveTerminalId}
-      openHomeCard={openHomeCard}
-      closeTerminal={closeTerminal}
-      duplicateTerminal={duplicateTerminal}
-      closeAllTerminals={closeAllTerminals}
-      closeLeftTerminals={closeLeftTerminals}
-      closeRightTerminals={closeRightTerminals}
-      innerContainerRef={innerContainerRef}
-      innerLeftWidth={innerLeftWidth}
-      connectionSearch={connectionSearch}
-      setConnectionSearch={setConnectionSearch}
-      recentSearch={recentSearch}
-      setRecentSearch={setRecentSearch}
-      normalizedConnectionSearch={normalizedConnectionSearch}
-      filteredConnections={filteredConnections}
-      renderTreeNode={renderTreeNode}
-      filteredRecentConnections={filteredRecentConnections}
-      onDetachConnection={openDetachedConnectionWindow}
-      connectToTerminalFromRecent={(connection) =>
-        void connectToTerminal(connection.id, connection.name, connection.ip)
-      }
-      removeRecentConnection={removeRecentConnection}
-      clearRecentConnections={clearRecentConnections}
-      reconnectActiveTerminal={reconnectActiveTerminal}
-      disconnectActiveTerminal={disconnectActiveTerminal}
-      connectionOs={selectedNode.os}
-    />
+    <>
+      <WorkspacePageContentLayout
+        active={active}
+        t={t}
+        isEnglish={isEnglish}
+        outerContainerRef={outerContainerRef}
+        resizeState={resizeState}
+        outerLeftWidth={outerLeftWidth}
+        selectedNode={selectedNode}
+        hostNetwork={{
+          rx: formatRate(latestLocalTrend?.rx ?? 0),
+          tx: formatRate(latestLocalTrend?.tx ?? 0),
+        }}
+        remoteTrend={remoteTrend}
+        disks={disks}
+        uiProcesses={uiProcesses}
+        localTrend={localTrend}
+        copiedIp={copiedIp}
+        copyIp={copyIp}
+        openSystemInfo={openSystemInfo}
+        openProcessManager={openProcessManager}
+        refreshSystemInfo={refreshSystemInfoDetail}
+        refreshProcesses={refreshProcessDetail}
+        systemInfoOpen={systemInfoOpen}
+        setSystemInfoOpen={setSystemInfoOpen}
+        systemInfo={systemInfoDetail}
+        processManagerOpen={processManagerOpen}
+        setProcessManagerOpen={setProcessManagerOpen}
+        processes={processDetailPage?.rows ?? []}
+        processDetailPage={processDetailPage}
+        processDetailQuery={processDetailQuery}
+        processDetailSortKey={processDetailSortKey}
+        processDetailSortDirection={processDetailSortDirection}
+        processDetailStatusFilter={processDetailStatusFilter}
+        processDetailPageIndex={processDetailPageIndex}
+        setProcessDetailQuery={setProcessDetailQuery}
+        setProcessDetailSortKey={setProcessDetailSortKey}
+        setProcessDetailSortDirection={setProcessDetailSortDirection}
+        setProcessDetailStatusFilter={setProcessDetailStatusFilter}
+        setProcessDetailPage={setProcessDetailPage}
+        handleKillProcess={handleKillProcess}
+        startResize={startResize}
+        terminals={terminals}
+        setTerminals={setTerminals}
+        activeTerminalId={activeTerminalId}
+        setActiveTerminalId={setActiveTerminalId}
+        openHomeCard={openHomeCard}
+        closeTerminal={closeTerminal}
+        duplicateTerminal={duplicateTerminal}
+        closeAllTerminals={closeAllTerminals}
+        closeLeftTerminals={closeLeftTerminals}
+        closeRightTerminals={closeRightTerminals}
+        innerContainerRef={innerContainerRef}
+        innerLeftWidth={innerLeftWidth}
+        connectionSearch={connectionSearch}
+        setConnectionSearch={setConnectionSearch}
+        recentSearch={recentSearch}
+        setRecentSearch={setRecentSearch}
+        normalizedConnectionSearch={normalizedConnectionSearch}
+        filteredConnections={filteredConnections}
+        renderTreeNode={renderTreeNode}
+        filteredRecentConnections={filteredRecentConnections}
+        onDetachConnection={openDetachedConnectionWindow}
+        connectToTerminalFromRecent={(connection) =>
+          void connectToTerminal(connection.id, connection.name, connection.ip)
+        }
+        removeRecentConnection={removeRecentConnection}
+        clearRecentConnections={clearRecentConnections}
+        reconnectActiveTerminal={reconnectActiveTerminal}
+        disconnectActiveTerminal={disconnectActiveTerminal}
+        connectionOs={selectedNode.os}
+      />
+      {connectionManagementLayer}
+    </>
   );
 }
 

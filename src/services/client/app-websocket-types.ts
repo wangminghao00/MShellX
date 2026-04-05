@@ -1,4 +1,4 @@
-import type { AiRunEvent, AiRunSnapshot } from "@services/api/ai";
+import type { AIRunStreamMessage } from "@services/api/ai";
 import type {
   MonitorSummarySnapshot,
   ProcessDetailPage,
@@ -71,21 +71,7 @@ export type SchedulerSocketMessage = {
   };
 };
 
-export type AIRunStreamSocketMessage =
-  | {
-      type: "aiRunSnapshot";
-      slotId: "ai-run-stream";
-      sessionId: string;
-      generation: number;
-      snapshot: AiRunSnapshot;
-    }
-  | {
-      type: "aiRunEvent";
-      slotId: "ai-run-stream";
-      sessionId: string;
-      generation: number;
-      event: AiRunEvent;
-    };
+export type AIRunStreamSocketMessage = AIRunStreamMessage;
 
 type AuthMessage = {
   type: "auth";
@@ -109,8 +95,8 @@ type PongMessage = {
   ts: number;
 };
 
-type ErrorMessage = {
-  type: "error";
+type RealtimeErrorMessage = {
+  type: "realtimeError";
   message: string;
 };
 
@@ -124,7 +110,7 @@ export type IncomingMessage =
   | SchedulerSocketMessage
   | AIRunStreamSocketMessage
   | PongMessage
-  | ErrorMessage;
+  | RealtimeErrorMessage;
 
 export type SubscribeFrame =
   | {
@@ -182,7 +168,9 @@ export const SLOT_SCHEDULER_EVENTS = "scheduler-events" as const;
 export const SLOT_AI_RUN_STREAM = "ai-run-stream" as const;
 
 export function parseIncomingMessage(raw: unknown): IncomingMessage | null {
-  if (typeof raw !== "string") return null;
+  if (typeof raw !== "string") {
+    return null;
+  }
   try {
     const parsed = JSON.parse(raw) as IncomingMessage;
     if (!parsed || typeof parsed !== "object" || !("type" in parsed)) {

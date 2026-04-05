@@ -108,7 +108,10 @@ fn classify_runtime_failure(message: &str) -> (DesktopFailureKind, DesktopRecove
         return (DesktopFailureKind::Protocol, DesktopRecoveryAction::None);
     }
 
-    (DesktopFailureKind::Transport, DesktopRecoveryAction::ManualRetry)
+    (
+        DesktopFailureKind::Transport,
+        DesktopRecoveryAction::ManualRetry,
+    )
 }
 
 pub(super) fn is_active_runtime(

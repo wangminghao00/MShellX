@@ -1,7 +1,12 @@
 import type { WorkspaceConnectionTreeNode } from "@models/connections/connection-types";
 import type { ConnectionProtocol } from "@models/connections/connection-types";
+import type { ConnectionNode } from "@models/connections/connection-types";
 import type { Locale } from "@i18n/messages";
 import { formatLocaleRelativeTime } from "@i18n/format";
+import {
+  buildChildrenMap,
+  isConfigNode,
+} from "@models/connections/connection-tree";
 
 export type ConnectionTreeNode = {
   id: string;
@@ -166,6 +171,41 @@ export function mapWorkspaceTreeNode(
     protocol: node.protocol,
     children: node.children.map(mapWorkspaceTreeNode),
   };
+}
+
+function mapConnectionNodeToWorkspaceTree(
+  node: ConnectionNode,
+  childrenMap: Map<string | null, ConnectionNode[]>,
+): ConnectionTreeNode {
+  if (isConfigNode(node)) {
+    return {
+      id: node.id,
+      name: node.name,
+      type: "server",
+      ip: node.host,
+      port: node.port,
+      user: node.username,
+      protocol: node.protocol,
+    };
+  }
+
+  return {
+    id: node.id,
+    name: node.name,
+    type: "folder",
+    children: (childrenMap.get(node.id) ?? []).map((child) =>
+      mapConnectionNodeToWorkspaceTree(child, childrenMap),
+    ),
+  };
+}
+
+export function buildWorkspaceConnectionTree(
+  nodes: ConnectionNode[],
+): ConnectionTreeNode[] {
+  const childrenMap = buildChildrenMap(nodes);
+  return (childrenMap.get(null) ?? []).map((node) =>
+    mapConnectionNodeToWorkspaceTree(node, childrenMap),
+  );
 }
 
 export function formatRelativeTime(timestamp: number, locale: Locale) {

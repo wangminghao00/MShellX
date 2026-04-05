@@ -256,9 +256,7 @@ pub enum DesktopSessionAction {
     CompanionScreenshot(DesktopCompanionToolRequest),
     CompanionPrintPreview(DesktopCompanionToolRequest),
     CompanionRecording(DesktopCompanionRecordingRequest),
-    Close {
-        session_id: String,
-    },
+    Close { session_id: String },
 }
 
 #[cfg(test)]

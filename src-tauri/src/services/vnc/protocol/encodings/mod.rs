@@ -186,29 +186,25 @@ async fn read_raw_rectangle(
 }
 
 async fn read_extended_desktop_size(stream: &mut VncStream) -> Result<()> {
-    let screens = stream
-        .read_u8()
-        .await
-        .map_err(|error| AppError::Other(format!("Read VNC extended desktop screen count failed: {error}")))?;
+    let screens = stream.read_u8().await.map_err(|error| {
+        AppError::Other(format!(
+            "Read VNC extended desktop screen count failed: {error}"
+        ))
+    })?;
     let mut padding = [0_u8; 3];
-    stream
-        .read_exact(&mut padding)
-        .await
-        .map_err(|error| AppError::Other(format!("Read VNC extended desktop padding failed: {error}")))?;
+    stream.read_exact(&mut padding).await.map_err(|error| {
+        AppError::Other(format!("Read VNC extended desktop padding failed: {error}"))
+    })?;
     let payload_len = usize::from(screens) * 16;
     let mut payload = vec![0_u8; payload_len];
-    stream
-        .read_exact(&mut payload)
-        .await
-        .map_err(|error| AppError::Other(format!("Read VNC extended desktop payload failed: {error}")))?;
+    stream.read_exact(&mut payload).await.map_err(|error| {
+        AppError::Other(format!("Read VNC extended desktop payload failed: {error}"))
+    })?;
     parse_extended_desktop_size_payload(screens, &payload)?;
     Ok(())
 }
 
-pub(crate) fn parse_extended_desktop_size_payload(
-    screens: u8,
-    payload: &[u8],
-) -> Result<()> {
+pub(crate) fn parse_extended_desktop_size_payload(screens: u8, payload: &[u8]) -> Result<()> {
     let expected_len = usize::from(screens) * 16;
     if payload.len() != expected_len {
         return Err(AppError::Other(format!(

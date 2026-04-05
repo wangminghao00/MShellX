@@ -167,11 +167,7 @@ where
     .await
 }
 
-pub(super) async fn read_file<P>(
-    provider: &P,
-    session_id: &str,
-    path: &str,
-) -> Result<SftpTextFile>
+pub(super) async fn read_file<P>(provider: &P, session_id: &str, path: &str) -> Result<SftpTextFile>
 where
     P: SftpProvider + Sync,
 {
@@ -179,10 +175,9 @@ where
     with_sftp_retry(provider, session_id, move |sftp: Arc<SftpSession>| {
         let path = path.clone();
         async move {
-            let metadata = sftp
-                .metadata(path.clone())
-                .await
-                .map_err(|error| AppError::Ssh(format!("Read remote file metadata failed - {error}")))?;
+            let metadata = sftp.metadata(path.clone()).await.map_err(|error| {
+                AppError::Ssh(format!("Read remote file metadata failed - {error}"))
+            })?;
             if metadata.is_dir() {
                 return Err(AppError::Ssh("Remote path is a directory".to_string()));
             }
@@ -248,13 +243,15 @@ where
                     OpenFlags::CREATE | OpenFlags::WRITE | OpenFlags::TRUNCATE,
                 )
                 .await
-                .map_err(|error| AppError::Ssh(format!("Open remote file for write failed - {error}")))?;
+                .map_err(|error| {
+                    AppError::Ssh(format!("Open remote file for write failed - {error}"))
+                })?;
             file.write_all(content.as_bytes())
                 .await
                 .map_err(|error| AppError::Ssh(format!("Write remote file failed - {error}")))?;
-            file.shutdown()
-                .await
-                .map_err(|error| AppError::Ssh(format!("Finalize remote file write failed - {error}")))
+            file.shutdown().await.map_err(|error| {
+                AppError::Ssh(format!("Finalize remote file write failed - {error}"))
+            })
         }
     })
     .await

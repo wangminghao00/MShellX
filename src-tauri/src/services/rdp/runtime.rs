@@ -9,8 +9,7 @@ use tokio::time::{interval, sleep, MissedTickBehavior};
 use crate::infrastructure::desktop_realtime::DesktopRealtimeSessionHub;
 use crate::protocols::shared::desktop::{
     DesktopConnectionRequest, DesktopConnectionState, DesktopSessionHandle, DesktopSupervisor,
-    DesktopSupervisorLease,
-    DesktopViewerControlEventV2,
+    DesktopSupervisorLease, DesktopViewerControlEventV2,
 };
 
 use super::local_runtime::{RdpLocalRuntimeCommand, RdpLocalRuntimeEvent, RdpLocalRuntimeSender};

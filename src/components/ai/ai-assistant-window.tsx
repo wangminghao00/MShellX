@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import type { ChatTaskHint, RunEvent } from "@services/api/ai";
 import {
   Bot,
   Check,
@@ -23,34 +24,39 @@ type AIAssistantWindowProps = {
   windowPosition: AIAssistantPosition;
   pageTitle: string;
   messages: AIAssistantMessage[];
+  activeEvents: RunEvent[];
   activeRunId: string | null;
   activeRunStatus: string | null;
   busy: boolean;
-  runtimeProviderName: string | null;
-  runtimeModel: string;
-  runtimeReasoningEffort: string;
-  runtimeModelOptions: string[];
-  runtimeLockedReason: string | null;
+  providerDisabledReason: string | null;
+  modelValue: string;
+  modelOptions: string[];
+  reasoningValue: string;
+  modelPlaceholder: string;
   pendingConfirmPreview: string | null;
   onConfirmPending: () => void;
   onCancelPending: () => void;
   onMinimize: () => void;
   onResize: (delta: number) => void;
   onWindowPositionChange: (position: AIAssistantPosition) => void;
-  onSend: (value: string) => void;
+  onSend: (
+    value: string,
+    options?: {
+      taskHint?: ChatTaskHint;
+      model?: string;
+      reasoningEffort?: string;
+    },
+  ) => void;
   onStop: () => void;
-  onRetry: () => void;
   onClear: () => void;
-  onRuntimeModelChange: (value: string) => void;
-  onRuntimeReasoningChange: (value: string) => void;
+  onModelChange: (value: string) => void;
+  onReasoningChange: (value: string) => void;
 };
 
-function ContextChip({ value, monospace = false }: { value: string; monospace?: boolean }) {
+function ContextChip({ value }: { value: string }) {
   return (
     <span
-      className={`inline-flex max-w-full items-center rounded-full border border-[color:color-mix(in_srgb,var(--theme-border-primary)_74%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_52%,transparent)] px-2 py-0.5 text-[9px] leading-4 text-[var(--theme-text-secondary)] ${
-        monospace ? "font-mono" : ""
-      }`}
+      className="inline-flex max-w-full items-center rounded-full border border-[color:color-mix(in_srgb,var(--theme-border-primary)_74%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_52%,transparent)] px-2 py-0.5 text-[9px] leading-4 text-[var(--theme-text-secondary)]"
     >
       <span className="truncate">{value}</span>
     </span>
@@ -62,14 +68,15 @@ export function AIAssistantWindow({
   windowPosition,
   pageTitle,
   messages,
+  activeEvents,
   activeRunId,
   activeRunStatus,
   busy,
-  runtimeProviderName,
-  runtimeModel,
-  runtimeReasoningEffort,
-  runtimeModelOptions,
-  runtimeLockedReason,
+  providerDisabledReason,
+  modelValue,
+  modelOptions,
+  reasoningValue,
+  modelPlaceholder,
   pendingConfirmPreview,
   onConfirmPending,
   onCancelPending,
@@ -78,10 +85,9 @@ export function AIAssistantWindow({
   onWindowPositionChange,
   onSend,
   onStop,
-  onRetry,
   onClear,
-  onRuntimeModelChange,
-  onRuntimeReasoningChange,
+  onModelChange,
+  onReasoningChange,
 }: AIAssistantWindowProps) {
   const { t } = useI18n();
   const [viewportSize, setViewportSize] = useState(() => ({
@@ -138,15 +144,13 @@ export function AIAssistantWindow({
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(24rem_circle_at_top_right,color-mix(in_srgb,var(--theme-accent-primary)_10%,transparent),transparent_56%),radial-gradient(22rem_circle_at_bottom_left,color-mix(in_srgb,var(--theme-accent-secondary)_8%,transparent),transparent_62%)] opacity-90" />
 
       <div className="relative flex h-full min-h-0 flex-col">
-        <header className="shrink-0 border-b border-[color:color-mix(in_srgb,var(--theme-border-primary)_60%,transparent)] px-3.5 pb-1.5 pt-0">
-          <div className="mb-0 flex justify-center">
-            <div
-              aria-hidden="true"
-              onPointerDown={onPointerDown}
-              className="h-2.5 w-11 cursor-grab rounded-full [touch-action:none] active:cursor-grabbing"
-            >
-              <span className="block h-0.5 w-full rounded-full bg-[color:color-mix(in_srgb,var(--theme-border-primary)_72%,transparent)]" />
-            </div>
+        <header className="relative shrink-0 border-b border-[color:color-mix(in_srgb,var(--theme-border-primary)_60%,transparent)] px-3.5 pb-1.5 pt-3">
+          <div
+            aria-hidden="true"
+            onPointerDown={onPointerDown}
+            className="absolute left-1/2 top-1 h-2.5 w-11 -translate-x-1/2 cursor-grab rounded-full [touch-action:none] active:cursor-grabbing"
+          >
+            <span className="block h-0.5 w-full rounded-full bg-[color:color-mix(in_srgb,var(--theme-border-primary)_72%,transparent)]" />
           </div>
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[14px] bg-[color:color-mix(in_srgb,var(--theme-accent-primary)_8%,var(--theme-bg-secondary)_92%)] text-[var(--theme-accent-primary)]">
@@ -154,7 +158,7 @@ export function AIAssistantWindow({
             </div>
 
             <div className="min-w-0 flex flex-1 items-center gap-2 overflow-hidden whitespace-nowrap">
-              <div className="shrink-0 text-[14px] font-semibold text-[var(--theme-text-primary)]">
+              <div className="shrink-0 font-semibold text-[var(--theme-text-primary)]">
                 {t("aiAssistant.title")}
               </div>
               {pageTitle ? (
@@ -234,7 +238,7 @@ export function AIAssistantWindow({
                 </div>
               </div>
 
-              <pre className="mt-3 max-h-[132px] overflow-auto whitespace-pre-wrap rounded-[16px] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_44%,transparent)] px-3 py-2.5 text-[10px] leading-5 text-[var(--theme-text-primary)]">
+              <pre className="mt-3 max-h-[132px] overflow-auto whitespace-pre-wrap rounded-[16px] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_44%,transparent)] px-3 py-2.5 font-[inherit] text-[10px] leading-5 text-[var(--theme-text-primary)]">
                 {pendingConfirmPreview}
               </pre>
             </div>
@@ -244,20 +248,20 @@ export function AIAssistantWindow({
         <div className="flex min-h-0 flex-1 px-3 pb-3 pt-1.5">
           <AIAssistantChatPanel
             messages={messages}
+            activeEvents={activeEvents}
             activeRunId={activeRunId}
             activeRunStatus={activeRunStatus}
             busy={busy}
-            runtimeProviderName={runtimeProviderName}
-            runtimeModel={runtimeModel}
-            runtimeReasoningEffort={runtimeReasoningEffort}
-            modelOptions={runtimeModelOptions}
-            runtimeLockedReason={runtimeLockedReason}
+            providerDisabledReason={providerDisabledReason}
+            modelValue={modelValue}
+            modelOptions={modelOptions}
+            reasoningValue={reasoningValue}
+            modelPlaceholder={modelPlaceholder}
             onSend={onSend}
             onStop={onStop}
-            onRetry={onRetry}
             onClear={onClear}
-            onRuntimeModelChange={onRuntimeModelChange}
-            onRuntimeReasoningChange={onRuntimeReasoningChange}
+            onModelChange={onModelChange}
+            onReasoningChange={onReasoningChange}
           />
         </div>
       </div>

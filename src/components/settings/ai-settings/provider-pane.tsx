@@ -6,10 +6,7 @@ import { Switch } from "@components/ui/switch";
 import { useI18n } from "@hooks/app/use-i18n";
 import {
   deleteAIProviderProfile,
-  getAICodexConfig,
-  saveAICodexConfig,
   upsertAIProviderProfile,
-  type CodexConfig,
   type ProviderProfile,
   type ProviderProfileInput,
 } from "@services/api/ai";
@@ -19,17 +16,6 @@ import { AiSettingsListPane, AiSettingsRecordCard, toErrorMessage, type NoticeSt
 import { AIProviderContextMenu } from "./provider-context-menu";
 import { AIProviderDetailDialog } from "./provider-detail-dialog";
 import { AIProviderEditorDialog } from "./provider-editor-dialog";
-
-type CodexDraftPayload = {
-  providerName: string;
-  configToml: string;
-  authJson: string;
-};
-
-function readConfigString(config: Record<string, unknown>, key: string, fallback = "") {
-  const value = config[key];
-  return typeof value === "string" ? value : fallback;
-}
 
 function buildProviderInput(
   profile: ProviderProfile,
@@ -48,36 +34,6 @@ function buildProviderInput(
     apiKey: null,
     config: profile.config,
     ...overrides,
-  };
-}
-
-function buildCodexDraftPayload(profile: ProviderProfile, localConfig: CodexConfig): CodexDraftPayload {
-  const configToml = readConfigString(profile.config, "configToml", localConfig.configToml);
-  const authJson = readConfigString(profile.config, "authJson", localConfig.authJson || "{}");
-
-  return {
-    providerName: profile.name.trim() || localConfig.providerName.trim() || "codex",
-    configToml: configToml.trim() ? configToml : localConfig.configToml,
-    authJson: authJson.trim() ? authJson : localConfig.authJson || "{}",
-  };
-}
-
-function buildCodexProfileConfig(
-  profile: ProviderProfile,
-  codexConfig: CodexConfig,
-  draft: CodexDraftPayload,
-) {
-  return {
-    ...profile.config,
-    source: "codex",
-    providerName: draft.providerName,
-    configToml: draft.configToml,
-    authJson: draft.authJson,
-    configPath: codexConfig.configPath,
-    authPath: codexConfig.authPath,
-    codexHome: codexConfig.codexHome,
-    modelProvider: codexConfig.modelProvider,
-    wireApi: codexConfig.wireApi,
   };
 }
 
@@ -120,40 +76,11 @@ export function AIProvidersPane({
     onNotice(null);
 
     try {
-      let nextCodexConfig: CodexConfig | null = null;
-      let nextCodexDraft: CodexDraftPayload | null = null;
-
-      if (provider.kind === "codex") {
-        const localConfig = ensureApiValue(await getAICodexConfig());
-        nextCodexDraft = buildCodexDraftPayload(provider, localConfig);
-        nextCodexConfig = ensureApiValue(await saveAICodexConfig(nextCodexDraft));
-      }
-
-      const changedProviders = providers.filter((item) =>
-        item.id === provider.id ? !item.enabled : item.enabled,
-      );
-
-      for (const item of changedProviders) {
-        const isTarget = item.id === provider.id;
-        if (isTarget && nextCodexConfig && nextCodexDraft) {
-          await upsertAIProviderProfile(
-            buildProviderInput(item, {
-              name: nextCodexConfig.providerName.trim() || nextCodexDraft.providerName,
-              enabled: true,
-              baseUrl: nextCodexConfig.baseUrl.trim(),
-              defaultModel: nextCodexConfig.model.trim(),
-              config: buildCodexProfileConfig(item, nextCodexConfig, nextCodexDraft),
-            }),
-          ).then(ensureApiValue);
-          continue;
-        }
-
-        await upsertAIProviderProfile(
-          buildProviderInput(item, {
-            enabled: isTarget,
-          }),
-        ).then(ensureApiValue);
-      }
+      await upsertAIProviderProfile(
+        buildProviderInput(provider, {
+          enabled: true,
+        }),
+      ).then(ensureApiValue);
 
       await onRefresh();
       onNotice({

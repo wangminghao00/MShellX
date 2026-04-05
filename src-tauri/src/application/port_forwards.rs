@@ -138,9 +138,7 @@ mod tests {
     use tokio::sync::Mutex;
 
     use super::replace_on_port_forward;
-    use crate::core::runtime_session::{
-        PortForwardDirection, PortForwardPort, PortForwardRequest,
-    };
+    use crate::core::runtime_session::{PortForwardDirection, PortForwardPort, PortForwardRequest};
     use crate::errors::{AppError, Result};
     use crate::services::ssh::PortForwardInfo;
 
@@ -172,10 +170,10 @@ mod tests {
     #[async_trait]
     impl PortForwardPort for FakePortForwardPort {
         async fn start_local(&self, request: PortForwardRequest) -> Result<PortForwardInfo> {
-            self.calls
-                .lock()
-                .await
-                .push(format!("start_local:{}:{}", request.local_host, request.local_port));
+            self.calls.lock().await.push(format!(
+                "start_local:{}:{}",
+                request.local_host, request.local_port
+            ));
             self.local_results
                 .lock()
                 .await
@@ -184,10 +182,10 @@ mod tests {
         }
 
         async fn start_remote(&self, request: PortForwardRequest) -> Result<PortForwardInfo> {
-            self.calls
-                .lock()
-                .await
-                .push(format!("start_remote:{}:{}", request.remote_host, request.remote_port));
+            self.calls.lock().await.push(format!(
+                "start_remote:{}:{}",
+                request.remote_host, request.remote_port
+            ));
             self.remote_results
                 .lock()
                 .await
@@ -196,10 +194,7 @@ mod tests {
         }
 
         async fn stop(&self, forward_id: &str) -> Result<()> {
-            self.calls
-                .lock()
-                .await
-                .push(format!("stop:{forward_id}"));
+            self.calls.lock().await.push(format!("stop:{forward_id}"));
             self.stop_results
                 .lock()
                 .await
