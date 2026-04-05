@@ -15,7 +15,9 @@ use crate::services::{scripts, ConnectionService};
 use crate::types::{ConnectionConfigNodeDto, ConnectionProtocol};
 
 use super::storage::{delete_run_state, get_run_state, upsert_run_state};
-use super::{SchedulerRunState, SchedulerTaskCondition, SchedulerTaskDefinition, SchedulerTaskStep};
+use super::{
+    SchedulerRunState, SchedulerTaskCondition, SchedulerTaskDefinition, SchedulerTaskStep,
+};
 
 pub(super) async fn execute_task(
     connections: &ConnectionService,
@@ -172,7 +174,14 @@ async fn execute_task_attempt(
                 step.script_id,
                 step.condition
             );
-            persist_state(task, "running", attempt, index + 1, last_success, &last_message)?;
+            persist_state(
+                task,
+                "running",
+                attempt,
+                index + 1,
+                last_success,
+                &last_message,
+            )?;
             continue;
         }
 
@@ -253,7 +262,10 @@ async fn execute_script_commands(
             }
             Ok(result) => {
                 let detail = if result.stderr.trim().is_empty() {
-                    format!("command exited with code {}", result.exit_code.unwrap_or(-1))
+                    format!(
+                        "command exited with code {}",
+                        result.exit_code.unwrap_or(-1)
+                    )
                 } else {
                     format!(
                         "command exited with code {}: {}",

@@ -110,9 +110,7 @@ pub(super) fn emit_sftp_progress(
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        clear_progress_checkpoint, last_persisted_progress, should_persist_progress,
-    };
+    use super::{clear_progress_checkpoint, last_persisted_progress, should_persist_progress};
 
     #[test]
     fn progress_persist_is_throttled_by_step() {

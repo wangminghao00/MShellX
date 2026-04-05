@@ -324,9 +324,18 @@ fn explicit_vnc_encoding_and_color_survive_into_resolved_launch_params() {
     let options = VncConnectOptions::from_connection(&config);
     let resolved = options.resolved_params();
 
-    assert_eq!(resolved.get("preferredEncoding"), Some(&serde_json::json!("raw")));
-    assert_eq!(resolved.get("colorLevel"), Some(&serde_json::json!("rgb222")));
-    assert_eq!(resolved.get("requestedPixelFormat"), Some(&serde_json::json!("rgb222")));
+    assert_eq!(
+        resolved.get("preferredEncoding"),
+        Some(&serde_json::json!("raw"))
+    );
+    assert_eq!(
+        resolved.get("colorLevel"),
+        Some(&serde_json::json!("rgb222"))
+    );
+    assert_eq!(
+        resolved.get("requestedPixelFormat"),
+        Some(&serde_json::json!("rgb222"))
+    );
 }
 
 #[test]

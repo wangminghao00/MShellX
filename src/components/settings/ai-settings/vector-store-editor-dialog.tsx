@@ -217,7 +217,6 @@ export function AIVectorStoreEditorDialog({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="qdrant">{t("aiSettings.vectorKindQdrant")}</SelectItem>
-                  <SelectItem value="weaviate">{t("aiSettings.vectorKindWeaviate")}</SelectItem>
                 </SelectContent>
               </Select>
             </AiSettingsFormField>

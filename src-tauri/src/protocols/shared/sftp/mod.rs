@@ -64,12 +64,7 @@ where
     ops::read_file(provider, session_id, path).await
 }
 
-pub async fn write_file<P>(
-    provider: &P,
-    session_id: &str,
-    path: &str,
-    content: &str,
-) -> Result<()>
+pub async fn write_file<P>(provider: &P, session_id: &str, path: &str, content: &str) -> Result<()>
 where
     P: SftpProvider + Sync,
 {

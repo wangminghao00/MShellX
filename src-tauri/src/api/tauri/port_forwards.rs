@@ -146,9 +146,7 @@ pub async fn port_forwards_list(
 mod tests {
     use serde_json::json;
 
-    use super::{
-        PortForwardReplaceRequest, PortForwardStartRequest, PortForwardStopRequest,
-    };
+    use super::{PortForwardReplaceRequest, PortForwardStartRequest, PortForwardStopRequest};
     use crate::core::runtime_session::PortForwardDirection;
 
     #[test]

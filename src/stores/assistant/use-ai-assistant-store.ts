@@ -35,6 +35,7 @@ type AIAssistantState = {
   windowPosition: AIAssistantPosition;
   window: AIAssistantWindowState;
   currentThreadId: string | null;
+  freshThreadRequested: boolean;
   context: AIAssistantSessionContext;
   setPosition: (position: AIAssistantPosition) => void;
   setWindowPosition: (position: AIAssistantPosition) => void;
@@ -42,6 +43,7 @@ type AIAssistantState = {
   setWindowMinimized: (minimized: boolean) => void;
   setWindowSize: (width: number, height: number) => void;
   setCurrentThreadId: (threadId: string | null) => void;
+  setFreshThreadRequested: (requested: boolean) => void;
   setContext: (context: Partial<AIAssistantSessionContext>) => void;
 };
 
@@ -133,6 +135,7 @@ export const useAIAssistantStore = create<AIAssistantState>()(
       windowPosition: getDefaultWindowPosition(),
       window: DEFAULT_WINDOW,
       currentThreadId: null,
+      freshThreadRequested: false,
       context: DEFAULT_CONTEXT,
       setPosition: (position) =>
         set({
@@ -175,6 +178,7 @@ export const useAIAssistantStore = create<AIAssistantState>()(
           };
         }),
       setCurrentThreadId: (currentThreadId) => set({ currentThreadId }),
+      setFreshThreadRequested: (freshThreadRequested) => set({ freshThreadRequested }),
       setContext: (context) =>
         set((state) => ({
           context: {
@@ -186,12 +190,13 @@ export const useAIAssistantStore = create<AIAssistantState>()(
     }),
     {
       name: "mshellx-ai-assistant",
-      version: 4,
+      version: 5,
       partialize: (state) => ({
         position: state.position,
         windowPosition: state.windowPosition,
         window: state.window,
         currentThreadId: state.currentThreadId,
+        freshThreadRequested: state.freshThreadRequested,
       }),
       migrate: (persistedState) => {
         const next = (persistedState as Partial<AIAssistantState> | undefined) ?? {};
@@ -219,6 +224,7 @@ export const useAIAssistantStore = create<AIAssistantState>()(
             rendered.height,
           ),
           currentThreadId: next.currentThreadId ?? null,
+          freshThreadRequested: next.freshThreadRequested ?? false,
           context: DEFAULT_CONTEXT,
           window: {
             open: window.open ?? DEFAULT_WINDOW.open,

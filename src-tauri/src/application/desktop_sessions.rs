@@ -1,8 +1,8 @@
 use tauri::AppHandle;
 
 use super::desktop_core::{
-    DesktopBackendRegistry, DesktopCompanionFileSeed, DesktopCompanionStore, DesktopSessionDirectory,
-    DesktopSessionRecord,
+    DesktopBackendRegistry, DesktopCompanionFileSeed, DesktopCompanionStore,
+    DesktopSessionDirectory, DesktopSessionRecord,
 };
 use crate::errors::{AppError, Result};
 use crate::infrastructure::desktop_realtime::DesktopRealtimeSender;
@@ -134,7 +134,10 @@ impl DesktopSessionsApplicationService {
 
     pub async fn detach_realtime_stream(&self, session_id: &str) -> Result<()> {
         let protocol = self.record(session_id)?.descriptor.protocol;
-        self.backends.backend(protocol)?.detach_viewer(session_id).await
+        self.backends
+            .backend(protocol)?
+            .detach_viewer(session_id)
+            .await
     }
 
     pub async fn dispatch_action(
@@ -186,7 +189,9 @@ impl DesktopSessionsApplicationService {
                 self.set_companion_recording(&request.session_id, request.recording)
                     .await
             }
-            DesktopSessionAction::Close { session_id } => self.detach_realtime_stream(&session_id).await,
+            DesktopSessionAction::Close { session_id } => {
+                self.detach_realtime_stream(&session_id).await
+            }
         }
     }
 
@@ -196,12 +201,18 @@ impl DesktopSessionsApplicationService {
         request: DesktopPointerRequest,
     ) -> Result<()> {
         let protocol = self.record(&request.session_id)?.descriptor.protocol;
-        self.backends.backend(protocol)?.send_pointer(app, request).await
+        self.backends
+            .backend(protocol)?
+            .send_pointer(app, request)
+            .await
     }
 
     pub async fn send_key(&self, app: &AppHandle, request: DesktopKeyRequest) -> Result<()> {
         let protocol = self.record(&request.session_id)?.descriptor.protocol;
-        self.backends.backend(protocol)?.send_key(app, request).await
+        self.backends
+            .backend(protocol)?
+            .send_key(app, request)
+            .await
     }
 
     pub async fn set_clipboard(
@@ -210,7 +221,10 @@ impl DesktopSessionsApplicationService {
         request: DesktopClipboardRequest,
     ) -> Result<()> {
         let protocol = self.record(&request.session_id)?.descriptor.protocol;
-        self.backends.backend(protocol)?.set_clipboard(app, request).await
+        self.backends
+            .backend(protocol)?
+            .set_clipboard(app, request)
+            .await
     }
 
     pub async fn resize(&self, app: &AppHandle, request: DesktopResizeRequest) -> Result<()> {
@@ -229,7 +243,10 @@ impl DesktopSessionsApplicationService {
         request: DesktopFullscreenRequest,
     ) -> Result<()> {
         let protocol = self.record(&request.session_id)?.descriptor.protocol;
-        self.backends.backend(protocol)?.set_fullscreen(app, request).await
+        self.backends
+            .backend(protocol)?
+            .set_fullscreen(app, request)
+            .await
     }
 
     pub async fn set_display_paused(
@@ -283,7 +300,11 @@ impl DesktopSessionsApplicationService {
 
     pub async fn snapshot(&self, session_id: &str) -> Result<DesktopSessionSnapshot> {
         let protocol = self.record(session_id)?.descriptor.protocol;
-        let mut snapshot = self.backends.backend(protocol)?.snapshot(session_id).await?;
+        let mut snapshot = self
+            .backends
+            .backend(protocol)?
+            .snapshot(session_id)
+            .await?;
         snapshot.companion = self.companion.snapshot(session_id);
         Ok(snapshot)
     }
@@ -313,7 +334,9 @@ impl DesktopSessionsApplicationService {
         session_id: &str,
     ) -> Result<Vec<VncTrustedFingerprintRecord>> {
         let protocol = self.record(session_id)?.descriptor.protocol;
-        self.backends.list_vnc_fingerprints(protocol, session_id).await
+        self.backends
+            .list_vnc_fingerprints(protocol, session_id)
+            .await
     }
 
     pub async fn revoke_vnc_fingerprint(
@@ -344,7 +367,9 @@ impl DesktopSessionsApplicationService {
         session_id: &str,
     ) -> Result<Vec<VncCustomCaCertificateRecord>> {
         let protocol = self.record(session_id)?.descriptor.protocol;
-        self.backends.list_vnc_custom_cas(protocol, session_id).await
+        self.backends
+            .list_vnc_custom_cas(protocol, session_id)
+            .await
     }
 
     pub async fn revoke_vnc_custom_ca(

@@ -24,8 +24,8 @@ pub fn list_scripts() -> Result<Vec<ScriptRecord>> {
     for entry in fs::read_dir(&dir)
         .map_err(|error| AppError::Other(format!("Read scripts directory failed: {error}")))?
     {
-        let entry =
-            entry.map_err(|error| AppError::Other(format!("Read scripts entry failed: {error}")))?;
+        let entry = entry
+            .map_err(|error| AppError::Other(format!("Read scripts entry failed: {error}")))?;
         let path = entry.path();
         if !is_json_file(&path) {
             continue;
@@ -48,8 +48,9 @@ pub fn get_script(id: &str) -> Result<Option<ScriptRecord>> {
 pub fn upsert_script(record: ScriptRecord) -> Result<ScriptRecord> {
     validate_script_record(&record)?;
     let path = script_path(&record.id)?;
-    let raw = serde_json::to_string_pretty(&record)
-        .map_err(|error| AppError::Serialization(format!("Serialize script record failed: {error}")))?;
+    let raw = serde_json::to_string_pretty(&record).map_err(|error| {
+        AppError::Serialization(format!("Serialize script record failed: {error}"))
+    })?;
     fs::write(path, raw)
         .map_err(|error| AppError::Other(format!("Write script file failed: {error}")))?;
     Ok(record)
@@ -79,8 +80,9 @@ pub fn replace_scripts(records: Vec<ScriptRecord>) -> Result<Vec<ScriptRecord>> 
         .map_err(|error| AppError::Other(format!("Create scripts directory failed: {error}")))?;
 
     for record in &records {
-        let raw = serde_json::to_string_pretty(record)
-            .map_err(|error| AppError::Serialization(format!("Serialize script record failed: {error}")))?;
+        let raw = serde_json::to_string_pretty(record).map_err(|error| {
+            AppError::Serialization(format!("Serialize script record failed: {error}"))
+        })?;
         fs::write(dir.join(format!("{}.json", record.id)), raw)
             .map_err(|error| AppError::Other(format!("Write script file failed: {error}")))?;
     }
@@ -152,4 +154,3 @@ fn is_json_file(path: &Path) -> bool {
             .and_then(|extension| extension.to_str())
             .is_some_and(|extension| extension.eq_ignore_ascii_case("json"))
 }
-

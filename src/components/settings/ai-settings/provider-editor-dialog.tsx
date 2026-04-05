@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { RefreshCw, Save } from "lucide-react";
+import { Save } from "lucide-react";
 import { Button } from "@components/ui/button";
-import { Input, Textarea } from "@components/ui/input";
+import { Input } from "@components/ui/input";
 import {
   Select,
   SelectContent,
@@ -11,9 +11,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@components/ui/select";
+import { Switch } from "@components/ui/switch";
 import { useI18n } from "@hooks/app/use-i18n";
 import {
   getAICodexConfig,
+  saveAICodexConfig,
   upsertAIProviderProfile,
   type CodexConfig,
   type ProviderKind,
@@ -25,101 +27,23 @@ import {
   AiSettingsEditorDialog,
   AiSettingsFormField,
   AiSettingsFormSection,
-  AiSettingsInlineNote,
-  AiSettingsReadonlyField,
-  normalizeOptionalString,
   parseIntegerField,
-  parseJsonObject,
   requireNonEmpty,
   toErrorMessage,
   type NoticeState,
 } from "./shared";
-import { createEmptyProviderForm, toProviderForm, type ProviderFormState } from "./provider-helpers";
-
-const EMPTY_CODEX_CONFIG: CodexConfig = {
-  providerName: "",
-  codexHome: "",
-  configPath: "",
-  authPath: "",
-  configToml: "",
-  authJson: "{}",
-  model: "",
-  modelReasoningEffort: "",
-  modelProvider: "",
-  baseUrl: "",
-  wireApi: "responses",
-  cliPath: "",
-  cliVersion: "",
-  cliAvailable: false,
-  cliError: "",
-  hasOpenaiApiKey: false,
-  hasAnthropicApiKey: false,
-  loadError: "",
-};
-
-type CodexDraftState = {
-  providerName: string;
-  configToml: string;
-  authJson: string;
-};
-
-const EMPTY_CODEX_DRAFT: CodexDraftState = {
-  providerName: "codex",
-  configToml: "",
-  authJson: "{}",
-};
-
-function resolveCodexProviderName(codexConfig: Pick<CodexConfig, "providerName">, fallback: string) {
-  return codexConfig.providerName.trim() || fallback.trim() || "codex";
-}
-
-function readProfileConfigString(
-  config: Record<string, unknown> | undefined,
-  key: string,
-  fallback = "",
-) {
-  const value = config?.[key];
-  return typeof value === "string" ? value : fallback;
-}
-
-function createCodexDraft(provider: ProviderProfile | null): CodexDraftState {
-  if (!provider || provider.kind !== "codex") {
-    return EMPTY_CODEX_DRAFT;
-  }
-
-  return {
-    providerName: provider.name.trim() || "codex",
-    configToml: readProfileConfigString(provider.config, "configToml"),
-    authJson: readProfileConfigString(provider.config, "authJson", "{}"),
-  };
-}
-
-function seedCodexDraftFromLocal(
-  draft: CodexDraftState,
-  codexStatus: CodexConfig,
-  fallbackName: string,
-): CodexDraftState {
-  const authJson = draft.authJson.trim();
-  return {
-    providerName: draft.providerName.trim() || resolveCodexProviderName(codexStatus, fallbackName),
-    configToml: draft.configToml.trim() ? draft.configToml : codexStatus.configToml,
-    authJson: authJson && authJson !== "{}" ? draft.authJson : codexStatus.authJson,
-  };
-}
-
-function buildCodexProfileConfig(codexStatus: CodexConfig, draft: CodexDraftState) {
-  return {
-    source: "codex",
-    providerName: draft.providerName.trim() || "codex",
-    configToml: draft.configToml,
-    authJson: draft.authJson,
-    configPath: codexStatus.configPath,
-    authPath: codexStatus.authPath,
-    codexHome: codexStatus.codexHome,
-    modelProvider: codexStatus.modelProvider,
-    wireApi: codexStatus.wireApi,
-  };
-}
+import {
+  createEmptyProviderForm,
+  toProviderForm,
+  type ProviderFormState,
+} from "./provider-helpers";
+import {
+  ProviderEditorCodex,
+  type CodexDraftState,
+  EMPTY_CODEX_CONFIG,
+  EMPTY_CODEX_DRAFT,
+} from "./provider-editor-codex";
+import { parseProviderConfigJson, ProviderEditorNetwork } from "./provider-editor-network";
 
 type ProviderEditorDialogProps = {
   open: boolean;
@@ -138,8 +62,51 @@ function buildProviderDialogTitle(
   if (mode === "edit" && provider) {
     return t("aiSettings.providerEdit", { name: provider.name });
   }
-
   return t("aiSettings.providerCreate");
+}
+
+function createCodexDraft(provider: ProviderProfile | null): CodexDraftState {
+  return {
+    providerName:
+      provider && provider.kind === "codex" ? provider.name.trim() || "codex" : "codex",
+    configToml: "",
+    authJson: "{}",
+  };
+}
+
+function seedCodexDraftFromLocal(
+  draft: CodexDraftState,
+  codexStatus: CodexConfig,
+  fallbackName: string,
+): CodexDraftState {
+  const authJson = draft.authJson.trim();
+  return {
+    providerName: draft.providerName.trim() || codexStatus.providerName.trim() || fallbackName,
+    configToml: draft.configToml.trim() ? draft.configToml : codexStatus.configToml,
+    authJson: authJson && authJson !== "{}" ? draft.authJson : codexStatus.authJson,
+  };
+}
+
+function buildCodexProfileConfig(codexStatus: CodexConfig) {
+  return {
+    source: "codexCli",
+    configPath: codexStatus.configPath,
+    authPath: codexStatus.authPath,
+    codexHome: codexStatus.codexHome,
+    cliPath: codexStatus.cliPath,
+    cliVersion: codexStatus.cliVersion,
+    cliAvailable: codexStatus.cliAvailable,
+    modelProvider: codexStatus.modelProvider,
+    modelReasoningEffort: codexStatus.modelReasoningEffort,
+    defaultProfile: codexStatus.defaultProfile,
+    sandboxMode: codexStatus.sandboxMode,
+    approvalPolicy: codexStatus.approvalPolicy,
+    mcpBridgeRegistered: codexStatus.mcpBridgeRegistered,
+    mcpBridgeCommand: codexStatus.mcpBridgeCommand,
+    mcpTools: codexStatus.mcpTools,
+    authConfigured: codexStatus.authConfigured,
+    loadError: codexStatus.loadError,
+  };
 }
 
 export function AIProviderEditorDialog({
@@ -161,9 +128,7 @@ export function AIProviderEditorDialog({
     if (!open) {
       return;
     }
-
-    const nextForm = toProviderForm(provider);
-    setForm(nextForm);
+    setForm(toProviderForm(provider));
     setCodexStatus(EMPTY_CODEX_CONFIG);
     setCodexDraft(createCodexDraft(provider));
   }, [open, provider]);
@@ -177,18 +142,16 @@ export function AIProviderEditorDialog({
 
     async function loadCodexConfig() {
       setCodexLoading(true);
-
       try {
         const next = ensureApiValue(await getAICodexConfig());
         if (cancelled) {
           return;
         }
-
         setCodexStatus(next);
-        setCodexDraft((current) => seedCodexDraftFromLocal(current, next, current.providerName));
+        setCodexDraft((current) => seedCodexDraftFromLocal(current, next, form.name));
         setForm((current) => ({
           ...current,
-          name: current.name.trim() || resolveCodexProviderName(next, current.name),
+          name: current.name.trim() || next.providerName.trim() || "codex",
         }));
       } catch (error) {
         if (!cancelled) {
@@ -209,9 +172,10 @@ export function AIProviderEditorDialog({
     return () => {
       cancelled = true;
     };
-  }, [form.kind, onNotice, open, t]);
+  }, [form.kind, form.name, onNotice, open, t]);
 
   const isCodex = form.kind === "codex";
+
   async function handleReloadCodex() {
     setCodexLoading(true);
     onNotice(null);
@@ -219,13 +183,10 @@ export function AIProviderEditorDialog({
     try {
       const next = ensureApiValue(await getAICodexConfig());
       setCodexStatus(next);
-      setCodexDraft((current) => ({
-        ...current,
-        providerName: current.providerName.trim() || resolveCodexProviderName(next, current.providerName),
-      }));
+      setCodexDraft((current) => seedCodexDraftFromLocal(current, next, form.name));
       setForm((current) => ({
         ...current,
-        name: current.name.trim() || resolveCodexProviderName(next, current.name),
+        name: current.name.trim() || next.providerName.trim() || "codex",
       }));
     } catch (error) {
       onNotice({
@@ -248,29 +209,40 @@ export function AIProviderEditorDialog({
       let configPayload: Record<string, unknown>;
 
       if (isCodex) {
+        const nextCodexStatus = ensureApiValue(
+          await saveAICodexConfig({
+            providerName,
+            configToml: codexDraft.configToml,
+            authJson: codexDraft.authJson,
+          }),
+        );
+        setCodexStatus(nextCodexStatus);
         setCodexDraft((current) => ({
           ...current,
           providerName,
         }));
-
-        baseUrl = codexStatus.baseUrl.trim();
-        defaultModel = codexStatus.model.trim();
-        configPayload = buildCodexProfileConfig(codexStatus, {
-          ...codexDraft,
-          providerName,
-        });
-
-        setForm((current) => ({
-          ...current,
-          name: providerName,
-        }));
+        if (form.enabled && nextCodexStatus.loadError.trim()) {
+          throw new Error(nextCodexStatus.loadError.trim());
+        }
+        if (form.enabled && !nextCodexStatus.cliAvailable) {
+          throw new Error("Codex CLI is unavailable. Please verify `codex --version`.");
+        }
+        if (form.enabled && !nextCodexStatus.authConfigured) {
+          throw new Error("Codex auth is not configured in ~/.codex/auth.json");
+        }
+        if (form.enabled && !nextCodexStatus.mcpBridgeRegistered) {
+          throw new Error("Codex MCP bridge is not registered in ~/.codex/config.toml");
+        }
+        baseUrl = "";
+        defaultModel = nextCodexStatus.model.trim();
+        configPayload = buildCodexProfileConfig(nextCodexStatus);
       } else {
         defaultModel = requireNonEmpty(form.defaultModel, t("aiSettings.providerDefaultModel"), t);
-        configPayload = parseJsonObject(form.configJson, t("aiSettings.providerAdvancedConfig"), t);
+        configPayload = parseProviderConfigJson(form.configJson, t);
       }
 
       await upsertAIProviderProfile({
-        id: normalizeOptionalString(form.id),
+        id: form.id || null,
         name: providerName,
         kind: form.kind,
         baseUrl,
@@ -279,7 +251,7 @@ export function AIProviderEditorDialog({
         enabled: form.enabled,
         timeoutMs: parseIntegerField(form.timeoutMs, t("aiSettings.providerTimeout"), t, 1000),
         maxRetries: parseIntegerField(form.maxRetries, t("aiSettings.providerRetries"), t, 0),
-        apiKey: isCodex ? null : normalizeOptionalString(form.apiKey),
+        apiKey: isCodex ? null : form.apiKey.trim() || null,
         config: configPayload,
       }).then(ensureApiValue);
 
@@ -298,12 +270,7 @@ export function AIProviderEditorDialog({
 
   function handleKindChange(value: string) {
     const nextKind = value as ProviderKind;
-    const nextProviderName =
-      nextKind === "codex"
-        ? form.name.trim() || codexDraft.providerName.trim() || "codex"
-        : form.name === "codex"
-          ? ""
-          : form.name;
+    const nextProviderName = nextKind === "codex" ? form.name.trim() || "codex" : form.name;
 
     setForm((current) => {
       const next = createEmptyProviderForm(nextKind);
@@ -366,9 +333,7 @@ export function AIProviderEditorDialog({
       <div className="grid gap-4">
         <AiSettingsFormSection title={t("aiSettings.sectionBasic")}>
           <div className="grid gap-3 md:grid-cols-2">
-            <AiSettingsFormField
-              label={t("aiSettings.providerName")}
-            >
+            <AiSettingsFormField label={t("aiSettings.providerName")}>
               <Input
                 value={form.name}
                 onChange={(event) => {
@@ -391,233 +356,70 @@ export function AIProviderEditorDialog({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="codex">{t("aiSettings.providerKindCodex")}</SelectItem>
-                  <SelectItem value="openAi">{t("aiSettings.providerKindOpenAi")}</SelectItem>
-                  <SelectItem value="claude">{t("aiSettings.providerKindClaude")}</SelectItem>
-                  <SelectItem value="ollama">{t("aiSettings.providerKindOllama")}</SelectItem>
+                  <SelectItem value="claudeCode">
+                    {t("aiSettings.providerKindClaudeCode")}
+                  </SelectItem>
+                  <SelectItem value="local">{t("aiSettings.providerKindLocal")}</SelectItem>
                 </SelectContent>
               </Select>
+            </AiSettingsFormField>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-[180px_1fr_1fr]">
+            <AiSettingsFormField label={t("aiSettings.providerEnabled")}>
+              <div className="flex h-10 items-center justify-between rounded-xl border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_82%,transparent)] px-3">
+                <span className="text-sm text-[var(--theme-text-secondary)]">
+                  {form.enabled ? t("aiSettings.on") : t("aiSettings.off")}
+                </span>
+                <Switch
+                  checked={form.enabled}
+                  onCheckedChange={(checked) =>
+                    setForm((current) => ({ ...current, enabled: checked }))
+                  }
+                />
+              </div>
+            </AiSettingsFormField>
+
+            <AiSettingsFormField label={t("aiSettings.providerTimeout")}>
+              <Input
+                value={form.timeoutMs}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, timeoutMs: event.target.value }))
+                }
+              />
+            </AiSettingsFormField>
+
+            <AiSettingsFormField label={t("aiSettings.providerRetries")}>
+              <Input
+                value={form.maxRetries}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, maxRetries: event.target.value }))
+                }
+              />
             </AiSettingsFormField>
           </div>
         </AiSettingsFormSection>
 
         {isCodex ? (
-          <AiSettingsFormSection
-            title={t("aiSettings.sectionStatus")}
-            description={t("aiSettings.providerCodexStatusHint")}
-          >
-            <div className="grid gap-3">
-              <div className="flex justify-end">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-8 px-3 text-[11px]"
-                  disabled={busy || codexLoading}
-                  onClick={() => {
-                    void handleReloadCodex();
-                  }}
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${codexLoading ? "animate-spin" : ""}`} />
-                  {t("aiSettings.providerReloadCodex")}
-                </Button>
-              </div>
-
-              {codexStatus.loadError ? (
-                <AiSettingsInlineNote tone="warning">
-                  <div className="font-medium">{t("aiSettings.providerCodexLoadError")}</div>
-                  <div className="mt-1 break-words text-[11px] leading-5 text-[var(--theme-text-secondary)]">
-                    {codexStatus.loadError}
-                  </div>
-                </AiSettingsInlineNote>
-              ) : null}
-
-              <div className="grid gap-3 md:grid-cols-2">
-                <AiSettingsReadonlyField
-                  label={t("aiSettings.providerCodexHome")}
-                  value={codexStatus.codexHome}
-                  monospace
-                />
-                <AiSettingsReadonlyField
-                  label={t("aiSettings.providerCodexModelProvider")}
-                  value={codexStatus.modelProvider}
-                />
-              </div>
-
-              <div className="grid gap-3 md:grid-cols-2">
-                <AiSettingsReadonlyField
-                  label={t("aiSettings.providerCodexModel")}
-                  value={codexStatus.model}
-                />
-                <AiSettingsReadonlyField
-                  label={t("aiSettings.providerCodexReasoning")}
-                  value={codexStatus.modelReasoningEffort}
-                />
-              </div>
-
-              <div className="grid gap-3 md:grid-cols-2">
-                <AiSettingsReadonlyField
-                  label={t("aiSettings.providerCodexConfigPath")}
-                  value={codexStatus.configPath}
-                  monospace
-                />
-                <AiSettingsReadonlyField
-                  label={t("aiSettings.providerCodexAuthPath")}
-                  value={codexStatus.authPath}
-                  monospace
-                />
-              </div>
-
-              <div className="grid gap-3 md:grid-cols-2">
-                <AiSettingsReadonlyField
-                  label={t("aiSettings.providerCodexCliPath")}
-                  value={codexStatus.cliPath}
-                  monospace
-                />
-                <AiSettingsReadonlyField
-                  label={t("aiSettings.providerCodexCliVersion")}
-                  value={codexStatus.cliVersion}
-                />
-              </div>
-
-              <div className="grid gap-3 md:grid-cols-2">
-                <AiSettingsReadonlyField
-                  label={t("aiSettings.providerCodexEndpoint")}
-                  value={codexStatus.baseUrl}
-                  monospace
-                />
-                <AiSettingsReadonlyField
-                  label={t("aiSettings.providerCodexAuth")}
-                  value={
-                    codexStatus.hasOpenaiApiKey || codexStatus.hasAnthropicApiKey
-                      ? t("aiSettings.providerCodexAuthReady")
-                      : t("aiSettings.providerCodexAuthMissing")
-                  }
-                />
-              </div>
-
-              <div className="grid gap-3 md:grid-cols-2">
-                <AiSettingsReadonlyField
-                  label={t("aiSettings.providerCodexCliStatus")}
-                  value={
-                    codexStatus.cliAvailable
-                      ? t("aiSettings.providerCodexCliReady")
-                      : t("aiSettings.providerCodexCliMissing")
-                  }
-                />
-              </div>
-
-              {!codexStatus.cliAvailable && codexStatus.cliError ? (
-                <AiSettingsInlineNote tone="warning">
-                  <div className="font-medium">{t("aiSettings.providerCodexCliMissing")}</div>
-                  <div className="mt-1 break-words text-[11px] leading-5 text-[var(--theme-text-secondary)]">
-                    {codexStatus.cliError}
-                  </div>
-                </AiSettingsInlineNote>
-              ) : null}
-            </div>
-          </AiSettingsFormSection>
-        ) : null}
-
-        {isCodex ? (
-          <AiSettingsFormSection title={t("aiSettings.sectionAdvanced")}>
-            <div className="grid gap-4">
-              <AiSettingsFormField label={t("aiSettings.providerConfigToml")}>
-                <Textarea
-                  value={codexDraft.configToml}
-                  onChange={(event) =>
-                    setCodexDraft((current) => ({
-                      ...current,
-                      configToml: event.target.value,
-                    }))
-                  }
-                  className="min-h-[220px] font-mono text-[12px] leading-6"
-                />
-              </AiSettingsFormField>
-
-              <AiSettingsFormField label={t("aiSettings.providerAuthJson")}>
-                <Textarea
-                  value={codexDraft.authJson}
-                  onChange={(event) =>
-                    setCodexDraft((current) => ({
-                      ...current,
-                      authJson: event.target.value,
-                    }))
-                  }
-                  className="min-h-[180px] font-mono text-[12px] leading-6"
-                />
-              </AiSettingsFormField>
-            </div>
-          </AiSettingsFormSection>
-        ) : null}
-
-        {!isCodex ? (
-          <>
-            <AiSettingsFormSection title={t("aiSettings.sectionConnection")}>
-              <div className="grid gap-3 md:grid-cols-2">
-                <AiSettingsFormField label={t("aiSettings.providerBaseUrl")}>
-                  <Input
-                    value={form.baseUrl}
-                    onChange={(event) =>
-                      setForm((current) => ({ ...current, baseUrl: event.target.value }))
-                    }
-                  />
-                </AiSettingsFormField>
-
-                <AiSettingsFormField
-                  label={t("aiSettings.providerApiKey")}
-                  hint={provider?.hasSecret ? t("aiSettings.providerApiKeyHint") : undefined}
-                >
-                  <Input
-                    type="password"
-                    value={form.apiKey}
-                    onChange={(event) =>
-                      setForm((current) => ({ ...current, apiKey: event.target.value }))
-                    }
-                  />
-                </AiSettingsFormField>
-              </div>
-            </AiSettingsFormSection>
-
-            <AiSettingsFormSection title={t("aiSettings.sectionModels")}>
-              <div className="grid gap-3 md:grid-cols-2">
-                <AiSettingsFormField label={t("aiSettings.providerDefaultModel")}>
-                  <Input
-                    value={form.defaultModel}
-                    onChange={(event) =>
-                      setForm((current) => ({ ...current, defaultModel: event.target.value }))
-                    }
-                  />
-                </AiSettingsFormField>
-
-                <AiSettingsFormField label={t("aiSettings.providerDefaultEmbeddingModel")}>
-                  <Input
-                    value={form.defaultEmbeddingModel}
-                    onChange={(event) =>
-                      setForm((current) => ({
-                        ...current,
-                        defaultEmbeddingModel: event.target.value,
-                      }))
-                    }
-                  />
-                </AiSettingsFormField>
-              </div>
-            </AiSettingsFormSection>
-          </>
-        ) : null}
-
-        {!isCodex ? (
-          <AiSettingsFormSection title={t("aiSettings.sectionAdvanced")}>
-            <AiSettingsFormField label={t("aiSettings.providerAdvancedConfig")}>
-              <Textarea
-                value={form.configJson}
-                onChange={(event) =>
-                  setForm((current) => ({ ...current, configJson: event.target.value }))
-                }
-                className="min-h-[180px]"
-              />
-            </AiSettingsFormField>
-          </AiSettingsFormSection>
-        ) : null}
+          <ProviderEditorCodex
+            busy={busy}
+            codexLoading={codexLoading}
+            codexStatus={codexStatus}
+            draft={codexDraft}
+            t={t}
+            onDraftChange={setCodexDraft}
+            onReload={() => {
+              void handleReloadCodex();
+            }}
+          />
+        ) : (
+          <ProviderEditorNetwork
+            form={form}
+            provider={provider}
+            t={t}
+            onFormChange={setForm}
+          />
+        )}
       </div>
     </AiSettingsEditorDialog>
   );

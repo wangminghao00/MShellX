@@ -15,16 +15,11 @@ use crate::types::{
 #[async_trait]
 pub trait DesktopRuntimeBackend: Send + Sync {
     async fn close_session(&self, app: &AppHandle, session_id: &str) -> Result<()>;
-    async fn attach_viewer(
-        &self,
-        session_id: &str,
-        sender: DesktopRealtimeSender,
-    ) -> Result<()>;
+    async fn attach_viewer(&self, session_id: &str, sender: DesktopRealtimeSender) -> Result<()>;
     async fn detach_viewer(&self, session_id: &str) -> Result<()>;
     async fn send_pointer(&self, app: &AppHandle, request: DesktopPointerRequest) -> Result<()>;
     async fn send_key(&self, app: &AppHandle, request: DesktopKeyRequest) -> Result<()>;
-    async fn set_clipboard(&self, app: &AppHandle, request: DesktopClipboardRequest)
-        -> Result<()>;
+    async fn set_clipboard(&self, app: &AppHandle, request: DesktopClipboardRequest) -> Result<()>;
     async fn resize(&self, app: &AppHandle, request: DesktopResizeRequest) -> Result<()>;
     async fn refresh(&self, app: &AppHandle, request: DesktopRefreshRequest) -> Result<()>;
     async fn set_fullscreen(
@@ -61,11 +56,7 @@ impl DesktopRuntimeBackend for RdpClient {
         RdpClient::close_session(self, app, session_id).await
     }
 
-    async fn attach_viewer(
-        &self,
-        session_id: &str,
-        sender: DesktopRealtimeSender,
-    ) -> Result<()> {
+    async fn attach_viewer(&self, session_id: &str, sender: DesktopRealtimeSender) -> Result<()> {
         RdpClient::attach_viewer(self, session_id, sender).await
     }
 
@@ -89,16 +80,19 @@ impl DesktopRuntimeBackend for RdpClient {
         RdpClient::send_key(self, app, &request.session_id, &request.key, request.down).await
     }
 
-    async fn set_clipboard(
-        &self,
-        app: &AppHandle,
-        request: DesktopClipboardRequest,
-    ) -> Result<()> {
+    async fn set_clipboard(&self, app: &AppHandle, request: DesktopClipboardRequest) -> Result<()> {
         RdpClient::set_clipboard(self, app, &request.session_id, request.text).await
     }
 
     async fn resize(&self, app: &AppHandle, request: DesktopResizeRequest) -> Result<()> {
-        RdpClient::resize(self, app, &request.session_id, request.width, request.height).await
+        RdpClient::resize(
+            self,
+            app,
+            &request.session_id,
+            request.width,
+            request.height,
+        )
+        .await
     }
 
     async fn refresh(&self, app: &AppHandle, request: DesktopRefreshRequest) -> Result<()> {
@@ -182,11 +176,7 @@ impl DesktopRuntimeBackend for VncClient {
         VncClient::close_session(self, app, session_id).await
     }
 
-    async fn attach_viewer(
-        &self,
-        session_id: &str,
-        sender: DesktopRealtimeSender,
-    ) -> Result<()> {
+    async fn attach_viewer(&self, session_id: &str, sender: DesktopRealtimeSender) -> Result<()> {
         VncClient::attach_viewer(self, session_id, sender).await
     }
 
@@ -210,20 +200,29 @@ impl DesktopRuntimeBackend for VncClient {
         VncClient::send_key(self, app, &request.session_id, &request.key, request.down).await
     }
 
-    async fn set_clipboard(
-        &self,
-        app: &AppHandle,
-        request: DesktopClipboardRequest,
-    ) -> Result<()> {
+    async fn set_clipboard(&self, app: &AppHandle, request: DesktopClipboardRequest) -> Result<()> {
         VncClient::set_clipboard(self, app, &request.session_id, request.text).await
     }
 
     async fn resize(&self, app: &AppHandle, request: DesktopResizeRequest) -> Result<()> {
-        VncClient::resize(self, app, &request.session_id, request.width, request.height).await
+        VncClient::resize(
+            self,
+            app,
+            &request.session_id,
+            request.width,
+            request.height,
+        )
+        .await
     }
 
     async fn refresh(&self, app: &AppHandle, request: DesktopRefreshRequest) -> Result<()> {
-        VncClient::refresh(self, app, &request.session_id, request.full.unwrap_or(false)).await
+        VncClient::refresh(
+            self,
+            app,
+            &request.session_id,
+            request.full.unwrap_or(false),
+        )
+        .await
     }
 
     async fn set_fullscreen(
@@ -298,7 +297,5 @@ impl DesktopRuntimeBackend for VncClient {
 }
 
 pub fn unsupported_desktop_protocol(protocol: ConnectionProtocol) -> AppError {
-    AppError::Other(format!(
-        "Unsupported desktop window protocol: {protocol:?}"
-    ))
+    AppError::Other(format!("Unsupported desktop window protocol: {protocol:?}"))
 }

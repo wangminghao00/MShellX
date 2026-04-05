@@ -21,15 +21,15 @@ pub(crate) use self::encodings::handle_framebuffer_update;
 #[cfg(test)]
 use self::encodings::{
     decode_tight_gradient, decode_tight_indexed_palette, decode_tight_mono_palette,
-    fill_hextile_tile, fill_raw_rectangle, paint_hextile_subrect,
-    parse_extended_desktop_size_payload, paint_raw_subrect, read_cursor_u8, read_zrle_tile,
+    fill_hextile_tile, fill_raw_rectangle, paint_hextile_subrect, paint_raw_subrect,
+    parse_extended_desktop_size_payload, read_cursor_u8, read_zrle_tile,
 };
 #[cfg(test)]
 use self::messages::key_to_keysym;
 pub(crate) use self::messages::{
     handle_server_cut_text, handle_set_color_map_entries, send_framebuffer_update_request,
-    send_set_desktop_size, send_set_encodings,
-    write_client_cut_text, write_key_event, write_pointer_event,
+    send_set_desktop_size, send_set_encodings, write_client_cut_text, write_key_event,
+    write_pointer_event,
 };
 use self::messages::{read_vnc_reason, send_set_pixel_format};
 pub use self::pixel::PixelFormat;

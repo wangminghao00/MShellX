@@ -9,8 +9,8 @@ use crate::utils;
 use super::{
     DesktopBandwidthMode, DesktopCapabilities, DesktopChannelState, DesktopCompanionState,
     DesktopConnectionState, DesktopFailureKind, DesktopFrameRecordKindV2,
-    DesktopPerformanceProfile, DesktopRecoveryAction, DesktopRendererInfo, DesktopRouteState,
-    DesktopRemoteResizeMode, DesktopSecurityMetadata, DesktopSessionMetadata, DesktopSessionMetrics,
+    DesktopPerformanceProfile, DesktopRecoveryAction, DesktopRemoteResizeMode, DesktopRendererInfo,
+    DesktopRouteState, DesktopSecurityMetadata, DesktopSessionMetadata, DesktopSessionMetrics,
     DesktopSessionSnapshot, DesktopTransportStats, DesktopViewerPressureState, DesktopWorkerState,
 };
 
@@ -334,7 +334,8 @@ impl DesktopSessionHandle {
         } else {
             guard.last_frontend_dropped_frames = viewer_dropped_frames;
         }
-        let transition = if viewer_queue_depth > VIEWER_PRESSURE_QUEUE_THRESHOLD || dropped_growing {
+        let transition = if viewer_queue_depth > VIEWER_PRESSURE_QUEUE_THRESHOLD || dropped_growing
+        {
             guard.viewer_pressure_clear_streak = 0;
             enter_viewer_recovery_mode(&mut guard)
         } else if matches!(
@@ -504,9 +505,7 @@ fn ewma(current: f64, next: f64) -> f64 {
     }
 }
 
-fn enter_viewer_recovery_mode(
-    session: &mut DesktopSession,
-) -> DesktopViewerPressureTransition {
+fn enter_viewer_recovery_mode(session: &mut DesktopSession) -> DesktopViewerPressureTransition {
     if matches!(
         session.transport.viewer_pressure_state,
         DesktopViewerPressureState::Recovering

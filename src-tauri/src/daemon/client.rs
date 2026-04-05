@@ -93,12 +93,12 @@ impl DaemonClient {
 
     fn ensure_ready(&self) -> Result<DaemonManifest> {
         if let Some(manifest) = read_manifest(&self.paths)? {
-            log::info!(
+            log::debug!(
                 "[daemon-client] Found manifest with pid={}, attempting ping",
                 manifest.pid
             );
             if self.ping_manifest(&manifest).is_ok() {
-                log::info!("[daemon-client] Ping succeeded, using existing daemon");
+                log::debug!("[daemon-client] Ping succeeded, using existing daemon");
                 return Ok(manifest);
             }
             log::warn!("[daemon-client] Ping failed for pid={}", manifest.pid);
@@ -149,7 +149,7 @@ impl DaemonClient {
         let request_id = utils::generate_id();
         let payload_bytes = measure_payload_bytes(&payload_value);
         let started_at = Instant::now();
-        log::info!(
+        log::debug!(
             "[daemon-client-rpc] start request_id={} command={} locale={} addr={} payload_bytes={}",
             request_id,
             command,
@@ -205,7 +205,7 @@ impl DaemonClient {
             if let Some(manifest) = read_manifest(&self.paths)? {
                 log::debug!("[daemon-client] found manifest pid={}", manifest.pid);
                 if self.ping_manifest(&manifest).is_ok() {
-                    log::info!("[daemon-client] ping succeeded, daemon is ready");
+                    log::debug!("[daemon-client] ping succeeded, daemon is ready");
                     release_startup_lock(&self.paths, &mut lock_guard);
                     return Ok(manifest);
                 }
@@ -226,20 +226,20 @@ impl DaemonClient {
 
             if lock_guard.is_none() {
                 if let Some(file) = try_acquire_lock(&self.paths, my_pid)? {
-                    log::info!("[daemon-client] acquired startup lock");
+                    log::debug!("[daemon-client] acquired startup lock");
                     lock_guard = Some(file);
                     // Double-check: another process might have spawned daemon while we were waiting for lock.
                     if let Some(manifest) = read_manifest(&self.paths)? {
                         log::debug!("[daemon-client] double-check manifest after lock");
                         if self.ping_manifest(&manifest).is_ok() {
-                            log::info!("[daemon-client] double-check ping succeeded, using existing daemon");
+                            log::debug!("[daemon-client] double-check ping succeeded, using existing daemon");
                             release_startup_lock(&self.paths, &mut lock_guard);
                             return Ok(manifest);
                         }
                     }
-                    log::info!("[daemon-client] spawning backend daemon");
+                    log::debug!("[daemon-client] spawning backend daemon");
                     spawned_child = Some(self.spawn_daemon_process()?);
-                    log::info!("[daemon-client] backend daemon spawn requested");
+                    log::debug!("[daemon-client] backend daemon spawn requested");
                 } else {
                     log::debug!("[daemon-client] waiting for startup lock");
                 }
@@ -283,7 +283,7 @@ impl DaemonClient {
     fn spawn_daemon_process(&self) -> Result<std::process::Child> {
         let exe = std::env::current_exe()?;
         let my_pid = std::process::id();
-        log::info!(
+        log::debug!(
             "[daemon-client] spawn daemon process my_pid={} exe={}",
             my_pid,
             exe.display()
@@ -303,7 +303,7 @@ impl DaemonClient {
             log::warn!("[daemon-client] spawn daemon process failed: {}", error);
             AppError::RpcTransport(format!("Spawn backend daemon failed: {error}"))
         })?;
-        log::info!("[daemon-client] spawned backend daemon pid={}", child.id());
+        log::debug!("[daemon-client] spawned backend daemon pid={}", child.id());
         Ok(child)
     }
 }
@@ -356,7 +356,7 @@ fn try_acquire_lock(paths: &DaemonPaths, my_pid: u32) -> Result<Option<std::fs::
     {
         // Write our PID to the lock file so other processes know who owns the lock.
         let _ = file.write_all(my_pid.to_string().as_bytes());
-        log::info!(
+        log::debug!(
             "[daemon-client] try_acquire_lock: my_pid={} successfully created lock file",
             my_pid
         );
@@ -383,7 +383,7 @@ fn try_acquire_lock(paths: &DaemonPaths, my_pid: u32) -> Result<Option<std::fs::
                     .open(&paths.lock_path)
                 {
                     let _ = file.write_all(my_pid.to_string().as_bytes());
-                    log::info!(
+                    log::debug!(
                         "[daemon-client] try_acquire_lock: my_pid={} acquired stale lock",
                         my_pid
                     );
@@ -441,7 +441,7 @@ fn log_daemon_client_rpc_finish(
 ) {
     let duration_ms = started_at.elapsed().as_millis();
     if code == 0 {
-        log::info!(
+        log::debug!(
             "[daemon-client-rpc] finish request_id={} command={} duration_ms={} code={} outcome=success",
             request_id,
             command,

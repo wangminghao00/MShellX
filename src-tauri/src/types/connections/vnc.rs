@@ -192,8 +192,8 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        create_default_vnc_config, create_default_vnc_params, redact_vnc_params,
-        redact_vnc_value, vnc_params_manifest,
+        create_default_vnc_config, create_default_vnc_params, redact_vnc_params, redact_vnc_value,
+        vnc_params_manifest,
     };
 
     #[test]

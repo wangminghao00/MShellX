@@ -109,6 +109,9 @@ export function ConnectionContextMenu({
     }
     if (isConfigNode(node)) {
       return [
+        { id: "addNode", label: labels.addNode, icon: FolderPlus },
+        { id: "addConfig", label: labels.addConfig, icon: Plus },
+        { id: "pasteConfig", label: labels.paste, icon: ClipboardPaste, disabled: !hasClipboard },
         { id: "copyConfig", label: labels.copy, icon: ClipboardCopy },
         { id: "edit", label: labels.edit, icon: PencilLine },
         { id: "delete", label: labels.remove, icon: Trash2, danger: true },

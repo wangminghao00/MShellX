@@ -53,42 +53,52 @@ export function FolderEditorDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showClose={false}
-        className="app-surface-overlay !w-[min(42rem,88vw)] max-w-none rounded-[24px] border border-[color:var(--theme-border-primary)] p-0 text-[color:var(--theme-text-primary)] sm:!w-[42rem]"
+        className="app-surface-overlay mx-auto w-[calc(100vw-2rem)] max-w-none rounded-[24px] border border-[color:var(--theme-border-primary)] px-6 py-5 text-[color:var(--theme-text-primary)] sm:w-[calc(100vw-2rem)]"
+        style={{ width: "min(18rem, calc(100vw - 2rem))", maxWidth: "18rem" }}
       >
-        <DialogDescription className="sr-only">{labels.description}</DialogDescription>
-        <div className="app-surface-dense flex items-center justify-between rounded-t-[inherit] px-6 py-4">
-          <DialogTitle className="flex items-center gap-2 text-base font-semibold">
-            {editing ? <PencilLine className="h-4 w-4 text-[color:var(--theme-accent-primary)]" /> : <FolderPlus className="h-4 w-4 text-[color:var(--theme-accent-primary)]" />}
-            {editing ? labels.titleEdit : labels.titleCreate}
-          </DialogTitle>
-        </div>
+        <div className="space-y-5">
+          <div>
+            <DialogTitle className="flex items-center gap-2 text-base font-semibold text-[color:var(--theme-text-primary)]">
+              {editing ? (
+                <PencilLine className="h-4 w-4 text-[color:var(--theme-accent-primary)]" />
+              ) : (
+                <FolderPlus className="h-4 w-4 text-[color:var(--theme-accent-primary)]" />
+              )}
+              {editing ? labels.titleEdit : labels.titleCreate}
+            </DialogTitle>
+          </div>
 
-        <div className="px-6 py-5">
-          <label className="block w-full space-y-2">
-            <span className="text-xs text-[color:var(--theme-text-secondary)]">{labels.name}</span>
+          <label className="block w-full space-y-2.5">
+            <span className="text-sm font-medium text-[color:var(--theme-text-primary)]">{labels.name}</span>
             <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={labels.placeholder}
               autoFocus
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  submit();
+                }
+              }}
             />
           </label>
-        </div>
 
-        <div className="app-surface-dense flex items-center justify-end gap-2 rounded-b-[inherit] px-6 py-4">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-          >
-            {labels.cancel}
-          </Button>
-          <Button
-            size="sm"
-            onClick={submit}
-          >
-            {labels.save}
-          </Button>
+          <div className="flex items-center justify-end gap-2 border-t border-[color:color-mix(in_srgb,var(--theme-border-primary)_72%,transparent)] pt-4">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+            >
+              {labels.cancel}
+            </Button>
+            <Button
+              size="sm"
+              onClick={submit}
+            >
+              {labels.save}
+            </Button>
+          </div>
         </div>
       </DialogContent>
     </Dialog>

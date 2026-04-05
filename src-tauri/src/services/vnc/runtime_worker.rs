@@ -22,7 +22,14 @@ pub(super) fn prepare_local_cursor_update(
         return None;
     }
 
-    Some((framebuffer.cursor_metadata(), update.cursor_shape.is_some().then(|| framebuffer.cursor_record()).flatten()))
+    Some((
+        framebuffer.cursor_metadata(),
+        update
+            .cursor_shape
+            .is_some()
+            .then(|| framebuffer.cursor_record())
+            .flatten(),
+    ))
 }
 
 pub(super) async fn publish_local_cursor_update(

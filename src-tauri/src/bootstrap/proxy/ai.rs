@@ -2,11 +2,11 @@ use std::sync::Arc;
 
 use serde_json::json;
 
-use crate::ai::types::{
+use crate::ai::models::{
     AiRunSnapshotDto, AiStreamRetryRequestDto, AiStreamStartRequestDto, AiStreamStartResultDto,
-    ChatThreadDto, CodexConfigDto, CodexConfigInputDto, CodexRuntimePatchDto, IngestionJobDto,
-    KnowledgeSearchHitDto, KnowledgeSourceDto, KnowledgeSourceInputDto, ProviderProfileDto,
-    ProviderProfileInputDto, ThreadDetailDto, VectorStoreProfileDto, VectorStoreProfileInputDto,
+    ChatThreadDto, CodexConfigDto, CodexConfigInputDto, IngestionJobDto, KnowledgeSourceDto,
+    KnowledgeSourceInputDto, ProviderProfileDto, ProviderProfileInputDto, ThreadDetailDto,
+    VectorStoreProfileDto, VectorStoreProfileInputDto,
 };
 use crate::api::response::{ApiLocale, ApiResponse};
 use crate::daemon::DaemonClient;
@@ -36,11 +36,25 @@ impl AiProxyService {
         locale: ApiLocale,
         profile: ProviderProfileInputDto,
     ) -> Result<ApiResponse<ProviderProfileDto>> {
-        invoke(&self.client, locale, "ai_provider_upsert", json!({ "profile": profile }))
+        invoke(
+            &self.client,
+            locale,
+            "ai_provider_upsert",
+            json!({ "profile": profile }),
+        )
     }
 
-    pub fn delete_provider_profile(&self, locale: ApiLocale, profile_id: &str) -> Result<ApiResponse<()>> {
-        invoke(&self.client, locale, "ai_provider_delete", json!({ "profileId": profile_id }))
+    pub fn delete_provider_profile(
+        &self,
+        locale: ApiLocale,
+        profile_id: &str,
+    ) -> Result<ApiResponse<()>> {
+        invoke(
+            &self.client,
+            locale,
+            "ai_provider_delete",
+            json!({ "profileId": profile_id }),
+        )
     }
 
     pub fn get_codex_config(&self, locale: ApiLocale) -> Result<ApiResponse<CodexConfigDto>> {
@@ -52,15 +66,12 @@ impl AiProxyService {
         locale: ApiLocale,
         input: CodexConfigInputDto,
     ) -> Result<ApiResponse<CodexConfigDto>> {
-        invoke(&self.client, locale, "ai_codex_config_save", json!({ "input": input }))
-    }
-
-    pub fn patch_codex_runtime(
-        &self,
-        locale: ApiLocale,
-        input: CodexRuntimePatchDto,
-    ) -> Result<ApiResponse<CodexConfigDto>> {
-        invoke(&self.client, locale, "ai_codex_runtime_patch", json!({ "input": input }))
+        invoke(
+            &self.client,
+            locale,
+            "ai_codex_config_save",
+            json!({ "input": input }),
+        )
     }
 
     pub fn list_vector_store_profiles(
@@ -105,11 +116,21 @@ impl AiProxyService {
         locale: ApiLocale,
         source: KnowledgeSourceInputDto,
     ) -> Result<ApiResponse<KnowledgeSourceDto>> {
-        invoke(&self.client, locale, "ai_source_upsert", json!({ "source": source }))
+        invoke(
+            &self.client,
+            locale,
+            "ai_source_upsert",
+            json!({ "source": source }),
+        )
     }
 
     pub fn delete_source(&self, locale: ApiLocale, source_id: &str) -> Result<ApiResponse<()>> {
-        invoke(&self.client, locale, "ai_source_delete", json!({ "sourceId": source_id }))
+        invoke(
+            &self.client,
+            locale,
+            "ai_source_delete",
+            json!({ "sourceId": source_id }),
+        )
     }
 
     pub async fn sync_source(
@@ -117,20 +138,11 @@ impl AiProxyService {
         locale: ApiLocale,
         source_id: &str,
     ) -> Result<ApiResponse<IngestionJobDto>> {
-        invoke(&self.client, locale, "ai_source_sync", json!({ "sourceId": source_id }))
-    }
-
-    pub async fn search_knowledge(
-        &self,
-        locale: ApiLocale,
-        query: &str,
-        limit: usize,
-    ) -> Result<ApiResponse<Vec<KnowledgeSearchHitDto>>> {
         invoke(
             &self.client,
             locale,
-            "ai_knowledge_search",
-            json!({ "query": query, "limit": limit }),
+            "ai_source_sync",
+            json!({ "sourceId": source_id }),
         )
     }
 
@@ -143,7 +155,12 @@ impl AiProxyService {
         locale: ApiLocale,
         thread_id: &str,
     ) -> Result<ApiResponse<Option<ThreadDetailDto>>> {
-        invoke(&self.client, locale, "ai_thread_detail", json!({ "threadId": thread_id }))
+        invoke(
+            &self.client,
+            locale,
+            "ai_thread_detail",
+            json!({ "threadId": thread_id }),
+        )
     }
 
     pub async fn start_stream(
@@ -151,7 +168,12 @@ impl AiProxyService {
         locale: ApiLocale,
         request: AiStreamStartRequestDto,
     ) -> Result<ApiResponse<AiStreamStartResultDto>> {
-        invoke(&self.client, locale, "ai_stream_start", json!({ "request": request }))
+        invoke(
+            &self.client,
+            locale,
+            "ai_stream_start",
+            json!({ "request": request }),
+        )
     }
 
     pub async fn retry_stream(
@@ -159,11 +181,21 @@ impl AiProxyService {
         locale: ApiLocale,
         request: AiStreamRetryRequestDto,
     ) -> Result<ApiResponse<AiStreamStartResultDto>> {
-        invoke(&self.client, locale, "ai_stream_retry", json!({ "request": request }))
+        invoke(
+            &self.client,
+            locale,
+            "ai_stream_retry",
+            json!({ "request": request }),
+        )
     }
 
     pub fn cancel_stream(&self, locale: ApiLocale, run_id: &str) -> Result<ApiResponse<()>> {
-        invoke(&self.client, locale, "ai_stream_cancel", json!({ "runId": run_id }))
+        invoke(
+            &self.client,
+            locale,
+            "ai_stream_cancel",
+            json!({ "runId": run_id }),
+        )
     }
 
     pub fn get_stream_detail(
@@ -171,6 +203,11 @@ impl AiProxyService {
         locale: ApiLocale,
         run_id: &str,
     ) -> Result<ApiResponse<Option<AiRunSnapshotDto>>> {
-        invoke(&self.client, locale, "ai_stream_detail", json!({ "runId": run_id }))
+        invoke(
+            &self.client,
+            locale,
+            "ai_stream_detail",
+            json!({ "runId": run_id }),
+        )
     }
 }

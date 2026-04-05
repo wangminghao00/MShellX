@@ -1,8 +1,8 @@
-use crate::ai::types::{
+use crate::ai::models::{
     AiRunSnapshotDto, AiStreamRetryRequestDto, AiStreamStartRequestDto, AiStreamStartResultDto,
-    ChatThreadDto, CodexConfigDto, CodexConfigInputDto, CodexRuntimePatchDto, IngestionJobDto,
-    KnowledgeSearchHitDto, KnowledgeSourceDto, KnowledgeSourceInputDto, ProviderProfileDto,
-    ProviderProfileInputDto, ThreadDetailDto, VectorStoreProfileDto, VectorStoreProfileInputDto,
+    ChatThreadDto, CodexConfigDto, CodexConfigInputDto, IngestionJobDto, KnowledgeSourceDto,
+    KnowledgeSourceInputDto, ProviderProfileDto, ProviderProfileInputDto, ThreadDetailDto,
+    VectorStoreProfileDto, VectorStoreProfileInputDto,
 };
 use crate::api::response::ApiResponse;
 use crate::api::tauri::support::{ok_proxy, resolve_api_locale};
@@ -25,7 +25,10 @@ pub fn ai_provider_upsert(
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<ProviderProfileDto>> {
     let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(locale, context.ai().upsert_provider_profile(api_locale, profile))
+    ok_proxy(
+        locale,
+        context.ai().upsert_provider_profile(api_locale, profile),
+    )
 }
 
 #[tauri::command]
@@ -35,7 +38,12 @@ pub fn ai_provider_delete(
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<()>> {
     let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(locale, context.ai().delete_provider_profile(api_locale, &profile_id))
+    ok_proxy(
+        locale,
+        context
+            .ai()
+            .delete_provider_profile(api_locale, &profile_id),
+    )
 }
 
 #[tauri::command]
@@ -58,16 +66,6 @@ pub fn ai_codex_config_save(
 }
 
 #[tauri::command]
-pub fn ai_codex_runtime_patch(
-    input: CodexRuntimePatchDto,
-    locale: Option<String>,
-    context: tauri::State<'_, AppContext>,
-) -> Result<ApiResponse<CodexConfigDto>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(locale, context.ai().patch_codex_runtime(api_locale, input))
-}
-
-#[tauri::command]
 pub fn ai_vector_store_list(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
@@ -83,7 +81,12 @@ pub fn ai_vector_store_upsert(
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<VectorStoreProfileDto>> {
     let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(locale, context.ai().upsert_vector_store_profile(api_locale, profile))
+    ok_proxy(
+        locale,
+        context
+            .ai()
+            .upsert_vector_store_profile(api_locale, profile),
+    )
 }
 
 #[tauri::command]
@@ -93,7 +96,12 @@ pub fn ai_vector_store_delete(
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<()>> {
     let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(locale, context.ai().delete_vector_store_profile(api_locale, &profile_id))
+    ok_proxy(
+        locale,
+        context
+            .ai()
+            .delete_vector_store_profile(api_locale, &profile_id),
+    )
 }
 
 #[tauri::command]
@@ -132,23 +140,9 @@ pub async fn ai_source_sync(
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<IngestionJobDto>> {
     let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(locale, context.ai().sync_source(api_locale, &source_id).await)
-}
-
-#[tauri::command]
-pub async fn ai_knowledge_search(
-    query: String,
-    limit: Option<usize>,
-    locale: Option<String>,
-    context: tauri::State<'_, AppContext>,
-) -> Result<ApiResponse<Vec<KnowledgeSearchHitDto>>> {
-    let api_locale = resolve_api_locale(locale.clone());
     ok_proxy(
         locale,
-        context
-            .ai()
-            .search_knowledge(api_locale, &query, limit.unwrap_or(8))
-            .await,
+        context.ai().sync_source(api_locale, &source_id).await,
     )
 }
 
@@ -168,7 +162,10 @@ pub fn ai_thread_detail(
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<Option<ThreadDetailDto>>> {
     let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(locale, context.ai().get_thread_detail(api_locale, &thread_id))
+    ok_proxy(
+        locale,
+        context.ai().get_thread_detail(api_locale, &thread_id),
+    )
 }
 
 #[tauri::command]

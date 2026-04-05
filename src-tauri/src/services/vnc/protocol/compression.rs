@@ -221,11 +221,7 @@ mod tests {
                 let before_out = compressor.total_out();
                 let mut buffer = [0_u8; 128];
                 compressor
-                    .compress(
-                        &chunk[chunk_offset..],
-                        &mut buffer,
-                        FlushCompress::Sync,
-                    )
+                    .compress(&chunk[chunk_offset..], &mut buffer, FlushCompress::Sync)
                     .expect("sync-flush compression should succeed");
                 let consumed = (compressor.total_in() - before_in) as usize;
                 let produced = (compressor.total_out() - before_out) as usize;

@@ -5,9 +5,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, watch};
 use tokio::time::Duration;
 
-use crate::ai::types::{
-    AiRunEventDto, AiRunSnapshotDto,
-};
+use crate::ai::models::ChatChunkPayload;
 use crate::core::terminal::{TerminalEventPayload, TerminalEventSnapshot};
 use crate::services::scheduler::SchedulerTaskEvent;
 use crate::types::{ProcessDetailPage, SystemInfoSnapshot};
@@ -357,21 +355,41 @@ pub(super) enum RealtimeServerMessage {
         generation: u64,
         event: SchedulerTaskEvent,
     },
-    AiRunSnapshot {
+    #[serde(rename = "chunk")]
+    Chunk {
         slot_id: String,
         session_id: String,
         generation: u64,
-        snapshot: AiRunSnapshotDto,
+        run_id: String,
+        seq: u64,
+        payload: ChatChunkPayload,
     },
-    AiRunEvent {
+    #[serde(rename = "done")]
+    Done {
         slot_id: String,
         session_id: String,
         generation: u64,
-        event: AiRunEventDto,
+        run_id: String,
+    },
+    #[serde(rename = "error")]
+    AiError {
+        slot_id: String,
+        session_id: String,
+        generation: u64,
+        run_id: String,
+        message: String,
+    },
+    #[serde(rename = "cancel")]
+    Cancel {
+        slot_id: String,
+        session_id: String,
+        generation: u64,
+        run_id: String,
     },
     Pong {
         ts: u64,
     },
+    #[serde(rename = "realtimeError")]
     Error {
         message: String,
     },

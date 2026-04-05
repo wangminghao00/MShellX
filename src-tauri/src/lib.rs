@@ -7,8 +7,8 @@
     clippy::missing_panics_doc
 )]
 
-pub mod api;
 pub mod ai;
+pub mod api;
 pub mod application;
 pub mod bootstrap;
 pub mod config;
@@ -24,8 +24,6 @@ mod services;
 pub mod types;
 pub mod utils;
 
-pub use ai::worker::maybe_run_agent_worker_from_env;
-pub use ai::codex_mcp_server::maybe_run_codex_mcp_server_from_env;
 pub use daemon::maybe_run_backend_daemon_from_env;
 pub use errors::{AppError, Result};
 use host::supports_tray;
@@ -35,6 +33,7 @@ pub use utils::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tauri::{Emitter, Manager};
+use tauri_plugin_log::{Target, TargetKind};
 
 struct AppTray {
     _tray: tauri::tray::TrayIcon<tauri::Wry>,
@@ -155,6 +154,16 @@ fn mark_smoke_ready(app_handle: &tauri::AppHandle<tauri::Wry>) {
 pub fn run() {
     SMOKE_EXIT_SCHEDULED.store(false, Ordering::SeqCst);
     tauri::Builder::default()
+        .plugin(
+            tauri_plugin_log::Builder::new()
+                .level(log::LevelFilter::Info)
+                .targets([
+                    Target::new(TargetKind::Stdout),
+                    Target::new(TargetKind::LogDir { file_name: None }),
+                    Target::new(TargetKind::Webview),
+                ])
+                .build(),
+        )
         .setup(|app| {
             #[cfg(debug_assertions)]
             if std::env::var("MSHELLX_OPEN_DEVTOOLS").ok().as_deref() == Some("1") {

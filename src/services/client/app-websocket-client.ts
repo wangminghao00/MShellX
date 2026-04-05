@@ -1,6 +1,7 @@
 "use client";
 
 import { getRealtimeConfig } from "@services/api/realtime";
+import { logInfo } from "@services/client/app-log";
 import { ensureApiValue } from "@services/client/tauri-client";
 import {
   SLOT_AI_RUN_STREAM,
@@ -30,6 +31,10 @@ export type {
   TerminalEventPayload,
   TerminalSocketMessage,
 } from "./app-websocket-types";
+
+function logAIRunWebSocket(message: string, details?: Record<string, unknown>) {
+  logInfo("ai-run-ws", message, details);
+}
 
 class AppWebSocketClient {
   private socket: WebSocket | null = null;
@@ -292,15 +297,24 @@ class AppWebSocketClient {
 
   async setAIRunStream(sessionId?: string | null) {
     if (!sessionId) {
+      logAIRunWebSocket("clear subscription requested");
       this.aiRunStreamSessionId = null;
       this.aiRunStreamGeneration = 0;
       await this.clearSlot(SLOT_AI_RUN_STREAM);
       return 0;
     }
     if (this.aiRunStreamSessionId === sessionId) {
+      logAIRunWebSocket("reuse subscription", {
+        sessionId,
+        generation: this.aiRunStreamGeneration,
+      });
       return this.aiRunStreamGeneration;
     }
     const generation = this.nextGeneration(SLOT_AI_RUN_STREAM);
+    logAIRunWebSocket("subscribe requested", {
+      sessionId,
+      generation,
+    });
     this.aiRunStreamSessionId = sessionId;
     this.aiRunStreamGeneration = generation;
     await this.upsertSlot({
@@ -461,9 +475,20 @@ class AppWebSocketClient {
       case "schedulerEvent":
         emitToListeners(this.schedulerListeners, message);
         return;
-      case "aiRunSnapshot":
-      case "aiRunEvent":
+      case "chunk":
+      case "done":
+      case "cancel":
+        if ("slotId" in message && message.slotId === SLOT_AI_RUN_STREAM) {
+          logAIRunWebSocket("message received", aiRunMessageLogDetails(message));
+        }
         emitToListeners(this.aiRunStreamListeners, message);
+        return;
+      case "error":
+        if ("slotId" in message && message.slotId === SLOT_AI_RUN_STREAM) {
+          logAIRunWebSocket("message received", aiRunMessageLogDetails(message));
+          emitToListeners(this.aiRunStreamListeners, message);
+          return;
+        }
         return;
       case "sessionStatus":
         emitToListeners(this.sessionStatusListeners, message);
@@ -472,14 +497,25 @@ class AppWebSocketClient {
       case "auth":
         return;
       case "subscribed":
+        if (message.slotId === SLOT_AI_RUN_STREAM) {
+          logAIRunWebSocket("subscription ready", {
+            slotId: message.slotId,
+            generation: message.generation,
+          });
+        }
         this.slotReadyGenerations.set(message.slotId, message.generation);
         this.resolveSlotWaiter(message.slotId, message.generation);
         return;
       case "unsubscribed":
+        if (message.slotId === SLOT_AI_RUN_STREAM) {
+          logAIRunWebSocket("subscription removed", {
+            slotId: message.slotId,
+          });
+        }
         this.slotReadyGenerations.delete(message.slotId);
         this.rejectSlotWaiter(message.slotId, "Subscription was removed");
         return;
-      case "error":
+      case "realtimeError":
         console.error("Realtime websocket error:", message.message);
         return;
     }
@@ -638,6 +674,86 @@ class AppWebSocketClient {
 }
 
 export const appWebSocketClient = new AppWebSocketClient();
+
+function aiRunMessageLogDetails(message: AIRunStreamSocketMessage): Record<string, unknown> {
+  if (message.type === "chunk") {
+    const base = {
+      type: message.type,
+      runId: message.runId,
+      sessionId: message.sessionId,
+      generation: message.generation,
+      seq: message.seq,
+      payloadKind: message.payload.kind,
+    };
+    switch (message.payload.kind) {
+      case "stepUpdated":
+        return {
+          ...base,
+          stepId: message.payload.step.id,
+          stepType: message.payload.step.stepType,
+          stepStatus: message.payload.step.status,
+          title: message.payload.step.title,
+        };
+      case "providerSelected":
+        return {
+          ...base,
+          providerId: message.payload.snapshot.providerId ?? null,
+          providerKind: message.payload.snapshot.providerKind ?? null,
+          modelSnapshot: message.payload.snapshot.modelSnapshot,
+          reasoningSnapshot: message.payload.snapshot.reasoningSnapshot,
+        };
+      case "providerSession":
+        return {
+          ...base,
+          providerSessionId: message.payload.sessionId,
+          resumed: message.payload.resumed,
+          workspaceRoot: message.payload.workspaceRoot,
+          mcpBridgeState: message.payload.mcpBridgeState,
+        };
+      case "providerEvent":
+        return {
+          ...base,
+          category: message.payload.category,
+          title: message.payload.title,
+        };
+      case "textDelta":
+        return {
+          ...base,
+          deltaLength: message.payload.delta.length,
+        };
+      case "toolCall":
+        return {
+          ...base,
+          callId: message.payload.call.id,
+          toolName: message.payload.call.name,
+        };
+      case "toolResult":
+        return {
+          ...base,
+          callId: message.payload.callId,
+          toolName: message.payload.toolName,
+          isError: message.payload.isError,
+        };
+    }
+  }
+
+  if (message.type === "error") {
+    return {
+      type: message.type,
+      runId: message.runId,
+      sessionId: message.sessionId,
+      generation: message.generation,
+      message: message.message,
+    };
+  }
+
+  return {
+    type: message.type,
+    runId: message.runId,
+    sessionId: message.sessionId,
+    generation: message.generation,
+  };
+}
 
 
 

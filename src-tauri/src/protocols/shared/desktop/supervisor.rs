@@ -146,12 +146,12 @@ impl DesktopSupervisor {
 #[cfg(test)]
 mod tests {
     use super::{DesktopSupervisor, DesktopWorkerRuntimeKind};
-    use crate::protocols::shared::desktop::{DesktopProtocol, DesktopRemoteResizeMode};
     use crate::protocols::shared::desktop::{
         DesktopCapabilities, DesktopConnectionState, DesktopPerformanceProfile,
         DesktopRendererInfo, DesktopSession, DesktopSessionHandle, DesktopSessionMetadata,
         DesktopSessionMetrics, DesktopTransportStats, DesktopWorkerState,
     };
+    use crate::protocols::shared::desktop::{DesktopProtocol, DesktopRemoteResizeMode};
     use crate::types::DesktopBandwidthMode;
 
     fn sample_session(session_id: &str) -> DesktopSessionHandle {

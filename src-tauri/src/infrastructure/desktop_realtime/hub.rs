@@ -246,8 +246,10 @@ impl DesktopRealtimeFrameQueue {
                     "Desktop realtime frame queue is closed".to_string(),
                 ));
             }
-            if matches!(record.kind(), crate::protocols::shared::desktop::DesktopFrameRecordKindV2::PatchBatch)
-            {
+            if matches!(
+                record.kind(),
+                crate::protocols::shared::desktop::DesktopFrameRecordKindV2::PatchBatch
+            ) {
                 if guard.ring.has_pending_priority_renderable() {
                     guard.ring.record_drop(1);
                     return Ok(guard.ring.stats());
@@ -312,8 +314,10 @@ impl DesktopRealtimeFrameQueue {
                     "Desktop realtime frame queue is closed".to_string(),
                 ));
             }
-            if matches!(record.kind(), crate::protocols::shared::desktop::DesktopFrameRecordKindV2::PatchBatch)
-            {
+            if matches!(
+                record.kind(),
+                crate::protocols::shared::desktop::DesktopFrameRecordKindV2::PatchBatch
+            ) {
                 if guard.ring.has_pending_priority_renderable() {
                     guard.ring.record_drop(1);
                     return Ok(guard.ring.stats());
@@ -404,14 +408,16 @@ impl DesktopRealtimeFrameQueue {
         }
         let rows_per_chunk = (DESKTOP_FRAME_CHUNK_BYTES / row_bytes).max(1);
         let total_len = u32::try_from(rgba.len()).map_err(|_| {
-            AppError::Other("Desktop realtime full-frame exceeds supported chunk length".to_string())
+            AppError::Other(
+                "Desktop realtime full-frame exceeds supported chunk length".to_string(),
+            )
         })?;
 
-        let mut guard =
-            self.inner
-                .state
-                .lock()
-                .map_err(|_| AppError::Other("Desktop realtime queue lock poisoned".to_string()))?;
+        let mut guard = self
+            .inner
+            .state
+            .lock()
+            .map_err(|_| AppError::Other("Desktop realtime queue lock poisoned".to_string()))?;
         if guard.closed {
             return Err(AppError::Other(
                 "Desktop realtime frame queue is closed".to_string(),
@@ -506,11 +512,11 @@ impl DesktopRealtimeFrameQueue {
         patches: &[DesktopFramePatchRecordV2],
         surface_generation: u64,
     ) -> Result<DesktopFrameRingStats> {
-        let mut guard =
-            self.inner
-                .state
-                .lock()
-                .map_err(|_| AppError::Other("Desktop realtime queue lock poisoned".to_string()))?;
+        let mut guard = self
+            .inner
+            .state
+            .lock()
+            .map_err(|_| AppError::Other("Desktop realtime queue lock poisoned".to_string()))?;
         if guard.closed {
             return Err(AppError::Other(
                 "Desktop realtime frame queue is closed".to_string(),
@@ -522,7 +528,9 @@ impl DesktopRealtimeFrameQueue {
         }
         guard.ring.clear_patch_batches();
 
-        let max_patch_payload = DESKTOP_FRAME_CHUNK_BYTES.saturating_sub(22 + 6 + 12).max(1024);
+        let max_patch_payload = DESKTOP_FRAME_CHUNK_BYTES
+            .saturating_sub(22 + 6 + 12)
+            .max(1024);
         for patch in patches {
             let patch_row_bytes = usize::from(patch.width).saturating_mul(4);
             if patch_row_bytes == 0 {
@@ -538,7 +546,9 @@ impl DesktopRealtimeFrameQueue {
                     surface_height,
                     patches: vec![DesktopFramePatchRecordV2 {
                         x: patch.x,
-                        y: patch.y.saturating_add(u16::try_from(row_start).unwrap_or(u16::MAX)),
+                        y: patch
+                            .y
+                            .saturating_add(u16::try_from(row_start).unwrap_or(u16::MAX)),
                         width: patch.width,
                         height: u16::try_from(row_count).unwrap_or(u16::MAX),
                         rgba: patch.rgba[offset..offset + len].to_vec(),
@@ -647,9 +657,9 @@ mod tests {
     use super::{DesktopRealtimeOutboundMessage, DesktopRealtimeSessionHub};
     use crate::protocols::shared::desktop::{
         DesktopCapabilities, DesktopConnectionState, DesktopFrameRecordV2,
-        DesktopPerformanceProfile, DesktopProtocol, DesktopRemoteResizeMode, DesktopRendererInfo, DesktopSession,
-        DesktopSessionHandle, DesktopSessionMetadata, DesktopSessionMetrics, DesktopTransportStats,
-        DesktopViewerControlEventV2, DesktopWorkerState,
+        DesktopPerformanceProfile, DesktopProtocol, DesktopRemoteResizeMode, DesktopRendererInfo,
+        DesktopSession, DesktopSessionHandle, DesktopSessionMetadata, DesktopSessionMetrics,
+        DesktopTransportStats, DesktopViewerControlEventV2, DesktopWorkerState,
     };
     use crate::types::DesktopBandwidthMode;
 

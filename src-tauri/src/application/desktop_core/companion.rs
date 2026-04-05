@@ -111,7 +111,8 @@ impl DesktopCompanionStore {
 
     pub fn note_screenshot(&self, session_id: &str) -> DesktopCompanionState {
         let mut entry = self.state.entry(session_id.to_string()).or_default();
-        entry.tools.last_screenshot_at = Some(utils::unix_timestamp_ms().min(i64::MAX as u64) as i64);
+        entry.tools.last_screenshot_at =
+            Some(utils::unix_timestamp_ms().min(i64::MAX as u64) as i64);
         entry.clone()
     }
 

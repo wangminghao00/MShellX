@@ -1,10 +1,9 @@
 use crate::errors::Result;
 use crate::services::connections::ConnectionService;
 use crate::types::{
-    ConnectionExportPayloadDto, ConnectionFolderNodeDto, ConnectionNodeDto,
-    ConnectionProfileDto, CreateFolderRequest, CreateProfileRequest, ImportConnectionsRequest,
-    RecentConnectionDto, UpdateFolderRequest, UpdateProfileRequest,
-    WorkspaceConnectionTreeNode,
+    ConnectionExportPayloadDto, ConnectionFolderNodeDto, ConnectionNodeDto, ConnectionProfileDto,
+    CreateFolderRequest, CreateProfileRequest, ImportConnectionsRequest, RecentConnectionDto,
+    UpdateFolderRequest, UpdateProfileRequest, WorkspaceConnectionTreeNode,
 };
 
 #[derive(Debug, Clone)]

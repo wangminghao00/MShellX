@@ -1,19 +1,13 @@
 import { tauriInvoke } from "@services/client/tauri-client";
 
-export type ProviderKind = "codex" | "openAi" | "claude" | "ollama";
-export type VectorStoreKind = "qdrant" | "weaviate";
+export type ProviderKind = "codex" | "claudeCode" | "local";
+export type VectorStoreKind = "qdrant";
 export type KnowledgeSourceKind =
   | "localPath"
   | "remotePath"
   | "scripts"
   | "tasks"
   | "connections";
-export type ProviderHealthStatus =
-  | "unknown"
-  | "healthy"
-  | "degraded"
-  | "unhealthy"
-  | "circuitOpen";
 export type KnowledgeJobStatus =
   | "pending"
   | "running"
@@ -23,6 +17,7 @@ export type KnowledgeJobStatus =
   | "canceled";
 export type AgentRunStatus = "pending" | "running" | "succeeded" | "failed" | "canceled";
 export type AgentStepStatus = AgentRunStatus;
+export type ChatTaskHint = "code" | "general";
 
 export type ProviderProfile = {
   id: string;
@@ -62,17 +57,20 @@ export type CodexConfig = {
   authPath: string;
   configToml: string;
   authJson: string;
-  model: string;
-  modelReasoningEffort: string;
-  modelProvider: string;
-  baseUrl: string;
-  wireApi: string;
   cliPath: string;
   cliVersion: string;
   cliAvailable: boolean;
-  cliError: string;
-  hasOpenaiApiKey: boolean;
-  hasAnthropicApiKey: boolean;
+  model: string;
+  modelOptions: string[];
+  modelReasoningEffort: string;
+  modelProvider: string;
+  defaultProfile: string;
+  sandboxMode: string;
+  approvalPolicy: string;
+  mcpBridgeRegistered: boolean;
+  mcpBridgeCommand: string;
+  mcpTools: string[];
+  authConfigured: boolean;
   loadError: string;
 };
 
@@ -80,11 +78,6 @@ export type CodexConfigInput = {
   providerName: string;
   configToml: string;
   authJson: string;
-};
-
-export type CodexRuntimePatch = {
-  model: string;
-  modelReasoningEffort: string;
 };
 
 export type VectorStoreProfile = {
@@ -114,15 +107,6 @@ export type VectorStoreProfileInput = {
   maxRetries: number;
   apiKey?: string | null;
   config?: Record<string, unknown>;
-};
-
-export type ProviderHealth = {
-  profileId: string;
-  status: ProviderHealthStatus;
-  lastError: string;
-  consecutiveFailures: number;
-  circuitOpenUntil?: number | null;
-  updatedAt: number;
 };
 
 export type KnowledgeSource = {
@@ -163,16 +147,6 @@ export type IngestionJob = {
   updatedAt: number;
 };
 
-export type KnowledgeSearchHit = {
-  sourceId: string;
-  documentId: string;
-  chunkId: string;
-  title: string;
-  snippet: string;
-  score: number;
-  citation: Record<string, unknown>;
-};
-
 export type ChatThread = {
   id: string;
   title: string;
@@ -184,11 +158,35 @@ export type ChatMessage = {
   id: string;
   threadId: string;
   runId?: string | null;
-  role: "system" | "user" | "assistant" | string;
+  role: "system" | "user" | "assistant" | "tool" | string;
   content: string;
   status: string;
-  context: Record<string, unknown>;
+  context: unknown;
   createdAt: number;
+};
+
+export type PageContextSnapshot = {
+  pageId: string;
+  pagePath: string;
+  pageTitle: string;
+  summary: string;
+  activeSessionId?: string | null;
+  selectedEntity?: unknown;
+  data?: unknown;
+};
+
+export type ProviderSnapshot = {
+  providerId?: string | null;
+  providerKind?: ProviderKind | null;
+  modelSnapshot: string;
+  reasoningSnapshot: string;
+};
+
+export type RunRuntimeMetadata = Record<string, unknown> & {
+  codexSessionId?: string;
+  sessionResumed?: boolean;
+  workspaceRoot?: string;
+  mcpBridgeState?: string;
 };
 
 export type AgentRun = {
@@ -198,8 +196,10 @@ export type AgentRun = {
   question: string;
   answer: string;
   error: string;
-  pageContext: Record<string, unknown>;
-  chatOptions: ChatOptions;
+  pageContext: PageContextSnapshot;
+  providerSnapshot: ProviderSnapshot;
+  runtimeMetadata: RunRuntimeMetadata;
+  taskHint: ChatTaskHint;
   createdAt: number;
   updatedAt: number;
 };
@@ -212,8 +212,8 @@ export type AgentStep = {
   title: string;
   status: AgentStepStatus;
   detail: string;
-  input: Record<string, unknown>;
-  output: Record<string, unknown>;
+  input: unknown;
+  output: unknown;
   startedAt: number;
   updatedAt: number;
   finishedAt?: number | null;
@@ -225,33 +225,31 @@ export type ToolCallRecord = {
   stepId: string;
   toolName: string;
   status: string;
-  input: Record<string, unknown>;
-  output: Record<string, unknown>;
+  input: unknown;
+  output: unknown;
   createdAt: number;
   updatedAt: number;
 };
 
-export type PageContextSnapshot = {
-  pageId: string;
-  pagePath: string;
-  pageTitle: string;
-  summary: string;
-  activeSessionId?: string | null;
-  selectedEntity?: Record<string, unknown>;
-  data?: Record<string, unknown>;
+export type RunEvent = {
+  id: string;
+  runId: string;
+  seq: number;
+  category: string;
+  title: string;
+  detail: string;
+  data: unknown;
+  createdAt: number;
 };
 
 export type AIStreamStartRequest = {
   threadId?: string | null;
   message: string;
   pageContext: PageContextSnapshot;
-  chatOptions?: ChatOptions;
-};
-
-export type ChatOptions = {
   providerId?: string | null;
-  model?: string;
-  reasoningEffort?: string;
+  model?: string | null;
+  reasoningEffort?: string | null;
+  taskHint?: ChatTaskHint;
 };
 
 export type AIStreamSession = {
@@ -275,30 +273,100 @@ export type ThreadDetail = {
   runs: AgentRun[];
 };
 
-export type RunDetail = {
-  run: AgentRun;
-  steps: AgentStep[];
-  toolCalls: ToolCallRecord[];
-};
-
-export type AiRunEvent = {
-  runId: string;
-  seq: number;
-  ts: number;
-  source: string;
-  kind: string;
-  raw: Record<string, unknown>;
-  normalized: Record<string, unknown>;
-};
-
-export type AiRunSnapshot = {
+export type AIRunSnapshot = {
   run: AgentRun;
   assistantMessage: ChatMessage;
   steps: AgentStep[];
   toolCalls: ToolCallRecord[];
+  events: RunEvent[];
   lastSeq: number;
-  bufferedEvents: AiRunEvent[];
 };
+
+export type LlmToolCall = {
+  id: string;
+  name: string;
+  arguments: unknown;
+};
+
+export type ChatChunkPayload =
+  | {
+      kind: "stepUpdated";
+      step: AgentStep;
+    }
+  | {
+      kind: "providerSelected";
+      snapshot: ProviderSnapshot;
+    }
+  | {
+      kind: "providerSession";
+      sessionId: string;
+      resumed: boolean;
+      workspaceRoot: string;
+      mcpBridgeState: string;
+    }
+  | {
+      kind: "providerEvent";
+      category: string;
+      title: string;
+      detail: string;
+      data: unknown;
+    }
+  | {
+      kind: "textDelta";
+      delta: string;
+    }
+  | {
+      kind: "toolCall";
+      call: LlmToolCall;
+    }
+  | {
+      kind: "toolResult";
+      callId: string;
+      toolName: string;
+      output: unknown;
+      isError: boolean;
+    };
+
+export type AIStreamChunkMessage = {
+  type: "chunk";
+  slotId: "ai-run-stream";
+  sessionId: string;
+  generation: number;
+  runId: string;
+  seq: number;
+  payload: ChatChunkPayload;
+};
+
+export type AIStreamDoneMessage = {
+  type: "done";
+  slotId: "ai-run-stream";
+  sessionId: string;
+  generation: number;
+  runId: string;
+};
+
+export type AIStreamErrorMessage = {
+  type: "error";
+  slotId: "ai-run-stream";
+  sessionId: string;
+  generation: number;
+  runId: string;
+  message: string;
+};
+
+export type AIStreamCancelMessage = {
+  type: "cancel";
+  slotId: "ai-run-stream";
+  sessionId: string;
+  generation: number;
+  runId: string;
+};
+
+export type AIRunStreamMessage =
+  | AIStreamChunkMessage
+  | AIStreamDoneMessage
+  | AIStreamErrorMessage
+  | AIStreamCancelMessage;
 
 export function listAIProviderProfiles() {
   return tauriInvoke<ProviderProfile[]>("ai_provider_list");
@@ -318,10 +386,6 @@ export function getAICodexConfig() {
 
 export function saveAICodexConfig(input: CodexConfigInput) {
   return tauriInvoke<CodexConfig>("ai_codex_config_save", { input });
-}
-
-export function patchAICodexRuntime(input: CodexRuntimePatch) {
-  return tauriInvoke<CodexConfig>("ai_codex_runtime_patch", { input });
 }
 
 export function listAIVectorStoreProfiles() {
@@ -352,10 +416,6 @@ export function syncAIKnowledgeSource(sourceId: string) {
   return tauriInvoke<IngestionJob>("ai_source_sync", { sourceId });
 }
 
-export function searchAIKnowledge(query: string, limit = 8) {
-  return tauriInvoke<KnowledgeSearchHit[]>("ai_knowledge_search", { query, limit });
-}
-
 export function listAIThreads() {
   return tauriInvoke<ChatThread[]>("ai_thread_list");
 }
@@ -368,14 +428,10 @@ export function startAIStream(request: AIStreamStartRequest) {
   return tauriInvoke<AIStreamStartResult>("ai_stream_start", { request });
 }
 
-export function retryAIStream(request: { runId: string }) {
-  return tauriInvoke<AIStreamStartResult>("ai_stream_retry", { request });
-}
-
 export function cancelAIStream(runId: string) {
   return tauriInvoke<void>("ai_stream_cancel", { runId });
 }
 
 export function getAIStreamDetail(runId: string) {
-  return tauriInvoke<AiRunSnapshot | null>("ai_stream_detail", { runId });
+  return tauriInvoke<AIRunSnapshot | null>("ai_stream_detail", { runId });
 }

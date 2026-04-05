@@ -10,8 +10,8 @@ use crate::protocols::shared::desktop::{
 };
 use crate::services::vnc::config::VncSessionRequest;
 use crate::utils;
-use std::time::Duration;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 use tokio::time::Instant;
 
 #[test]
@@ -239,9 +239,10 @@ fn deferred_recovery_waits_for_drag_window_to_clear() {
     assert!(!state.take_deferred_recovery_frame_if_ready());
 
     state.last_pointer_buttons.store(0, Ordering::Relaxed);
-    state
-        .deferred_recovery_at_ms
-        .store(utils::unix_timestamp_ms().saturating_sub(200), Ordering::Relaxed);
+    state.deferred_recovery_at_ms.store(
+        utils::unix_timestamp_ms().saturating_sub(200),
+        Ordering::Relaxed,
+    );
 
     assert!(state.take_deferred_recovery_frame_if_ready());
 }
