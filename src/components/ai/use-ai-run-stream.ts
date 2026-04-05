@@ -143,13 +143,14 @@ export function useAIRunStream({
       runSeqRef.current.set(event.runId, event.seq);
 
       switch (event.payload.kind) {
-        case "stepUpdated":
+        case "stepUpdated": {
+          const step = event.payload.step;
           setRunActivities((items) => {
             const current = items[event.runId] ?? EMPTY_ACTIVITY_STATE;
             return {
               ...items,
               [event.runId]: {
-                steps: upsertStep(current.steps, event.payload.step),
+                steps: upsertStep(current.steps, step),
                 toolCalls: current.toolCalls,
                 events: current.events,
                 providerSession: current.providerSession,
@@ -158,13 +159,15 @@ export function useAIRunStream({
             };
           });
           return;
-        case "providerSelected":
+        }
+        case "providerSelected": {
+          const snapshot = event.payload.snapshot;
           setRuns((items) =>
             items.map((run) =>
               run.id === event.runId
                 ? {
                     ...run,
-                    providerSnapshot: event.payload.snapshot,
+                    providerSnapshot: snapshot,
                     status: run.status === "pending" ? "running" : run.status,
                   }
                 : run,
@@ -181,7 +184,14 @@ export function useAIRunStream({
             };
           });
           return;
-        case "providerSession":
+        }
+        case "providerSession": {
+          const providerSession = {
+            sessionId: event.payload.sessionId,
+            resumed: event.payload.resumed,
+            workspaceRoot: event.payload.workspaceRoot,
+            mcpBridgeState: event.payload.mcpBridgeState,
+          };
           setRuns((items) =>
             items.map((run) =>
               run.id === event.runId
@@ -189,10 +199,10 @@ export function useAIRunStream({
                     ...run,
                     runtimeMetadata: {
                       ...run.runtimeMetadata,
-                      codexSessionId: event.payload.sessionId,
-                      sessionResumed: event.payload.resumed,
-                      workspaceRoot: event.payload.workspaceRoot,
-                      mcpBridgeState: event.payload.mcpBridgeState,
+                      codexSessionId: providerSession.sessionId,
+                      sessionResumed: providerSession.resumed,
+                      workspaceRoot: providerSession.workspaceRoot,
+                      mcpBridgeState: providerSession.mcpBridgeState,
                     },
                   }
                 : run,
@@ -204,18 +214,20 @@ export function useAIRunStream({
               ...items,
               [event.runId]: {
                 ...current,
-                providerSession: {
-                  sessionId: event.payload.sessionId,
-                  resumed: event.payload.resumed,
-                  workspaceRoot: event.payload.workspaceRoot,
-                  mcpBridgeState: event.payload.mcpBridgeState,
-                },
+                providerSession,
                 lastSeq: event.seq,
               },
             };
           });
           return;
-        case "providerEvent":
+        }
+        case "providerEvent": {
+          const providerEvent = {
+            category: event.payload.category,
+            title: event.payload.title,
+            detail: event.payload.detail,
+            data: event.payload.data,
+          };
           setRunActivities((items) => {
             const current = items[event.runId] ?? EMPTY_ACTIVITY_STATE;
             return {
@@ -226,10 +238,7 @@ export function useAIRunStream({
                   id: `live-${event.runId}-${event.seq}`,
                   runId: event.runId,
                   seq: event.seq,
-                  category: event.payload.category,
-                  title: event.payload.title,
-                  detail: event.payload.detail,
-                  data: event.payload.data,
+                  ...providerEvent,
                   createdAt: Date.now(),
                 }),
                 lastSeq: event.seq,
@@ -237,13 +246,15 @@ export function useAIRunStream({
             };
           });
           return;
-        case "textDelta":
+        }
+        case "textDelta": {
+          const delta = event.payload.delta;
           setMessages((items) =>
             items.map((message) =>
               message.runId === event.runId && message.role === "assistant"
                 ? {
                     ...message,
-                    content: `${message.content}${event.payload.delta}`,
+                    content: `${message.content}${delta}`,
                     status: "running",
                   }
                 : message,
@@ -260,6 +271,7 @@ export function useAIRunStream({
             };
           });
           return;
+        }
         case "toolCall":
           setRunActivities((items) => {
             const current = items[event.runId] ?? EMPTY_ACTIVITY_STATE;
