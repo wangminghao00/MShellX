@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use crate::errors::Result;
 use crate::protocols::shared::desktop::{DesktopCompanionState, DesktopViewerControlEventV2};
 
@@ -9,10 +11,20 @@ impl VncClient {
         session_id: &str,
         message: Option<String>,
     ) -> Result<()> {
+        self.push_viewer_status_with_args(session_id, message, None)
+            .await
+    }
+
+    pub(crate) async fn push_viewer_status_with_args(
+        &self,
+        session_id: &str,
+        message: Option<String>,
+        message_args: Option<BTreeMap<String, String>>,
+    ) -> Result<()> {
         let snapshot = self.sessions.get(session_id)?.snapshot().await;
         self.viewers.send_control(
             session_id,
-            DesktopViewerControlEventV2::status(snapshot, message),
+            DesktopViewerControlEventV2::status_with_args(snapshot, message, message_args),
         )
     }
 
@@ -57,10 +69,20 @@ impl VncClient {
         session_id: &str,
         message: Option<String>,
     ) -> Result<()> {
+        self.push_viewer_runtime_state_with_args(session_id, message, None)
+            .await
+    }
+
+    pub(crate) async fn push_viewer_runtime_state_with_args(
+        &self,
+        session_id: &str,
+        message: Option<String>,
+        message_args: Option<BTreeMap<String, String>>,
+    ) -> Result<()> {
         let snapshot = self.sessions.get(session_id)?.snapshot().await;
         self.viewers.send_control(
             session_id,
-            DesktopViewerControlEventV2::worker_state(snapshot, message),
+            DesktopViewerControlEventV2::worker_state_with_args(snapshot, message, message_args),
         )
     }
 

@@ -1,6 +1,6 @@
 use super::{
     connect_status_message, format_proxy_authority, frame_request_period, is_session_stalled,
-    route_label, socks5_reply_message, stall_check_period, stalled_session_message,
+    route_label, socks5_reply_message, stall_check_period, stalled_runtime_error,
     BandwidthLimiter, VncInteractionState, AUTO_BANDWIDTH_MIN_KIB_PER_SEC,
 };
 use crate::protocols::shared::desktop::{
@@ -48,7 +48,10 @@ fn stall_detection_trips_only_after_timeout_budget() {
 
 #[test]
 fn stalled_message_mentions_timeout_seconds() {
-    assert!(stalled_session_message(Duration::from_secs(45)).contains("45s"));
+    let runtime_error = stalled_runtime_error("sess-123", Duration::from_secs(45));
+    assert_eq!(runtime_error.code, "VNC_RUNTIME_STALLED");
+    assert_eq!(runtime_error.message_key, "desktop.error.vncRuntimeStalled");
+    assert_eq!(runtime_error.args.get("timeoutSeconds"), Some(&"45".to_string()));
 }
 
 #[test]
@@ -165,6 +168,7 @@ fn connect_status_mentions_proxy_path() {
         encryption_policy: VncEncryptionPolicy::ServerChoice,
         tls_mode: VncTlsMode::Auto,
         tls_server_name: None,
+        strict_remote_identity: false,
         single_sign_on: false,
         transport_priority: vec!["tcp".to_string(), "quic".to_string(), "relay".to_string()],
         quic_enabled: false,
@@ -179,6 +183,10 @@ fn connect_status_mentions_proxy_path() {
         send_initial_clipboard: false,
         server_clipboard_grace_time_ms: 1000,
         auto_reconnect: true,
+        retry_max_attempts: 3,
+        retry_backoff_base_ms: 500,
+        retry_backoff_max_ms: 5000,
+        retry_jitter_ratio: 0.15,
         keep_alive_interval_secs: 30,
         keep_alive_response_timeout_secs: 30,
         dynamic_resolution: false,

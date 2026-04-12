@@ -17,13 +17,15 @@ use tokio::time::{interval, Instant, MissedTickBehavior};
 use crate::errors::AppError;
 use crate::protocols::shared::desktop::{
     DesktopConnectionState, DesktopRemoteResizeMode, DesktopSessionHandle, DesktopSupervisor,
-    DesktopSupervisorLease, VncPreferredEncoding,
+    DesktopSupervisorLease, VncPreferredEncoding, runtime_error_args,
 };
 
 pub(super) use self::helpers::security_from_observation;
 use self::helpers::{handle_runtime_error, is_active_runtime};
 #[cfg(test)]
-pub(crate) use self::helpers::{is_session_stalled, stall_check_period, stalled_session_message};
+pub(crate) use self::helpers::{
+    is_session_stalled, stall_check_period, stalled_runtime_error,
+};
 pub(crate) use self::reconnect::schedule_auto_reconnect;
 use self::runtime_adaptive::{ewma, select_adaptive_encoding};
 use self::runtime_worker::{prepare_local_cursor_update, publish_local_cursor_update};
@@ -141,7 +143,7 @@ pub(super) async fn run_vnc_loop(
                         &session_id,
                         &runtime,
                         &lease.worker_id,
-                        helpers::stalled_session_message(request.policy.stall_timeout),
+                        helpers::stalled_runtime_error(&session_id, request.policy.stall_timeout),
                     ).await;
                     ended_with_error = true;
                     break;
@@ -161,10 +163,7 @@ pub(super) async fn run_vnc_loop(
                         let _ = client
                             .push_viewer_status(
                                 &session_id,
-                                Some(
-                                    "VNC server did not confirm protocol resize support; using viewport fallback"
-                                        .to_string(),
-                                ),
+                                Some("desktop.status.vncResizeProbeFallback".to_string()),
                             )
                             .await;
                         remote_resize_probe_deadline = None;
@@ -201,7 +200,7 @@ pub(super) async fn run_vnc_loop(
                         &session_id,
                         &runtime,
                         &lease.worker_id,
-                        error.to_string(),
+                        helpers::classify_runtime_error(&session_id, &error.to_string()),
                     ).await;
                     ended_with_error = true;
                     break;
@@ -372,7 +371,7 @@ pub(super) async fn run_vnc_loop(
                         &session_id,
                         &runtime,
                         &lease.worker_id,
-                        error.to_string(),
+                        helpers::classify_runtime_error(&session_id, &error.to_string()),
                     ).await;
                     ended_with_error = true;
                     break;
@@ -451,10 +450,7 @@ pub(super) async fn run_vnc_loop(
                                             let _ = client
                                                 .push_viewer_status(
                                                     &session_id,
-                                                    Some(
-                                                        "VNC server confirmed protocol-based dynamic resize support"
-                                                            .to_string(),
-                                                    ),
+                                                    Some("desktop.status.vncResizeProtocolConfirmed".to_string()),
                                                 )
                                                 .await;
                                         }
@@ -465,11 +461,13 @@ pub(super) async fn run_vnc_loop(
                                                 && (previous.width != width || previous.height != height)
                                             {
                                                 let _ = client
-                                                    .push_viewer_status(
+                                                    .push_viewer_status_with_args(
                                                         &session_id,
-                                                        Some(format!(
-                                                            "VNC server resized surface to {width}x{height}"
-                                                        )),
+                                                        Some("desktop.status.vncSurfaceResized".to_string()),
+                                                        Some(runtime_error_args(&[
+                                                            ("width", width.to_string()),
+                                                            ("height", height.to_string()),
+                                                        ])),
                                                     )
                                                     .await;
                                             }
@@ -647,7 +645,7 @@ pub(super) async fn run_vnc_loop(
                             let _ = client
                                 .push_viewer_bell(
                                     &session_id,
-                                    Some("VNC server requested attention".to_string()),
+                                    Some("desktop.status.vncBellRequested".to_string()),
                                 )
                                 .await;
                         }
@@ -692,7 +690,7 @@ pub(super) async fn run_vnc_loop(
                         &session_id,
                         &runtime,
                         &lease.worker_id,
-                        error.to_string(),
+                        helpers::classify_runtime_error(&session_id, &error.to_string()),
                     ).await;
                     ended_with_error = true;
                     break;
@@ -713,7 +711,7 @@ pub(super) async fn run_vnc_loop(
             .update_state(DesktopConnectionState::Disconnected, None)
             .await;
         let _ = client
-            .push_viewer_status(&session_id, Some("VNC session closed".to_string()))
+            .push_viewer_status(&session_id, Some("desktop.status.vncSessionClosed".to_string()))
             .await;
     }
     if ended_with_error && is_active {

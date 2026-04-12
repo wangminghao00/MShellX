@@ -12,9 +12,7 @@ use tokio::task::JoinHandle;
 use tokio::time::{timeout, Duration};
 use tokio_stream::wrappers::UnboundedReceiverStream;
 
-use crate::ai::models::{
-    ProviderChatRequest, ProviderChunk, ProviderProfileDto, ProviderStream,
-};
+use crate::ai::models::{ProviderChatRequest, ProviderChunk, ProviderProfileDto, ProviderStream};
 use crate::ai::provider::codex_cli::{
     resolve_effective_run_config, resolve_runtime_settings, CodexEffectiveRunConfig,
     CodexRuntimeSettings,
@@ -25,9 +23,9 @@ use crate::ai::runtime::RunRegistry;
 use crate::errors::{AppError, Result};
 
 mod contract;
-mod process;
 #[cfg(test)]
 mod contract_tests;
+mod process;
 
 use self::contract::*;
 use self::process::*;
@@ -502,8 +500,8 @@ async fn run_codex_turn(
     runs.attach_process(run_id, child.clone());
     let stderr_buffer = Arc::new(AsyncMutex::new(String::new()));
     let stderr_task = tokio::spawn(read_stderr(stderr, stderr_buffer.clone()));
-    let stream_result = run_codex_exec_stream(run_id, runs, stdout, tx, existing_session_id, &child)
-        .await;
+    let stream_result =
+        run_codex_exec_stream(run_id, runs, stdout, tx, existing_session_id, &child).await;
 
     cleanup_output_last_message_file(output_last_message_path.as_path());
     shutdown_child(&child).await;
@@ -523,4 +521,3 @@ async fn run_codex_turn(
         assistant_text: raw_output,
     })
 }
-

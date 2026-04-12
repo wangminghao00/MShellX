@@ -126,7 +126,9 @@ fn save_terminal_background_image(payload: TerminalBackgroundImageSavePayload) -
 mod tests {
     use serde_json::json;
 
-    use super::{save_terminal_background_image, store_app_config, TerminalBackgroundImageSavePayload};
+    use super::{
+        save_terminal_background_image, store_app_config, TerminalBackgroundImageSavePayload,
+    };
 
     #[test]
     fn contract_app_config_rejects_non_object_payload() {

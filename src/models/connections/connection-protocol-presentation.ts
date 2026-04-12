@@ -1,4 +1,8 @@
 import type { TranslateFn } from "@i18n/messages";
+import {
+  isCapabilityAvailable,
+  type ProtocolCapabilityRegistry,
+} from "@models/connections/connection-capabilities";
 import type {
   ConnectionConfigDraft,
   ConnectionConfigNode,
@@ -23,35 +27,35 @@ export function normalizeAuthMode(protocol: ConnectionProtocol, mode: SshAuthMod
 }
 
 export function getProtocolCapabilityTags(
+  capabilityRegistry: ProtocolCapabilityRegistry,
   protocol: ConnectionProtocol,
   t: TranslateFn,
 ): string[] {
-  const meta = getProtocolMeta(protocol);
   const tags: string[] = [];
+  const meta = getProtocolMeta(protocol);
+  const supports = (capability: Parameters<typeof isCapabilityAvailable>[2]) =>
+    isCapabilityAvailable(capabilityRegistry, protocol, capability);
 
-  if (meta.family === "ssh") {
+  if (supports("terminal")) {
     tags.push(t("connectionEditor.protocolTagTerminal"));
-    tags.push(t("connectionEditor.protocolTagTunnel"));
   }
-  if (meta.family === "rdp") {
+  if (supports("desktop")) {
     tags.push(t("connectionEditor.protocolTagDesktop"));
+  }
+  if (meta.family === "rdp" && supports("desktop")) {
     tags.push(t("connectionEditor.protocolTagDisplay"));
   }
-  if (meta.family === "vnc") {
-    tags.push(t("connectionEditor.protocolTagDesktop"));
-  }
-  if (meta.family === "telnet") {
-    tags.push(t("connectionEditor.protocolTagTerminal"));
-  }
-  if (meta.family === "rlogin") {
-    tags.push(t("connectionEditor.protocolTagTerminal"));
-  }
-  if (meta.family === "serial") {
+  if (meta.family === "serial" && supports("terminal")) {
     tags.push(t("connectionEditor.protocolTagSerial"));
     tags.push(t("connectionEditor.protocolTagConsole"));
   }
+  if (supports("portForward")) {
+    tags.push(t("connectionEditor.protocolTagTunnel"));
+  }
 
-  tags.push(t("connectionEditor.protocolTagProxy"));
+  if (supports("proxy")) {
+    tags.push(t("connectionEditor.protocolTagProxy"));
+  }
   return tags;
 }
 

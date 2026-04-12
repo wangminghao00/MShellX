@@ -9,7 +9,7 @@ use crate::errors::{AppError, Result};
 use crate::infrastructure::desktop_realtime::DesktopRealtimeSender;
 use crate::protocols::shared::desktop::{
     DesktopBandwidthMode, DesktopPerformanceProfile, DesktopRemoteResizeMode,
-    DesktopViewerControlEventV2, DesktopViewerPressureTransition,
+    DesktopViewerControlEventV2, DesktopViewerPressureTransition, runtime_error_args,
 };
 
 use self::control_profile::apply_profile_to_vnc_request;
@@ -105,9 +105,13 @@ impl VncClient {
         }
 
         let _ = self
-            .push_viewer_status(
+            .push_viewer_status_with_args(
                 session_id,
-                Some(format!("Desktop profile set to {}", profile.label())),
+                Some("desktop.status.profileSet".to_string()),
+                Some(runtime_error_args(&[(
+                    "profile",
+                    profile.label().to_string(),
+                )])),
             )
             .await;
         Ok(())
@@ -271,22 +275,34 @@ impl VncClient {
 
         let session = self.sessions.get(session_id)?;
         let resize_mode = session.snapshot().await.capabilities.remote_resize_mode;
-        let status_message = if dynamic_resolution
+        let (status_message_key, status_message_args) = if dynamic_resolution
             && matches!(
                 resize_mode,
                 DesktopRemoteResizeMode::Protocol | DesktopRemoteResizeMode::Probing
             ) {
-            format!(
-                "Requested VNC server resize to {width}x{height}; waiting for remote confirmation"
+            (
+                "desktop.status.vncResizeRequested".to_string(),
+                runtime_error_args(&[
+                    ("width", width.to_string()),
+                    ("height", height.to_string()),
+                ]),
             )
         } else {
             session.update_dimensions(width, height).await;
-            format!(
-                "VNC remote framebuffer stays server-sized; viewport requested {width}x{height}"
+            (
+                "desktop.status.vncViewportResizeRequested".to_string(),
+                runtime_error_args(&[
+                    ("width", width.to_string()),
+                    ("height", height.to_string()),
+                ]),
             )
         };
         let _ = self
-            .push_viewer_status(session_id, Some(status_message))
+            .push_viewer_status_with_args(
+                session_id,
+                Some(status_message_key),
+                Some(status_message_args),
+            )
             .await;
         if let Some(state) = self.runtime.get(session_id) {
             let _ = if dynamic_resolution {
@@ -318,9 +334,9 @@ impl VncClient {
             .push_viewer_status(
                 session_id,
                 Some(if fullscreen {
-                    "Desktop surface entered fullscreen mode".to_string()
+                    "desktop.status.fullscreenEnabled".to_string()
                 } else {
-                    "Desktop surface exited fullscreen mode".to_string()
+                    "desktop.status.fullscreenDisabled".to_string()
                 }),
             )
             .await;
@@ -340,9 +356,9 @@ impl VncClient {
             .push_viewer_status(
                 session_id,
                 Some(if full {
-                    "Requested full VNC framebuffer refresh".to_string()
+                    "desktop.status.vncRefreshFullRequested".to_string()
                 } else {
-                    "Requested incremental VNC framebuffer refresh".to_string()
+                    "desktop.status.vncRefreshIncrementalRequested".to_string()
                 }),
             )
             .await;
@@ -368,9 +384,9 @@ impl VncClient {
             .push_viewer_status(
                 session_id,
                 Some(if paused {
-                    "VNC display updates paused".to_string()
+                    "desktop.status.vncDisplayPaused".to_string()
                 } else {
-                    "VNC display updates resumed".to_string()
+                    "desktop.status.vncDisplayResumed".to_string()
                 }),
             )
             .await;
@@ -402,9 +418,13 @@ impl VncClient {
                 .map_err(|_| AppError::Other("VNC session input channel closed".to_string()))?;
         }
         let _ = self
-            .push_viewer_status(
+            .push_viewer_status_with_args(
                 session_id,
-                Some(format!("VNC target FPS updated to {target_fps}")),
+                Some("desktop.status.vncTargetFpsUpdated".to_string()),
+                Some(runtime_error_args(&[(
+                    "targetFps",
+                    target_fps.to_string(),
+                )])),
             )
             .await;
         Ok(())
@@ -466,19 +486,25 @@ impl VncClient {
                 .map_err(|_| AppError::Other("VNC session input channel closed".to_string()))?;
         }
         let _ = self
-            .push_viewer_status(
+            .push_viewer_status_with_args(
                 session_id,
                 Some(match bandwidth_mode {
                     DesktopBandwidthMode::Unlimited => {
-                        "VNC bandwidth mode set to unlimited".to_string()
+                        "desktop.status.vncBandwidthUnlimited".to_string()
                     }
                     DesktopBandwidthMode::Auto => {
-                        "VNC bandwidth mode set to auto-detect".to_string()
+                        "desktop.status.vncBandwidthAuto".to_string()
                     }
-                    DesktopBandwidthMode::Manual => {
-                        format!("VNC bandwidth mode set to manual ({applied_limit} KiB/s)")
-                    }
+                    DesktopBandwidthMode::Manual => "desktop.status.vncBandwidthManual".to_string(),
                 }),
+                if matches!(bandwidth_mode, DesktopBandwidthMode::Manual) {
+                    Some(runtime_error_args(&[(
+                        "limitKib",
+                        applied_limit.to_string(),
+                    )]))
+                } else {
+                    None
+                },
             )
             .await;
         Ok(())

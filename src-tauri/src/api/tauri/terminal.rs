@@ -11,7 +11,8 @@ pub async fn terminal_write(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<()>> {
-    let terminal_session_id = normalize_required_string(terminal_session_id, "terminal_session_id")?;
+    let terminal_session_id =
+        normalize_required_string(terminal_session_id, "terminal_session_id")?;
     if data.is_empty() {
         return Err(AppError::InvalidArgumentRequired("data"));
     }
@@ -32,7 +33,8 @@ pub async fn terminal_resize(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<()>> {
-    let terminal_session_id = normalize_required_string(terminal_session_id, "terminal_session_id")?;
+    let terminal_session_id =
+        normalize_required_string(terminal_session_id, "terminal_session_id")?;
     if rows == 0 {
         return Err(AppError::InvalidArgumentPositive("rows"));
     }
@@ -54,7 +56,8 @@ pub async fn terminal_snapshot(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<TerminalEventSnapshot>> {
-    let terminal_session_id = normalize_required_string(terminal_session_id, "terminal_session_id")?;
+    let terminal_session_id =
+        normalize_required_string(terminal_session_id, "terminal_session_id")?;
     ok_local(
         locale,
         context

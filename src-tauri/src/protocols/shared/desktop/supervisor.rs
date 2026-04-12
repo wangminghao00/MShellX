@@ -209,6 +209,7 @@ mod tests {
             last_frame_seq: 0,
             last_frame_at: 0,
             last_error: None,
+            last_runtime_error: None,
             last_failure_kind: None,
             action_required: None,
             clipboard_text: None,

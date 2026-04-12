@@ -1,5 +1,7 @@
 //! Connection service layer.
 
+#[path = "service_capability.rs"]
+mod service_capability;
 #[path = "service_profile_row.rs"]
 mod service_profile_row;
 #[path = "service_profile_sync.rs"]
@@ -16,11 +18,12 @@ use crate::types::{
     create_default_vnc_config, ConnectionConfigDraftDto, ConnectionConfigNodeDto,
     ConnectionExportPayloadDto, ConnectionFolderNodeDto, ConnectionNodeDto, ConnectionProfileDto,
     ConnectionProtocol, CreateConfigRequest, CreateFolderRequest, CreateProfileRequest,
-    ImportConnectionsRequest, ProfileSecretPayloadDto, ProtocolExtension, RecentConnectionDto,
-    SerialPortItemDto,
-    UpdateConfigRequest, UpdateFolderRequest, UpdateProfileRequest, WorkspaceConnectionTreeNode,
+    ImportConnectionsRequest, ProfileSecretPayloadDto, ProtocolCapabilityRegistryItemDto,
+    ProtocolExtension, RecentConnectionDto, SerialPortItemDto, UpdateConfigRequest,
+    UpdateFolderRequest, UpdateProfileRequest, WorkspaceConnectionTreeNode,
 };
 
+use self::service_capability::{build_capability_registry, validate_draft_against_capabilities};
 use self::service_profile_row::map_profile_row;
 
 #[derive(Debug, Clone)]
@@ -49,11 +52,14 @@ SELECT
     rdg.smart_acceleration, rdg.target_fps,
     rdc.map_clipboard, rdc.local_drives, rdc.printer_redirect, rdc.audio_mode,
     rdh.auto_reconnect, rdh.connect_timeout_ms, rdh.health_check_ms,
-    vcfg.params_json, vcfg.secret_refs_json
+    vcfg.params_json, vcfg.secret_refs_json,
+    COALESCE(tp.jitter_ratio, 0.15), COALESCE(tp.route_probe_timeout_ms, 2000), COALESCE(tp.route_health_window_ms, 15000),
+    COALESCE(tnp.tunnel_enabled, 0), COALESCE(tnp.tunnel_host, ''), COALESCE(tnp.tunnel_port, 22)
 FROM connection_profiles p
 INNER JOIN connection_nodes n ON n.id = p.node_id
 LEFT JOIN profile_common pc ON pc.profile_id = p.profile_id
 LEFT JOIN profile_transport_policy tp ON tp.profile_id = p.profile_id
+LEFT JOIN profile_tunnel_policy tnp ON tnp.profile_id = p.profile_id
 LEFT JOIN profile_security_policy sp ON sp.profile_id = p.profile_id
 LEFT JOIN profile_terminal_policy tm ON tm.profile_id = p.profile_id
 LEFT JOIN profile_auth_policy ap ON ap.profile_id = p.profile_id
@@ -120,11 +126,15 @@ impl ConnectionService {
 
     pub fn export(&self) -> Result<ConnectionExportPayloadDto> {
         Ok(ConnectionExportPayloadDto {
-            version: 2,
+            version: 3,
             exported_at: crate::utils::unix_timestamp_ms().min(i64::MAX as u64) as i64,
             nodes: self.list()?,
             profiles: self.list_profiles()?,
         })
+    }
+
+    pub fn capabilities_registry(&self) -> Vec<ProtocolCapabilityRegistryItemDto> {
+        build_capability_registry()
     }
 
     pub fn tree(&self) -> Result<Vec<WorkspaceConnectionTreeNode>> {
@@ -179,6 +189,7 @@ impl ConnectionService {
         if let Some(parent_id) = &req.parent_id {
             self.ensure_folder_parent(parent_id)?;
         }
+        validate_draft_against_capabilities(&req.draft)?;
         let created = self.repo.create_config(req)?;
         self.sync_profile_from_config(&created)?;
         self.get_runtime_config(&created.id)
@@ -189,6 +200,7 @@ impl ConnectionService {
         id: &str,
         req: UpdateConfigRequest,
     ) -> Result<ConnectionConfigNodeDto> {
+        validate_draft_against_capabilities(&req.draft)?;
         let updated = self.repo.update_config(id, req)?;
         self.sync_profile_from_config(&updated)?;
         self.get_runtime_config(id)
@@ -199,6 +211,7 @@ impl ConnectionService {
             self.ensure_folder_parent(parent_id)?;
         }
         let draft = self.profile_to_draft(&req.profile, req.secret_payload.as_ref())?;
+        validate_draft_against_capabilities(&draft)?;
         let created = self.repo.create_config(CreateConfigRequest {
             parent_id: req.parent_id,
             draft,
@@ -213,6 +226,7 @@ impl ConnectionService {
         req: UpdateProfileRequest,
     ) -> Result<ConnectionProfileDto> {
         let draft = self.profile_to_draft(&req.profile, req.secret_payload.as_ref())?;
+        validate_draft_against_capabilities(&draft)?;
         let updated = self.repo.update_config(id, UpdateConfigRequest { draft })?;
         self.sync_profile_from_config(&updated)?;
         self.get_profile(id)
@@ -233,6 +247,12 @@ impl ConnectionService {
     }
 
     pub fn replace_all(&self, req: ImportConnectionsRequest) -> Result<Vec<ConnectionNodeDto>> {
+        if req.version != 3 {
+            return Err(AppError::InvalidPayload(format!(
+                "Unsupported connections import version `{}`; expected `3`",
+                req.version
+            )));
+        }
         let imported_nodes = req.nodes.clone();
         let imported_profiles = req.profiles.clone();
         let nodes = self.repo.replace_all(req)?;
@@ -354,9 +374,15 @@ impl ConnectionService {
             proxy_port: profile.transport.proxy_port,
             proxy_username: profile.transport.proxy_username.clone(),
             proxy_password,
-            tunnel_enabled: false,
-            tunnel_host: String::new(),
-            tunnel_port: 22,
+            retry_max_attempts: profile.transport.retry.max_attempts,
+            retry_backoff_base_ms: profile.transport.retry.backoff_base_ms,
+            retry_backoff_max_ms: profile.transport.retry.backoff_max_ms,
+            retry_jitter_ratio: profile.transport.jitter_ratio,
+            route_probe_timeout_ms: profile.transport.route_probe_timeout_ms,
+            route_health_window_ms: profile.transport.route_health_window_ms,
+            tunnel_enabled: profile.tunnel.enabled,
+            tunnel_host: profile.tunnel.host.clone(),
+            tunnel_port: profile.tunnel.port,
             rdp_resolution: "1920x1080".to_string(),
             rdp_fullscreen: false,
             rdp_map_clipboard: true,

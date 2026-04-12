@@ -6,7 +6,7 @@ use super::{
 };
 
 fn default_transport_priority() -> String {
-    "tcp,quic,relay".to_string()
+    "tcp".to_string()
 }
 
 fn default_nat_mode() -> String {
@@ -15,6 +15,30 @@ fn default_nat_mode() -> String {
 
 fn default_vnc_config() -> VncConfigDto {
     create_default_vnc_config()
+}
+
+fn default_retry_max_attempts() -> i64 {
+    3
+}
+
+fn default_retry_backoff_base_ms() -> i64 {
+    500
+}
+
+fn default_retry_backoff_max_ms() -> i64 {
+    5000
+}
+
+fn default_retry_jitter_ratio() -> f64 {
+    0.15
+}
+
+fn default_route_probe_timeout_ms() -> i64 {
+    2000
+}
+
+fn default_route_health_window_ms() -> i64 {
+    15000
 }
 
 fn default_rdp_target_fps() -> i64 {
@@ -70,6 +94,18 @@ pub struct ConnectionConfigDraftDto {
     pub proxy_port: i64,
     pub proxy_username: String,
     pub proxy_password: String,
+    #[serde(default = "default_retry_max_attempts")]
+    pub retry_max_attempts: i64,
+    #[serde(default = "default_retry_backoff_base_ms")]
+    pub retry_backoff_base_ms: i64,
+    #[serde(default = "default_retry_backoff_max_ms")]
+    pub retry_backoff_max_ms: i64,
+    #[serde(default = "default_retry_jitter_ratio")]
+    pub retry_jitter_ratio: f64,
+    #[serde(default = "default_route_probe_timeout_ms")]
+    pub route_probe_timeout_ms: i64,
+    #[serde(default = "default_route_health_window_ms")]
+    pub route_health_window_ms: i64,
     pub tunnel_enabled: bool,
     pub tunnel_host: String,
     pub tunnel_port: i64,
@@ -162,6 +198,18 @@ pub struct ConnectionConfigNodeDto {
     pub proxy_port: i64,
     pub proxy_username: String,
     pub proxy_password: String,
+    #[serde(default = "default_retry_max_attempts")]
+    pub retry_max_attempts: i64,
+    #[serde(default = "default_retry_backoff_base_ms")]
+    pub retry_backoff_base_ms: i64,
+    #[serde(default = "default_retry_backoff_max_ms")]
+    pub retry_backoff_max_ms: i64,
+    #[serde(default = "default_retry_jitter_ratio")]
+    pub retry_jitter_ratio: f64,
+    #[serde(default = "default_route_probe_timeout_ms")]
+    pub route_probe_timeout_ms: i64,
+    #[serde(default = "default_route_health_window_ms")]
+    pub route_health_window_ms: i64,
     pub tunnel_enabled: bool,
     pub tunnel_host: String,
     pub tunnel_port: i64,
@@ -302,7 +350,7 @@ mod tests {
               },
               "secretRefs": {}
             },
-            "transportPriority": "tcp,quic,relay",
+            "transportPriority": "tcp",
             "quicEnabled": false,
             "natMode": "off",
             "stunServers": "",

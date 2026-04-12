@@ -6,6 +6,7 @@ use crate::errors::Result;
 use crate::infrastructure::realtime::WebSocketService;
 use crate::services::serial::SerialClient;
 use crate::services::{MoshClient, RloginClient, TelnetClient};
+use super::{reconnect_with_policy, ReconnectPolicy};
 
 #[derive(Clone)]
 pub struct MoshSessionAdapter {
@@ -13,6 +14,7 @@ pub struct MoshSessionAdapter {
     client: MoshClient,
     ssh: crate::services::ssh::SshClient,
     realtime: WebSocketService,
+    reconnect_policy: ReconnectPolicy,
 }
 
 impl MoshSessionAdapter {
@@ -22,12 +24,14 @@ impl MoshSessionAdapter {
         client: MoshClient,
         ssh: crate::services::ssh::SshClient,
         realtime: WebSocketService,
+        reconnect_policy: ReconnectPolicy,
     ) -> Self {
         Self {
             session_id,
             client,
             ssh,
             realtime,
+            reconnect_policy,
         }
     }
 }
@@ -41,10 +45,13 @@ impl RuntimeSessionControlPort for MoshSessionAdapter {
     }
 
     async fn reconnect(&self) -> Result<()> {
-        self.client
-            .reconnect(&self.session_id, &self.ssh)
-            .await
-            .map(|_| ())
+        reconnect_with_policy(self.reconnect_policy, || async {
+            self.client
+                .reconnect(&self.session_id, &self.ssh)
+                .await
+                .map(|_| ())
+        })
+        .await
     }
 }
 
@@ -72,15 +79,22 @@ pub struct TelnetSessionAdapter {
     session_id: String,
     client: TelnetClient,
     realtime: WebSocketService,
+    reconnect_policy: ReconnectPolicy,
 }
 
 impl TelnetSessionAdapter {
     #[must_use]
-    pub fn new(session_id: String, client: TelnetClient, realtime: WebSocketService) -> Self {
+    pub fn new(
+        session_id: String,
+        client: TelnetClient,
+        realtime: WebSocketService,
+        reconnect_policy: ReconnectPolicy,
+    ) -> Self {
         Self {
             session_id,
             client,
             realtime,
+            reconnect_policy,
         }
     }
 }
@@ -94,7 +108,10 @@ impl RuntimeSessionControlPort for TelnetSessionAdapter {
     }
 
     async fn reconnect(&self) -> Result<()> {
-        self.client.reconnect(&self.session_id).await.map(|_| ())
+        reconnect_with_policy(self.reconnect_policy, || async {
+            self.client.reconnect(&self.session_id).await.map(|_| ())
+        })
+        .await
     }
 }
 
@@ -122,15 +139,22 @@ pub struct RloginSessionAdapter {
     session_id: String,
     client: RloginClient,
     realtime: WebSocketService,
+    reconnect_policy: ReconnectPolicy,
 }
 
 impl RloginSessionAdapter {
     #[must_use]
-    pub fn new(session_id: String, client: RloginClient, realtime: WebSocketService) -> Self {
+    pub fn new(
+        session_id: String,
+        client: RloginClient,
+        realtime: WebSocketService,
+        reconnect_policy: ReconnectPolicy,
+    ) -> Self {
         Self {
             session_id,
             client,
             realtime,
+            reconnect_policy,
         }
     }
 }
@@ -144,7 +168,10 @@ impl RuntimeSessionControlPort for RloginSessionAdapter {
     }
 
     async fn reconnect(&self) -> Result<()> {
-        self.client.reconnect(&self.session_id).await.map(|_| ())
+        reconnect_with_policy(self.reconnect_policy, || async {
+            self.client.reconnect(&self.session_id).await.map(|_| ())
+        })
+        .await
     }
 }
 
@@ -172,15 +199,22 @@ pub struct SerialSessionAdapter {
     session_id: String,
     client: SerialClient,
     realtime: WebSocketService,
+    reconnect_policy: ReconnectPolicy,
 }
 
 impl SerialSessionAdapter {
     #[must_use]
-    pub fn new(session_id: String, client: SerialClient, realtime: WebSocketService) -> Self {
+    pub fn new(
+        session_id: String,
+        client: SerialClient,
+        realtime: WebSocketService,
+        reconnect_policy: ReconnectPolicy,
+    ) -> Self {
         Self {
             session_id,
             client,
             realtime,
+            reconnect_policy,
         }
     }
 }
@@ -194,7 +228,10 @@ impl RuntimeSessionControlPort for SerialSessionAdapter {
     }
 
     async fn reconnect(&self) -> Result<()> {
-        self.client.reconnect(&self.session_id).await.map(|_| ())
+        reconnect_with_policy(self.reconnect_policy, || async {
+            self.client.reconnect(&self.session_id).await.map(|_| ())
+        })
+        .await
     }
 }
 

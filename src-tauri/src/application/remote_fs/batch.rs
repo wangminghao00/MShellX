@@ -36,7 +36,10 @@ pub(super) async fn collect_upload_tasks(
             continue;
         }
 
-        let file_name = match current_local_path.file_name().and_then(|name| name.to_str()) {
+        let file_name = match current_local_path
+            .file_name()
+            .and_then(|name| name.to_str())
+        {
             Some(name) if !name.trim().is_empty() => name,
             _ => continue,
         };

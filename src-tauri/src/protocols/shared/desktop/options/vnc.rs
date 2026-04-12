@@ -44,6 +44,7 @@ pub struct VncConnectOptions {
     pub encryption_policy: VncEncryptionPolicy,
     pub tls_mode: VncTlsMode,
     pub tls_server_name: Option<String>,
+    pub strict_remote_identity: bool,
     pub single_sign_on: bool,
     pub transport_priority: Vec<String>,
     pub quic_enabled: bool,
@@ -58,6 +59,10 @@ pub struct VncConnectOptions {
     pub send_initial_clipboard: bool,
     pub server_clipboard_grace_time_ms: u64,
     pub auto_reconnect: bool,
+    pub retry_max_attempts: u16,
+    pub retry_backoff_base_ms: u64,
+    pub retry_backoff_max_ms: u64,
+    pub retry_jitter_ratio: f64,
     pub keep_alive_interval_secs: u64,
     pub keep_alive_response_timeout_secs: u64,
     pub dynamic_resolution: bool,
@@ -381,6 +386,7 @@ impl VncConnectOptions {
             encryption_policy,
             tls_mode,
             tls_server_name: None,
+            strict_remote_identity: config.ssh_strict_host_key,
             single_sign_on,
             transport_priority: transport_priority_from_params(params),
             quic_enabled: vnc_param_bool(params, "EnableUdpRfb"),
@@ -408,6 +414,10 @@ impl VncConnectOptions {
             server_clipboard_grace_time_ms: vnc_param_int(params, "ServerClipboardGraceTime").max(0)
                 as u64,
             auto_reconnect: vnc_param_bool(params, "AutoReconnect"),
+            retry_max_attempts: config.retry_max_attempts.clamp(0, 20) as u16,
+            retry_backoff_base_ms: config.retry_backoff_base_ms.clamp(50, 60000) as u64,
+            retry_backoff_max_ms: config.retry_backoff_max_ms.clamp(100, 300000) as u64,
+            retry_jitter_ratio: config.retry_jitter_ratio.clamp(0.0, 1.0),
             keep_alive_interval_secs: vnc_param_int(params, "KeepAliveInterval").max(1) as u64,
             keep_alive_response_timeout_secs: vnc_param_int(params, "KeepAliveResponseTimeout")
                 .max(1) as u64,
@@ -461,6 +471,10 @@ impl VncConnectOptions {
             json!(self.encryption_policy.label()),
         );
         params.insert("tlsMode".to_string(), json!(self.tls_mode.label()));
+        params.insert(
+            "strictRemoteIdentity".to_string(),
+            json!(self.strict_remote_identity),
+        );
         params.insert(
             "preferredEncoding".to_string(),
             json!(self.preferred_encoding.label()),

@@ -4,7 +4,6 @@ import type { ConnectionStatus } from "./terminal-view-types";
 import { normalizeRemotePath } from "@utils/workspace-path";
 import { DEFAULT_CONFIG } from "@models/config";
 
-export const initializedShellSessions = new Set<string>();
 export const CONNECTION_STATUS_TIMEOUT_MS = 15000;
 const TERMINAL_REPORT_PATTERNS = [
   /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g,
@@ -19,19 +18,6 @@ const TERMINAL_ANSI_PATTERNS = [
   /\x1b\[[0-9;?]*[ -/]*[@-~]/g,
   /\x1b[@-Z\\-_]/g,
 ];
-
-export function extractPromptTail(history: string) {
-  const lines = history.split(/\r?\n/);
-  const lastLine = lines[lines.length - 1];
-  if (lastLine && /[#$]\s*$/.test(lastLine.trim())) {
-    return lastLine;
-  }
-  return "";
-}
-
-export function shouldBootstrapTerminal(status?: ConnectionStatus) {
-  return status === "connected";
-}
 
 export function mapInitialStatus(
   status?: ConnectionStatus,

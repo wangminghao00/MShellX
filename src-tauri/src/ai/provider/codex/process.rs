@@ -29,9 +29,8 @@ pub(super) async fn run_codex_exec_stream(
         )
         .await
         {
-            Ok(result) => result.map_err(|error| {
-                AppError::Other(format!("Read Codex stdout failed: {error}"))
-            })?,
+            Ok(result) => result
+                .map_err(|error| AppError::Other(format!("Read Codex stdout failed: {error}")))?,
             Err(_) => {
                 if let Some(status) = poll_child_exit(child).await? {
                     polled_exit_status = Some(status);
@@ -79,7 +78,11 @@ pub(super) async fn run_codex_exec_stream(
                     ref detail,
                     ..
                 } => {
-                    track_reconnect_progress(&mut reconnect_progress, title.as_str(), detail.as_str());
+                    track_reconnect_progress(
+                        &mut reconnect_progress,
+                        title.as_str(),
+                        detail.as_str(),
+                    );
                     let _ = tx.send(chunk);
                 }
                 other => {
@@ -237,4 +240,3 @@ pub(super) async fn collect_stderr_output(
         }
     }
 }
-

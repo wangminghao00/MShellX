@@ -1,8 +1,8 @@
 #[cfg(test)]
 mod tests {
     use super::super::{
-        current_thread_session_binding_version, parse_reconnect_fraction, render_initial_turn_input,
-        should_retry_without_resume, stale_thread_session_reason,
+        current_thread_session_binding_version, parse_reconnect_fraction,
+        render_initial_turn_input, should_retry_without_resume, stale_thread_session_reason,
     };
     use crate::ai::models::{
         LlmMessage, PageContextSnapshotDto, ProviderChatRequest, ProviderKind,

@@ -4,8 +4,9 @@ use crate::bootstrap::AppContext;
 use crate::errors::Result;
 use crate::types::{
     ConnectionExportPayloadDto, ConnectionFolderNodeDto, ConnectionNodeDto, ConnectionProfileDto,
-    CreateFolderRequest, CreateProfileRequest, ImportConnectionsRequest, RecentConnectionDto,
-    SerialPortItemDto, UpdateFolderRequest, UpdateProfileRequest, WorkspaceConnectionTreeNode,
+    CreateFolderRequest, CreateProfileRequest, ImportConnectionsRequest,
+    ProtocolCapabilityRegistryItemDto, RecentConnectionDto, SerialPortItemDto, UpdateFolderRequest,
+    UpdateProfileRequest, WorkspaceConnectionTreeNode,
 };
 
 #[tauri::command]
@@ -204,4 +205,12 @@ pub async fn connections_import(
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<Vec<ConnectionNodeDto>>> {
     ok_local(locale, context.connections().import(request))
+}
+
+#[tauri::command]
+pub async fn capabilities_get_registry(
+    locale: Option<String>,
+    context: tauri::State<'_, AppContext>,
+) -> Result<ApiResponse<Vec<ProtocolCapabilityRegistryItemDto>>> {
+    ok_local(locale, Ok(context.connections().capabilities_registry()))
 }

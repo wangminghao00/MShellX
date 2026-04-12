@@ -1,8 +1,8 @@
-use super::helpers::{emit_step_update, provider_kind_label, stringify_tool_output};
 use super::execution_support::{
     bind_assistant_to_terminal_output, build_page_action_request, extract_latest_terminal_output,
     maybe_emit_live_assistant_text,
 };
+use super::helpers::{emit_step_update, provider_kind_label, stringify_tool_output};
 use super::*;
 
 pub(super) enum ProviderAttempt {
@@ -585,7 +585,6 @@ impl AiGateway {
         }
         Ok(messages)
     }
-
 }
 
 const ACTION_WAIT_TIMEOUT_SECS: u64 = 300;
@@ -609,8 +608,10 @@ async fn wait_page_action_result(
             }
         }
     };
-    tokio::time::timeout(std::time::Duration::from_secs(ACTION_WAIT_TIMEOUT_SECS), wait_loop)
-        .await
-        .map_err(|_| AppError::Other("AI page action timed out".to_string()))?
+    tokio::time::timeout(
+        std::time::Duration::from_secs(ACTION_WAIT_TIMEOUT_SECS),
+        wait_loop,
+    )
+    .await
+    .map_err(|_| AppError::Other("AI page action timed out".to_string()))?
 }
-

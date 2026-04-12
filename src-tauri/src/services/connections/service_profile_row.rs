@@ -5,7 +5,7 @@ use crate::types::{
     RdpChannelSettings, RdpDisplaySettings, RdpEndpointSettings, RdpGraphicsSettings,
     RdpHighAvailabilitySettings, RdpSecuritySettings, RdpSettings, RetryPolicy, SecretRefs,
     SecurityPolicy, SerialProtocolExtension, SshProtocolExtension, TerminalPolicy, TransportPolicy,
-    VncConfigDto,
+    TunnelPolicy, VncConfigDto,
 };
 
 pub(super) fn map_profile_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ConnectionProfileDto> {
@@ -66,6 +66,9 @@ pub(super) fn map_profile_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Conne
                 backoff_base_ms: row.get(17)?,
                 backoff_max_ms: row.get(18)?,
             },
+            jitter_ratio: row.get(73)?,
+            route_probe_timeout_ms: row.get(74)?,
+            route_health_window_ms: row.get(75)?,
             transport_priority: row.get(19)?,
             quic_enabled: int_to_bool(row.get::<_, i64>(20)?),
             nat_mode: row.get(21)?,
@@ -92,6 +95,11 @@ pub(super) fn map_profile_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Conne
         secret_refs: SecretRefs {
             proxy_password_secret_ref: optional_secret_ref(row.get::<_, String>(25)?),
             relay_token_secret_ref: optional_secret_ref(row.get::<_, String>(26)?),
+        },
+        tunnel: TunnelPolicy {
+            enabled: int_to_bool(row.get::<_, i64>(76)?),
+            host: row.get(77)?,
+            port: row.get(78)?,
         },
         extension,
         rdp: if matches!(protocol, ConnectionProtocol::Rdp) {

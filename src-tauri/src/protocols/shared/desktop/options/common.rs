@@ -116,7 +116,7 @@ pub(super) fn parse_transport_priority(value: &str) -> Vec<String> {
         }
     }
     if next.is_empty() {
-        vec!["tcp".to_string(), "quic".to_string(), "relay".to_string()]
+        vec!["tcp".to_string()]
     } else {
         next
     }

@@ -7,13 +7,17 @@ use crate::types::{WorkspaceSessionCloseScope, WorkspaceSessionDescriptor};
 #[tauri::command]
 pub async fn workspace_sessions_open(
     connection_id: String,
+    password_override: Option<String>,
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<WorkspaceSessionDescriptor>> {
     let connection_id = normalize_required_string(connection_id, "connection_id")?;
     ok_local(
         locale,
-        context.workspace_sessions().open(&connection_id).await,
+        context
+            .workspace_sessions()
+            .open(&connection_id, password_override.as_deref())
+            .await,
     )
 }
 
@@ -47,15 +51,13 @@ pub async fn workspace_sessions_close(
                 .await
         }
     };
-    ok_empty(
-        locale,
-        close_result,
-    )
+    ok_empty(locale, close_result)
 }
 
 #[tauri::command]
 pub async fn workspace_sessions_reopen_terminal(
     workspace_session_id: String,
+    password_override: Option<String>,
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<WorkspaceSessionDescriptor>> {
@@ -65,7 +67,7 @@ pub async fn workspace_sessions_reopen_terminal(
         locale,
         context
             .workspace_sessions()
-            .reopen_terminal(&workspace_session_id)
+            .reopen_terminal(&workspace_session_id, password_override.as_deref())
             .await,
     )
 }

@@ -117,7 +117,10 @@ impl AiService {
         codex_cli::save_codex_config(input)
     }
 
-    pub fn render_codex_config_toml_patch(&self, input: CodexConfigTomlPatchInputDto) -> Result<String> {
+    pub fn render_codex_config_toml_patch(
+        &self,
+        input: CodexConfigTomlPatchInputDto,
+    ) -> Result<String> {
         codex_cli::render_config_toml_from_form_patch(input)
     }
 

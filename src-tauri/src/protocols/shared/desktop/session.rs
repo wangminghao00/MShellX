@@ -12,6 +12,7 @@ use super::{
     DesktopPerformanceProfile, DesktopRecoveryAction, DesktopRemoteResizeMode, DesktopRendererInfo,
     DesktopRouteState, DesktopSecurityMetadata, DesktopSessionMetadata, DesktopSessionMetrics,
     DesktopSessionSnapshot, DesktopTransportStats, DesktopViewerPressureState, DesktopWorkerState,
+    RuntimeErrorV3,
 };
 
 const VIEWER_BACKPRESSURE_DEGRADED_THRESHOLD: u32 = 8;
@@ -42,6 +43,7 @@ pub struct DesktopSession {
     pub last_frame_seq: u64,
     pub last_frame_at: i64,
     pub last_error: Option<String>,
+    pub last_runtime_error: Option<RuntimeErrorV3>,
     pub last_failure_kind: Option<DesktopFailureKind>,
     pub action_required: Option<DesktopRecoveryAction>,
     pub clipboard_text: Option<String>,
@@ -83,6 +85,7 @@ impl DesktopSession {
             last_frame_seq: self.last_frame_seq,
             last_frame_at: self.last_frame_at,
             last_error: self.last_error.clone(),
+            last_runtime_error: self.last_runtime_error.clone(),
             last_failure_kind: self.last_failure_kind,
             action_required: self.action_required,
             clipboard_text: self.clipboard_text.clone(),
@@ -193,6 +196,13 @@ impl DesktopSessionHandle {
         let mut guard = self.inner.write().await;
         guard.last_failure_kind = kind;
         guard.action_required = action_required;
+    }
+
+    pub async fn update_runtime_error(&self, runtime_error: Option<RuntimeErrorV3>) {
+        let mut guard = self.inner.write().await;
+        guard.last_runtime_error = runtime_error.clone();
+        guard.last_failure_kind = runtime_error.as_ref().map(|error| error.failure_kind);
+        guard.action_required = runtime_error.as_ref().map(|error| error.recovery_action);
     }
 
     pub async fn update_channel_states(&self, channel_states: Vec<DesktopChannelState>) {
@@ -451,6 +461,7 @@ impl DesktopSessionHandle {
         }
         if bytes > 0 {
             guard.last_error = None;
+            guard.last_runtime_error = None;
             guard.last_failure_kind = None;
             guard.action_required = None;
         }
@@ -469,6 +480,24 @@ impl DesktopSessionHandle {
         let mut guard = self.inner.write().await;
         guard.metrics.error_count += 1;
         guard.worker_state = DesktopWorkerState::Error;
+        guard.last_runtime_error = message.as_ref().map(|detail| {
+            RuntimeErrorV3::new(
+                "DESKTOP_RUNTIME_ERROR",
+                "desktop.error.runtimeGeneric",
+                runtime_error_args(&[("detail", detail.clone())]),
+                true,
+                DesktopFailureKind::Transport,
+                DesktopRecoveryAction::ManualRetry,
+            )
+        });
+        guard.last_failure_kind = guard
+            .last_runtime_error
+            .as_ref()
+            .map(|error| error.failure_kind);
+        guard.action_required = guard
+            .last_runtime_error
+            .as_ref()
+            .map(|error| error.recovery_action);
         if let Some(message) = message {
             guard.last_error = Some(message);
         }
@@ -485,9 +514,38 @@ impl DesktopSessionHandle {
         guard.worker_state = DesktopWorkerState::Error;
         guard.last_failure_kind = kind;
         guard.action_required = action_required;
+        guard.last_runtime_error = match (kind, action_required) {
+            (Some(kind), Some(action_required)) => message.as_ref().map(|detail| {
+                RuntimeErrorV3::new(
+                    "DESKTOP_RUNTIME_FAILURE",
+                    "desktop.error.runtimeFailure",
+                    runtime_error_args(&[("detail", detail.clone())]),
+                    matches!(
+                        action_required,
+                        DesktopRecoveryAction::ManualRetry | DesktopRecoveryAction::PromptPassword
+                    ),
+                    kind,
+                    action_required,
+                )
+            }),
+            _ => None,
+        };
         if let Some(message) = message {
             guard.last_error = Some(message);
         }
+    }
+
+    pub async fn mark_runtime_error_v3(&self, runtime_error: RuntimeErrorV3) {
+        let mut guard = self.inner.write().await;
+        guard.metrics.error_count += 1;
+        guard.worker_state = DesktopWorkerState::Error;
+        guard.last_failure_kind = Some(runtime_error.failure_kind);
+        guard.action_required = Some(runtime_error.recovery_action);
+        guard.last_runtime_error = Some(runtime_error);
+    }
+
+    pub async fn mark_runtime_failure_v3(&self, runtime_error: RuntimeErrorV3) {
+        self.mark_runtime_error_v3(runtime_error).await;
     }
 
     pub(crate) fn session_id_blocking(&self) -> String {
@@ -503,6 +561,13 @@ fn ewma(current: f64, next: f64) -> f64 {
     } else {
         current.mul_add(0.8, next * 0.2)
     }
+}
+
+fn runtime_error_args(pairs: &[(&str, String)]) -> std::collections::BTreeMap<String, String> {
+    pairs
+        .iter()
+        .map(|(key, value)| ((*key).to_string(), value.clone()))
+        .collect()
 }
 
 fn enter_viewer_recovery_mode(session: &mut DesktopSession) -> DesktopViewerPressureTransition {

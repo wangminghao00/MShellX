@@ -50,6 +50,12 @@ export interface ConnectionConfigNode extends ConnectionNodeBase {
   proxyPort: number;
   proxyUsername: string;
   proxyPassword: string;
+  retryMaxAttempts: number;
+  retryBackoffBaseMs: number;
+  retryBackoffMaxMs: number;
+  retryJitterRatio: number;
+  routeProbeTimeoutMs: number;
+  routeHealthWindowMs: number;
   tunnelEnabled: boolean;
   tunnelHost: string;
   tunnelPort: number;
@@ -103,6 +109,12 @@ export interface ConnectionConfigDraft {
   proxyPort: number;
   proxyUsername: string;
   proxyPassword: string;
+  retryMaxAttempts: number;
+  retryBackoffBaseMs: number;
+  retryBackoffMaxMs: number;
+  retryJitterRatio: number;
+  routeProbeTimeoutMs: number;
+  routeHealthWindowMs: number;
   tunnelEnabled: boolean;
   tunnelHost: string;
   tunnelPort: number;
@@ -148,7 +160,7 @@ export interface ConnectionConfigDraft {
 }
 
 export interface ConnectionTreeExportPayload {
-  version: 2;
+  version: 3;
   exportedAt: number;
   nodes: ConnectionNode[];
   profiles: ConnectionProfile[];

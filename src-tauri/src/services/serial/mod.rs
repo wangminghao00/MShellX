@@ -262,8 +262,7 @@ fn run_serial_loop(
     let mut port = builder
         .open()
         .map_err(|error| AppError::Other(format!("Open serial port failed: {error}")))?;
-    port
-        .write_request_to_send(options.rts_on_connect)
+    port.write_request_to_send(options.rts_on_connect)
         .map_err(|error| AppError::Other(format!("Configure serial RTS failed: {error}")))?;
 
     let mut read_buffer = [0_u8; 8192];
@@ -287,7 +286,8 @@ fn run_serial_loop(
         match port.read(&mut read_buffer) {
             Ok(0) => {}
             Ok(read) => {
-                let text = decode_terminal_bytes(&read_buffer[..read], Some(&options.terminal_encoding));
+                let text =
+                    decode_terminal_bytes(&read_buffer[..read], Some(&options.terminal_encoding));
                 publish_terminal_output(&websocket, session_id, &text);
             }
             Err(error) if error.kind() == std::io::ErrorKind::TimedOut => {}
@@ -337,7 +337,10 @@ mod tests {
         assert_eq!(map_data_bits(7), serialport::DataBits::Seven);
         assert_eq!(map_stop_bits("2"), serialport::StopBits::Two);
         assert_eq!(map_parity("even"), serialport::Parity::Even);
-        assert_eq!(map_flow_control("xon-xoff"), serialport::FlowControl::Software);
+        assert_eq!(
+            map_flow_control("xon-xoff"),
+            serialport::FlowControl::Software
+        );
     }
 
     #[test]

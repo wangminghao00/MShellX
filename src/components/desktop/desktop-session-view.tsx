@@ -255,12 +255,12 @@ export function DesktopSessionView({
       const next = !current;
       setStatusMessage(
         next
-          ? `Desktop viewer menu opened with ${menuKey}.`
-          : `Desktop viewer menu hidden with ${menuKey}.`,
+          ? t("desktopSessionView.menuOpenedWithKey", { key: menuKey })
+          : t("desktopSessionView.menuHiddenWithKey", { key: menuKey }),
       );
       return next;
     });
-  }, [menuKey, setImmersiveSidebarPinned, setStatusMessage]);
+  }, [menuKey, setImmersiveSidebarPinned, setStatusMessage, t]);
 
   const handleReconnectSession = useCallback(() => {
     closeRealtimeSocket();
@@ -561,7 +561,7 @@ export function DesktopSessionView({
                 onClick={toggleViewerMenu}
                 onMouseEnter={() => setImmersiveSidebarPreviewOpen(true)}
                 onFocus={() => setImmersiveSidebarPreviewOpen(true)}
-                title={`Viewer menu (${menuKey})`}
+                title={t("desktopSessionView.viewerMenuTitle", { key: menuKey })}
                 className="group flex h-28 w-12 items-center justify-center rounded-full border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_84%,transparent)] text-[color:var(--theme-text-secondary)] shadow-[0_14px_32px_color-mix(in_srgb,black_18%,transparent)] backdrop-blur-md transition-colors duration-200 hover:bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_92%,transparent)] focus:bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_92%,transparent)]"
               >
                 <div className="flex flex-col items-center gap-2">

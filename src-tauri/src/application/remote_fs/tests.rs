@@ -511,9 +511,8 @@ async fn batch_download_rejects_relative_target_directory() {
 
 #[test]
 fn download_leaf_name_is_sanitized_for_host_filesystem() {
-    let local_path = sanitize_download_target_path(Path::new(
-        r"C:\Users\Administrator\Downloads\report?.log",
-    ));
+    let local_path =
+        sanitize_download_target_path(Path::new(r"C:\Users\Administrator\Downloads\report?.log"));
     assert_eq!(
         local_path,
         Path::new(r"C:\Users\Administrator\Downloads\report_.log")
@@ -587,7 +586,10 @@ async fn upload_entries_dispatches_multiple_uploads_concurrently() {
     service
         .upload_entries(
             "session-1",
-            &[root_dir.join("root.txt").to_string_lossy().to_string(), folder.to_string_lossy().to_string()],
+            &[
+                root_dir.join("root.txt").to_string_lossy().to_string(),
+                folder.to_string_lossy().to_string(),
+            ],
             "/uploads",
         )
         .await

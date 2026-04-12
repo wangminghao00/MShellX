@@ -16,9 +16,13 @@ export type WorkspaceSessionDescriptor = {
 
 export type WorkspaceSessionCloseScope = "all" | "terminal" | "transfer";
 
-export function openWorkspaceSession(connectionId: string) {
+export function openWorkspaceSession(
+  connectionId: string,
+  passwordOverride?: string | null,
+) {
   return tauriInvoke<WorkspaceSessionDescriptor>("workspace_sessions_open", {
     connectionId,
+    passwordOverride,
   });
 }
 
@@ -32,9 +36,12 @@ export function closeWorkspaceSession(
   });
 }
 
-export function reopenWorkspaceTerminal(workspaceSessionId: string) {
+export function reopenWorkspaceTerminal(
+  workspaceSessionId: string,
+  passwordOverride?: string | null,
+) {
   return tauriInvoke<WorkspaceSessionDescriptor>(
     "workspace_sessions_reopen_terminal",
-    { workspaceSessionId },
+    { workspaceSessionId, passwordOverride },
   );
 }

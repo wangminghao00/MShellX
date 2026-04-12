@@ -56,10 +56,9 @@ pub(crate) async fn start_shell(
         .await
         .map_err(|error| AppError::SshPty(format!("Open shell failed - {error}")))?;
 
-    for mut command in bootstrap_shell_commands(
-        terminal_encoding.as_str(),
-        startup_command.as_str(),
-    ) {
+    for mut command in
+        bootstrap_shell_commands(terminal_encoding.as_str(), startup_command.as_str())
+    {
         if !command.ends_with('\n') {
             command.push('\n');
         }
@@ -161,7 +160,10 @@ mod tests {
     #[test]
     fn locale_for_terminal_encoding_maps_supported_legacy_encodings() {
         assert_eq!(locale_for_terminal_encoding("gbk"), Some("zh_CN.GBK"));
-        assert_eq!(locale_for_terminal_encoding("gb18030"), Some("zh_CN.GB18030"));
+        assert_eq!(
+            locale_for_terminal_encoding("gb18030"),
+            Some("zh_CN.GB18030")
+        );
         assert_eq!(
             locale_for_terminal_encoding("latin1"),
             Some("en_US.ISO-8859-1")

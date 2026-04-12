@@ -1,10 +1,15 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
+import { useI18n } from "@hooks/app/use-i18n";
 import type { DesktopSocketClientMessage } from "@services/api/desktop-realtime";
 import { createVncWheelButtonPulses } from "@models/runtime/vnc-pointer";
 import type { DesktopPerformanceProfile, DesktopSessionSnapshot } from "@services/api/desktop-sessions";
-import { resolveRemoteDesktopPoint, type BandwidthMode } from "./desktop-session-helpers";
+import {
+  resolveDesktopMessage,
+  resolveRemoteDesktopPoint,
+  type BandwidthMode,
+} from "./desktop-session-helpers";
 import {
   queueDesktopPointerSend,
   type DesktopPendingPointerPayload,
@@ -68,11 +73,13 @@ export function useDesktopSessionActions({
   setProfileState,
   setStatusMessage,
 }: UseDesktopSessionActionsArgs) {
+  const { t } = useI18n();
   const reportActionError = useCallback(
     (error: unknown) => {
-      setStatusMessage(error instanceof Error ? error.message : String(error));
+      const rawMessage = error instanceof Error ? error.message : String(error);
+      setStatusMessage(resolveDesktopMessage(t, rawMessage));
     },
-    [setStatusMessage],
+    [setStatusMessage, t],
   );
 
   const onProfileChange = useCallback(

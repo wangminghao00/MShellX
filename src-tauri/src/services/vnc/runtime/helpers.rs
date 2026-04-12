@@ -4,8 +4,9 @@ use dashmap::DashMap;
 
 use crate::infrastructure::desktop_realtime::DesktopRealtimeSessionHub;
 use crate::protocols::shared::desktop::{
-    DesktopConnectionState, DesktopFailureKind, DesktopRecoveryAction, DesktopSecurityMetadata,
-    DesktopSessionHandle, DesktopSupervisor, DesktopSupervisorLease, DesktopViewerControlEventV2,
+    runtime_error_args, DesktopConnectionState, DesktopFailureKind, DesktopRecoveryAction,
+    DesktopSecurityMetadata, DesktopSessionHandle, DesktopSupervisor, DesktopSupervisorLease,
+    DesktopViewerControlEventV2, RuntimeErrorV3,
 };
 use crate::services::vnc::VncTrustObservation;
 
@@ -50,50 +51,25 @@ pub(crate) fn is_session_stalled(
     now.duration_since(last_server_activity) >= stall_timeout
 }
 
-pub(crate) fn stalled_session_message(stall_timeout: std::time::Duration) -> String {
-    format!(
-        "VNC server became unresponsive after {}s without inbound activity",
-        stall_timeout.as_secs()
+pub(crate) fn stalled_runtime_error(
+    session_id: &str,
+    stall_timeout: std::time::Duration,
+) -> RuntimeErrorV3 {
+    RuntimeErrorV3::new(
+        "VNC_RUNTIME_STALLED",
+        "desktop.error.vncRuntimeStalled",
+        runtime_error_args(&[
+            ("sessionId", session_id.to_string()),
+            ("timeoutSeconds", stall_timeout.as_secs().to_string()),
+            ("detail", "vnc-runtime-stalled".to_string()),
+        ]),
+        true,
+        DesktopFailureKind::Transport,
+        DesktopRecoveryAction::ManualRetry,
     )
 }
 
-pub(super) async fn handle_runtime_error(
-    viewers: &DesktopRealtimeSessionHub,
-    supervisor: &DesktopSupervisor,
-    lease: &DesktopSupervisorLease,
-    session: &DesktopSessionHandle,
-    session_id: &str,
-    runtime: &Arc<DashMap<String, VncSessionState>>,
-    run_id: &str,
-    message: String,
-) {
-    if !is_active_runtime(runtime, session_id, run_id) {
-        return;
-    }
-    let _ = supervisor.mark_error(lease, Some(message.clone()));
-    let (failure_kind, action_required) = classify_runtime_failure(&message);
-    session
-        .mark_runtime_failure(
-            Some(failure_kind),
-            Some(action_required),
-            Some(message.clone()),
-        )
-        .await;
-    session
-        .update_state(DesktopConnectionState::Error, Some(message.clone()))
-        .await;
-    if viewers.is_attached(session_id) {
-        let _ = viewers.send_control(
-            session_id,
-            DesktopViewerControlEventV2::worker_state(
-                session.snapshot().await,
-                Some(message.clone()),
-            ),
-        );
-    }
-}
-
-fn classify_runtime_failure(message: &str) -> (DesktopFailureKind, DesktopRecoveryAction) {
+pub(crate) fn classify_runtime_error(session_id: &str, message: &str) -> RuntimeErrorV3 {
     let lower = message.to_ascii_lowercase();
     if [
         "unsupported vnc",
@@ -105,13 +81,63 @@ fn classify_runtime_failure(message: &str) -> (DesktopFailureKind, DesktopRecove
     .iter()
     .any(|pattern| lower.contains(pattern))
     {
-        return (DesktopFailureKind::Protocol, DesktopRecoveryAction::None);
+        return RuntimeErrorV3::new(
+            "VNC_RUNTIME_PROTOCOL_UNSUPPORTED",
+            "desktop.error.vncProtocolUnsupported",
+            runtime_error_args(&[
+                ("sessionId", session_id.to_string()),
+                ("detail", message.to_string()),
+            ]),
+            false,
+            DesktopFailureKind::Protocol,
+            DesktopRecoveryAction::None,
+        );
     }
 
-    (
+    RuntimeErrorV3::new(
+        "VNC_RUNTIME_TRANSPORT_FAILED",
+        "desktop.error.vncTransportFailed",
+        runtime_error_args(&[
+            ("sessionId", session_id.to_string()),
+            ("detail", message.to_string()),
+        ]),
+        true,
         DesktopFailureKind::Transport,
         DesktopRecoveryAction::ManualRetry,
     )
+}
+
+pub(super) async fn handle_runtime_error(
+    viewers: &DesktopRealtimeSessionHub,
+    supervisor: &DesktopSupervisor,
+    lease: &DesktopSupervisorLease,
+    session: &DesktopSessionHandle,
+    session_id: &str,
+    runtime: &Arc<DashMap<String, VncSessionState>>,
+    run_id: &str,
+    runtime_error: RuntimeErrorV3,
+) {
+    if !is_active_runtime(runtime, session_id, run_id) {
+        return;
+    }
+    let message_key = runtime_error.message_key.clone();
+    let message_args = runtime_error.args.clone();
+    let _ = supervisor.mark_error(lease, Some(message_key.clone()));
+    session.mark_runtime_failure_v3(runtime_error.clone()).await;
+    session
+        .update_state(DesktopConnectionState::Error, Some(message_key.clone()))
+        .await;
+    session.update_runtime_error(Some(runtime_error)).await;
+    if viewers.is_attached(session_id) {
+        let _ = viewers.send_control(
+            session_id,
+            DesktopViewerControlEventV2::worker_state_with_args(
+                session.snapshot().await,
+                Some(message_key),
+                Some(message_args),
+            ),
+        );
+    }
 }
 
 pub(super) fn is_active_runtime(
@@ -158,7 +184,15 @@ mod tests {
                 local_drive_mapping: false,
                 printer_redirect: false,
                 smart_acceleration: false,
+                rdp_domain: None,
+                rdp_color_depth: "32".to_string(),
+                rdp_audio_mode: "redirect".to_string(),
+                rdp_admin_mode: false,
                 auto_reconnect: true,
+                retry_max_attempts: 3,
+                retry_backoff_base_ms: 500,
+                retry_backoff_max_ms: 5000,
+                retry_jitter_ratio: 0.15,
                 connect_timeout_ms: 8000,
                 health_check_ms: 5000,
                 backup_targets: vec![],

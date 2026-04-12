@@ -28,12 +28,10 @@ import type {
   XtermLike,
 } from "./terminal-view-types";
 import {
-  initializedShellSessions,
   mapInitialStatus,
+  normalizeOutputNewlines,
   resolveTerminalWheelLineDelta,
-  shouldBootstrapTerminal,
 } from "./terminal-view-utils";
-import { finalizeTerminalBootstrap } from "./terminal-bootstrap";
 import { useTerminalShellSync } from "./use-terminal-shell-sync";
 import { useTerminalSearchControls } from "./use-terminal-search-controls";
 import { useTerminalInputSync } from "./use-terminal-input-sync";
@@ -48,6 +46,7 @@ const WINDOWS_PIPE_INTENT_TTL_MS = 1200;
 
 export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(function TerminalView({
   sessionId,
+  transcriptContent,
   initialStatus,
   layoutVersion,
   visible = true,
@@ -71,11 +70,7 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
   const webLinksAddonRef = useRef<{ dispose?: () => void } | null>(null);
   const webLinksAddonLoadPromiseRef = useRef<Promise<boolean> | null>(null);
   const linkDetectionBufferRef = useRef("");
-  const hasConnectedMessageRef = useRef(false);
-  const hasPromptKickRef = useRef(false);
-  const hasBootstrappedRef = useRef(false);
-  const suppressBootstrapOutputRef = useRef(!initializedShellSessions.has(sessionId));
-  const bootstrapOutputRef = useRef("");
+  const renderedTranscriptRef = useRef<string | null>(null);
   const lastShellEventSeqRef = useRef(0);
   const commandBufferRef = useRef("");
   const escapeSequenceRef = useRef(false);
@@ -134,6 +129,10 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
     [customBackgroundUrl, resolvedTerminalConfig],
   );
   const statusStyle = useMemo(() => getTerminalStatusStyles(connectionStatus), [connectionStatus]);
+  const normalizedTranscriptContent = useMemo(
+    () => normalizeOutputNewlines(transcriptContent ?? ""),
+    [transcriptContent],
+  );
   const ensureSearchAddonLoaded = useCallback(async () => {
     const existingAddon = searchAddonRef.current;
     if (existingAddon) {
@@ -226,7 +225,7 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
 
   const handleMissingSession = useCallback(
     (message: string) => {
-      if (missingSessionHandledRef.current) {
+      if (!sessionId || missingSessionHandledRef.current) {
         return;
       }
 
@@ -259,6 +258,9 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
         void navigator.clipboard.writeText(selection).catch(() => undefined);
       },
       pasteClipboard: () => {
+        if (!sessionId) {
+          return;
+        }
         void navigator.clipboard
           .readText()
           .then((text) => {
@@ -270,6 +272,9 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
           .catch(() => undefined);
       },
       applyHistoryCommand: (command: string, submit = false) => {
+        if (!sessionId) {
+          return;
+        }
         const payload = submit ? `${command.replace(/\r?\n$/, "")}\n` : command;
         if (!payload) {
           return;
@@ -296,17 +301,6 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
     connectionStatusRef.current = connectionStatus;
   }, [connectionStatus]);
 
-  const finalizeBootstrap = useCallback(() => {
-    finalizeTerminalBootstrap({
-      sessionId,
-      terminalRef,
-      hasPromptKickRef,
-      hasBootstrappedRef,
-      bootstrapOutputRef,
-      suppressBootstrapOutputRef,
-    });
-  }, [sessionId]);
-
   const normalizeTerminalInput = useCallback((data: string) => {
     if (!data || typeof navigator === "undefined" || !navigator.userAgent.includes("Windows")) {
       return data;
@@ -331,11 +325,7 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
   }, []);
 
   useEffect(() => {
-    hasConnectedMessageRef.current = false;
-    hasPromptKickRef.current = false;
-    hasBootstrappedRef.current = false;
-    suppressBootstrapOutputRef.current = !initializedShellSessions.has(sessionId);
-    bootstrapOutputRef.current = "";
+    renderedTranscriptRef.current = null;
     lastShellEventSeqRef.current = 0;
     commandBufferRef.current = "";
     escapeSequenceRef.current = false;
@@ -455,7 +445,6 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
     lineHeight,
     renderFontFamily,
     resolvedTerminalConfig.lowPerfMode,
-    sessionId,
     terminalTheme,
     visible,
   ]);
@@ -561,34 +550,18 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
 
   useEffect(() => {
     const terminal = terminalRef.current;
-    if (!terminal) return;
-
-    let cancelled = false;
-
-    if (suppressBootstrapOutputRef.current && shouldBootstrapTerminal(initialStatus)) {
-      const timer = window.setTimeout(() => {
-        if (!cancelled) {
-          finalizeBootstrap();
-        }
-      }, 100);
-      return () => {
-        cancelled = true;
-        clearTimeout(timer);
-      };
+    if (!terminal || sessionId) return;
+    if (renderedTranscriptRef.current === normalizedTranscriptContent) {
+      return;
     }
 
-    return () => {
-      cancelled = true;
-    };
-  }, [finalizeBootstrap, initialStatus, sessionId, terminalEpoch]);
-
-  useEffect(() => {
-    if (!shouldBootstrapTerminal(initialStatus) || !suppressBootstrapOutputRef.current) return;
-    if (!terminalRef.current) return;
-
-    const timer = window.setTimeout(finalizeBootstrap, 180);
-    return () => window.clearTimeout(timer);
-  }, [finalizeBootstrap, initialStatus, terminalEpoch]);
+    terminal.reset();
+    if (normalizedTranscriptContent.trim().length > 0) {
+      terminal.write(normalizedTranscriptContent);
+    }
+    fitAddonRef.current?.fit();
+    renderedTranscriptRef.current = normalizedTranscriptContent;
+  }, [normalizedTranscriptContent, sessionId, terminalEpoch]);
 
   useEffect(() => {
     const terminal = terminalRef.current;
@@ -605,6 +578,9 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
         if (terminalRef.current !== terminal || fitAddonRef.current !== fitAddon) return;
         if (!host.isConnected) return;
         fitAddon.fit();
+        if (!sessionId) {
+          return;
+        }
         void appWebSocketClient
           .sendTerminalResize(sessionId, terminal.rows, terminal.cols)
           .catch(() => undefined);
@@ -633,6 +609,9 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
     firstFrame = window.requestAnimationFrame(() => {
       secondFrame = window.requestAnimationFrame(() => {
         fitAddon.fit();
+        if (!sessionId) {
+          return;
+        }
         void appWebSocketClient
           .sendTerminalResize(sessionId, terminal.rows, terminal.cols)
           .catch(() => undefined);
@@ -647,7 +626,7 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
 
   useEffect(() => {
     const host = containerRef.current;
-    if (!host) return;
+    if (!host || !sessionId) return;
 
     const handleContextMenu = (event: MouseEvent) => {
       if (!terminalConfig.terminalRightClickPaste) return;
@@ -683,11 +662,8 @@ export const TerminalView = forwardRef<TerminalHandle, TerminalViewProps>(functi
   useTerminalShellSync({
     sessionId,
     terminalEpoch,
-    finalizeBootstrap,
     handleMissingSession,
     terminalRef,
-    hasConnectedMessageRef,
-    suppressBootstrapOutputRef,
     lastShellEventSeqRef,
     connectionTimeoutRef,
     connectionStatusRef,

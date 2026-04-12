@@ -1,9 +1,7 @@
 use super::*;
 use std::path::{Path, PathBuf};
 
-pub(super) fn render_initial_turn_input(
-    request: &ProviderChatRequest,
-) -> String {
+pub(super) fn render_initial_turn_input(request: &ProviderChatRequest) -> String {
     request
         .messages
         .iter()
@@ -195,4 +193,3 @@ pub(super) fn should_retry_without_resume(
         .iter()
         .any(|pattern| text.contains(pattern))
 }
-

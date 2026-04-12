@@ -5,9 +5,9 @@ use dashmap::DashMap;
 
 use crate::errors::{AppError, Result};
 use crate::types::{
-    WorkspaceWindowIntentCreateRequest, WorkspaceWindowIntentCreateResultDto,
-    WorkspaceWindowIntentKind, WorkspaceWindowIntentRecordDto, WorkspaceWindowIntentStatus,
-    TransferTerminalTabIntentPayloadDto,
+    TransferTerminalTabIntentPayloadDto, WorkspaceWindowIntentCreateRequest,
+    WorkspaceWindowIntentCreateResultDto, WorkspaceWindowIntentKind,
+    WorkspaceWindowIntentRecordDto, WorkspaceWindowIntentStatus,
 };
 
 const PENDING_INTENT_TTL: Duration = Duration::from_secs(45);
@@ -272,7 +272,10 @@ mod tests {
             &payload,
         );
 
-        assert!(result.is_ok(), "payload with close_failed should be accepted");
+        assert!(
+            result.is_ok(),
+            "payload with close_failed should be accepted"
+        );
     }
 
     #[test]

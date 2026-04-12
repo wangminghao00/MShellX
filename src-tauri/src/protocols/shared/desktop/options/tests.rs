@@ -53,6 +53,16 @@ fn vnc_options_auto_auth_does_not_forward_username() {
 }
 
 #[test]
+fn vnc_options_inherit_strict_remote_identity_from_profile_security_policy() {
+    let mut config = sample_config("1600x900");
+    config.ssh_strict_host_key = true;
+
+    let options = VncConnectOptions::from_connection(&config);
+
+    assert!(options.strict_remote_identity);
+}
+
+#[test]
 fn vnc_options_apply_vnc_specific_preferences() {
     let mut config = sample_config("1600x900");
     config.rdp_fullscreen = false;
@@ -460,6 +470,12 @@ fn sample_config(rdp_resolution: &str) -> ConnectionConfigNodeDto {
         proxy_port: 0,
         proxy_username: String::new(),
         proxy_password: String::new(),
+        retry_max_attempts: 3,
+        retry_backoff_base_ms: 500,
+        retry_backoff_max_ms: 5000,
+        retry_jitter_ratio: 0.15,
+        route_probe_timeout_ms: 2000,
+        route_health_window_ms: 15000,
         tunnel_enabled: false,
         tunnel_host: String::new(),
         tunnel_port: 0,
@@ -500,7 +516,7 @@ fn sample_config(rdp_resolution: &str) -> ConnectionConfigNodeDto {
         rdp_legacy_security_enabled: false,
         rdp_tls_validation: "systemOrTrustStore".to_string(),
         vnc: create_default_vnc_config(),
-        transport_priority: "tcp,quic,relay".to_string(),
+        transport_priority: "tcp".to_string(),
         quic_enabled: false,
         nat_mode: "off".to_string(),
         stun_servers: String::new(),

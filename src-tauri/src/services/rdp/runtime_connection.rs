@@ -41,6 +41,9 @@ pub(super) struct RdpRuntimeConfig {
     pub port: u16,
     pub username: String,
     pub password: String,
+    pub domain: Option<String>,
+    pub color_depth: u32,
+    pub audio_mode: String,
     pub proxy: Option<DesktopProxyOptions>,
     pub strict_remote_identity: bool,
     pub tls_server_name: Option<String>,
@@ -59,6 +62,19 @@ pub(super) struct RdpConnectedSession {
     pub(super) last_surface: Option<(u16, u16)>,
     pub(super) last_frame_rgba: Vec<u8>,
     pub(super) security: DesktopSecurityMetadata,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RdpAudioMode {
+    Redirect,
+    RemotePlayback,
+    Mute,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct RdpConnectorAudioPreferences {
+    enable_audio_playback: bool,
+    remote_console_audio: bool,
 }
 
 pub(super) fn connect_rdp_session(
@@ -82,7 +98,7 @@ pub(super) fn connect_rdp_session(
         backend_tx,
         local_clipboard.is_some(),
     )));
-    let connector_config = build_connector_config(config);
+    let connector_config = build_connector_config(config)?;
     let mut connector = connector::ClientConnector::new(connector_config, client_addr);
     connector.attach_static_channel(cliprdr);
     let mut framed = Framed::new(stream);
@@ -122,7 +138,10 @@ pub(super) fn connect_rdp_session(
     })
 }
 
-fn build_connector_config(config: &RdpRuntimeConfig) -> connector::Config {
+fn build_connector_config(
+    config: &RdpRuntimeConfig,
+) -> std::result::Result<connector::Config, String> {
+    let audio_preferences = resolve_connector_audio_preferences(&config.audio_mode)?;
     let client_dir = if cfg!(target_os = "windows") {
         "C:\\Windows\\System32\\mstscax.dll"
     } else if cfg!(target_os = "macos") {
@@ -132,12 +151,12 @@ fn build_connector_config(config: &RdpRuntimeConfig) -> connector::Config {
     } else {
         "/"
     };
-    connector::Config {
+    Ok(connector::Config {
         credentials: Credentials::UsernamePassword {
             username: config.username.clone(),
             password: config.password.clone(),
         },
-        domain: None,
+        domain: config.domain.clone(),
         enable_tls: false,
         enable_credssp: supports_rdp_cred_ssp(),
         keyboard_type: KeyboardType::IbmEnhanced,
@@ -150,7 +169,11 @@ fn build_connector_config(config: &RdpRuntimeConfig) -> connector::Config {
             width: config.width.max(1),
             height: config.height.max(1),
         },
-        bitmap: None,
+        bitmap: Some(connector::BitmapConfig {
+            lossy_compression: false,
+            color_depth: config.color_depth.clamp(16, 32),
+            codecs: Default::default(),
+        }),
         client_build: 0,
         client_name: "mshellx-inprocess".to_string(),
         client_dir: client_dir.to_string(),
@@ -175,13 +198,33 @@ fn build_connector_config(config: &RdpRuntimeConfig) -> connector::Config {
         enable_server_pointer: true,
         request_data: None,
         autologon: false,
-        enable_audio_playback: false,
+        enable_audio_playback: audio_preferences.enable_audio_playback,
+        remote_console_audio: audio_preferences.remote_console_audio,
         pointer_software_rendering: true,
         performance_flags: Default::default(),
         desktop_scale_factor: 0,
         hardware_id: None,
         license_cache: None,
         timezone_info: Default::default(),
+    })
+}
+
+fn resolve_connector_audio_preferences(
+    audio_mode: &str,
+) -> std::result::Result<RdpConnectorAudioPreferences, String> {
+    let mode = parse_audio_mode(audio_mode)?;
+    Ok(RdpConnectorAudioPreferences {
+        enable_audio_playback: mode != RdpAudioMode::Mute,
+        remote_console_audio: mode == RdpAudioMode::RemotePlayback,
+    })
+}
+
+fn parse_audio_mode(audio_mode: &str) -> std::result::Result<RdpAudioMode, String> {
+    match audio_mode {
+        "redirect" => Ok(RdpAudioMode::Redirect),
+        "local" => Ok(RdpAudioMode::RemotePlayback),
+        "mute" => Ok(RdpAudioMode::Mute),
+        other => Err(format!("RDP audio mode `{other}` is invalid")),
     }
 }
 
@@ -446,5 +489,76 @@ impl ServerCertVerifier for NoCertificateVerification {
             SignatureScheme::ED25519,
             SignatureScheme::ED448,
         ]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        build_connector_config, parse_audio_mode, resolve_connector_audio_preferences,
+        RdpAudioMode, RdpRuntimeConfig,
+    };
+
+    fn sample_runtime_config(audio_mode: &str) -> RdpRuntimeConfig {
+        RdpRuntimeConfig {
+            host: "rdp.example.test".to_string(),
+            port: 3389,
+            username: "Administrator".to_string(),
+            password: "secret".to_string(),
+            domain: Some("LAB".to_string()),
+            color_depth: 32,
+            audio_mode: audio_mode.to_string(),
+            proxy: None,
+            strict_remote_identity: true,
+            tls_server_name: Some("rdp.example.test".to_string()),
+            tls_validation: "systemOrTrustStore".to_string(),
+            connect_timeout_ms: 8000,
+            width: 1600,
+            height: 900,
+        }
+    }
+
+    #[test]
+    fn parse_audio_mode_supports_all_rdp_audio_variants() {
+        assert_eq!(parse_audio_mode("redirect").unwrap(), RdpAudioMode::Redirect);
+        assert_eq!(
+            parse_audio_mode("local").unwrap(),
+            RdpAudioMode::RemotePlayback
+        );
+        assert_eq!(parse_audio_mode("mute").unwrap(), RdpAudioMode::Mute);
+    }
+
+    #[test]
+    fn connector_audio_preferences_redirect_audio_by_default() {
+        let preferences = resolve_connector_audio_preferences("redirect").unwrap();
+
+        assert!(preferences.enable_audio_playback);
+        assert!(!preferences.remote_console_audio);
+    }
+
+    #[test]
+    fn connector_audio_preferences_leave_audio_on_remote_host() {
+        let preferences = resolve_connector_audio_preferences("local").unwrap();
+
+        assert!(preferences.enable_audio_playback);
+        assert!(preferences.remote_console_audio);
+    }
+
+    #[test]
+    fn connector_audio_preferences_disable_audio_when_muted() {
+        let preferences = resolve_connector_audio_preferences("mute").unwrap();
+
+        assert!(!preferences.enable_audio_playback);
+        assert!(!preferences.remote_console_audio);
+    }
+
+    #[test]
+    fn connector_config_sets_remote_console_audio_for_local_playback() {
+        let config = build_connector_config(&sample_runtime_config("local"));
+
+        let config = config.unwrap();
+
+        assert!(config.enable_audio_playback);
+        assert!(config.remote_console_audio);
     }
 }

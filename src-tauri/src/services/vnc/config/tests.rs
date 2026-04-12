@@ -15,8 +15,8 @@ use crate::services::vnc::protocol::{
     VNC_ENCODING_TIGHT, VNC_ENCODING_ZLIB, VNC_ENCODING_ZRLE,
 };
 
-fn sample_request() -> VncSessionRequest {
-    VncSessionRequest::from_options(VncConnectOptions {
+fn sample_options() -> VncConnectOptions {
+    VncConnectOptions {
         host: "127.0.0.1".to_string(),
         port: 5900,
         username: Some("viewer".to_string()),
@@ -46,6 +46,7 @@ fn sample_request() -> VncSessionRequest {
         encryption_policy: VncEncryptionPolicy::ServerChoice,
         tls_mode: VncTlsMode::Auto,
         tls_server_name: None,
+        strict_remote_identity: false,
         single_sign_on: false,
         transport_priority: vec!["tcp".to_string(), "quic".to_string(), "relay".to_string()],
         quic_enabled: false,
@@ -60,6 +61,10 @@ fn sample_request() -> VncSessionRequest {
         send_initial_clipboard: false,
         server_clipboard_grace_time_ms: 1000,
         auto_reconnect: true,
+        retry_max_attempts: 3,
+        retry_backoff_base_ms: 500,
+        retry_backoff_max_ms: 5000,
+        retry_jitter_ratio: 0.15,
         keep_alive_interval_secs: 30,
         keep_alive_response_timeout_secs: 30,
         dynamic_resolution: false,
@@ -82,7 +87,11 @@ fn sample_request() -> VncSessionRequest {
         full_screen_monitors: Vec::new(),
         scaling_monitors: Vec::new(),
         effective_params: std::collections::BTreeMap::new(),
-    })
+    }
+}
+
+fn sample_request() -> VncSessionRequest {
+    VncSessionRequest::from_options(sample_options())
 }
 
 #[test]
@@ -276,6 +285,36 @@ fn session_request_tracks_auth_certificate_and_keepalive_budget() {
     );
     assert_eq!(request.policy.keepalive_interval.as_secs(), 45);
     assert_eq!(request.policy.stall_timeout.as_secs(), 57);
+}
+
+#[test]
+fn strict_remote_identity_enforces_encrypted_transport_policy() {
+    let mut options = sample_options();
+    options.strict_remote_identity = true;
+    options.encryption_policy = VncEncryptionPolicy::ServerChoice;
+
+    let request = VncSessionRequest::from_options(options);
+
+    assert!(request.connection.strict_remote_identity);
+    assert_eq!(request.connection.tls_validation, "systemOrTrustStore");
+    assert_eq!(
+        request.encryption_policy,
+        VncEncryptionPolicy::RequireEncrypted
+    );
+    assert_eq!(
+        request
+            .resolved_params
+            .get("encryptionPolicy")
+            .and_then(serde_json::Value::as_str),
+        Some("requireEncrypted")
+    );
+    assert_eq!(
+        request
+            .resolved_params
+            .get("strictRemoteIdentity")
+            .and_then(serde_json::Value::as_bool),
+        Some(true)
+    );
 }
 
 #[test]

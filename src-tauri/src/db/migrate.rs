@@ -20,6 +20,8 @@ pub(super) fn initialize_connection(connection: &Connection) -> Result<()> {
     connection
         .execute_batch(SCHEMA_SQL)
         .map_err(|error| AppError::Database(format!("Initialize sqlite schema failed: {error}")))?;
+    migrate_profile_transport_policy_v3_columns(connection)?;
+    migrate_profile_tunnel_policy_schema(connection)?;
     migrate_scheduler_task_steps_scope_schema(connection)?;
 
     drop_legacy_connection_configs_table(connection)?;
@@ -74,6 +76,7 @@ fn migrate_connection_schema(connection: &Connection) -> Result<()> {
              DROP TABLE IF EXISTS profile_auth_policy;
              DROP TABLE IF EXISTS profile_terminal_policy;
              DROP TABLE IF EXISTS profile_security_policy;
+             DROP TABLE IF EXISTS profile_tunnel_policy;
              DROP TABLE IF EXISTS profile_transport_policy;
              DROP TABLE IF EXISTS profile_common;
              DROP TABLE IF EXISTS connection_profiles;
@@ -368,6 +371,81 @@ fn migrate_ssh_known_hosts_schema(connection: &Connection) -> Result<()> {
         )
         .map_err(|error| {
             AppError::Database(format!("Initialize ssh_known_hosts schema failed: {error}"))
+        })?;
+    Ok(())
+}
+
+fn migrate_profile_transport_policy_v3_columns(connection: &Connection) -> Result<()> {
+    let columns = table_columns(connection, "profile_transport_policy")?;
+    if columns.is_empty() {
+        return Ok(());
+    }
+
+    if !columns.iter().any(|column| column == "jitter_ratio") {
+        connection
+            .execute(
+                "ALTER TABLE profile_transport_policy ADD COLUMN jitter_ratio REAL NOT NULL DEFAULT 0.15 CHECK (jitter_ratio BETWEEN 0.0 AND 1.0)",
+                [],
+            )
+            .map_err(|error| {
+                AppError::Database(format!(
+                    "Add profile_transport_policy.jitter_ratio failed: {error}"
+                ))
+            })?;
+    }
+
+    if !columns
+        .iter()
+        .any(|column| column == "route_probe_timeout_ms")
+    {
+        connection
+            .execute(
+                "ALTER TABLE profile_transport_policy ADD COLUMN route_probe_timeout_ms INTEGER NOT NULL DEFAULT 2000 CHECK (route_probe_timeout_ms BETWEEN 250 AND 120000)",
+                [],
+            )
+            .map_err(|error| {
+                AppError::Database(format!(
+                    "Add profile_transport_policy.route_probe_timeout_ms failed: {error}"
+                ))
+            })?;
+    }
+
+    if !columns
+        .iter()
+        .any(|column| column == "route_health_window_ms")
+    {
+        connection
+            .execute(
+                "ALTER TABLE profile_transport_policy ADD COLUMN route_health_window_ms INTEGER NOT NULL DEFAULT 15000 CHECK (route_health_window_ms BETWEEN 1000 AND 300000)",
+                [],
+            )
+            .map_err(|error| {
+                AppError::Database(format!(
+                    "Add profile_transport_policy.route_health_window_ms failed: {error}"
+                ))
+            })?;
+    }
+
+    Ok(())
+}
+
+fn migrate_profile_tunnel_policy_schema(connection: &Connection) -> Result<()> {
+    connection
+        .execute_batch(
+            r#"
+            CREATE TABLE IF NOT EXISTS profile_tunnel_policy (
+              profile_id TEXT PRIMARY KEY REFERENCES connection_profiles(profile_id) ON DELETE CASCADE,
+              tunnel_enabled INTEGER NOT NULL DEFAULT 0 CHECK (tunnel_enabled IN (0, 1)),
+              tunnel_host TEXT NOT NULL DEFAULT '',
+              tunnel_port INTEGER NOT NULL DEFAULT 22 CHECK (tunnel_port BETWEEN 1 AND 65535),
+              tunnel_auth_secret_ref TEXT NOT NULL DEFAULT ''
+            );
+            "#,
+        )
+        .map_err(|error| {
+            AppError::Database(format!(
+                "Initialize profile_tunnel_policy schema failed: {error}"
+            ))
         })?;
     Ok(())
 }

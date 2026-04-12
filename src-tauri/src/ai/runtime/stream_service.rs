@@ -12,12 +12,12 @@ use crate::ai::repo::{chat_repo, run_event_repo, run_repo};
 use crate::errors::{AppError, Result};
 use crate::infrastructure::realtime::WebSocketService;
 
-use super::{RunRegistry, ThreadService};
 use super::stream_codex_bindings::{
     apply_provider_runtime_metadata, apply_thread_session_binding_runtime_metadata,
     extract_provider_session_id, handle_codex_thread_session_clear_event,
     record_codex_thread_session_binding, should_extract_codex_session,
 };
+use super::{RunRegistry, ThreadService};
 
 #[derive(Clone)]
 pub struct StreamService {
@@ -699,4 +699,3 @@ fn ensure_run_record_exists(run_id: &str) -> Result<()> {
         "AI run `{run_id}` no longer exists while streaming; data may have been reset by another process"
     )))
 }
-

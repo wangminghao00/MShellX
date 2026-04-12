@@ -2,20 +2,21 @@ use tauri::AppHandle;
 use tokio::sync::mpsc;
 
 use crate::errors::{AppError, Result};
-use crate::host::supports_rdp_cred_ssp;
 use crate::protocols::shared::desktop::{
-    DesktopBandwidthMode, DesktopCapabilities, DesktopChannelState, DesktopConnectionRequest,
-    DesktopConnectionState, DesktopProtocol, DesktopRemoteResizeMode, DesktopRendererInfo,
-    DesktopSecurityMetadata, DesktopSession, DesktopSessionHandle, DesktopSessionMetadata,
-    DesktopSessionMetrics, DesktopSessionSnapshot, DesktopTransportStats, DesktopWorkerRuntimeKind,
-    DesktopWorkerState, RdpConnectOptions,
+    decide_transport_route, decide_transport_route_for_target, DesktopBandwidthMode,
+    DesktopCapabilities, DesktopChannelState, DesktopConnectionRequest, DesktopConnectionState,
+    DesktopProtocol, DesktopRemoteResizeMode, DesktopRendererInfo, DesktopSecurityMetadata,
+    DesktopSession, DesktopSessionHandle, DesktopSessionMetadata, DesktopSessionMetrics,
+    DesktopSessionSnapshot, DesktopTransportStats, DesktopWorkerRuntimeKind, DesktopWorkerState, RdpConnectOptions,
+    RuntimeErrorV3, runtime_error_args, validate_desktop_transport_support,
 };
 use crate::utils;
 
 use super::local_runtime::spawn_rdp_local_runtime;
 use super::probe::probe_rdp;
 use super::runtime::{run_rdp_loop, RdpInputEvent, RdpSessionState};
-use super::transport::{connect_status_message, route_kind, route_label};
+use super::runtime_compatibility::validate_rdp_runtime_compatibility;
+use super::transport::{route_kind, route_label};
 use super::{RdpClient, RdpSessionInfo};
 
 #[derive(Debug, Clone)]
@@ -61,7 +62,15 @@ impl RdpClient {
             local_drive_mapping: options.local_drive_mapping,
             printer_redirect: options.printer_redirect,
             smart_acceleration: options.smart_acceleration,
+            rdp_domain: (!options.domain.trim().is_empty()).then(|| options.domain.clone()),
+            rdp_color_depth: options.color_depth.clone(),
+            rdp_audio_mode: options.audio_mode.clone(),
+            rdp_admin_mode: options.admin_mode,
             auto_reconnect: options.auto_reconnect,
+            retry_max_attempts: options.retry_max_attempts,
+            retry_backoff_base_ms: options.retry_backoff_base_ms,
+            retry_backoff_max_ms: options.retry_backoff_max_ms,
+            retry_jitter_ratio: options.retry_jitter_ratio,
             connect_timeout_ms: options.connect_timeout_ms,
             health_check_ms: options.health_check_ms,
             backup_targets: options.backup_targets,
@@ -125,6 +134,7 @@ impl RdpClient {
             last_frame_seq: 0,
             last_frame_at: 0,
             last_error: None,
+            last_runtime_error: None,
             last_failure_kind: None,
             action_required: None,
             clipboard_text: None,
@@ -150,13 +160,13 @@ impl RdpClient {
         let _ = self
             .push_viewer_runtime_state(
                 session_id,
-                Some("Manual RDP reconnect requested".to_string()),
+                Some("desktop.status.rdpManualReconnectRequested".to_string()),
             )
             .await;
         let _ = self
             .push_viewer_status(
                 session_id,
-                Some("Manual RDP reconnect requested".to_string()),
+                Some("desktop.status.rdpManualReconnectRequested".to_string()),
             )
             .await;
         if let Some((_, state)) = self.runtime.remove(session_id) {
@@ -181,7 +191,7 @@ impl RdpClient {
                 .await;
             session.update_viewer_attached(false).await;
             let _ = self
-                .push_viewer_status(session_id, Some("RDP session closed".to_string()))
+                .push_viewer_status(session_id, Some("desktop.status.rdpSessionClosed".to_string()))
                 .await;
         }
         self.viewers.detach(session_id);
@@ -207,21 +217,63 @@ impl RdpClient {
         session: DesktopSessionHandle,
         request: DesktopConnectionRequest,
     ) -> Result<()> {
+        let initial_route = decide_transport_route(&request);
         session
-            .update_route_label(Some(route_label(&request)))
+            .update_route_label(Some(initial_route.route_label.clone()))
             .await;
         session
-            .update_route_kind(route_kind(&request).to_string())
+            .update_route_kind(initial_route.route_kind.clone())
             .await;
+        if let Err(runtime_error) = validate_desktop_transport_support(DesktopProtocol::Rdp, &request)
+        {
+            session.mark_runtime_error_v3(runtime_error.clone()).await;
+            session
+                .update_state(
+                    DesktopConnectionState::Error,
+                    Some(runtime_error.message_key.clone()),
+                )
+                .await;
+            session.update_runtime_error(Some(runtime_error.clone())).await;
+            let _ = self
+                .push_viewer_status_with_args(
+                    session_id,
+                    Some(runtime_error.message_key),
+                    Some(runtime_error.args),
+                )
+                .await;
+            return Ok(());
+        }
         let _ = self
-            .push_viewer_status(session_id, Some(connect_status_message(&request)))
+            .push_viewer_status_with_args(
+                session_id,
+                Some(initial_route.message_key),
+                Some(initial_route.message_args),
+            )
             .await;
 
-        match select_rdp_target(&request).await.and_then(|selected| {
-            validate_rdp_runtime_compatibility(&selected.request, &selected.probe)?;
-            Ok(selected)
-        }) {
+        match select_rdp_target(&request).await {
             Ok(selected) => {
+                if let Err(runtime_error) =
+                    validate_rdp_runtime_compatibility(session_id, &selected.request, &selected.probe)
+                {
+                    session.mark_runtime_error_v3(runtime_error.clone()).await;
+                    session
+                        .update_state(
+                            DesktopConnectionState::Error,
+                            Some(runtime_error.message_key.clone()),
+                        )
+                        .await;
+                    session.update_runtime_error(Some(runtime_error.clone())).await;
+                    let _ = self
+                        .push_viewer_status_with_args(
+                            session_id,
+                            Some(runtime_error.message_key),
+                            Some(runtime_error.args),
+                        )
+                        .await;
+                    return Ok(());
+                }
+
                 self.probes
                     .insert(session_id.to_string(), selected.probe.clone());
                 session
@@ -248,12 +300,13 @@ impl RdpClient {
                     .update_state(DesktopConnectionState::Ready, None)
                     .await;
                 let _ = self
-                    .push_viewer_status(
+                    .push_viewer_status_with_args(
                         session_id,
-                        Some(format!(
-                            "RDP negotiation ready ({})",
-                            selected.probe.security_protocol
-                        )),
+                        Some("desktop.status.rdpNegotiationReady".to_string()),
+                        Some(runtime_error_args(&[(
+                            "securityProtocol",
+                            selected.probe.security_protocol.clone(),
+                        )])),
                     )
                     .await;
                 let lease = self
@@ -280,9 +333,13 @@ impl RdpClient {
                     },
                 );
                 let _ = self
-                    .push_viewer_runtime_state(
+                    .push_viewer_runtime_state_with_args(
                         session_id,
-                        Some(format!("RDP runtime {} activated", lease.generation)),
+                        Some("desktop.status.rdpRuntimeActivated".to_string()),
+                        Some(runtime_error_args(&[(
+                            "generation",
+                            lease.generation.to_string(),
+                        )])),
                     )
                     .await;
                 let runtime = self.runtime.clone();
@@ -314,12 +371,21 @@ impl RdpClient {
             }
             Err(error) => {
                 let message = error.to_string();
-                session.mark_runtime_error(Some(message.clone())).await;
+                let runtime_error = classify_rdp_runtime_error(session_id, &message);
+                session.mark_runtime_error_v3(runtime_error.clone()).await;
                 session
-                    .update_state(DesktopConnectionState::Error, Some(message.clone()))
+                    .update_state(
+                        DesktopConnectionState::Error,
+                        Some(runtime_error.message_key.clone()),
+                    )
                     .await;
+                session.update_runtime_error(Some(runtime_error.clone())).await;
                 let _ = self
-                    .push_viewer_status(session_id, Some(message.clone()))
+                    .push_viewer_status_with_args(
+                        session_id,
+                        Some(runtime_error.message_key),
+                        Some(runtime_error.args),
+                    )
                     .await;
             }
         }
@@ -403,78 +469,99 @@ fn route_for_target(
     request: &DesktopConnectionRequest,
     candidate: &RdpTargetCandidate,
 ) -> (String, String) {
-    if candidate.primary_target {
-        return (route_kind(request).to_string(), route_label(request));
+    let decision = decide_transport_route_for_target(
+        request,
+        &candidate.host,
+        candidate.port,
+        candidate.primary_target,
+    );
+    (decision.route_kind, decision.route_label)
+}
+
+fn classify_rdp_runtime_error(session_id: &str, message: &str) -> RuntimeErrorV3 {
+    let lower = message.to_ascii_lowercase();
+    if lower.contains("authentication")
+        || lower.contains("credssp")
+        || lower.contains("logon")
+        || lower.contains("password")
+    {
+        return RuntimeErrorV3::new(
+            "RDP_AUTH_FAILED",
+            "desktop.error.rdpAuthFailed",
+            crate::protocols::shared::desktop::runtime_error_args(&[
+                ("sessionId", session_id.to_string()),
+                ("detail", message.to_string()),
+            ]),
+            true,
+            crate::protocols::shared::desktop::DesktopFailureKind::Auth,
+            crate::protocols::shared::desktop::DesktopRecoveryAction::PromptPassword,
+        );
     }
 
-    if request.proxy.is_some() {
-        (
-            "backup-target".to_string(),
-            format!(
-                "backup {}:{} via {}",
-                candidate.host,
-                candidate.port,
-                route_label(request)
-            ),
-        )
-    } else {
-        (
-            "backup-target".to_string(),
-            format!("backup {}:{}", candidate.host, candidate.port),
-        )
+    if lower.contains("standard rdp security")
+        || lower.contains("does not support it")
+        || lower.contains("unsupported")
+    {
+        return RuntimeErrorV3::new(
+            "RDP_PROTOCOL_UNSUPPORTED",
+            "desktop.error.rdpProtocolUnsupported",
+            crate::protocols::shared::desktop::runtime_error_args(&[
+                ("sessionId", session_id.to_string()),
+                ("detail", message.to_string()),
+            ]),
+            false,
+            crate::protocols::shared::desktop::DesktopFailureKind::Protocol,
+            crate::protocols::shared::desktop::DesktopRecoveryAction::None,
+        );
     }
+
+    RuntimeErrorV3::new(
+        "RDP_CONNECT_FAILED",
+        "desktop.error.rdpConnectFailed",
+        crate::protocols::shared::desktop::runtime_error_args(&[
+            ("sessionId", session_id.to_string()),
+            ("detail", message.to_string()),
+        ]),
+        true,
+        crate::protocols::shared::desktop::DesktopFailureKind::Transport,
+        crate::protocols::shared::desktop::DesktopRecoveryAction::ManualRetry,
+    )
 }
 
 fn build_rdp_security_metadata(
     request: &DesktopConnectionRequest,
     probe: &super::probe::RdpProbeResult,
 ) -> DesktopSecurityMetadata {
+    let tls_mode = match request.tls_validation.trim() {
+        "systemOrTrustStore" => "systemOrTrustStore",
+        "insecureNoValidation" => "insecureNoValidation",
+        _ if request.strict_remote_identity => "systemOrTrustStore",
+        _ => "insecureNoValidation",
+    };
+    let tls_validation = if !probe.supports_tls {
+        "tls-unavailable"
+    } else if request.strict_remote_identity {
+        "native-root-store"
+    } else {
+        "insecure-no-remote-identity"
+    };
+
     DesktopSecurityMetadata {
         transport: "tcp".to_string(),
         security_label: probe.security_protocol.clone(),
-        tls_mode: Some(if request.strict_remote_identity {
-            "systemOrTrustStore".to_string()
-        } else if probe.supports_tls {
-            "autoSecure".to_string()
-        } else {
-            "legacyDisabled".to_string()
-        }),
+        tls_mode: Some(tls_mode.to_string()),
         tls_active: probe.supports_tls,
         tls_server_name: request.tls_server_name.clone(),
         tls_protocol_version: None,
         tls_cipher_suite: None,
-        tls_validation: Some(if request.strict_remote_identity {
-            "probe-pending-native-validation".to_string()
-        } else {
-            "probeOnly".to_string()
-        }),
+        tls_validation: Some(tls_validation.to_string()),
         peer_certificate_count: 0,
         peer_certificate_fingerprint_sha256: None,
     }
 }
 
-fn validate_rdp_runtime_compatibility(
-    request: &DesktopConnectionRequest,
-    probe: &super::probe::RdpProbeResult,
-) -> Result<()> {
-    if !probe.supports_tls && !probe.supports_nla {
-        return Err(AppError::Other(format!(
-            "Server {}:{} only supports Standard RDP Security, which this client does not support. Enable TLS or CredSSP / NLA on the server and try again.",
-            request.host, request.port
-        )));
-    }
-
-    if probe.supports_nla && !supports_rdp_cred_ssp() && !probe.supports_tls {
-        return Err(AppError::Other(format!(
-            "Server {}:{} requires CredSSP / NLA, but this host runtime does not support it. Connect from Windows or enable TLS security on the server.",
-            request.host, request.port
-        )));
-    }
-
-    Ok(())
-}
-
 fn build_rdp_channel_states(request: &DesktopConnectionRequest) -> Vec<DesktopChannelState> {
+    let audio_enabled = request.rdp_audio_mode != "mute";
     vec![
         DesktopChannelState {
             name: "cliprdr".to_string(),
@@ -493,8 +580,8 @@ fn build_rdp_channel_states(request: &DesktopConnectionRequest) -> Vec<DesktopCh
         },
         DesktopChannelState {
             name: "rdpsnd".to_string(),
-            enabled: false,
-            ready: false,
+            enabled: audio_enabled,
+            ready: audio_enabled,
         },
     ]
 }
@@ -525,14 +612,14 @@ fn build_capabilities(
 mod tests {
     use super::{
         build_rdp_channel_states, build_rdp_security_metadata, rdp_target_candidates,
-        request_for_target, route_for_target, validate_rdp_runtime_compatibility,
-        RdpTargetCandidate,
+        request_for_target, route_for_target, RdpTargetCandidate,
     };
     use crate::protocols::shared::desktop::{
         DesktopBandwidthMode, DesktopConnectionRequest, DesktopEndpointTarget,
         DesktopPerformanceProfile,
     };
     use crate::services::rdp::probe::RdpProbeResult;
+    use crate::services::rdp::runtime_compatibility::validate_rdp_runtime_compatibility;
 
     fn sample_request(strict_remote_identity: bool) -> DesktopConnectionRequest {
         DesktopConnectionRequest {
@@ -560,7 +647,15 @@ mod tests {
             local_drive_mapping: true,
             printer_redirect: false,
             smart_acceleration: true,
+            rdp_domain: Some("LAB".to_string()),
+            rdp_color_depth: "32".to_string(),
+            rdp_audio_mode: "redirect".to_string(),
+            rdp_admin_mode: false,
             auto_reconnect: true,
+            retry_max_attempts: 3,
+            retry_backoff_base_ms: 500,
+            retry_backoff_max_ms: 5000,
+            retry_jitter_ratio: 0.15,
             connect_timeout_ms: 8000,
             health_check_ms: 5000,
             backup_targets: vec![
@@ -584,7 +679,7 @@ mod tests {
     }
 
     #[test]
-    fn strict_rdp_probe_security_marks_native_validation_pending() {
+    fn strict_rdp_probe_security_reports_native_root_store_validation() {
         let metadata = build_rdp_security_metadata(
             &sample_request(true),
             &RdpProbeResult {
@@ -596,13 +691,29 @@ mod tests {
         );
 
         assert_eq!(metadata.tls_mode.as_deref(), Some("systemOrTrustStore"));
-        assert_eq!(
-            metadata.tls_validation.as_deref(),
-            Some("probe-pending-native-validation")
-        );
+        assert_eq!(metadata.tls_validation.as_deref(), Some("native-root-store"));
         assert_eq!(
             metadata.tls_server_name.as_deref(),
             Some("rdp.example.test")
+        );
+    }
+
+    #[test]
+    fn non_strict_rdp_probe_security_reports_insecure_identity_mode() {
+        let metadata = build_rdp_security_metadata(
+            &sample_request(false),
+            &RdpProbeResult {
+                security_protocol: "TLS".to_string(),
+                supports_tls: true,
+                supports_nla: false,
+                round_trip_ms: 10.0,
+            },
+        );
+
+        assert_eq!(metadata.tls_mode.as_deref(), Some("insecureNoValidation"));
+        assert_eq!(
+            metadata.tls_validation.as_deref(),
+            Some("insecure-no-remote-identity")
         );
     }
 
@@ -619,6 +730,18 @@ mod tests {
         assert!(channels
             .iter()
             .any(|channel| channel.name == "displaycontrol" && channel.ready));
+        assert!(channels
+            .iter()
+            .any(|channel| channel.name == "rdpsnd" && channel.ready));
+    }
+
+    #[test]
+    fn rdp_channel_state_disables_audio_when_muted() {
+        let mut request = sample_request(false);
+        request.rdp_audio_mode = "mute".to_string();
+
+        let channels = build_rdp_channel_states(&request);
+
         assert!(channels
             .iter()
             .any(|channel| channel.name == "rdpsnd" && !channel.ready));
@@ -686,6 +809,7 @@ mod tests {
     #[test]
     fn standard_rdp_security_is_rejected_before_runtime_start() {
         let error = validate_rdp_runtime_compatibility(
+            "session-1",
             &sample_request(true),
             &RdpProbeResult {
                 security_protocol: "RDP Security".to_string(),
@@ -694,16 +818,21 @@ mod tests {
                 round_trip_ms: 8.0,
             },
         )
-        .unwrap_err()
-        .to_string();
+        .unwrap_err();
 
-        assert!(error.contains("Standard RDP Security"));
-        assert!(error.contains("Enable TLS or CredSSP / NLA"));
+        assert_eq!(error.code, "RDP_STANDARD_SECURITY_UNSUPPORTED");
+        assert_eq!(
+            error.message_key,
+            "desktop.error.rdpStandardSecurityUnsupported"
+        );
+        assert_eq!(error.args.get("host").map(String::as_str), Some("rdp.example.test"));
+        assert_eq!(error.args.get("port").map(String::as_str), Some("3389"));
     }
 
     #[test]
     fn enhanced_rdp_security_remains_allowed() {
         let result = validate_rdp_runtime_compatibility(
+            "session-1",
             &sample_request(true),
             &RdpProbeResult {
                 security_protocol: "CredSSP / NLA".to_string(),

@@ -31,9 +31,19 @@ import {
   isApiSuccess,
   type ApiResponse,
 } from "@services/client/tauri-client";
+import { resolveDesktopMessage } from "@components/desktop/desktop-session-helpers";
+
+const AUTH_FAILURE_MESSAGE_KEYS = new Set([
+  "desktop.error.rdpAuthFailed",
+  "desktop.error.vncAuthFailed",
+  "desktop.error.vncReconnectAuthFailed",
+]);
 
 function isAuthenticationFailureMessage(message: string | null | undefined) {
   const normalized = (message ?? "").trim().toLowerCase();
+  if (AUTH_FAILURE_MESSAGE_KEYS.has(normalized)) {
+    return true;
+  }
   return (
     normalized.includes("authentication failed") ||
     normalized.includes("auth failed") ||
@@ -118,6 +128,10 @@ function DesktopSessionScreenContent() {
 
   const passwordStoreOffer = descriptor?.viewer?.passwordStoreOffer ?? true;
   const hideCloseAlert = descriptor?.viewer?.hideCloseAlert ?? false;
+  const localizedErrorMessage = useMemo(
+    () => resolveDesktopMessage(t, errorMessage),
+    [errorMessage, t],
+  );
 
   const closeWindow = useCallback(async () => {
     if (typeof window === "undefined") {
@@ -352,9 +366,13 @@ function DesktopSessionScreenContent() {
     }
     if (
       (snapshot.state === "error" || snapshot.state === "disconnected") &&
-      (requiresPasswordRetry(snapshot) || isAuthenticationFailureMessage(snapshot.lastError))
+      (requiresPasswordRetry(snapshot) ||
+        snapshot.lastRuntimeError?.failureKind === "auth" ||
+        isAuthenticationFailureMessage(
+          snapshot.lastRuntimeError?.messageKey ?? snapshot.lastError,
+        ))
     ) {
-      setErrorMessage(snapshot.lastError ?? null);
+      setErrorMessage(snapshot.lastRuntimeError?.messageKey ?? snapshot.lastError ?? null);
       setShowPasswordRetry(true);
     }
   }, []);
@@ -505,7 +523,7 @@ function DesktopSessionScreenContent() {
                 descriptor={descriptor}
                 snapshot={headerSnapshot}
                 title={title}
-                errorMessage={errorMessage}
+                errorMessage={localizedErrorMessage}
               />
             </div>
             <div className="min-h-0 flex-1 pt-8">{content}</div>
@@ -517,7 +535,7 @@ function DesktopSessionScreenContent() {
               descriptor={descriptor}
               snapshot={headerSnapshot}
               title={title}
-              errorMessage={errorMessage}
+              errorMessage={localizedErrorMessage}
             />
             <div className="min-h-0 flex-1">{content}</div>
           </>
@@ -525,7 +543,7 @@ function DesktopSessionScreenContent() {
         {passwordPromptDialog}
       </main>
     ),
-    [descriptor, errorMessage, headerSnapshot, passwordPromptDialog, protocol, title],
+    [descriptor, localizedErrorMessage, headerSnapshot, passwordPromptDialog, protocol, title],
   );
 
   useEffect(() => {
@@ -633,7 +651,7 @@ function DesktopSessionScreenContent() {
             {t("desktopSession.missingTitle")}
           </h1>
           <p className="mt-3 text-sm leading-6 text-[color:var(--theme-text-secondary)]">
-            {errorMessage}
+            {localizedErrorMessage}
           </p>
           <div className="mt-5 flex gap-2">
             {showPasswordRetry ? (

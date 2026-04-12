@@ -4,8 +4,9 @@ use crate::ai::AiService;
 use crate::application::{
     ConnectionsApplicationService, LoggingApplicationService, MonitoringApplicationService,
     PortForwardsApplicationService, RemoteExecApplicationService,
-    RemoteFileSystemApplicationService, RuntimeSessionsApplicationService, SchedulerApplicationService,
-    WorkspaceSessionsApplicationService, WorkspaceWindowsApplicationService,
+    RemoteFileSystemApplicationService, RuntimeSessionsApplicationService,
+    SchedulerApplicationService, WorkspaceSessionsApplicationService,
+    WorkspaceWindowsApplicationService,
 };
 use crate::config;
 use crate::core::runtime_session::RuntimeSessionRegistry;

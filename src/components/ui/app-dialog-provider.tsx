@@ -26,6 +26,16 @@ export type AppPromptOptions = {
   destructive?: boolean;
 };
 
+export type AppPromptWithCheckboxOptions = AppPromptOptions & {
+  checkboxLabel: string;
+  checkboxDefaultChecked?: boolean;
+};
+
+export type AppPromptWithCheckboxResult = {
+  value: string;
+  checked: boolean;
+};
+
 type DialogRequest =
   | {
       kind: "confirm";
@@ -36,11 +46,19 @@ type DialogRequest =
       kind: "prompt";
       options: AppPromptOptions;
       resolve: (value: string | null) => void;
+    }
+  | {
+      kind: "promptWithCheckbox";
+      options: AppPromptWithCheckboxOptions;
+      resolve: (value: AppPromptWithCheckboxResult | null) => void;
     };
 
 type AppDialogContextValue = {
   confirm: (options: AppConfirmOptions) => Promise<boolean>;
   prompt: (options: AppPromptOptions) => Promise<string | null>;
+  promptWithCheckbox: (
+    options: AppPromptWithCheckboxOptions,
+  ) => Promise<AppPromptWithCheckboxResult | null>;
 };
 
 const AppDialogContext = createContext<AppDialogContextValue | null>(null);
@@ -48,10 +66,19 @@ const AppDialogContext = createContext<AppDialogContextValue | null>(null);
 type DialogState = {
   queue: DialogRequest[];
   promptValue: string;
+  promptCheckboxChecked: boolean;
 };
 
 function getPromptValueForRequest(request: DialogRequest | null | undefined) {
-  return request?.kind === "prompt" ? request.options.defaultValue ?? "" : "";
+  return request?.kind === "prompt" || request?.kind === "promptWithCheckbox"
+    ? request.options.defaultValue ?? ""
+    : "";
+}
+
+function getPromptCheckboxForRequest(request: DialogRequest | null | undefined) {
+  return request?.kind === "promptWithCheckbox"
+    ? request.options.checkboxDefaultChecked === true
+    : false;
 }
 
 export function AppDialogProvider({ children }: { children: React.ReactNode }) {
@@ -59,8 +86,9 @@ export function AppDialogProvider({ children }: { children: React.ReactNode }) {
   const [dialogState, setDialogState] = useState<DialogState>({
     queue: [],
     promptValue: "",
+    promptCheckboxChecked: false,
   });
-  const { queue, promptValue } = dialogState;
+  const { queue, promptValue, promptCheckboxChecked } = dialogState;
   const active = queue[0] ?? null;
 
   const closeActive = useCallback(() => {
@@ -69,6 +97,7 @@ export function AppDialogProvider({ children }: { children: React.ReactNode }) {
       return {
         queue: nextQueue,
         promptValue: getPromptValueForRequest(nextQueue[0] ?? null),
+        promptCheckboxChecked: getPromptCheckboxForRequest(nextQueue[0] ?? null),
       };
     });
   }, []);
@@ -92,6 +121,32 @@ export function AppDialogProvider({ children }: { children: React.ReactNode }) {
           queue: nextQueue,
           promptValue:
             prev.queue.length === 0 ? getPromptValueForRequest(nextQueue[0]) : prev.promptValue,
+          promptCheckboxChecked:
+            prev.queue.length === 0
+              ? getPromptCheckboxForRequest(nextQueue[0])
+              : prev.promptCheckboxChecked,
+        };
+      });
+    });
+  }, []);
+
+  const promptWithCheckbox = useCallback((options: AppPromptWithCheckboxOptions) => {
+    return new Promise<AppPromptWithCheckboxResult | null>((resolve) => {
+      const request: DialogRequest = {
+        kind: "promptWithCheckbox",
+        options,
+        resolve,
+      };
+      setDialogState((prev) => {
+        const nextQueue = [...prev.queue, request];
+        return {
+          queue: nextQueue,
+          promptValue:
+            prev.queue.length === 0 ? getPromptValueForRequest(nextQueue[0]) : prev.promptValue,
+          promptCheckboxChecked:
+            prev.queue.length === 0
+              ? getPromptCheckboxForRequest(nextQueue[0])
+              : prev.promptCheckboxChecked,
         };
       });
     });
@@ -101,8 +156,9 @@ export function AppDialogProvider({ children }: { children: React.ReactNode }) {
     () => ({
       confirm,
       prompt,
+      promptWithCheckbox,
     }),
-    [confirm, prompt],
+    [confirm, prompt, promptWithCheckbox],
   );
 
   const handleOpenChange = (open: boolean) => {
@@ -112,6 +168,8 @@ export function AppDialogProvider({ children }: { children: React.ReactNode }) {
 
     if (active.kind === "confirm") {
       active.resolve(false);
+    } else if (active.kind === "prompt") {
+      active.resolve(null);
     } else {
       active.resolve(null);
     }
@@ -125,9 +183,17 @@ export function AppDialogProvider({ children }: { children: React.ReactNode }) {
       closeActive();
       return;
     }
-    active.resolve(
-      active.options.trim === false ? promptValue : promptValue.trim(),
-    );
+    if (active.kind === "prompt") {
+      active.resolve(
+        active.options.trim === false ? promptValue : promptValue.trim(),
+      );
+      closeActive();
+      return;
+    }
+    active.resolve({
+      value: active.options.trim === false ? promptValue : promptValue.trim(),
+      checked: promptCheckboxChecked,
+    });
     closeActive();
   };
 
@@ -135,6 +201,8 @@ export function AppDialogProvider({ children }: { children: React.ReactNode }) {
     if (!active) return;
     if (active.kind === "confirm") {
       active.resolve(false);
+    } else if (active.kind === "prompt") {
+      active.resolve(null);
     } else {
       active.resolve(null);
     }
@@ -157,6 +225,7 @@ export function AppDialogProvider({ children }: { children: React.ReactNode }) {
     active?.kind === "confirm"
       ? (active.options.cancelText ?? t("common.cancel"))
       : (active?.options.cancelText ?? t("common.cancel"));
+  const centerPromptWithCheckbox = active?.kind === "promptWithCheckbox";
 
   return (
     <AppDialogContext.Provider value={contextValue}>
@@ -167,11 +236,11 @@ export function AppDialogProvider({ children }: { children: React.ReactNode }) {
       >
         <DialogContent showClose={false} className="w-[min(92vw,28rem)] rounded-2xl p-0">
           <div className="p-5">
-            <DialogHeader>
+            <DialogHeader className={centerPromptWithCheckbox ? "text-center sm:text-center" : ""}>
               <DialogTitle>{title}</DialogTitle>
               {message ? <DialogDescription>{message}</DialogDescription> : null}
             </DialogHeader>
-            {active?.kind === "prompt" ? (
+            {active?.kind === "prompt" || active?.kind === "promptWithCheckbox" ? (
               <div className="mt-4">
                 <Input
                   type={active.options.inputType ?? "text"}
@@ -197,9 +266,27 @@ export function AppDialogProvider({ children }: { children: React.ReactNode }) {
                   }}
                   onFocus={(event) => event.currentTarget.select()}
                 />
+                {active.kind === "promptWithCheckbox" ? (
+                  <label className="mt-3 flex items-center gap-2 text-sm text-[color:var(--theme-text-secondary)]">
+                    <input
+                      type="checkbox"
+                      checked={promptCheckboxChecked}
+                      onChange={(event) =>
+                        setDialogState((prev) => ({
+                          ...prev,
+                          promptCheckboxChecked: event.target.checked,
+                        }))
+                      }
+                      className="h-4 w-4 rounded border border-[color:var(--theme-border-primary)]"
+                    />
+                    <span>{active.options.checkboxLabel}</span>
+                  </label>
+                ) : null}
               </div>
             ) : null}
-            <DialogFooter className="mt-5">
+            <DialogFooter
+              className={centerPromptWithCheckbox ? "mt-5 justify-center sm:justify-center" : "mt-5"}
+            >
               <Button type="button" variant="secondary" onClick={handleCancel}>
                 {cancelText}
               </Button>

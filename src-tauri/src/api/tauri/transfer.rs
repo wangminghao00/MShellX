@@ -13,7 +13,8 @@ pub async fn transfer_upload(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<()>> {
-    let transfer_session_id = normalize_required_string(transfer_session_id, "transfer_session_id")?;
+    let transfer_session_id =
+        normalize_required_string(transfer_session_id, "transfer_session_id")?;
     let local_path = normalize_required_string(local_path, "local_path")?;
     let remote_path = normalize_required_string(remote_path, "remote_path")?;
     ok_local(
@@ -39,7 +40,8 @@ pub async fn transfer_download(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<()>> {
-    let transfer_session_id = normalize_required_string(transfer_session_id, "transfer_session_id")?;
+    let transfer_session_id =
+        normalize_required_string(transfer_session_id, "transfer_session_id")?;
     let remote_path = normalize_required_string(remote_path, "remote_path")?;
     let local_path = normalize_required_string(local_path, "local_path")?;
     ok_local(
@@ -64,7 +66,8 @@ pub async fn transfer_upload_entries(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<()>> {
-    let transfer_session_id = normalize_required_string(transfer_session_id, "transfer_session_id")?;
+    let transfer_session_id =
+        normalize_required_string(transfer_session_id, "transfer_session_id")?;
     let remote_target_dir = normalize_required_string(remote_target_dir, "remote_target_dir")?;
     if local_paths.is_empty() {
         return ok_local(locale, Ok(()));
@@ -87,7 +90,8 @@ pub async fn transfer_download_entries(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<()>> {
-    let transfer_session_id = normalize_required_string(transfer_session_id, "transfer_session_id")?;
+    let transfer_session_id =
+        normalize_required_string(transfer_session_id, "transfer_session_id")?;
     let local_target_dir = normalize_required_string(local_target_dir, "local_target_dir")?;
     if remote_paths.is_empty() {
         return ok_local(locale, Ok(()));
@@ -113,7 +117,8 @@ pub async fn transfer_cancel(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<bool>> {
-    let transfer_session_id = normalize_required_string(transfer_session_id, "transfer_session_id")?;
+    let transfer_session_id =
+        normalize_required_string(transfer_session_id, "transfer_session_id")?;
     let task_id = normalize_required_string(task_id, "task_id")?;
     ok_local(
         locale,
@@ -130,7 +135,8 @@ pub async fn transfer_list(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<Vec<TransferTaskSnapshot>>> {
-    let transfer_session_id = normalize_required_string(transfer_session_id, "transfer_session_id")?;
+    let transfer_session_id =
+        normalize_required_string(transfer_session_id, "transfer_session_id")?;
     ok_local(
         locale,
         context

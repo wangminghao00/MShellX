@@ -2886,8 +2886,6 @@ dependencies = [
 [[package]]
 name = "ironrdp-connector"
 version = "0.7.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1c28627380adae19b5624928c785163167451441506973dfb6ba12911f1a10b8"
 dependencies = [
  "ironrdp-core",
  "ironrdp-error",

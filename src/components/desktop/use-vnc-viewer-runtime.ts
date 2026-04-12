@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useI18n } from "@hooks/app/use-i18n";
 import { getDesktopRealtimeConfig, type DesktopSocketClientMessage } from "@services/api/desktop-realtime";
 import {
   getDesktopSessionSnapshot,
@@ -29,6 +30,8 @@ import {
 import {
   drawDesktopCursorShape,
   mergeDesktopSnapshotFields,
+  resolveDesktopMessage,
+  resolveDesktopRuntimeErrorMessage,
   syncDesktopCursorOverlay,
   syncDesktopSnapshot,
   syncDesktopViewerStats,
@@ -40,6 +43,7 @@ import {
 import { applyVncLaunchWindowRouting } from "./vnc-window-routing";
 import { useRollingFrameRate } from "./use-rolling-frame-rate";
 import { playDesktopBellTone } from "./desktop-session-bell";
+import { useManagedDesktopPerformance } from "./use-managed-desktop-performance";
 
 const SOCKET_RETRY_DELAY_MS = 1200;
 const VIEWER_METRICS_DEBOUNCE_MS = 250;
@@ -79,6 +83,7 @@ export function useVncViewerRuntime({
   setBandwidthMode,
   setBandwidthLimitInput,
 }: UseVncViewerRuntimeArgs) {
+  const { t } = useI18n();
   const [snapshot, setSnapshot] = useState<DesktopSessionSnapshot | null>(null);
   const [, setStatusMessageState] = useState("");
   const [eventLog, setEventLog] = useState<string[]>([]);
@@ -113,22 +118,30 @@ export function useVncViewerRuntime({
   const lastPointerSentRef = useRef<{ x: number; y: number; buttons: number } | null>(null);
   const viewerStatsFrameRef = useRef<number | null>(null);
   const resizeDebounceRef = useRef<number | null>(null);
-  const appliedSessionPrefsRef = useRef<string | null>(null);
   const appliedWindowRouteRef = useRef<string | null>(null);
   const bellAudioContextRef = useRef<AudioContext | null>(null);
   const fullscreenResizeRestoreRef = useRef<{ width: number; height: number } | null>(null);
   const latestSnapshotRef = useRef<DesktopSessionSnapshot | null>(null);
-  const adaptiveStatsRef = useRef({
-    overloadHits: 0,
-    stableHits: 0,
-    lastDropped: 0,
-  });
-  const [adaptiveDegraded, setAdaptiveDegraded] = useState(false);
   const waitingForRecoveryFrameRef = useRef(false);
 
   const setStatusMessage = useCallback((value: string) => {
     setStatusMessageState(value);
   }, []);
+
+  const resolveViewerMessage = useCallback(
+    (message: string | null | undefined, args?: Record<string, string> | null) =>
+      resolveDesktopMessage(t, message, args),
+    [t],
+  );
+
+  const resolveRuntimeMessage = useCallback(
+    (
+      runtimeError: DesktopViewerControlEventV2["runtimeError"],
+      fallbackMessage?: string | null,
+      fallbackArgs?: Record<string, string> | null,
+    ) => resolveDesktopRuntimeErrorMessage(t, runtimeError, fallbackMessage, fallbackArgs),
+    [t],
+  );
 
   const syncSnapshot = useCallback((next: DesktopSessionSnapshot) => {
     latestSnapshotRef.current = next;
@@ -137,6 +150,7 @@ export function useVncViewerRuntime({
       setSnapshot,
       setClipboardText,
       setStatusMessage,
+      t,
       setProfileState,
       setTargetFpsInput,
       setBandwidthMode,
@@ -148,6 +162,7 @@ export function useVncViewerRuntime({
     setClipboardText,
     setProfileState,
     setStatusMessage,
+    t,
     setTargetFpsInput,
   ]);
 
@@ -367,7 +382,7 @@ export function useVncViewerRuntime({
 
     let coordinator: VncStandaloneRenderCoordinator | null = null;
     try {
-      const renderer = new VncStandaloneRenderer(canvas, {
+        const renderer = new VncStandaloneRenderer(canvas, {
         backendPreference: rendererBackendPreference,
       });
       queueMicrotask(() => {
@@ -378,8 +393,7 @@ export function useVncViewerRuntime({
           return;
         }
         waitingForRecoveryFrameRef.current = true;
-        const recoveryMessage =
-          "Desktop viewer backlog overflowed; waiting for backend recovery frame.";
+        const recoveryMessage = t("desktopSessionView.viewerBacklogRecovering");
         queueMicrotask(() => {
           setStatusMessage(recoveryMessage);
           pushEventLog(recoveryMessage);
@@ -396,7 +410,10 @@ export function useVncViewerRuntime({
           error.preferredBackend === "webgl1"
             ? "WebGL1 on a fresh canvas"
             : "Canvas2D on a fresh canvas";
-        const fallbackMessage = `${error.message} Retrying with ${retryTarget}.`;
+        const fallbackMessage = t("desktopSessionView.rendererRetrying", {
+          detail: error.message,
+          target: retryTarget,
+        });
         queueMicrotask(() => {
           setStatusMessage(fallbackMessage);
           pushEventLog(fallbackMessage);
@@ -468,9 +485,14 @@ export function useVncViewerRuntime({
         }
         const event = message.event;
         mergeSnapshotFields(event);
-        if (event.message) {
-          setStatusMessage(event.message);
-          pushEventLog(event.message);
+        const resolvedMessage = resolveRuntimeMessage(
+          event.runtimeError,
+          event.message,
+          event.messageArgs,
+        );
+        if (resolvedMessage) {
+          setStatusMessage(resolvedMessage);
+          pushEventLog(resolvedMessage);
         }
         if (event.clipboard !== undefined) {
           setClipboardText(event.clipboard ?? "");
@@ -480,8 +502,8 @@ export function useVncViewerRuntime({
           syncCursorOverlay();
         }
         if (event.kind === "bell") {
-          if (!event.message) {
-            pushEventLog("Remote desktop bell");
+          if (!resolvedMessage) {
+            pushEventLog(t("desktopSessionView.remoteBell"));
           }
           playDesktopBellTone(audioVolume, bellAudioContextRef);
         }
@@ -497,8 +519,9 @@ export function useVncViewerRuntime({
         if (disposed) {
           return;
         }
-        setStatusMessage(message);
-        pushEventLog(message);
+        const resolvedMessage = resolveViewerMessage(message);
+        setStatusMessage(resolvedMessage);
+        pushEventLog(resolvedMessage);
         stopReconnectForSessionGone(message);
       },
     });
@@ -520,8 +543,9 @@ export function useVncViewerRuntime({
           return;
         }
         const message = error instanceof Error ? error.message : String(error);
-        setStatusMessage(message);
-        pushEventLog(message);
+        const resolvedMessage = resolveViewerMessage(message);
+        setStatusMessage(resolvedMessage);
+        pushEventLog(resolvedMessage);
         if (stopReconnectForSessionGone(message)) {
           return;
         }
@@ -575,6 +599,8 @@ export function useVncViewerRuntime({
       mergeSnapshotFields,
     pushEventLog,
     rendererBackendPreference,
+    resolveRuntimeMessage,
+    resolveViewerMessage,
     sessionId,
     setClipboardText,
     setRendererBackendPreference,
@@ -589,6 +615,7 @@ export function useVncViewerRuntime({
     protocol,
     canvasMountKey,
     audioVolume,
+    t,
   ]);
 
   useEffect(() => {
@@ -646,128 +673,17 @@ export function useVncViewerRuntime({
     viewerStats.queuedRecords,
   ]);
 
-  useEffect(() => {
-    if (!managedPerformance) {
-      adaptiveStatsRef.current = { overloadHits: 0, stableHits: 0, lastDropped: 0 };
-      appliedSessionPrefsRef.current = null;
-      queueMicrotask(() => {
-        setAdaptiveDegraded(false);
-      });
-      return;
-    }
-    adaptiveStatsRef.current = { overloadHits: 0, stableHits: 0, lastDropped: 0 };
-    appliedSessionPrefsRef.current = null;
-    queueMicrotask(() => {
-      setAdaptiveDegraded(false);
-    });
-  }, [managedPerformance, sessionId]);
-
-  useEffect(() => {
-    if (!managedPerformance) {
-      return;
-    }
-    const queueDepth = Math.max(
-      snapshot?.transport.queueDepth ?? 0,
-      snapshot?.transport.viewerQueueDepth ?? 0,
-      snapshot?.transport.backlog ?? 0,
-      viewerStats.queuedRecords,
-    );
-    const droppedFrames = Math.max(
-      snapshot?.transport.droppedFrames ?? 0,
-      snapshot?.transport.viewerDroppedFrames ?? 0,
-      viewerStats.droppedRecords,
-    );
-    const droppedGrowing = droppedFrames > adaptiveStatsRef.current.lastDropped;
-    adaptiveStatsRef.current.lastDropped = droppedFrames;
-
-    if (queueDepth >= 4 || droppedGrowing) {
-      adaptiveStatsRef.current.overloadHits += 1;
-      adaptiveStatsRef.current.stableHits = 0;
-      if (adaptiveStatsRef.current.overloadHits >= 3) {
-        queueMicrotask(() => {
-          setAdaptiveDegraded(true);
-        });
-      }
-      return;
-    }
-
-    adaptiveStatsRef.current.overloadHits = 0;
-    if (!adaptiveDegraded) {
-      adaptiveStatsRef.current.stableHits = 0;
-      return;
-    }
-
-    adaptiveStatsRef.current.stableHits += 1;
-    if (adaptiveStatsRef.current.stableHits >= 5) {
-      adaptiveStatsRef.current.stableHits = 0;
-      queueMicrotask(() => {
-        setAdaptiveDegraded(false);
-      });
-    }
-  }, [
-    adaptiveDegraded,
+  const adaptiveDegraded = useManagedDesktopPerformance({
     managedPerformance,
-    snapshot?.transport.backlog,
-    snapshot?.transport.droppedFrames,
-    snapshot?.transport.queueDepth,
-    snapshot?.transport.viewerDroppedFrames,
-    snapshot?.transport.viewerQueueDepth,
-    viewerStats.droppedRecords,
-    viewerStats.queuedRecords,
-  ]);
-
-  const desiredDesktopProfile = snapshot?.profile ?? "wanBalanced";
-  const desiredDesktopFps = snapshot?.metadata.targetFps ?? 30;
-  const effectiveDesktopProfile = adaptiveDegraded
-    ? "wanBalanced"
-    : desiredDesktopProfile;
-  const effectiveDesktopTargetFps = adaptiveDegraded
-    ? Math.min(desiredDesktopFps, 24)
-    : desiredDesktopFps;
-
-  useEffect(() => {
-    if (!managedPerformance || !snapshot || socketState !== "open") {
-      return;
-    }
-
-    const nextKey = `${sessionId}:${effectiveDesktopProfile}:${effectiveDesktopTargetFps}`;
-    if (appliedSessionPrefsRef.current === nextKey) {
-      return;
-    }
-
-    const shouldApplyProfile = snapshot.profile !== effectiveDesktopProfile;
-    const shouldApplyTargetFps =
-      snapshot.metadata.targetFps !== effectiveDesktopTargetFps;
-
-    appliedSessionPrefsRef.current = nextKey;
-    queueMicrotask(() => {
-      setProfileState(effectiveDesktopProfile);
-      setTargetFpsInput(String(effectiveDesktopTargetFps));
-    });
-    if (shouldApplyProfile) {
-      void sendCommand({
-        type: "session.profile",
-        profile: effectiveDesktopProfile,
-      }).catch((error) => setStatusMessage(String(error)));
-    }
-    if (shouldApplyTargetFps) {
-      void sendCommand({
-        type: "session.targetFps",
-        targetFps: effectiveDesktopTargetFps,
-      }).catch((error) => setStatusMessage(String(error)));
-    }
-  }, [
-    effectiveDesktopProfile,
-    effectiveDesktopTargetFps,
-    managedPerformance,
-    sendCommand,
     sessionId,
-    setProfileState,
-    setStatusMessage,
-    setTargetFpsInput,
     snapshot,
+    viewerStats,
     socketState,
-  ]);
+    sendCommand,
+    setProfileState,
+    setTargetFpsInput,
+    setStatusMessage,
+  });
 
   useEffect(() => {
     const observer = new ResizeObserver((entries) => {

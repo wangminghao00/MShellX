@@ -23,9 +23,15 @@ pub(super) const LIST_SQL: &str = "SELECT
         COALESCE(tp.proxy_port, 1080),
         COALESCE(tp.proxy_username, ''),
         '' AS proxy_password,
-        0 AS tunnel_enabled,
-        '' AS tunnel_host,
-        22 AS tunnel_port,
+        COALESCE(tp.retry_max_attempts, 3),
+        COALESCE(tp.retry_backoff_base_ms, 500),
+        COALESCE(tp.retry_backoff_max_ms, 5000),
+        COALESCE(tp.jitter_ratio, 0.15),
+        COALESCE(tp.route_probe_timeout_ms, 2000),
+        COALESCE(tp.route_health_window_ms, 15000),
+        COALESCE(tnp.tunnel_enabled, 0),
+        COALESCE(tnp.tunnel_host, ''),
+        COALESCE(tnp.tunnel_port, 22),
         COALESCE(rdd.resolution, '1920x1080'),
         COALESCE(rdd.fullscreen, 0),
         COALESCE(rdc.map_clipboard, 1),
@@ -67,7 +73,7 @@ pub(super) const LIST_SQL: &str = "SELECT
         COALESCE(rds.tls_validation, 'systemOrTrustStore'),
         vcfg.params_json,
         vcfg.secret_refs_json,
-        COALESCE(tp.transport_priority, 'tcp,quic,relay'),
+        COALESCE(tp.transport_priority, 'tcp'),
         COALESCE(tp.quic_enabled, 0),
         COALESCE(tp.nat_mode, 'off'),
         COALESCE(tp.stun_servers, ''),
@@ -78,6 +84,7 @@ pub(super) const LIST_SQL: &str = "SELECT
      LEFT JOIN connection_profiles p ON p.node_id = n.id
      LEFT JOIN profile_common pc ON pc.profile_id = p.profile_id
      LEFT JOIN profile_transport_policy tp ON tp.profile_id = p.profile_id
+     LEFT JOIN profile_tunnel_policy tnp ON tnp.profile_id = p.profile_id
      LEFT JOIN profile_security_policy sp ON sp.profile_id = p.profile_id
      LEFT JOIN profile_terminal_policy tm ON tm.profile_id = p.profile_id
      LEFT JOIN profile_auth_policy ap ON ap.profile_id = p.profile_id
@@ -114,9 +121,15 @@ pub(super) const GET_BY_ID_SQL: &str = "SELECT
         COALESCE(tp.proxy_port, 1080),
         COALESCE(tp.proxy_username, ''),
         '' AS proxy_password,
-        0 AS tunnel_enabled,
-        '' AS tunnel_host,
-        22 AS tunnel_port,
+        COALESCE(tp.retry_max_attempts, 3),
+        COALESCE(tp.retry_backoff_base_ms, 500),
+        COALESCE(tp.retry_backoff_max_ms, 5000),
+        COALESCE(tp.jitter_ratio, 0.15),
+        COALESCE(tp.route_probe_timeout_ms, 2000),
+        COALESCE(tp.route_health_window_ms, 15000),
+        COALESCE(tnp.tunnel_enabled, 0),
+        COALESCE(tnp.tunnel_host, ''),
+        COALESCE(tnp.tunnel_port, 22),
         COALESCE(rdd.resolution, '1920x1080'),
         COALESCE(rdd.fullscreen, 0),
         COALESCE(rdc.map_clipboard, 1),
@@ -158,7 +171,7 @@ pub(super) const GET_BY_ID_SQL: &str = "SELECT
         COALESCE(rds.tls_validation, 'systemOrTrustStore'),
         vcfg.params_json,
         vcfg.secret_refs_json,
-        COALESCE(tp.transport_priority, 'tcp,quic,relay'),
+        COALESCE(tp.transport_priority, 'tcp'),
         COALESCE(tp.quic_enabled, 0),
         COALESCE(tp.nat_mode, 'off'),
         COALESCE(tp.stun_servers, ''),
@@ -169,6 +182,7 @@ pub(super) const GET_BY_ID_SQL: &str = "SELECT
      LEFT JOIN connection_profiles p ON p.node_id = n.id
      LEFT JOIN profile_common pc ON pc.profile_id = p.profile_id
      LEFT JOIN profile_transport_policy tp ON tp.profile_id = p.profile_id
+     LEFT JOIN profile_tunnel_policy tnp ON tnp.profile_id = p.profile_id
      LEFT JOIN profile_security_policy sp ON sp.profile_id = p.profile_id
      LEFT JOIN profile_terminal_policy tm ON tm.profile_id = p.profile_id
      LEFT JOIN profile_auth_policy ap ON ap.profile_id = p.profile_id

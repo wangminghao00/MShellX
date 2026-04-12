@@ -17,8 +17,8 @@ pub mod support;
 pub mod system;
 pub mod terminal;
 pub mod transfer;
-pub mod workspace_windows;
 pub mod workspace_sessions;
+pub mod workspace_windows;
 
 macro_rules! command_handler {
     () => {
@@ -63,6 +63,7 @@ macro_rules! command_handler {
             $crate::api::tauri::connections::connections_update_profile,
             $crate::api::tauri::connections::connections_delete,
             $crate::api::tauri::connections::connections_import,
+            $crate::api::tauri::connections::capabilities_get_registry,
             $crate::api::tauri::workspace_sessions::workspace_sessions_open,
             $crate::api::tauri::workspace_sessions::workspace_sessions_close,
             $crate::api::tauri::workspace_sessions::workspace_sessions_reopen_terminal,

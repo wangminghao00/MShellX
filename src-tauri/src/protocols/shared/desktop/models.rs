@@ -1,7 +1,9 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::DesktopBandwidthMode;
+use super::{DesktopBandwidthMode, RuntimeErrorV3};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -316,6 +318,7 @@ pub struct DesktopSessionSnapshot {
     pub last_frame_seq: u64,
     pub last_frame_at: i64,
     pub last_error: Option<String>,
+    pub last_runtime_error: Option<RuntimeErrorV3>,
     pub last_failure_kind: Option<DesktopFailureKind>,
     pub action_required: Option<DesktopRecoveryAction>,
     pub clipboard_text: Option<String>,
@@ -409,6 +412,7 @@ pub struct DesktopViewerControlEventV2 {
     pub kind: DesktopViewerControlKind,
     pub state: Option<DesktopConnectionState>,
     pub message: Option<String>,
+    pub message_args: Option<BTreeMap<String, String>>,
     pub snapshot: Option<DesktopSessionSnapshot>,
     pub metadata: Option<DesktopSessionMetadataDelta>,
     pub capabilities: Option<DesktopCapabilities>,
@@ -418,6 +422,7 @@ pub struct DesktopViewerControlEventV2 {
     pub renderer: Option<DesktopRendererInfo>,
     pub transport: Option<DesktopTransportStats>,
     pub cursor: Option<DesktopCursorMetadata>,
+    pub runtime_error: Option<RuntimeErrorV3>,
     pub last_failure_kind: Option<DesktopFailureKind>,
     pub action_required: Option<DesktopRecoveryAction>,
     pub companion: Option<DesktopCompanionState>,
@@ -434,6 +439,7 @@ impl DesktopViewerControlEventV2 {
             kind: DesktopViewerControlKind::Snapshot,
             state: Some(snapshot.state),
             message: snapshot.last_error.clone(),
+            message_args: None,
             capabilities: Some(snapshot.capabilities.clone()),
             trust: snapshot.metadata.security.clone(),
             clipboard: snapshot.clipboard_text.clone(),
@@ -441,6 +447,7 @@ impl DesktopViewerControlEventV2 {
             renderer: Some(snapshot.renderer.clone()),
             transport: Some(snapshot.transport.clone()),
             cursor: None,
+            runtime_error: snapshot.last_runtime_error.clone(),
             metadata: Some(metadata_delta_from_snapshot(&snapshot)),
             last_failure_kind,
             action_required,
@@ -450,6 +457,14 @@ impl DesktopViewerControlEventV2 {
     }
 
     pub fn status(snapshot: DesktopSessionSnapshot, message: Option<String>) -> Self {
+        Self::status_with_args(snapshot, message, None)
+    }
+
+    pub fn status_with_args(
+        snapshot: DesktopSessionSnapshot,
+        message: Option<String>,
+        message_args: Option<BTreeMap<String, String>>,
+    ) -> Self {
         Self {
             version: 2,
             session_id: snapshot.metadata.session_id.clone(),
@@ -457,6 +472,7 @@ impl DesktopViewerControlEventV2 {
             kind: DesktopViewerControlKind::Status,
             state: Some(snapshot.state),
             message,
+            message_args,
             capabilities: Some(snapshot.capabilities.clone()),
             trust: snapshot.metadata.security.clone(),
             clipboard: None,
@@ -464,6 +480,7 @@ impl DesktopViewerControlEventV2 {
             renderer: Some(snapshot.renderer.clone()),
             transport: Some(snapshot.transport.clone()),
             cursor: None,
+            runtime_error: snapshot.last_runtime_error.clone(),
             metadata: Some(metadata_delta_from_snapshot(&snapshot)),
             snapshot: None,
             last_failure_kind: snapshot.last_failure_kind,
@@ -480,6 +497,7 @@ impl DesktopViewerControlEventV2 {
             kind: DesktopViewerControlKind::Metrics,
             state: Some(snapshot.state),
             message: None,
+            message_args: None,
             capabilities: None,
             trust: None,
             clipboard: None,
@@ -487,6 +505,7 @@ impl DesktopViewerControlEventV2 {
             renderer: Some(snapshot.renderer.clone()),
             transport: Some(snapshot.transport.clone()),
             cursor: None,
+            runtime_error: snapshot.last_runtime_error.clone(),
             metadata: None,
             snapshot: None,
             last_failure_kind: snapshot.last_failure_kind,
@@ -503,6 +522,7 @@ impl DesktopViewerControlEventV2 {
             kind: DesktopViewerControlKind::Clipboard,
             state: Some(snapshot.state),
             message: None,
+            message_args: None,
             capabilities: None,
             trust: None,
             clipboard,
@@ -510,6 +530,7 @@ impl DesktopViewerControlEventV2 {
             renderer: None,
             transport: None,
             cursor: None,
+            runtime_error: snapshot.last_runtime_error.clone(),
             metadata: None,
             snapshot: None,
             last_failure_kind: snapshot.last_failure_kind,
@@ -526,6 +547,7 @@ impl DesktopViewerControlEventV2 {
             kind: DesktopViewerControlKind::Bell,
             state: Some(snapshot.state),
             message,
+            message_args: None,
             capabilities: None,
             trust: None,
             clipboard: None,
@@ -533,6 +555,7 @@ impl DesktopViewerControlEventV2 {
             renderer: None,
             transport: None,
             cursor: None,
+            runtime_error: snapshot.last_runtime_error.clone(),
             metadata: None,
             snapshot: None,
             last_failure_kind: snapshot.last_failure_kind,
@@ -549,6 +572,7 @@ impl DesktopViewerControlEventV2 {
             kind: DesktopViewerControlKind::Trust,
             state: Some(snapshot.state),
             message: None,
+            message_args: None,
             capabilities: None,
             trust: snapshot.metadata.security.clone(),
             clipboard: None,
@@ -556,6 +580,7 @@ impl DesktopViewerControlEventV2 {
             renderer: Some(snapshot.renderer.clone()),
             transport: None,
             cursor: None,
+            runtime_error: snapshot.last_runtime_error.clone(),
             metadata: Some(metadata_delta_from_snapshot(&snapshot)),
             snapshot: None,
             last_failure_kind: snapshot.last_failure_kind,
@@ -565,6 +590,14 @@ impl DesktopViewerControlEventV2 {
     }
 
     pub fn worker_state(snapshot: DesktopSessionSnapshot, message: Option<String>) -> Self {
+        Self::worker_state_with_args(snapshot, message, None)
+    }
+
+    pub fn worker_state_with_args(
+        snapshot: DesktopSessionSnapshot,
+        message: Option<String>,
+        message_args: Option<BTreeMap<String, String>>,
+    ) -> Self {
         Self {
             version: 2,
             session_id: snapshot.metadata.session_id.clone(),
@@ -572,6 +605,7 @@ impl DesktopViewerControlEventV2 {
             kind: DesktopViewerControlKind::WorkerState,
             state: Some(snapshot.state),
             message,
+            message_args,
             capabilities: None,
             trust: None,
             clipboard: None,
@@ -579,6 +613,7 @@ impl DesktopViewerControlEventV2 {
             renderer: Some(snapshot.renderer.clone()),
             transport: Some(snapshot.transport.clone()),
             cursor: None,
+            runtime_error: snapshot.last_runtime_error.clone(),
             metadata: None,
             snapshot: None,
             last_failure_kind: snapshot.last_failure_kind,
@@ -595,6 +630,7 @@ impl DesktopViewerControlEventV2 {
             kind: DesktopViewerControlKind::Cursor,
             state: Some(snapshot.state),
             message: None,
+            message_args: None,
             capabilities: None,
             trust: None,
             clipboard: None,
@@ -602,6 +638,7 @@ impl DesktopViewerControlEventV2 {
             renderer: None,
             transport: None,
             cursor: Some(cursor),
+            runtime_error: snapshot.last_runtime_error.clone(),
             metadata: None,
             snapshot: None,
             last_failure_kind: snapshot.last_failure_kind,
@@ -618,6 +655,7 @@ impl DesktopViewerControlEventV2 {
             kind: DesktopViewerControlKind::Companion,
             state: Some(snapshot.state),
             message: None,
+            message_args: None,
             snapshot: None,
             metadata: None,
             capabilities: None,
@@ -627,6 +665,7 @@ impl DesktopViewerControlEventV2 {
             renderer: None,
             transport: None,
             cursor: None,
+            runtime_error: snapshot.last_runtime_error.clone(),
             last_failure_kind: snapshot.last_failure_kind,
             action_required: snapshot.action_required,
             companion: Some(snapshot.companion),
@@ -675,7 +714,15 @@ pub struct DesktopConnectionRequest {
     pub local_drive_mapping: bool,
     pub printer_redirect: bool,
     pub smart_acceleration: bool,
+    pub rdp_domain: Option<String>,
+    pub rdp_color_depth: String,
+    pub rdp_audio_mode: String,
+    pub rdp_admin_mode: bool,
     pub auto_reconnect: bool,
+    pub retry_max_attempts: u16,
+    pub retry_backoff_base_ms: u64,
+    pub retry_backoff_max_ms: u64,
+    pub retry_jitter_ratio: f64,
     pub connect_timeout_ms: u32,
     pub health_check_ms: u32,
     pub backup_targets: Vec<DesktopEndpointTarget>,

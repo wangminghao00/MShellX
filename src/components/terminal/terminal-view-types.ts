@@ -27,7 +27,8 @@ export type ConnectionStatus =
   | "error";
 
 export type TerminalViewProps = {
-  sessionId: string;
+  sessionId?: string;
+  transcriptContent?: string;
   initialStatus?: ConnectionStatus;
   layoutVersion?: string | number;
   visible?: boolean;
@@ -101,6 +102,7 @@ export type XtermAddonLike = {
 export type XtermLike = {
   write: (data: string) => void;
   clear: () => void;
+  reset: () => void;
   scrollLines?: (amount: number) => void;
   focus?: () => void;
   dispose: () => void;

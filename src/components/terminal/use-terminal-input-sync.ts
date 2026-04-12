@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent, type MutableRefObject } from "react";
 import { appWebSocketClient } from "@services/client/app-websocket-client";
 import {
   resolveWorkingDirectoryFromCommand,
@@ -13,19 +13,19 @@ import type {
 } from "./terminal-view-types";
 
 type UseTerminalInputSyncArgs = {
-  terminalRef: React.MutableRefObject<XtermLike | null>;
-  connectionStatusRef: React.MutableRefObject<ConnectionStatus>;
-  commandBufferRef: React.MutableRefObject<string>;
-  escapeSequenceRef: React.MutableRefObject<boolean>;
-  workingDirectoryRef: React.MutableRefObject<string>;
-  homeDirectoryRef: React.MutableRefObject<string>;
-  pendingWorkingDirectorySyncRef: React.MutableRefObject<PendingWorkingDirectorySync>;
+  terminalRef: MutableRefObject<XtermLike | null>;
+  connectionStatusRef: MutableRefObject<ConnectionStatus>;
+  commandBufferRef: MutableRefObject<string>;
+  escapeSequenceRef: MutableRefObject<boolean>;
+  workingDirectoryRef: MutableRefObject<string>;
+  homeDirectoryRef: MutableRefObject<string>;
+  pendingWorkingDirectorySyncRef: MutableRefObject<PendingWorkingDirectorySync>;
   handleMissingSession: (message: string) => void;
   onCdCommand?: (path: string | null) => void;
   onPwdCommand?: (path: string) => void;
   onCommandSubmit?: (command: string) => void;
   normalizeInputData?: (data: string) => string;
-  sessionId: string;
+  sessionId?: string;
   terminalEpoch: number;
 };
 
@@ -116,6 +116,10 @@ export function useTerminalInputSync({
   });
 
   useEffect(() => {
+    if (!sessionId) {
+      return;
+    }
+
     const terminal = terminalRef.current;
     if (!terminal) return;
 

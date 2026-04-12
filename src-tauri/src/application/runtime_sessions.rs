@@ -19,6 +19,7 @@ use crate::core::runtime_session::{RuntimeSessionDescriptor, RuntimeSessionRegis
 use crate::core::terminal::TerminalEventSnapshot;
 use crate::errors::{AppError, Result};
 use crate::infrastructure::realtime::WebSocketService;
+use crate::protocols::adapters::ReconnectPolicy;
 use crate::services::connections::ConnectionService;
 use crate::services::ssh::SshConnectionOptions;
 use crate::services::{
@@ -137,15 +138,22 @@ impl RuntimeSessionsApplicationService {
     }
 
     pub async fn open_connection(&self, connection_id: &str) -> Result<RuntimeSessionDescriptor> {
-        self.open_connection_with_options(connection_id, true).await
+        self.open_connection_with_options(connection_id, true, None)
+            .await
     }
 
     pub async fn open_connection_with_options(
         &self,
         connection_id: &str,
         record_history: bool,
+        password_override: Option<&str>,
     ) -> Result<RuntimeSessionDescriptor> {
-        let config = self.connections.get_runtime_config(connection_id)?;
+        let mut config = self.connections.get_runtime_config(connection_id)?;
+        if let Some(password) = password_override {
+            if matches!(config.protocol, ConnectionProtocol::Ssh | ConnectionProtocol::Mosh) {
+                config.password = password.to_string();
+            }
+        }
         if !matches!(
             config.protocol,
             ConnectionProtocol::Ssh
@@ -165,13 +173,13 @@ impl RuntimeSessionsApplicationService {
             .await?;
         if record_history
             && matches!(
-            config.protocol,
-            ConnectionProtocol::Ssh
-                | ConnectionProtocol::Mosh
-                | ConnectionProtocol::Telnet
-                | ConnectionProtocol::Rlogin
-                | ConnectionProtocol::Serial
-        )
+                config.protocol,
+                ConnectionProtocol::Ssh
+                    | ConnectionProtocol::Mosh
+                    | ConnectionProtocol::Telnet
+                    | ConnectionProtocol::Rlogin
+                    | ConnectionProtocol::Serial
+            )
         {
             let _ = self.connections.record_history(connection_id);
         }
@@ -220,7 +228,14 @@ impl RuntimeSessionsApplicationService {
                         ssh_strict_host_key: request.ssh_strict_host_key.unwrap_or(false),
                     })
                     .await?;
-                self.register_ssh(None, "SSH Session", request.host, port, session_id)
+                self.register_ssh(
+                    None,
+                    "SSH Session",
+                    request.host,
+                    port,
+                    session_id,
+                    default_reconnect_policy(),
+                )
             }
             (OpenSessionKind::Terminal, ConnectionProtocol::Mosh) => {
                 let request_port = request.port;
@@ -258,7 +273,14 @@ impl RuntimeSessionsApplicationService {
                     )
                     .await?
                     .session_id;
-                self.register_mosh(None, "MOSH Session", request.host, port, session_id)
+                self.register_mosh(
+                    None,
+                    "MOSH Session",
+                    request.host,
+                    port,
+                    session_id,
+                    default_reconnect_policy(),
+                )
             }
             (OpenSessionKind::Terminal, ConnectionProtocol::Telnet) => {
                 let request_port = request.port;
@@ -273,9 +295,7 @@ impl RuntimeSessionsApplicationService {
                         terminal_encoding: request
                             .terminal_encoding
                             .unwrap_or_else(|| "utf-8".to_string()),
-                        terminal_type: request
-                            .terminal_type
-                            .unwrap_or_else(|| "xterm".to_string()),
+                        terminal_type: request.terminal_type.unwrap_or_else(|| "xterm".to_string()),
                         startup_command: request.startup_command.unwrap_or_default(),
                         username: request.username.unwrap_or_default(),
                         password: request.password.unwrap_or_default(),
@@ -293,6 +313,7 @@ impl RuntimeSessionsApplicationService {
                     request.host,
                     port,
                     session_id,
+                    default_reconnect_policy(),
                 )
             }
             (OpenSessionKind::Terminal, ConnectionProtocol::Rlogin) => {
@@ -310,9 +331,7 @@ impl RuntimeSessionsApplicationService {
                         terminal_encoding: request
                             .terminal_encoding
                             .unwrap_or_else(|| "utf-8".to_string()),
-                        terminal_type: request
-                            .terminal_type
-                            .unwrap_or_else(|| "xterm".to_string()),
+                        terminal_type: request.terminal_type.unwrap_or_else(|| "xterm".to_string()),
                         startup_command: request.startup_command.unwrap_or_default(),
                         legacy_login_mode: request
                             .legacy_login_mode
@@ -328,6 +347,7 @@ impl RuntimeSessionsApplicationService {
                     request.host,
                     port,
                     session_id,
+                    default_reconnect_policy(),
                 )
             }
             (OpenSessionKind::Terminal, ConnectionProtocol::Serial) => {
@@ -339,9 +359,7 @@ impl RuntimeSessionsApplicationService {
                         port_name: request.host.clone(),
                         baud_rate,
                         data_bits: request.serial_data_bits.unwrap_or(8),
-                        stop_bits: request
-                            .serial_stop_bits
-                            .unwrap_or_else(|| "1".to_string()),
+                        stop_bits: request.serial_stop_bits.unwrap_or_else(|| "1".to_string()),
                         parity: request.serial_parity.unwrap_or_else(|| "none".to_string()),
                         flow_control: request
                             .serial_flow_control
@@ -360,6 +378,7 @@ impl RuntimeSessionsApplicationService {
                     "Serial Session",
                     request.host,
                     session_id,
+                    default_reconnect_policy(),
                 )
             }
             (OpenSessionKind::Terminal, other) => Err(AppError::Other(format!(
@@ -386,6 +405,7 @@ impl RuntimeSessionsApplicationService {
                     config.host.clone(),
                     port,
                     session_id,
+                    reconnect_policy_from_config(config),
                 )
             }
             ConnectionProtocol::Mosh => {
@@ -401,6 +421,7 @@ impl RuntimeSessionsApplicationService {
                     config.host.clone(),
                     port,
                     session_id,
+                    reconnect_policy_from_config(config),
                 )
             }
             ConnectionProtocol::Telnet => {
@@ -429,6 +450,7 @@ impl RuntimeSessionsApplicationService {
                     config.host.clone(),
                     port,
                     session_id,
+                    reconnect_policy_from_config(config),
                 )
             }
             ConnectionProtocol::Rlogin => {
@@ -457,6 +479,7 @@ impl RuntimeSessionsApplicationService {
                     config.host.clone(),
                     port,
                     session_id,
+                    reconnect_policy_from_config(config),
                 )
             }
             ConnectionProtocol::Serial => {
@@ -481,6 +504,7 @@ impl RuntimeSessionsApplicationService {
                     &config.name,
                     config.host.clone(),
                     session_id,
+                    reconnect_policy_from_config(config),
                 )
             }
             ConnectionProtocol::Rdp | ConnectionProtocol::Vnc => Err(AppError::Other(format!(
@@ -488,6 +512,22 @@ impl RuntimeSessionsApplicationService {
                 config.protocol
             ))),
         }
+    }
+}
+
+fn default_reconnect_policy() -> ReconnectPolicy {
+    ReconnectPolicy::default()
+}
+
+fn reconnect_policy_from_config(config: &ConnectionConfigNodeDto) -> ReconnectPolicy {
+    ReconnectPolicy {
+        max_attempts: u16::try_from(config.retry_max_attempts)
+            .ok()
+            .filter(|attempts| *attempts > 0)
+            .unwrap_or(1),
+        backoff_base_ms: u64::try_from(config.retry_backoff_base_ms).unwrap_or(500),
+        backoff_max_ms: u64::try_from(config.retry_backoff_max_ms).unwrap_or(5000),
+        jitter_ratio: config.retry_jitter_ratio,
     }
 }
 
@@ -511,7 +551,10 @@ mod tests {
 
     #[test]
     fn require_tcp_port_accepts_valid_range() {
-        assert_eq!(require_tcp_port(22, "port").expect("22 should be valid"), 22);
+        assert_eq!(
+            require_tcp_port(22, "port").expect("22 should be valid"),
+            22
+        );
         assert_eq!(
             require_tcp_port(65535, "port").expect("65535 should be valid"),
             65535

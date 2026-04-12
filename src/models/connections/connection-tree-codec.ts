@@ -87,6 +87,24 @@ function parseNode(raw: unknown): ConnectionNode | null {
     proxyUsername:
       typeof source.proxyUsername === "string" ? source.proxyUsername.trim() : "",
     proxyPassword: typeof source.proxyPassword === "string" ? source.proxyPassword : "",
+    retryMaxAttempts: Math.max(0, Math.min(20, Math.round(Number(source.retryMaxAttempts) || 3))),
+    retryBackoffBaseMs: Math.max(
+      50,
+      Math.min(60000, Math.round(Number(source.retryBackoffBaseMs) || 500)),
+    ),
+    retryBackoffMaxMs: Math.max(
+      100,
+      Math.min(300000, Math.round(Number(source.retryBackoffMaxMs) || 5000)),
+    ),
+    retryJitterRatio: Math.max(0, Math.min(1, Number(source.retryJitterRatio) || 0.15)),
+    routeProbeTimeoutMs: Math.max(
+      250,
+      Math.min(120000, Math.round(Number(source.routeProbeTimeoutMs) || 2000)),
+    ),
+    routeHealthWindowMs: Math.max(
+      1000,
+      Math.min(300000, Math.round(Number(source.routeHealthWindowMs) || 15000)),
+    ),
     tunnelEnabled: normalizeBoolean(source.tunnelEnabled, false),
     tunnelHost: typeof source.tunnelHost === "string" ? normalizeHost(source.tunnelHost) : "",
     tunnelPort: normalizeTunnelPort(source.tunnelPort),

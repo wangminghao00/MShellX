@@ -185,6 +185,9 @@ CREATE TABLE IF NOT EXISTS profile_transport_policy (
   retry_max_attempts INTEGER NOT NULL DEFAULT 3 CHECK (retry_max_attempts BETWEEN 0 AND 20),
   retry_backoff_base_ms INTEGER NOT NULL DEFAULT 500 CHECK (retry_backoff_base_ms BETWEEN 50 AND 60000),
   retry_backoff_max_ms INTEGER NOT NULL DEFAULT 5000 CHECK (retry_backoff_max_ms BETWEEN 100 AND 300000),
+  jitter_ratio REAL NOT NULL DEFAULT 0.15 CHECK (jitter_ratio BETWEEN 0.0 AND 1.0),
+  route_probe_timeout_ms INTEGER NOT NULL DEFAULT 2000 CHECK (route_probe_timeout_ms BETWEEN 250 AND 120000),
+  route_health_window_ms INTEGER NOT NULL DEFAULT 15000 CHECK (route_health_window_ms BETWEEN 1000 AND 300000),
   transport_priority TEXT NOT NULL DEFAULT 'tcp,quic,relay',
   quic_enabled INTEGER NOT NULL DEFAULT 0 CHECK (quic_enabled IN (0, 1)),
   nat_mode TEXT NOT NULL DEFAULT 'off' CHECK (nat_mode IN ('off', 'stun-turn', 'relay')),
@@ -192,6 +195,14 @@ CREATE TABLE IF NOT EXISTS profile_transport_policy (
   turn_servers TEXT NOT NULL DEFAULT '',
   relay_endpoint TEXT NOT NULL DEFAULT '',
   relay_token_secret_ref TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS profile_tunnel_policy (
+  profile_id TEXT PRIMARY KEY REFERENCES connection_profiles(profile_id) ON DELETE CASCADE,
+  tunnel_enabled INTEGER NOT NULL DEFAULT 0 CHECK (tunnel_enabled IN (0, 1)),
+  tunnel_host TEXT NOT NULL DEFAULT '',
+  tunnel_port INTEGER NOT NULL DEFAULT 22 CHECK (tunnel_port BETWEEN 1 AND 65535),
+  tunnel_auth_secret_ref TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS profile_security_policy (

@@ -178,9 +178,9 @@ mod tests {
 
     use super::{
         TransferTerminalTabIntentPayloadDto, WorkspaceWindowIntentCreateRequest,
-        WorkspaceWindowIntentKind,
-        WorkspaceWindowLaunchContextDto, WorkspaceWindowTabKindDto, WorkspaceWindowTabStatusDto,
-        WorkspaceWindowTabTransferStateDto, WorkspaceWindowTerminalTabDto,
+        WorkspaceWindowIntentKind, WorkspaceWindowLaunchContextDto, WorkspaceWindowTabKindDto,
+        WorkspaceWindowTabStatusDto, WorkspaceWindowTabTransferStateDto,
+        WorkspaceWindowTerminalTabDto,
     };
     use crate::types::ConnectionProtocol;
 

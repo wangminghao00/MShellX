@@ -1,6 +1,7 @@
 use tauri::AppHandle;
 
 use crate::errors::{AppError, Result};
+use crate::protocols::shared::desktop::runtime_error_args;
 
 use super::config::VncSessionRequest;
 use super::{
@@ -37,12 +38,13 @@ impl VncClient {
             .trust
             .import_custom_ca_bundle(display_name, certificate_bytes)?;
         let _ = self
-            .push_viewer_status(
+            .push_viewer_status_with_args(
                 session_id,
-                Some(format!(
-                    "Imported VNC custom CA bundle {}; reconnect to apply the new trust roots",
-                    display_name.trim()
-                )),
+                Some("desktop.status.vncCustomCaImported".to_string()),
+                Some(runtime_error_args(&[(
+                    "displayName",
+                    display_name.trim().to_string(),
+                )])),
             )
             .await;
         Ok(imported)
@@ -71,10 +73,7 @@ impl VncClient {
         let _ = self
             .push_viewer_status(
                 session_id,
-                Some(
-                    "Removed imported VNC custom CA; future reconnects will use the updated trust roots"
-                        .to_string(),
-                ),
+                Some("desktop.status.vncCustomCaRevoked".to_string()),
             )
             .await;
         Ok(())
@@ -98,11 +97,6 @@ impl VncClient {
         )?;
         self.trust.approve(&target, &fingerprint)?;
 
-        let fingerprint_label = if security.transport.contains("rsa-aes") {
-            "server key fingerprint"
-        } else {
-            "certificate fingerprint"
-        };
         let mut next_security = security;
         next_security.tls_validation = Some("approved-fingerprint-store".to_string());
         session.update_security(Some(next_security)).await;
@@ -110,7 +104,17 @@ impl VncClient {
         let _ = self
             .push_viewer_status(
                 session_id,
-                Some(format!("Approved VNC {fingerprint_label}; reconnecting")),
+                Some(if snapshot
+                    .metadata
+                    .security
+                    .as_ref()
+                    .map(|value| value.transport.contains("rsa-aes"))
+                    .unwrap_or(false)
+                {
+                    "desktop.status.vncTrustApprovedServerKey".to_string()
+                } else {
+                    "desktop.status.vncTrustApprovedCertificate".to_string()
+                }),
             )
             .await;
 
@@ -144,24 +148,20 @@ impl VncClient {
                 session.update_security(Some(security)).await;
             }
         }
-        let fingerprint_label = if snapshot
-            .metadata
-            .security
-            .as_ref()
-            .map(|value| value.transport.contains("rsa-aes"))
-            .unwrap_or(false)
-        {
-            "server key fingerprint"
-        } else {
-            "security fingerprint"
-        };
-
         let _ = self
             .push_viewer_status(
                 session_id,
-                Some(format!(
-                    "Revoked approved VNC {fingerprint_label}; future reconnects will require trust review"
-                )),
+                Some(if snapshot
+                    .metadata
+                    .security
+                    .as_ref()
+                    .map(|value| value.transport.contains("rsa-aes"))
+                    .unwrap_or(false)
+                {
+                    "desktop.status.vncTrustRevokedServerKey".to_string()
+                } else {
+                    "desktop.status.vncTrustRevokedCertificate".to_string()
+                }),
             )
             .await;
 
@@ -246,7 +246,15 @@ mod tests {
                 local_drive_mapping: false,
                 printer_redirect: false,
                 smart_acceleration: false,
+                rdp_domain: None,
+                rdp_color_depth: "32".to_string(),
+                rdp_audio_mode: "redirect".to_string(),
+                rdp_admin_mode: false,
                 auto_reconnect: true,
+                retry_max_attempts: 3,
+                retry_backoff_base_ms: 500,
+                retry_backoff_max_ms: 5000,
+                retry_jitter_ratio: 0.15,
                 connect_timeout_ms: 8000,
                 health_check_ms: 5000,
                 backup_targets: vec![],

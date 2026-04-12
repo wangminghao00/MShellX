@@ -666,7 +666,10 @@ fn apply_form_patch_to_config(config: &mut toml::Value, patch: &CodexConfigFormP
     if profile.is_empty() {
         table.remove("profile");
     } else {
-        table.insert("profile".to_string(), toml::Value::String(profile.to_string()));
+        table.insert(
+            "profile".to_string(),
+            toml::Value::String(profile.to_string()),
+        );
     }
 
     let provider_name = patch.provider_name.trim();

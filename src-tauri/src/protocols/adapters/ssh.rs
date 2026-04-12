@@ -8,21 +8,29 @@ use crate::core::terminal::TerminalEventSnapshot;
 use crate::errors::Result;
 use crate::infrastructure::realtime::WebSocketService;
 use crate::services::ssh::{PortForwardInfo, SftpFileInfo, SftpTextFile, SshClient};
+use super::{reconnect_with_policy, ReconnectPolicy};
 
 #[derive(Clone)]
 pub struct SshSessionAdapter {
     session_id: String,
     client: SshClient,
     realtime: WebSocketService,
+    reconnect_policy: ReconnectPolicy,
 }
 
 impl SshSessionAdapter {
     #[must_use]
-    pub fn new(session_id: String, client: SshClient, realtime: WebSocketService) -> Self {
+    pub fn new(
+        session_id: String,
+        client: SshClient,
+        realtime: WebSocketService,
+        reconnect_policy: ReconnectPolicy,
+    ) -> Self {
         Self {
             session_id,
             client,
             realtime,
+            reconnect_policy,
         }
     }
 }
@@ -36,7 +44,10 @@ impl RuntimeSessionControlPort for SshSessionAdapter {
     }
 
     async fn reconnect(&self) -> Result<()> {
-        self.client.reconnect(&self.session_id).await.map(|_| ())
+        reconnect_with_policy(self.reconnect_policy, || async {
+            self.client.reconnect(&self.session_id).await.map(|_| ())
+        })
+        .await
     }
 }
 

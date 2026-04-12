@@ -46,7 +46,28 @@ pub struct VncSessionRequest {
 
 impl VncSessionRequest {
     pub fn from_options(options: VncConnectOptions) -> Self {
-        let resolved_params = options.resolved_params();
+        let strict_remote_identity = options.strict_remote_identity;
+        let encryption_policy = effective_encryption_policy(
+            options.encryption_policy,
+            strict_remote_identity,
+        );
+        let mut resolved_params = options.resolved_params();
+        resolved_params.insert(
+            "encryptionPolicy".to_string(),
+            Value::String(encryption_policy.label().to_string()),
+        );
+        resolved_params.insert(
+            "strictRemoteIdentity".to_string(),
+            Value::Bool(strict_remote_identity),
+        );
+        resolved_params.insert(
+            "tlsValidation".to_string(),
+            Value::String(if strict_remote_identity {
+                "systemOrTrustStore".to_string()
+            } else {
+                "insecureNoValidation".to_string()
+            }),
+        );
         let effective_params = options.effective_params.clone();
         let proxy = options.proxy.clone();
         Self {
@@ -56,9 +77,13 @@ impl VncSessionRequest {
                 username: options.username,
                 password: options.password,
                 proxy: proxy.clone(),
-                strict_remote_identity: false,
+                strict_remote_identity,
                 tls_server_name: options.tls_server_name.clone(),
-                tls_validation: "systemOrTrustStore".to_string(),
+                tls_validation: if strict_remote_identity {
+                    "systemOrTrustStore".to_string()
+                } else {
+                    "insecureNoValidation".to_string()
+                },
                 width: options.display.width,
                 height: options.display.height,
                 fullscreen: matches!(
@@ -81,7 +106,15 @@ impl VncSessionRequest {
                 local_drive_mapping: false,
                 printer_redirect: false,
                 smart_acceleration: false,
+                rdp_domain: None,
+                rdp_color_depth: "32".to_string(),
+                rdp_audio_mode: "redirect".to_string(),
+                rdp_admin_mode: false,
                 auto_reconnect: options.auto_reconnect,
+                retry_max_attempts: options.retry_max_attempts,
+                retry_backoff_base_ms: options.retry_backoff_base_ms,
+                retry_backoff_max_ms: options.retry_backoff_max_ms,
+                retry_jitter_ratio: options.retry_jitter_ratio,
                 connect_timeout_ms: 8000,
                 health_check_ms: 5000,
                 backup_targets: vec![],
@@ -109,7 +142,7 @@ impl VncSessionRequest {
             quality_level: options.quality_level,
             cursor_mode: options.cursor_mode,
             auth_mode: options.auth_mode,
-            encryption_policy: options.encryption_policy,
+            encryption_policy,
             tls_server_name: options.tls_server_name,
             proxy,
             policy: VncRuntimePolicy {
@@ -131,6 +164,12 @@ impl VncSessionRequest {
                         .keep_alive_interval_secs
                         .saturating_add(options.keep_alive_response_timeout_secs)
                         .max(1),
+                ),
+                reconnect_backoff: super::policy::build_reconnect_backoff(
+                    options.retry_max_attempts,
+                    options.retry_backoff_base_ms,
+                    options.retry_backoff_max_ms,
+                    options.retry_jitter_ratio,
                 ),
                 ..VncRuntimePolicy::default()
             },
@@ -272,5 +311,21 @@ impl VncSessionRequest {
                 blue_shift: 0,
             },
         }
+    }
+}
+
+fn effective_encryption_policy(
+    requested: VncEncryptionPolicy,
+    strict_remote_identity: bool,
+) -> VncEncryptionPolicy {
+    if !strict_remote_identity {
+        return requested;
+    }
+
+    match requested {
+        VncEncryptionPolicy::RequireX509 | VncEncryptionPolicy::RequireEncrypted => requested,
+        VncEncryptionPolicy::ServerChoice
+        | VncEncryptionPolicy::PreferEncrypted
+        | VncEncryptionPolicy::PreferUnencrypted => VncEncryptionPolicy::RequireEncrypted,
     }
 }

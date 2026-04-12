@@ -242,7 +242,9 @@ impl TelnetClient {
         }
         session
             .input_tx
-            .send(TcpTerminalInputEvent::WriteRaw(build_naws_packet(rows, cols)))
+            .send(TcpTerminalInputEvent::WriteRaw(build_naws_packet(
+                rows, cols,
+            )))
             .map_err(|_| AppError::Other("Send telnet resize failed".to_string()))
     }
 
@@ -457,7 +459,9 @@ fn parse_telnet_frame(data: &[u8], state: &mut TelnetParserState) -> TcpTerminal
     }
 
     let output = decode_terminal_bytes(&text_bytes, Some(&state.terminal_encoding));
-    let auto_reply = state.auto_prompt.on_output(&output, &state.terminal_encoding);
+    let auto_reply = state
+        .auto_prompt
+        .on_output(&output, &state.terminal_encoding);
     if !auto_reply.is_empty() {
         reply.extend(auto_reply);
     }
@@ -587,17 +591,12 @@ fn looks_like_password_prompt(lowered: &str) -> bool {
 }
 
 fn looks_like_shell_prompt(output: &str) -> bool {
-    output
-        .lines()
-        .rev()
-        .take(4)
-        .map(str::trim)
-        .any(|line| {
-            if line.is_empty() {
-                return false;
-            }
-            line.ends_with('$') || line.ends_with('#') || line.ends_with('>') || line.ends_with('%')
-        })
+    output.lines().rev().take(4).map(str::trim).any(|line| {
+        if line.is_empty() {
+            return false;
+        }
+        line.ends_with('$') || line.ends_with('#') || line.ends_with('>') || line.ends_with('%')
+    })
 }
 
 #[cfg(test)]
@@ -605,8 +604,8 @@ mod tests {
     use super::{
         build_naws_packet, encode_telnet_line, escape_iac_bytes, parse_telnet_frame,
         LegacyAutoPromptState, TelnetConnectionOptions, TelnetParserState, TELNET_DO, TELNET_IAC,
-        TELNET_OPT_NAWS, TELNET_OPT_SGA, TELNET_OPT_TTYPE, TELNET_SB, TELNET_SE,
-        TELNET_TTYPE_SEND, TELNET_WILL, TELNET_WONT,
+        TELNET_OPT_NAWS, TELNET_OPT_SGA, TELNET_OPT_TTYPE, TELNET_SB, TELNET_SE, TELNET_TTYPE_SEND,
+        TELNET_WILL, TELNET_WONT,
     };
     use crate::types::LegacyLoginMode;
 
@@ -687,7 +686,9 @@ mod tests {
     fn telnet_do_naws_triggers_will_and_naws_reply() {
         let mut state = parser();
         let outcome = parse_telnet_frame(&[TELNET_IAC, TELNET_DO, TELNET_OPT_NAWS], &mut state);
-        assert!(outcome.reply.starts_with(&[TELNET_IAC, TELNET_WILL, TELNET_OPT_NAWS]));
+        assert!(outcome
+            .reply
+            .starts_with(&[TELNET_IAC, TELNET_WILL, TELNET_OPT_NAWS]));
         assert!(outcome.reply.ends_with(&[TELNET_IAC, TELNET_SE]));
     }
 
@@ -715,7 +716,10 @@ mod tests {
         };
 
         let mut state = LegacyAutoPromptState::new(&options);
-        assert_eq!(state.on_output("login:", "utf-8"), encode_telnet_line("root", Some("utf-8")));
+        assert_eq!(
+            state.on_output("login:", "utf-8"),
+            encode_telnet_line("root", Some("utf-8"))
+        );
         assert_eq!(
             state.on_output("password:", "utf-8"),
             encode_telnet_line("pwd", Some("utf-8"))

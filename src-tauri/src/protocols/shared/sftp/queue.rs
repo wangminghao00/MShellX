@@ -89,7 +89,6 @@ impl TransferQueue {
         }
         removed
     }
-
 }
 
 fn is_cancelled_error(error: &AppError) -> bool {

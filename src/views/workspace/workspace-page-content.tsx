@@ -266,7 +266,9 @@ export function WorkspacePageContent({
       if (!terminal) {
         throw new Error(t("workspace.sessionNotFound"));
       }
-      const nextSession = await reconnectWorkspaceSession(terminal);
+      const nextSession = await reconnectWorkspaceSession(terminal, {
+        interactive: true,
+      });
       if (!nextSession.terminalSessionId) {
         throw new Error(t("workspaceTerminals.shellSessionNotReady"));
       }

@@ -618,6 +618,16 @@ fn runtime_config_from_request(
         port: request.port,
         username,
         password: request.password.clone().unwrap_or_default(),
+        domain: request.rdp_domain.as_ref().and_then(|value| {
+            let trimmed = value.trim();
+            (!trimmed.is_empty()).then(|| trimmed.to_string())
+        }),
+        color_depth: match request.rdp_color_depth.as_str() {
+            "16" => 16,
+            "24" => 24,
+            _ => 32,
+        },
+        audio_mode: request.rdp_audio_mode.clone(),
         proxy: request.proxy.clone(),
         strict_remote_identity: request.strict_remote_identity,
         tls_server_name: request.tls_server_name.clone(),
@@ -665,7 +675,15 @@ mod tests {
             local_drive_mapping: false,
             printer_redirect: false,
             smart_acceleration: true,
+            rdp_domain: Some("LAB".to_string()),
+            rdp_color_depth: "32".to_string(),
+            rdp_audio_mode: "redirect".to_string(),
+            rdp_admin_mode: false,
             auto_reconnect: true,
+            retry_max_attempts: 3,
+            retry_backoff_base_ms: 500,
+            retry_backoff_max_ms: 5000,
+            retry_jitter_ratio: 0.15,
             connect_timeout_ms: 8000,
             health_check_ms: 5000,
             backup_targets: vec![],
@@ -683,6 +701,9 @@ mod tests {
         assert_eq!(config.host, "rdp.example.test");
         assert_eq!(config.port, 3389);
         assert!(config.strict_remote_identity);
+        assert_eq!(config.domain.as_deref(), Some("LAB"));
+        assert_eq!(config.color_depth, 32);
+        assert_eq!(config.audio_mode, "redirect");
         assert_eq!(
             config.tls_server_name.as_deref(),
             Some("gateway.example.test")

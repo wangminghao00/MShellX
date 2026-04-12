@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback } from "react";
+import { useI18n } from "@hooks/app/use-i18n";
 import type { DesktopSocketClientMessage } from "@services/api/desktop-realtime";
 
 type UseDesktopSessionCompanionToolsArgs = {
@@ -32,6 +33,8 @@ export function useDesktopSessionCompanionTools({
   setIsRecording,
   sendCommand,
 }: UseDesktopSessionCompanionToolsArgs) {
+  const { t } = useI18n();
+
   const onScreenshot = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -53,16 +56,19 @@ export function useDesktopSessionCompanionTools({
     const dataUrl = canvas.toDataURL("image/png");
     const printWindow = window.open("", "_blank", "noopener,noreferrer,width=1080,height=860");
     if (!printWindow) {
-      setStatusMessage("Unable to open print preview window.");
+      setStatusMessage(t("desktopSessionView.printPreviewOpenFailed"));
       return;
     }
+    const protocolLabel = protocol.toUpperCase();
+    const printTitle = t("desktopSessionView.printWindowTitle", { protocol: protocolLabel });
+    const printImageAlt = t("desktopSessionView.printImageAlt", { protocol: protocolLabel });
     const imageStyle = scalePrintOutput
       ? "width:100%;height:auto;display:block;"
       : "width:auto;height:auto;max-width:none;display:block;";
     printWindow.document.write(`<!doctype html>
 <html>
   <head>
-    <title>${protocol.toUpperCase()} Print</title>
+    <title>${printTitle}</title>
     <style>
       :root { color-scheme: light; }
       body { margin: 0; padding: 24px; background: #fff; }
@@ -77,7 +83,7 @@ export function useDesktopSessionCompanionTools({
   </head>
   <body>
     <div class="frame">
-      <img src="${dataUrl}" alt="${protocol.toUpperCase()} desktop capture" />
+      <img src="${dataUrl}" alt="${printImageAlt}" />
     </div>
     <script>
       window.addEventListener("load", () => {
@@ -91,11 +97,19 @@ export function useDesktopSessionCompanionTools({
     printWindow.document.close();
     setStatusMessage(
       defaultPrinterPreferred
-        ? "Print preview opened; the system default printer will be preferred when available."
-        : "Print preview opened; choose a printer in the system dialog.",
+        ? t("desktopSessionView.printPreviewOpenedDefaultPrinter")
+        : t("desktopSessionView.printPreviewOpenedSelectPrinter"),
     );
     void sendCommand({ type: "companion.print.preview" }).catch(() => undefined);
-  }, [canvasRef, defaultPrinterPreferred, protocol, scalePrintOutput, sendCommand, setStatusMessage]);
+  }, [
+    canvasRef,
+    defaultPrinterPreferred,
+    protocol,
+    scalePrintOutput,
+    sendCommand,
+    setStatusMessage,
+    t,
+  ]);
 
   const onToggleRecording = useCallback(() => {
     const canvas = canvasRef.current;

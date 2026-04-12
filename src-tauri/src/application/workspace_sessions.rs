@@ -6,8 +6,8 @@ use tokio::sync::Semaphore;
 use crate::errors::{AppError, AppErrorKind, Result};
 use crate::services::connections::ConnectionService;
 use crate::types::{
-    ConnectionProtocol, TransferTaskSnapshot, WorkspaceSessionCloseScope, WorkspaceSessionDescriptor,
-    WorkspaceSessionHealth,
+    ConnectionProtocol, TransferTaskSnapshot, WorkspaceSessionCloseScope,
+    WorkspaceSessionDescriptor, WorkspaceSessionHealth,
 };
 
 use super::{RemoteFileSystemApplicationService, RuntimeSessionsApplicationService};
@@ -52,7 +52,11 @@ impl WorkspaceSessionsApplicationService {
         }
     }
 
-    pub async fn open(&self, connection_id: &str) -> Result<WorkspaceSessionDescriptor> {
+    pub async fn open(
+        &self,
+        connection_id: &str,
+        password_override: Option<&str>,
+    ) -> Result<WorkspaceSessionDescriptor> {
         let config = self.connections.get_runtime_config(connection_id)?;
         if !matches!(
             config.protocol,
@@ -71,12 +75,12 @@ impl WorkspaceSessionsApplicationService {
 
         let terminal = self
             .runtime_sessions
-            .open_connection_with_options(connection_id, true)
+            .open_connection_with_options(connection_id, true, password_override)
             .await?;
         let transfer = if transfer_applicable {
             match self
                 .runtime_sessions
-                .open_connection_with_options(connection_id, false)
+                .open_connection_with_options(connection_id, false, password_override)
                 .await
             {
                 Ok(descriptor) => Some(descriptor),
@@ -107,10 +111,8 @@ impl WorkspaceSessionsApplicationService {
                 TransferCircuitState::default(),
             );
         }
-        self.sessions.insert(
-            descriptor.workspace_session_id.clone(),
-            descriptor.clone(),
-        );
+        self.sessions
+            .insert(descriptor.workspace_session_id.clone(), descriptor.clone());
         Ok(descriptor)
     }
 
@@ -123,14 +125,19 @@ impl WorkspaceSessionsApplicationService {
             .sessions
             .get(workspace_session_id)
             .map(|item| item.value().clone())
-            .ok_or_else(|| AppError::Other(format!("Workspace session not found: {workspace_session_id}")))?;
+            .ok_or_else(|| {
+                AppError::Other(format!(
+                    "Workspace session not found: {workspace_session_id}"
+                ))
+            })?;
 
         if matches!(
             scope,
             WorkspaceSessionCloseScope::All | WorkspaceSessionCloseScope::Terminal
         ) {
             if let Some(terminal_session_id) = entry.terminal_session_id.clone() {
-                self.close_runtime_session_if_exists(&terminal_session_id).await?;
+                self.close_runtime_session_if_exists(&terminal_session_id)
+                    .await?;
                 entry.terminal_session_id = None;
             }
         }
@@ -140,7 +147,8 @@ impl WorkspaceSessionsApplicationService {
             WorkspaceSessionCloseScope::All | WorkspaceSessionCloseScope::Transfer
         ) {
             if let Some(transfer_session_id) = entry.transfer_session_id.clone() {
-                self.close_runtime_session_if_exists(&transfer_session_id).await?;
+                self.close_runtime_session_if_exists(&transfer_session_id)
+                    .await?;
                 entry.transfer_session_id = None;
             }
         }
@@ -154,10 +162,12 @@ impl WorkspaceSessionsApplicationService {
 
         if should_remove_workspace_session(scope, &entry) {
             self.sessions.remove(workspace_session_id);
-            self.workspace_transfer_limiters.remove(workspace_session_id);
+            self.workspace_transfer_limiters
+                .remove(workspace_session_id);
             self.transfer_circuits.remove(workspace_session_id);
         } else {
-            self.sessions.insert(workspace_session_id.to_string(), entry);
+            self.sessions
+                .insert(workspace_session_id.to_string(), entry);
         }
 
         Ok(())
@@ -176,6 +186,7 @@ impl WorkspaceSessionsApplicationService {
     pub async fn reopen_terminal(
         &self,
         workspace_session_id: &str,
+        password_override: Option<&str>,
     ) -> Result<WorkspaceSessionDescriptor> {
         let mut entry = self
             .sessions
@@ -188,12 +199,13 @@ impl WorkspaceSessionsApplicationService {
             })?;
 
         if let Some(terminal_session_id) = entry.terminal_session_id.clone() {
-            self.close_runtime_session_if_exists(&terminal_session_id).await?;
+            self.close_runtime_session_if_exists(&terminal_session_id)
+                .await?;
         }
 
         let terminal = self
             .runtime_sessions
-            .open_connection_with_options(&entry.connection_id, false)
+            .open_connection_with_options(&entry.connection_id, false, password_override)
             .await?;
         entry.terminal_session_id = Some(terminal.session_id);
         let transfer_applicable = self.transfer_applicable_for_connection(&entry.connection_id);
@@ -266,7 +278,9 @@ impl WorkspaceSessionsApplicationService {
     }
 
     pub async fn cancel_transfer(&self, transfer_session_id: &str, task_id: &str) -> Result<bool> {
-        self.remote_fs.cancel_transfer(transfer_session_id, task_id).await
+        self.remote_fs
+            .cancel_transfer(transfer_session_id, task_id)
+            .await
     }
 
     pub async fn upload_entries(
@@ -329,7 +343,8 @@ impl WorkspaceSessionsApplicationService {
         F: FnOnce(Self) -> Fut,
         Fut: std::future::Future<Output = Result<T>>,
     {
-        let workspace_session_id = self.find_workspace_session_id_by_transfer_session(transfer_session_id)?;
+        let workspace_session_id =
+            self.find_workspace_session_id_by_transfer_session(transfer_session_id)?;
         self.ensure_transfer_circuit_allows(&workspace_session_id)?;
         let workspace_limiter = self
             .workspace_transfer_limiters
@@ -342,12 +357,19 @@ impl WorkspaceSessionsApplicationService {
             .clone()
             .acquire_owned()
             .await
-            .map_err(|error| AppError::Transfer(format!("Acquire global transfer permit failed - {error}")))?;
-        let _workspace_permit = workspace_limiter
-            .clone()
-            .acquire_owned()
-            .await
-            .map_err(|error| AppError::Transfer(format!("Acquire workspace transfer permit failed - {error}")))?;
+            .map_err(|error| {
+                AppError::Transfer(format!("Acquire global transfer permit failed - {error}"))
+            })?;
+        let _workspace_permit =
+            workspace_limiter
+                .clone()
+                .acquire_owned()
+                .await
+                .map_err(|error| {
+                    AppError::Transfer(format!(
+                        "Acquire workspace transfer permit failed - {error}"
+                    ))
+                })?;
 
         let result = operation(self.clone()).await;
         self.note_transfer_result(&workspace_session_id, result.is_ok());
@@ -461,8 +483,8 @@ fn should_remove_workspace_session(
 #[cfg(test)]
 mod tests {
     use super::{
-        advance_transfer_circuit_state, should_remove_workspace_session,
-        transfer_circuit_is_open, TransferCircuitState, TRANSFER_CIRCUIT_OPEN_MS,
+        advance_transfer_circuit_state, should_remove_workspace_session, transfer_circuit_is_open,
+        TransferCircuitState, TRANSFER_CIRCUIT_OPEN_MS,
     };
     use crate::types::{
         WorkspaceSessionCloseScope, WorkspaceSessionDescriptor, WorkspaceSessionHealth,

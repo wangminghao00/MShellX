@@ -22,14 +22,13 @@ import {
   resolveWorkingDirectoryFromPromptBuffer,
 } from "./terminal-view-utils";
 
+const SNAPSHOT_HYDRATION_TIMEOUT_MS = 180;
+
 type UseTerminalShellSyncOptions = {
-  sessionId: string;
+  sessionId?: string;
   terminalEpoch: number;
-  finalizeBootstrap: () => void;
   handleMissingSession: (message: string) => void;
   terminalRef: MutableRefObject<XtermLike | null>;
-  hasConnectedMessageRef: MutableRefObject<boolean>;
-  suppressBootstrapOutputRef: MutableRefObject<boolean>;
   lastShellEventSeqRef: MutableRefObject<number>;
   connectionTimeoutRef: MutableRefObject<number | null>;
   connectionStatusRef: MutableRefObject<ConnectionStatus>;
@@ -46,11 +45,8 @@ type UseTerminalShellSyncOptions = {
 export function useTerminalShellSync({
   sessionId,
   terminalEpoch,
-  finalizeBootstrap,
   handleMissingSession,
   terminalRef,
-  hasConnectedMessageRef,
-  suppressBootstrapOutputRef,
   lastShellEventSeqRef,
   connectionTimeoutRef,
   connectionStatusRef,
@@ -130,17 +126,8 @@ export function useTerminalShellSync({
           connectionTimeoutRef.current = null;
         }
 
+        connectionStatusRef.current = "connected";
         setConnectionStatus("connected");
-        if (!hasConnectedMessageRef.current) {
-          hasConnectedMessageRef.current = true;
-          terminal.write(
-            `\x1b[32m${t("workspaceTerminals.runtimeConnectedBanner")}\x1b[0m\r\n`,
-          );
-        }
-        if (!suppressBootstrapOutputRef.current) {
-          return;
-        }
-        window.setTimeout(finalizeBootstrap, 220);
         return;
       }
 
@@ -189,12 +176,14 @@ export function useTerminalShellSync({
   });
 
   useEffect(() => {
-    if (terminalEpoch === 0 || !terminalRef.current) {
+    if (!sessionId || terminalEpoch === 0 || !terminalRef.current) {
       return;
     }
 
     let disposed = false;
     let hydrationComplete = false;
+    let snapshotHydrationTimedOut = false;
+    let snapshotHydrationTimer: number | null = null;
     const pendingEvents: ShellEventPayload[] = [];
     const maxHydratedSeqRef = { current: 0 };
     let releaseActiveTerminalView:
@@ -222,9 +211,19 @@ export function useTerminalShellSync({
     };
 
     const markHydratedWithoutSnapshot = () => {
+      if (hydrationComplete) {
+        return;
+      }
       hydrationComplete = true;
       flushPendingEvents();
     };
+
+    snapshotHydrationTimer = window.setTimeout(() => {
+      snapshotHydrationTimedOut = true;
+      if (!disposed && pendingEvents.length > 0) {
+        markHydratedWithoutSnapshot();
+      }
+    }, SNAPSHOT_HYDRATION_TIMEOUT_MS);
 
     const unsubscribe = appWebSocketClient.subscribeTerminal((event) => {
       if (disposed || event.sessionId !== sessionId) {
@@ -232,6 +231,11 @@ export function useTerminalShellSync({
       }
 
       if (event.type === "terminalSnapshot") {
+        if (snapshotHydrationTimer !== null) {
+          window.clearTimeout(snapshotHydrationTimer);
+          snapshotHydrationTimer = null;
+        }
+        snapshotHydrationTimedOut = false;
         if (hydrationComplete) {
           for (const payload of event.events) {
             maxHydratedSeqRef.current = Math.max(maxHydratedSeqRef.current, payload.seq);
@@ -255,7 +259,9 @@ export function useTerminalShellSync({
 
       if (!hydrationComplete) {
         pendingEvents.push(payload);
-        markHydratedWithoutSnapshot();
+        if (snapshotHydrationTimedOut) {
+          markHydratedWithoutSnapshot();
+        }
         return;
       }
 
@@ -290,6 +296,10 @@ export function useTerminalShellSync({
       disposed = true;
       unsubscribe();
       void releaseActiveTerminalView?.().catch(() => undefined);
+      if (snapshotHydrationTimer !== null) {
+        window.clearTimeout(snapshotHydrationTimer);
+        snapshotHydrationTimer = null;
+      }
       if (connectionTimeoutRef.current) {
         clearTimeout(connectionTimeoutRef.current);
         connectionTimeoutRef.current = null;
@@ -299,6 +309,10 @@ export function useTerminalShellSync({
     connectionStatusRef,
     connectionTimeoutRef,
     lastShellEventSeqRef,
+    handleMissingSession,
+    onCdCommand,
+    onOutput,
+    onPwdCommand,
     sessionId,
     setConnectionStatus,
     terminalEpoch,

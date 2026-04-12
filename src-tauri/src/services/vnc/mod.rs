@@ -34,7 +34,7 @@ use self::config::VncSessionRequest;
 #[cfg(test)]
 use self::render::frame_request_period;
 #[cfg(test)]
-use self::runtime::{is_session_stalled, stall_check_period, stalled_session_message};
+use self::runtime::{is_session_stalled, stall_check_period, stalled_runtime_error};
 #[cfg(test)]
 use self::transport::{connect_status_message, route_label};
 #[cfg(test)]

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Clock3,
   Copy,
@@ -27,6 +27,9 @@ import {
 } from "@models/connections/connection-protocol-presentation";
 import { isConfigNode, isFolderNode } from "@models/connections/connection-tree";
 import { getProtocolLabel, isSshLikeProtocol } from "@models/connections/connection-protocols";
+import type { ProtocolCapabilityRegistry } from "@models/connections/connection-capabilities";
+import { getConnectionCapabilityRegistry } from "@services/api/connections";
+import { ensureApiValue } from "@services/client/tauri-client";
 import { cn } from "@utils/cn";
 import type { ConnectionNode } from "@models/connections/connection-types";
 
@@ -147,6 +150,26 @@ export function ConnectionDetailsPanel({
   onPasteConfig,
 }: ConnectionDetailsPanelProps) {
   const { t, locale } = useI18n();
+  const [capabilityRegistry, setCapabilityRegistry] = useState<ProtocolCapabilityRegistry>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void getConnectionCapabilityRegistry()
+      .then(ensureApiValue)
+      .then((registry) => {
+        if (cancelled) return;
+        setCapabilityRegistry(registry);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setCapabilityRegistry([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const dateFormatter = useMemo(
     () =>
       createLocaleDateTimeFormatter(locale, {
@@ -296,7 +319,7 @@ export function ConnectionDetailsPanel({
       ? `${selectedNode.tunnelHost || "--"}:${selectedNode.tunnelPort}`
       : text.none;
   const capabilityTags = config
-    ? getProtocolCapabilityTags(selectedNode.protocol, t)
+    ? getProtocolCapabilityTags(capabilityRegistry, selectedNode.protocol, t)
     : [];
   const connectable = config
     ? isRuntimeConnectableProtocol(selectedNode.protocol)

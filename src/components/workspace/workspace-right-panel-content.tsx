@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import type { MouseEvent as ReactMouseEvent, MutableRefObject, ReactNode } from "react";
 import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
@@ -31,6 +30,41 @@ const TerminalViewLazy = dynamic(
   () => import("@components/terminal/terminal-view-lazy").then((mod) => mod.TerminalViewLazy),
   { ssr: false, loading: () => null },
 );
+
+function buildTerminalFallbackContent(
+  terminal: TerminalTab,
+  t: TranslateFn,
+) {
+  const lines: string[] = [];
+  switch (terminal.status) {
+    case "connecting":
+      lines.push(t("workspaceRightPanel.fallbackConnecting"));
+      break;
+    case "reconnecting":
+      lines.push(t("workspaceRightPanel.fallbackReconnecting"));
+      break;
+    case "closing":
+      lines.push(t("workspaceRightPanel.fallbackClosing"));
+      break;
+    case "close_failed":
+      lines.push(t("workspaceRightPanel.fallbackCloseFailed"));
+      break;
+    case "disconnected":
+      lines.push(t("workspaceRightPanel.fallbackDisconnected"));
+      break;
+    case "error":
+      lines.push(t("workspaceRightPanel.fallbackError"));
+      break;
+    default:
+      lines.push(t("workspaceRightPanel.fallbackUnavailable"));
+      break;
+  }
+  const detail = terminal.errorMessage?.trim();
+  if (detail) {
+    lines.push(t("workspaceRightPanel.fallbackReason", { detail }));
+  }
+  return lines.length > 0 ? `${lines.join("\n")}\n` : "";
+}
 
 type WorkspaceRightPanelContentProps = {
   active: boolean;
@@ -164,7 +198,6 @@ export function WorkspaceRightPanelContent({
   onOpenCommandHistory,
   onOpenPortForwardDialog,
 }: WorkspaceRightPanelContentProps) {
-  const router = useRouter();
   const activeTerminalSearchState = activeTerminal?.search ?? {
     query: "",
     activeMatchIndex: 0,
@@ -173,12 +206,15 @@ export function WorkspaceRightPanelContent({
   };
   const activeTerminalSessionId = getWorkspaceTerminalSessionId(activeTerminal);
   const terminalIsClosing = activeTerminal?.status === "closing";
+  const terminalLayoutVersion = `${filePanelCollapsed ? "collapsed" : "expanded"}:${filePanelHeight ?? "auto"}`;
+  const activeTerminalTranscriptContent = activeTerminal
+    ? buildTerminalFallbackContent(activeTerminal, t)
+    : "";
   const showTerminalCommandStrip =
     active &&
-    !terminalIsClosing &&
     activeTerminal?.transferState !== "transferring" &&
-    isTerminalProtocol(activeTerminal?.protocol) &&
-    Boolean(activeTerminalSessionId);
+    !activeTabIsLauncher &&
+    isTerminalProtocol(activeTerminal?.protocol);
   const activeTerminalInitialStatus:
     | "connecting"
     | "connected"
@@ -300,22 +336,23 @@ export function WorkspaceRightPanelContent({
 
                   {active &&
                   activeTerminal &&
-                  !terminalIsClosing &&
                   activeTerminal.transferState !== "transferring" &&
                   isTerminalProtocol(activeTerminal.protocol) &&
-                  activeTerminalSessionId ? (
+                  !activeTabIsLauncher ? (
                     <div className="absolute inset-0 z-10">
                       <TerminalViewLazy
+                        key={activeTerminal.id}
                         onHandleChange={(handle) => {
                           setTerminalHandle(activeTerminal.id, handle);
                         }}
-                        sessionId={activeTerminalSessionId}
+                        sessionId={activeTerminalSessionId ?? undefined}
+                        transcriptContent={activeTerminalTranscriptContent}
                         visible={active}
                         evictionPolicy="disposeWhenHidden"
                         initialStatus={activeTerminalInitialStatus}
-                        layoutVersion={`${filePanelCollapsed ? "collapsed" : "expanded"}:${filePanelHeight ?? "auto"}`}
-                        searchOpen={activeTerminalSearchState.isOpen}
-                        searchQuery={activeTerminalSearchState.query}
+                        layoutVersion={terminalLayoutVersion}
+                        searchOpen={activeTerminalSessionId ? activeTerminalSearchState.isOpen : false}
+                        searchQuery={activeTerminalSessionId ? activeTerminalSearchState.query : ""}
                         onSearchResultsChange={(payload) =>
                           handleTerminalSearchResultsChange(activeTerminal.id, payload)
                         }
@@ -342,70 +379,6 @@ export function WorkspaceRightPanelContent({
                     </div>
                   ) : null}
 
-                  {activeTerminal &&
-                  activeTerminal.transferState !== "transferring" &&
-                  !activeTabIsLauncher &&
-                  (terminalIsClosing ||
-                    !(isTerminalProtocol(activeTerminal.protocol) &&
-                      getWorkspaceTerminalSessionId(activeTerminal))) ? (
-                    <div className="flex h-full items-center justify-center px-4 py-3">
-                      <div className="ws-card-surface flex max-w-md flex-col gap-3 rounded-none px-6 py-6 text-center">
-                        <div className="text-sm font-medium text-[var(--theme-text-primary)]">
-                          {terminalIsClosing
-                            ? t("workspaceRightPanel.shellClosing")
-                            : activeTerminal.status === "close_failed"
-                              ? t("workspaceRightPanel.shellCloseFailed")
-                            : activeTerminal.status === "connecting"
-                              ? t("workspaceRightPanel.shellPreparing")
-                              : t("workspaceRightPanel.shellUnavailable")}
-                        </div>
-                        <div className="text-xs text-[var(--theme-text-secondary)]">
-                          {terminalIsClosing
-                            ? t("workspaceRightPanel.shellClosingDesc")
-                            : activeTerminal.status === "close_failed"
-                              ? (activeTerminal.errorMessage ??
-                                t("workspaceRightPanel.shellCloseFailedDesc"))
-                            : (activeTerminal.errorMessage ??
-                              t("workspaceRightPanel.shellNotReady"))}
-                        </div>
-                        {!terminalIsClosing ? (
-                          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                            <Button
-                              type="button"
-                              size="sm"
-                              className="h-8 rounded-full px-3"
-                              onClick={onReconnectActive}
-                            >
-                              {t("workspaceRightPanel.retryConnection")}
-                            </Button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="secondary"
-                              className="h-8 rounded-full px-3"
-                              onClick={() => router.push("/connections")}
-                            >
-                              {t("workspaceRightPanel.openConnections")}
-                            </Button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              className="h-8 rounded-full px-3"
-                              onClick={() =>
-                                router.push(
-                                  `/connections?intent=edit-config&nodeId=${encodeURIComponent(activeTerminal.nodeId)}`,
-                                )
-                              }
-                            >
-                              {t("workspaceRightPanel.editConnection")}
-                            </Button>
-                          </div>
-                        ) : null}
-                      </div>
-                    </div>
-                  ) : null}
-
                 </div>
               </div>
 
@@ -414,18 +387,17 @@ export function WorkspaceRightPanelContent({
                 aria-orientation="horizontal"
                 onMouseDown={filePanelCollapsed ? undefined : startFileResize}
                 className={cn(
-                  "group relative z-10 h-1 shrink-0 bg-[var(--theme-border)]",
+                  "relative z-10 h-px shrink-0 bg-[color:color-mix(in_srgb,var(--theme-border-primary)_78%,transparent)]",
                   filePanelCollapsed ? "cursor-default" : "cursor-row-resize",
                   isFileResizing
                     ? "bg-[var(--theme-accent-primary)]"
-                    : "hover:bg-[var(--theme-accent-primary)]/50",
+                    : "hover:bg-[color:color-mix(in_srgb,var(--theme-accent-primary)_40%,var(--theme-border-primary)_60%)]",
                 )}
               >
-                <div className="pointer-events-none absolute left-0 right-0 top-1/2 h-px -translate-y-1/2 bg-current opacity-20" />
               </div>
 
               <div
-                className="app-surface-dense min-h-0 shrink-0 rounded-none border-x-0 border-b-0"
+                className="app-surface-dense min-h-0 shrink-0 rounded-none border-x-0 border-y-0 shadow-none"
                 style={{
                   height: filePanelCollapsed
                     ? `${FILE_PANEL_HEIGHT_COLLAPSED}px`

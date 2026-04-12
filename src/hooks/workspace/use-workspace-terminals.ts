@@ -1,14 +1,15 @@
 "use client";
 import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
+  useCallback, useEffect, useMemo, useRef,
 } from "react";
 import { toast } from "@components/ui/notify";
 import { useSSH } from "@hooks/runtime/use-ssh";
 import { humanizeConnectionError } from "@models/runtime/runtime-connect-errors";
-import { ensureApiSuccess, ensureApiValue } from "@services/client/tauri-client";
+import {
+  ensureApiSuccess,
+  ensureApiValue,
+  isApiSuccess,
+} from "@services/client/tauri-client";
 import { parseUnknownSshHostKeyError } from "@models/runtime/ssh-host-key-errors";
 import type { WorkspaceTerminalTab } from "@models/workspace/workspace-model";
 import { normalizeWorkspaceRemotePath } from "@models/workspace/workspace-page-model";
@@ -17,6 +18,7 @@ import {
   isTerminalProtocol,
 } from "@models/workspace/workspace-protocols";
 import { useTerminal } from "@hooks/terminal/use-terminal";
+import { configDraftFromNode } from "@models/connections/connection-tree";
 import { useWorkspaceStore } from "@stores/workspace/use-workspace-store";
 import { useWorkspaceLaunchStore } from "@stores/workspace/use-workspace-launch-store";
 import {
@@ -28,6 +30,7 @@ import {
   type WorkspaceSessionDescriptor,
   openWorkspaceSession,
 } from "@services/api/workspace-sessions";
+import type { ConnectionProtocol } from "@models/connections/connection-types";
 import {
   createLauncherTabState,
   ensureTerminalState,
@@ -40,13 +43,57 @@ type UseWorkspaceTerminalsArgs = {
   t: (key: string, params?: Record<string, string | number>) => string;
 };
 
+const SSH_AUTH_FAILURE_CODES = new Set([8001, 8002]);
+const SSH_AUTH_FAILURE_MARKERS = [
+  "ssh authentication failed",
+  "ssh 认证失败",
+  "ssh 驗證失敗",
+  "authentication failed",
+  "auth failed",
+  "password authentication failed",
+  "permission denied",
+  "认证失败",
+  "驗證失敗",
+] as const;
+
+type ApiError = Error & { code?: number };
+type PasswordRetryResult = {
+  password: string;
+  remember: boolean;
+};
+
+function createApiError(code: number, message: string) {
+  const error: ApiError = new Error(message || `API error ${code}`);
+  error.code = code;
+  return error;
+}
+
+function supportsSshPasswordRetry(
+  protocol: ConnectionProtocol,
+  authMode: "password" | "privateKey" | "keyboardInteractive",
+) {
+  return (protocol === "ssh" || protocol === "mosh") && authMode !== "privateKey";
+}
+
+function isSshAuthenticationFailure(error: unknown) {
+  if (typeof error === "object" && error !== null && "code" in error) {
+    const code = Number((error as { code?: unknown }).code);
+    if (SSH_AUTH_FAILURE_CODES.has(code)) {
+      return true;
+    }
+  }
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  const normalized = message.trim().toLowerCase();
+  return SSH_AUTH_FAILURE_MARKERS.some((marker) => normalized.includes(marker));
+}
+
 export function useWorkspaceTerminals({
   isEnglish,
   t,
 }: UseWorkspaceTerminalsArgs) {
   const { exec } = useSSH();
   const { closeWorkspace, disconnectTerminal, reconnect } = useTerminal();
-  const { confirm } = useAppDialog();
+  const { confirm, promptWithCheckbox } = useAppDialog();
   const terminals = useWorkspaceStore(
     (state) => state.terminals as TerminalTab[],
   );
@@ -128,6 +175,89 @@ export function useWorkspaceTerminals({
         }),
     };
   }, [isEnglish, t]);
+
+  const promptForSshPasswordRetry = useCallback(async () => {
+    while (true) {
+      const result = await promptWithCheckbox({
+        title: t("workspaceTerminals.promptPasswordTitle"),
+        placeholder: t("workspaceTerminals.promptPasswordPlaceholder"),
+        inputType: "password",
+        trim: false,
+        checkboxLabel: t("workspaceTerminals.persistPassword"),
+        checkboxDefaultChecked: false,
+        confirmText: t("common.connect"),
+        cancelText: t("common.cancel"),
+      });
+      if (result === null) {
+        return null;
+      }
+      const { value: password, checked } = result;
+      if (password.length === 0) {
+        toast.info(t("workspaceTerminals.passwordRequired"));
+        continue;
+      }
+      return {
+        password,
+        remember: checked,
+      } satisfies PasswordRetryResult;
+    }
+  }, [promptWithCheckbox, t]);
+
+  const persistSshPassword = useCallback(
+    async (connectionId: string, password: string) => {
+      if (!connectionId || password.length === 0) {
+        return;
+      }
+      try {
+        const { getConnection, updateConnectionConfig } = await import(
+          "@services/api/connections"
+        );
+        const node = ensureApiValue(await getConnection(connectionId));
+        if (
+          node.kind !== "config" ||
+          (node.protocol !== "ssh" && node.protocol !== "mosh")
+        ) {
+          return;
+        }
+        const draft = configDraftFromNode(node);
+        draft.password = password;
+        await updateConnectionConfig(connectionId, draft);
+      } catch (error) {
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : t("workspaceTerminals.savePasswordFailed"),
+        );
+      }
+    },
+    [t],
+  );
+
+  const retryOnSshAuthFailure = useCallback(
+    async <T,>(
+      attempt: (passwordOverride?: string | null) => Promise<T>,
+      onSuccess: (result: T, retry: PasswordRetryResult) => Promise<void>,
+    ) => {
+      let lastError: unknown = null;
+      while (true) {
+        const retry = await promptForSshPasswordRetry();
+        if (retry === null) {
+          throw (lastError ?? new Error(t("workspaceTerminals.sshAuthRetryCanceled")));
+        }
+        try {
+          const result = await attempt(retry.password);
+          await onSuccess(result, retry);
+          return result;
+        } catch (error) {
+          if (!isSshAuthenticationFailure(error)) {
+            throw error;
+          }
+          lastError = error;
+        }
+      }
+    },
+    [promptForSshPasswordRetry, t],
+  );
 
   const activeTerminal = useMemo(() => {
     if (activeTerminalId !== null) {
@@ -316,6 +446,10 @@ export function useWorkspaceTerminals({
           host: connection.host,
           port: connection.port,
         };
+        const canRetrySshPassword = supportsSshPasswordRetry(
+          connection.protocol,
+          connection.sshAuthMode,
+        );
 
         if (connection.protocol === "rdp" || connection.protocol === "vnc") {
           const { openDesktopProcess } = await import(
@@ -378,7 +512,23 @@ export function useWorkspaceTerminals({
                 activeTerminalId: existingDisconnected.id,
               }));
               try {
-                const nextSession = await reconnect(workspaceSessionId);
+                let nextSession: WorkspaceSessionDescriptor;
+                try {
+                  nextSession = await reconnect(workspaceSessionId);
+                } catch (error) {
+                  if (!canRetrySshPassword || !isSshAuthenticationFailure(error)) {
+                    throw error;
+                  }
+                  nextSession = await retryOnSshAuthFailure(
+                    async (passwordOverride) =>
+                      reconnect(workspaceSessionId, passwordOverride),
+                    async (_result, retry) => {
+                      if (retry.remember) {
+                        await persistSshPassword(nodeId, retry.password);
+                      }
+                    },
+                  );
+                }
                 patchWorkspaceTerminal(existingDisconnected.id, (item) => ({
                   ...item,
                   kind: "terminal",
@@ -402,7 +552,10 @@ export function useWorkspaceTerminals({
                   ).catch(() => undefined);
                 }
                 return;
-              } catch {
+              } catch (error) {
+                if (canRetrySshPassword && isSshAuthenticationFailure(error)) {
+                  throw error;
+                }
                 // Fall through and open a new workspace session when reconnect fails.
               }
             }
@@ -413,49 +566,78 @@ export function useWorkspaceTerminals({
           reuseExisting: !duplicate && replaceLauncherId === null,
           replaceTabId: replaceLauncherId,
         });
+        const protocol = connection.protocol;
 
         patchWorkspaceTerminal(terminalId, (item) => ({
           ...item,
+          protocol,
           status: "connecting",
           errorMessage: null,
           recoveryAttempts: duplicate ? (item.recoveryAttempts ?? 0) : 0,
           uiPaused: false,
         }));
 
-        const protocol = connection.protocol;
-        const openWorkspace = async () =>
-          ensureApiValue(await openWorkspaceSession(nodeId));
+        const openWorkspace = async (passwordOverride?: string | null) => {
+          const response = await openWorkspaceSession(nodeId, passwordOverride);
+          if (!isApiSuccess(response)) {
+            throw createApiError(response.code, response.msg);
+          }
+          return ensureApiValue(response);
+        };
         let workspaceSession: WorkspaceSessionDescriptor;
         try {
           workspaceSession = await openWorkspace();
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
           const unknownHostKey = parseUnknownSshHostKeyError(message);
-          if (!unknownHostKey || !connection.sshStrictHostKey) {
+          if (unknownHostKey && connection.sshStrictHostKey) {
+            const confirmed = await confirm({
+              title: t("workspaceTerminals.trustHostKeyTitle"),
+              message: t("workspaceTerminals.trustHostKeyMessage", {
+                host: unknownHostKey.host,
+                port: unknownHostKey.port,
+                keyType: unknownHostKey.keyType,
+                fingerprint: unknownHostKey.fingerprintSha256,
+              }),
+              confirmText: t("workspaceTerminals.trustAndRetry"),
+              cancelText: t("common.cancel"),
+            });
+            if (!confirmed) {
+              throw new Error(t("workspaceTerminals.trustCanceled"));
+            }
+
+            const { approveSshKnownHost } = await import(
+              "@services/api/ssh-known-hosts"
+            );
+            ensureApiSuccess(await approveSshKnownHost(unknownHostKey));
+            toast.success(t("workspaceTerminals.trustedReconnect"));
+            try {
+              workspaceSession = await openWorkspace();
+            } catch (retryError) {
+              if (!canRetrySshPassword || !isSshAuthenticationFailure(retryError)) {
+                throw retryError;
+              }
+              workspaceSession = await retryOnSshAuthFailure(
+                openWorkspace,
+                async (_result, retry) => {
+                  if (retry.remember) {
+                    await persistSshPassword(nodeId, retry.password);
+                  }
+                },
+              );
+            }
+          } else if (canRetrySshPassword && isSshAuthenticationFailure(error)) {
+            workspaceSession = await retryOnSshAuthFailure(
+              openWorkspace,
+              async (_result, retry) => {
+                if (retry.remember) {
+                  await persistSshPassword(nodeId, retry.password);
+                }
+              },
+            );
+          } else {
             throw error;
           }
-
-          const confirmed = await confirm({
-            title: t("workspaceTerminals.trustHostKeyTitle"),
-            message: t("workspaceTerminals.trustHostKeyMessage", {
-              host: unknownHostKey.host,
-              port: unknownHostKey.port,
-              keyType: unknownHostKey.keyType,
-              fingerprint: unknownHostKey.fingerprintSha256,
-            }),
-            confirmText: t("workspaceTerminals.trustAndRetry"),
-            cancelText: t("common.cancel"),
-          });
-          if (!confirmed) {
-            throw new Error(t("workspaceTerminals.trustCanceled"));
-          }
-
-          const { approveSshKnownHost } = await import(
-            "@services/api/ssh-known-hosts"
-          );
-          ensureApiSuccess(await approveSshKnownHost(unknownHostKey));
-          toast.success(t("workspaceTerminals.trustedReconnect"));
-          workspaceSession = await openWorkspace();
         }
 
         const transferRequired = hasWorkspaceProtocolCapability(
@@ -525,8 +707,10 @@ export function useWorkspaceTerminals({
       activeTerminal,
       confirm,
       ensureTerminal,
+      persistSshPassword,
       reconnect,
       refreshTerminalWorkingDirectory,
+      retryOnSshAuthFailure,
       connectionErrorLabels,
       setWorkspaceState,
       t,
@@ -555,14 +739,45 @@ export function useWorkspaceTerminals({
   );
 
   const reconnectWorkspaceSession = useCallback(
-    async (terminal: TerminalTab) => {
+    async (
+      terminal: TerminalTab,
+      options: { interactive?: boolean } = {},
+    ) => {
       const workspaceSessionId = getWorkspaceSessionId(terminal);
       if (!workspaceSessionId) {
         throw new Error(t("workspaceTerminals.shellSessionNotReady"));
       }
-      return reconnect(workspaceSessionId);
+      const interactive = options.interactive === true;
+      try {
+        return await reconnect(workspaceSessionId);
+      } catch (error) {
+        if (
+          !interactive ||
+          !terminal.protocol ||
+          !isSshAuthenticationFailure(error)
+        ) {
+          throw error;
+        }
+        const { getConnection } = await import("@services/api/connections");
+        const node = ensureApiValue(await getConnection(terminal.nodeId));
+        if (
+          node.kind !== "config" ||
+          !supportsSshPasswordRetry(node.protocol, node.sshAuthMode)
+        ) {
+          throw error;
+        }
+        return retryOnSshAuthFailure(
+          async (passwordOverride) =>
+            reconnect(workspaceSessionId, passwordOverride),
+          async (_result, retry) => {
+            if (retry.remember) {
+              await persistSshPassword(terminal.nodeId, retry.password);
+            }
+          },
+        );
+      }
     },
-    [reconnect, t],
+    [persistSshPassword, reconnect, retryOnSshAuthFailure, t],
   );
 
   return {

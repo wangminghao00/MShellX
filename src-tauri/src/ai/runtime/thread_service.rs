@@ -198,7 +198,11 @@ fn normalize_page_context(
     }
     let page_id = page_context.page_id.trim();
     if page_id.is_empty() {
-        page_context.page_id = page_context.page_path.trim().trim_start_matches('/').to_string();
+        page_context.page_id = page_context
+            .page_path
+            .trim()
+            .trim_start_matches('/')
+            .to_string();
         if page_context.page_id.is_empty() {
             page_context.page_id = "home".to_string();
         }

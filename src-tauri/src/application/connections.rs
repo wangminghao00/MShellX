@@ -2,8 +2,9 @@ use crate::errors::Result;
 use crate::services::connections::ConnectionService;
 use crate::types::{
     ConnectionExportPayloadDto, ConnectionFolderNodeDto, ConnectionNodeDto, ConnectionProfileDto,
-    CreateFolderRequest, CreateProfileRequest, ImportConnectionsRequest, RecentConnectionDto,
-    SerialPortItemDto, UpdateFolderRequest, UpdateProfileRequest, WorkspaceConnectionTreeNode,
+    CreateFolderRequest, CreateProfileRequest, ImportConnectionsRequest,
+    ProtocolCapabilityRegistryItemDto, RecentConnectionDto, SerialPortItemDto, UpdateFolderRequest,
+    UpdateProfileRequest, WorkspaceConnectionTreeNode,
 };
 
 #[derive(Debug, Clone)]
@@ -64,6 +65,10 @@ impl ConnectionsApplicationService {
 
     pub fn export(&self) -> Result<ConnectionExportPayloadDto> {
         self.inner.export()
+    }
+
+    pub fn capabilities_registry(&self) -> Vec<ProtocolCapabilityRegistryItemDto> {
+        self.inner.capabilities_registry()
     }
 
     pub fn create_folder(&self, request: CreateFolderRequest) -> Result<ConnectionFolderNodeDto> {

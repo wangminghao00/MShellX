@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "@components/ui/notify";
+import { useI18n } from "@hooks/app/use-i18n";
 import type { DesktopSocketClientMessage } from "@services/api/desktop-realtime";
 import {
   type DesktopSessionSnapshot,
@@ -16,6 +17,7 @@ import {
 } from "@services/api/desktop-sessions";
 import { ensureApiArray, ensureApiSuccess } from "@services/client/tauri-client";
 import { ignoreDesktopSessionGone } from "./desktop-session-errors";
+import { resolveDesktopMessage } from "./desktop-session-helpers";
 import type { SessionChatMessage, SessionSharedFile } from "./desktop-session-sidebar-types";
 
 function encodeArrayBufferToBase64(buffer: ArrayBuffer) {
@@ -47,19 +49,23 @@ export function useDesktopSessionSidebarState({
   setStatusMessage,
   sendCommand,
 }: UseDesktopSessionSidebarStateArgs) {
+  const { t } = useI18n();
   const [chatDraft, setChatDraft] = useState("");
   const [trustedFingerprints, setTrustedFingerprints] = useState<VncTrustedFingerprint[]>([]);
   const [customCaCertificates, setCustomCaCertificates] = useState<VncCustomCaCertificate[]>([]);
   const [trustBusy, setTrustBusy] = useState(false);
   const chatMessages: SessionChatMessage[] = snapshot?.companion?.chatMessages ?? [];
   const sharedFiles: SessionSharedFile[] = snapshot?.companion?.sharedFiles ?? [];
+  const usesServerKeyTrust =
+    snapshot?.metadata.security?.transport?.includes("rsa-aes") ?? false;
 
   const reportTrustError = useCallback((error: unknown) => {
-    const message = error instanceof Error ? error.message : String(error);
+    const rawMessage = error instanceof Error ? error.message : String(error);
+    const message = resolveDesktopMessage(t, rawMessage);
     setStatusMessage(message);
     pushEventLog(message);
     toast.error(message);
-  }, [pushEventLog, setStatusMessage]);
+  }, [pushEventLog, setStatusMessage, t]);
 
   const refreshTrustState = useCallback(async () => {
     if (protocol !== "vnc") {
@@ -121,15 +127,29 @@ export function useDesktopSessionSidebarState({
     void trustVncFingerprint(sessionId)
       .then(ensureApiSuccess)
       .then(async () => {
-        setStatusMessage("VNC fingerprint approved; reconnect requested.");
-        pushEventLog("VNC fingerprint approved; reconnect requested.");
+        const message = t(
+          usesServerKeyTrust
+            ? "desktop.status.vncTrustApprovedServerKey"
+            : "desktop.status.vncTrustApprovedCertificate",
+        );
+        setStatusMessage(message);
+        pushEventLog(message);
         await refreshTrustState();
       })
       .catch(reportTrustError)
       .finally(() => {
         setTrustBusy(false);
       });
-  }, [protocol, pushEventLog, refreshTrustState, reportTrustError, sessionId, setStatusMessage]);
+  }, [
+    protocol,
+    pushEventLog,
+    refreshTrustState,
+    reportTrustError,
+    sessionId,
+    setStatusMessage,
+    t,
+    usesServerKeyTrust,
+  ]);
 
   const onImportCustomCa = useCallback((files: FileList | null) => {
     const file = files?.item(0);
@@ -148,15 +168,18 @@ export function useDesktopSessionSidebarState({
       .then(ensureApiArray)
       .then(async (records) => {
         setCustomCaCertificates(records);
-        setStatusMessage("VNC custom CA imported; reconnect to retry.");
-        pushEventLog("VNC custom CA imported; reconnect to retry.");
+        const message = t("desktop.status.vncCustomCaImported", {
+          displayName: file.name.trim(),
+        });
+        setStatusMessage(message);
+        pushEventLog(message);
         await refreshTrustState();
       })
       .catch(reportTrustError)
       .finally(() => {
         setTrustBusy(false);
       });
-  }, [protocol, pushEventLog, refreshTrustState, reportTrustError, sessionId, setStatusMessage]);
+  }, [protocol, pushEventLog, refreshTrustState, reportTrustError, sessionId, setStatusMessage, t]);
 
   const onRevokeFingerprint = useCallback((fingerprintSha256: string) => {
     if (protocol !== "vnc") {
@@ -166,14 +189,29 @@ export function useDesktopSessionSidebarState({
     void revokeVncFingerprint({ sessionId, fingerprintSha256 })
       .then(ensureApiSuccess)
       .then(async () => {
-        pushEventLog(`Revoked VNC fingerprint ${fingerprintSha256}.`);
+        const message = t(
+          usesServerKeyTrust
+            ? "desktop.status.vncTrustRevokedServerKey"
+            : "desktop.status.vncTrustRevokedCertificate",
+        );
+        setStatusMessage(message);
+        pushEventLog(message);
         await refreshTrustState();
       })
       .catch(reportTrustError)
       .finally(() => {
         setTrustBusy(false);
       });
-  }, [protocol, pushEventLog, refreshTrustState, reportTrustError, sessionId]);
+  }, [
+    protocol,
+    pushEventLog,
+    refreshTrustState,
+    reportTrustError,
+    sessionId,
+    setStatusMessage,
+    t,
+    usesServerKeyTrust,
+  ]);
 
   const onRevokeCustomCa = useCallback((fingerprintSha256: string) => {
     if (protocol !== "vnc") {
@@ -183,14 +221,16 @@ export function useDesktopSessionSidebarState({
     void revokeVncCustomCa({ sessionId, fingerprintSha256 })
       .then(ensureApiSuccess)
       .then(async () => {
-        pushEventLog(`Removed imported VNC custom CA ${fingerprintSha256}.`);
+        const message = t("desktop.status.vncCustomCaRevoked");
+        setStatusMessage(message);
+        pushEventLog(message);
         await refreshTrustState();
       })
       .catch(reportTrustError)
       .finally(() => {
         setTrustBusy(false);
       });
-  }, [protocol, pushEventLog, refreshTrustState, reportTrustError, sessionId]);
+  }, [protocol, pushEventLog, refreshTrustState, reportTrustError, sessionId, setStatusMessage, t]);
 
   const onSendChatMessage = useCallback(() => {
     const textValue = chatDraft.trim();

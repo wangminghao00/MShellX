@@ -266,20 +266,6 @@ export function RdpEditorSection(props: RdpEditorSectionProps) {
           <label className={cn("inline-flex items-center gap-2", connectionEditorTypography.body, "text-[var(--theme-text-primary)]")}>
             <input
               type="checkbox"
-              checked={draft.rdp.adminMode}
-              onChange={(e) =>
-                setDraft((prev) => ({
-                  ...prev,
-                  rdp: { ...prev.rdp, adminMode: e.target.checked },
-                }))}
-              className={checkboxClassName}
-            />
-            <span>{labels.rdpAdminMode}</span>
-          </label>
-
-          <label className={cn("inline-flex items-center gap-2", connectionEditorTypography.body, "text-[var(--theme-text-primary)]")}>
-            <input
-              type="checkbox"
               checked={draft.rdp.dynamicResize}
               onChange={(e) =>
                 setDraft((prev) => ({

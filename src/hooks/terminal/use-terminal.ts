@@ -6,7 +6,19 @@ import {
   reopenWorkspaceTerminal,
   type WorkspaceSessionDescriptor,
 } from "@services/api/workspace-sessions";
-import { ensureApiSuccess, ensureApiValue } from "@services/client/tauri-client";
+import {
+  ensureApiSuccess,
+  ensureApiValue,
+  isApiSuccess,
+} from "@services/client/tauri-client";
+
+type ApiError = Error & { code?: number };
+
+function createApiError(code: number, message: string) {
+  const error: ApiError = new Error(message || `API error ${code}`);
+  error.code = code;
+  return error;
+}
 
 export function useTerminal() {
   const [connecting, setConnecting] = useState(false);
@@ -36,12 +48,19 @@ export function useTerminal() {
   }, []);
 
   const reconnect = useCallback(
-    async (workspaceSessionId: string) => {
+    async (workspaceSessionId: string, passwordOverride?: string | null) => {
       setConnecting(true);
       try {
-        const nextSession = await withError(() =>
-          reopenWorkspaceTerminal(workspaceSessionId),
-        );
+        const nextSession = await withError(async () => {
+          const response = await reopenWorkspaceTerminal(
+            workspaceSessionId,
+            passwordOverride,
+          );
+          if (!isApiSuccess(response)) {
+            throw createApiError(response.code, response.msg);
+          }
+          return response;
+        });
         return ensureApiValue(nextSession) as WorkspaceSessionDescriptor;
       } finally {
         setConnecting(false);

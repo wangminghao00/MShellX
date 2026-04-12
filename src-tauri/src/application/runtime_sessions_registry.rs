@@ -8,8 +8,8 @@ use crate::core::runtime_session::{
 };
 use crate::errors::Result;
 use crate::protocols::adapters::{
-    MoshSessionAdapter, RloginSessionAdapter, SerialSessionAdapter, SshSessionAdapter,
-    TelnetSessionAdapter,
+    MoshSessionAdapter, ReconnectPolicy, RloginSessionAdapter, SerialSessionAdapter,
+    SshSessionAdapter, TelnetSessionAdapter,
 };
 
 impl RuntimeSessionsApplicationService {
@@ -20,11 +20,13 @@ impl RuntimeSessionsApplicationService {
         host: String,
         port: u16,
         session_id: String,
+        reconnect_policy: ReconnectPolicy,
     ) -> Result<RuntimeSessionDescriptor> {
         let adapter = Arc::new(SshSessionAdapter::new(
             session_id.clone(),
             self.ssh.clone(),
             self.realtime.clone(),
+            reconnect_policy,
         ));
         let descriptor = descriptor(
             session_id,
@@ -60,12 +62,14 @@ impl RuntimeSessionsApplicationService {
         host: String,
         port: u16,
         session_id: String,
+        reconnect_policy: ReconnectPolicy,
     ) -> Result<RuntimeSessionDescriptor> {
         let adapter = Arc::new(MoshSessionAdapter::new(
             session_id.clone(),
             self.mosh.clone(),
             self.ssh.clone(),
             self.realtime.clone(),
+            reconnect_policy,
         ));
         let descriptor = descriptor(
             session_id,
@@ -98,11 +102,13 @@ impl RuntimeSessionsApplicationService {
         host: String,
         port: u16,
         session_id: String,
+        reconnect_policy: ReconnectPolicy,
     ) -> Result<RuntimeSessionDescriptor> {
         let adapter = Arc::new(TelnetSessionAdapter::new(
             session_id.clone(),
             self.telnet.clone(),
             self.realtime.clone(),
+            reconnect_policy,
         ));
         let descriptor = descriptor(
             session_id,
@@ -135,11 +141,13 @@ impl RuntimeSessionsApplicationService {
         host: String,
         port: u16,
         session_id: String,
+        reconnect_policy: ReconnectPolicy,
     ) -> Result<RuntimeSessionDescriptor> {
         let adapter = Arc::new(RloginSessionAdapter::new(
             session_id.clone(),
             self.rlogin.clone(),
             self.realtime.clone(),
+            reconnect_policy,
         ));
         let descriptor = descriptor(
             session_id,
@@ -171,11 +179,13 @@ impl RuntimeSessionsApplicationService {
         display_name: &str,
         host: String,
         session_id: String,
+        reconnect_policy: ReconnectPolicy,
     ) -> Result<RuntimeSessionDescriptor> {
         let adapter = Arc::new(SerialSessionAdapter::new(
             session_id.clone(),
             self.serial.clone(),
             self.realtime.clone(),
+            reconnect_policy,
         ));
         let descriptor = descriptor(
             session_id,

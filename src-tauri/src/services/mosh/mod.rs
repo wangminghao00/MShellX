@@ -558,7 +558,9 @@ mod tests {
             Some("127.0.0.1")
         );
         assert_eq!(
-            ssh.proxy.as_ref().and_then(|proxy| proxy.username.as_deref()),
+            ssh.proxy
+                .as_ref()
+                .and_then(|proxy| proxy.username.as_deref()),
             Some("svc")
         );
     }

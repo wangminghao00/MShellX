@@ -14,8 +14,12 @@ import type {
   ConnectionNode,
   ConnectionProtocol,
 } from "@models/connections/connection-types";
-import { getConnectionProfile } from "@services/api/connections";
+import {
+  getConnectionCapabilityRegistry,
+  getConnectionProfile,
+} from "@services/api/connections";
 import { ensureApiValue } from "@services/client/tauri-client";
+import type { ProtocolCapabilityRegistry } from "@models/connections/connection-capabilities";
 import { LegacyShellEditorSection } from "./connection-editor/legacy-shell-editor-section";
 import { MoshEditorSection } from "./connection-editor/mosh-editor-section";
 import { RdpEditorSection } from "./connection-editor/rdp-editor-section";
@@ -99,9 +103,31 @@ function ConnectionEditorDialogBody({
     createDraftFromNode(editingConfig),
   );
   const [profile, setProfile] = useState<ConnectionProfile | null>(null);
+  const [capabilityRegistry, setCapabilityRegistry] = useState<ProtocolCapabilityRegistry>([]);
+  const [capabilityReady, setCapabilityReady] = useState(false);
   const [activeSection, setActiveSection] = useState<SectionId>(
     defaultSectionByProtocol(editingConfig?.protocol ?? "ssh"),
   );
+
+  useEffect(() => {
+    let cancelled = false;
+    void getConnectionCapabilityRegistry()
+      .then(ensureApiValue)
+      .then((registry) => {
+        if (cancelled) return;
+        setCapabilityRegistry(registry);
+        setCapabilityReady(true);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setCapabilityRegistry([]);
+        setCapabilityReady(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!editingConfig) {
@@ -129,8 +155,8 @@ function ConnectionEditorDialogBody({
     [labels],
   );
   const sections = useMemo<SectionItem[]>(
-    () => createSectionItems(draft.protocol, labels),
-    [draft.protocol, labels],
+    () => createSectionItems(draft.protocol, labels, capabilityRegistry),
+    [capabilityRegistry, draft.protocol, labels],
   );
 
   const resolvedActiveSection = sections.some((item) => item.id === activeSection)
@@ -170,7 +196,11 @@ function ConnectionEditorDialogBody({
   };
 
   const submit = () => {
-    const normalizedDraft = normalizeSubmitDraft(draft, labels);
+    if (!capabilityReady) {
+      toast.error(labels.protocolHint);
+      return;
+    }
+    const normalizedDraft = normalizeSubmitDraft(draft, labels, capabilityRegistry);
     if (!normalizedDraft) {
       toast.error(labels.required);
       return;
@@ -340,7 +370,7 @@ function ConnectionEditorDialogBody({
         >
           {labels.cancel}
         </Button>
-        <Button size="sm" onClick={submit} className="min-w-[6.75rem]">
+        <Button size="sm" onClick={submit} className="min-w-[6.75rem]" disabled={!capabilityReady}>
           <SaveIcon className="h-4 w-4 shrink-0" />
           {labels.save}
         </Button>

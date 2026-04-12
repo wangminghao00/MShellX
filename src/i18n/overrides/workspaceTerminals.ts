@@ -19,7 +19,12 @@ export const workspaceTerminalsLocaleOverrides = {
       "desktopRuntimeNotReady": "Desktop runtime is not ready.",
       "shellSessionNotReady": "Shell session is not ready.",
       "terminalOnlyDisconnected": "Terminal disconnected. File transfer session is kept.",
-      "runtimeConnectedBanner": "[mshellx] Connected",
+      "promptPasswordTitle": "Authentication failed. Enter a password to connect",
+      "promptPasswordPlaceholder": "Password",
+      "passwordRequired": "Password is required.",
+      "persistPassword": "Save",
+      "savePasswordFailed": "Connected, but saving the SSH password failed.",
+      "sshAuthRetryCanceled": "SSH authentication failed",
       "runtimeErrorBanner": "[mshellx] {detail}"
     }
   },
@@ -43,7 +48,12 @@ export const workspaceTerminalsLocaleOverrides = {
       "desktopRuntimeNotReady": "桌面运行时尚未就绪。",
       "shellSessionNotReady": "终端会话尚未就绪。",
       "terminalOnlyDisconnected": "已断开终端，会保留文件传输会话。",
-      "runtimeConnectedBanner": "[mshellx] 已连接",
+      "promptPasswordTitle": "认证失败，请输入密码后连接",
+      "promptPasswordPlaceholder": "密码",
+      "passwordRequired": "请输入密码。",
+      "persistPassword": "保存",
+      "savePasswordFailed": "已连接，但保存 SSH 密码失败。",
+      "sshAuthRetryCanceled": "SSH 认证失败",
       "runtimeErrorBanner": "[mshellx] {detail}"
     }
   },
@@ -67,7 +77,12 @@ export const workspaceTerminalsLocaleOverrides = {
       "desktopRuntimeNotReady": "桌面執行階段尚未就緒。",
       "shellSessionNotReady": "終端會話尚未就緒。",
       "terminalOnlyDisconnected": "已中斷終端，會保留檔案傳輸會話。",
-      "runtimeConnectedBanner": "[mshellx] 已連線",
+      "promptPasswordTitle": "驗證失敗，請輸入密碼後連線",
+      "promptPasswordPlaceholder": "密碼",
+      "passwordRequired": "請輸入密碼。",
+      "persistPassword": "儲存",
+      "savePasswordFailed": "已連線，但儲存 SSH 密碼失敗。",
+      "sshAuthRetryCanceled": "SSH 驗證失敗",
       "runtimeErrorBanner": "[mshellx] {detail}"
     }
   }

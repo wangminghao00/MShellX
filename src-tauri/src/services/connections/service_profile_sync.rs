@@ -69,10 +69,11 @@ impl ConnectionService {
                 "INSERT INTO profile_transport_policy (
                     profile_id, proxy_type, proxy_host, proxy_port, proxy_username, proxy_secret_ref,
                     keepalive_seconds, retry_max_attempts, retry_backoff_base_ms, retry_backoff_max_ms,
+                    jitter_ratio, route_probe_timeout_ms, route_health_window_ms,
                     transport_priority, quic_enabled, nat_mode, stun_servers, turn_servers,
                     relay_endpoint, relay_token_secret_ref
                  ) VALUES (
-                    ?1, ?2, ?3, ?4, ?5, ?6, ?7, 3, 500, 5000, ?8, ?9, ?10, ?11, ?12, ?13, ?14
+                    ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20
                  )
                  ON CONFLICT(profile_id) DO UPDATE SET
                     proxy_type = excluded.proxy_type,
@@ -81,6 +82,12 @@ impl ConnectionService {
                     proxy_username = excluded.proxy_username,
                     proxy_secret_ref = excluded.proxy_secret_ref,
                     keepalive_seconds = excluded.keepalive_seconds,
+                    retry_max_attempts = excluded.retry_max_attempts,
+                    retry_backoff_base_ms = excluded.retry_backoff_base_ms,
+                    retry_backoff_max_ms = excluded.retry_backoff_max_ms,
+                    jitter_ratio = excluded.jitter_ratio,
+                    route_probe_timeout_ms = excluded.route_probe_timeout_ms,
+                    route_health_window_ms = excluded.route_health_window_ms,
                     transport_priority = excluded.transport_priority,
                     quic_enabled = excluded.quic_enabled,
                     nat_mode = excluded.nat_mode,
@@ -96,6 +103,12 @@ impl ConnectionService {
                     config.proxy_username,
                     proxy_password_ref,
                     config.ssh_keepalive_seconds,
+                    config.retry_max_attempts,
+                    config.retry_backoff_base_ms,
+                    config.retry_backoff_max_ms,
+                    config.retry_jitter_ratio,
+                    config.route_probe_timeout_ms,
+                    config.route_health_window_ms,
                     config.transport_priority,
                     bool_to_int(config.quic_enabled),
                     config.nat_mode,
@@ -103,6 +116,23 @@ impl ConnectionService {
                     config.turn_servers,
                     config.relay_endpoint,
                     relay_token_ref
+                ],
+            )?;
+
+            db::tx_execute(
+                tx,
+                "INSERT INTO profile_tunnel_policy (
+                    profile_id, tunnel_enabled, tunnel_host, tunnel_port, tunnel_auth_secret_ref
+                 ) VALUES (?1, ?2, ?3, ?4, '')
+                 ON CONFLICT(profile_id) DO UPDATE SET
+                    tunnel_enabled = excluded.tunnel_enabled,
+                    tunnel_host = excluded.tunnel_host,
+                    tunnel_port = excluded.tunnel_port",
+                params![
+                    profile_id,
+                    bool_to_int(config.tunnel_enabled),
+                    config.tunnel_host,
+                    config.tunnel_port
                 ],
             )?;
 

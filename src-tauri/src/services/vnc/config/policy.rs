@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use crate::protocols::shared::desktop::build_retry_backoff as build_retry_backoff_shared;
 use crate::protocols::shared::desktop::DesktopBandwidthMode;
 
 #[derive(Debug, Clone)]
@@ -39,13 +40,7 @@ impl VncRuntimePolicy {
     }
 
     pub fn default_reconnect_backoff() -> Vec<Duration> {
-        vec![
-            Duration::from_secs(1),
-            Duration::from_secs(2),
-            Duration::from_secs(5),
-            Duration::from_secs(10),
-            Duration::from_secs(15),
-        ]
+        build_reconnect_backoff(5, 1000, 15000, 0.15)
     }
 }
 
@@ -61,4 +56,13 @@ impl Default for VncRuntimePolicy {
             reconnect_backoff: Self::default_reconnect_backoff(),
         }
     }
+}
+
+pub fn build_reconnect_backoff(
+    max_attempts: u16,
+    base_ms: u64,
+    max_ms: u64,
+    jitter_ratio: f64,
+) -> Vec<Duration> {
+    build_retry_backoff_shared(max_attempts, base_ms, max_ms, jitter_ratio)
 }

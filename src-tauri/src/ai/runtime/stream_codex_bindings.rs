@@ -293,7 +293,9 @@ pub(super) fn handle_codex_thread_session_clear_event(
 
 fn is_codex_thread_session_clear_event(title: &str, data: &serde_json::Value) -> bool {
     let _ = data;
-    title.trim().eq_ignore_ascii_case("codex.thread_session.cleared")
+    title
+        .trim()
+        .eq_ignore_ascii_case("codex.thread_session.cleared")
 }
 
 pub(super) fn should_extract_codex_session(category: &str, title: &str, detail: &str) -> bool {

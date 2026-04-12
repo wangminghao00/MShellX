@@ -8,6 +8,18 @@ fn default_vnc_config() -> VncConfigDto {
     create_default_vnc_config()
 }
 
+fn default_retry_jitter_ratio() -> f64 {
+    0.15
+}
+
+fn default_route_probe_timeout_ms() -> i64 {
+    2000
+}
+
+fn default_route_health_window_ms() -> i64 {
+    15000
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EndpointProfile {
@@ -40,12 +52,26 @@ pub struct TransportPolicy {
     pub proxy_username: String,
     pub keepalive_seconds: i64,
     pub retry: RetryPolicy,
+    #[serde(default = "default_retry_jitter_ratio")]
+    pub jitter_ratio: f64,
+    #[serde(default = "default_route_probe_timeout_ms")]
+    pub route_probe_timeout_ms: i64,
+    #[serde(default = "default_route_health_window_ms")]
+    pub route_health_window_ms: i64,
     pub transport_priority: String,
     pub quic_enabled: bool,
     pub nat_mode: String,
     pub stun_servers: String,
     pub turn_servers: String,
     pub relay_endpoint: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct TunnelPolicy {
+    pub enabled: bool,
+    pub host: String,
+    pub port: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -268,6 +294,8 @@ pub struct ConnectionProfileDto {
     pub auth: AuthPolicy,
     pub secret_refs: SecretRefs,
     #[serde(default)]
+    pub tunnel: TunnelPolicy,
+    #[serde(default)]
     pub extension: Option<ProtocolExtension>,
     #[serde(default)]
     pub rdp: Option<RdpSettings>,
@@ -285,7 +313,7 @@ mod tests {
         AuthPolicy, ConnectionProfileDto, EndpointProfile, MoshProtocolExtension, ProfileCommon,
         ProtocolExtension, RdpChannelSettings, RdpDisplaySettings, RdpEndpointSettings,
         RdpGraphicsSettings, RdpHighAvailabilitySettings, RdpSecuritySettings, RdpSettings,
-        RetryPolicy, SecretRefs, SecurityPolicy, TerminalPolicy, TransportPolicy,
+        RetryPolicy, SecretRefs, SecurityPolicy, TerminalPolicy, TransportPolicy, TunnelPolicy,
     };
     use crate::types::{ConnectionProtocol, SshAuthMode};
 
@@ -316,7 +344,10 @@ mod tests {
                     backoff_base_ms: 500,
                     backoff_max_ms: 5000,
                 },
-                transport_priority: "tcp,quic,relay".to_string(),
+                jitter_ratio: 0.15,
+                route_probe_timeout_ms: 2000,
+                route_health_window_ms: 15000,
+                transport_priority: "tcp".to_string(),
                 quic_enabled: false,
                 nat_mode: "off".to_string(),
                 stun_servers: String::new(),
@@ -342,6 +373,11 @@ mod tests {
             secret_refs: SecretRefs {
                 proxy_password_secret_ref: None,
                 relay_token_secret_ref: None,
+            },
+            tunnel: TunnelPolicy {
+                enabled: false,
+                host: String::new(),
+                port: 22,
             },
             extension: None,
             rdp: None,
@@ -391,7 +427,7 @@ mod tests {
                     "backoffBaseMs": 500,
                     "backoffMaxMs": 5000
                 },
-                "transportPriority": "tcp,quic,relay",
+                "transportPriority": "tcp",
                 "quicEnabled": false,
                 "natMode": "off",
                 "stunServers": "",
@@ -490,6 +526,9 @@ mod tests {
                     backoff_base_ms: 500,
                     backoff_max_ms: 5000,
                 },
+                jitter_ratio: 0.15,
+                route_probe_timeout_ms: 2000,
+                route_health_window_ms: 15000,
                 transport_priority: "tcp".to_string(),
                 quic_enabled: false,
                 nat_mode: "off".to_string(),
@@ -516,6 +555,11 @@ mod tests {
             secret_refs: SecretRefs {
                 proxy_password_secret_ref: Some("secret-rdp-proxy".to_string()),
                 relay_token_secret_ref: None,
+            },
+            tunnel: TunnelPolicy {
+                enabled: false,
+                host: String::new(),
+                port: 22,
             },
             extension: None,
             rdp: Some(RdpSettings {

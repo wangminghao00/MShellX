@@ -27,10 +27,7 @@ use crate::ai::models::{
 };
 use crate::ai::planner::{update_step, OrchestrationPlan};
 use crate::ai::provider::{
-    claude_code::ClaudeCodeProvider,
-    codex::CodexProvider,
-    local::LocalProvider,
-    AiProvider,
+    claude_code::ClaudeCodeProvider, codex::CodexProvider, local::LocalProvider, AiProvider,
 };
 use crate::ai::rag::{Retriever, RetrieverService};
 use crate::ai::repo::{chat_repo, provider_repo};
@@ -701,4 +698,3 @@ impl AiGateway {
         });
     }
 }
-

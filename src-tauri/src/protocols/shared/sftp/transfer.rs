@@ -200,7 +200,14 @@ where
         }
     }
     if result.is_ok() {
-        emit_transfer_state(&task_id, &session_id, "upload", &remote_path, "completed", None);
+        emit_transfer_state(
+            &task_id,
+            &session_id,
+            "upload",
+            &remote_path,
+            "completed",
+            None,
+        );
     }
     result
 }
@@ -221,7 +228,14 @@ where
     let cancel_flag = begin_transfer(&task_id, session_id);
     let _guard = TransferGuard::new(task_id.clone());
     persist_transfer_bootstrap(&task_id, session_id, "download", remote_path);
-    emit_transfer_state(&task_id, session_id, "download", remote_path, "running", None);
+    emit_transfer_state(
+        &task_id,
+        session_id,
+        "download",
+        remote_path,
+        "running",
+        None,
+    );
     let session_id = session_id.to_string();
     let retry_session_id = session_id.clone();
     let retry_download_session_id = session_id.clone();
@@ -632,7 +646,9 @@ mod tests {
         let error = cancel_transfer("session-b", task_id)
             .expect_err("different session should not be allowed to cancel transfer");
         assert!(
-            error.to_string().contains("does not belong to the current session"),
+            error
+                .to_string()
+                .contains("does not belong to the current session"),
             "unexpected error: {error}"
         );
         assert!(
@@ -651,9 +667,7 @@ mod tests {
 
     #[test]
     fn cancel_transfer_returns_false_for_unknown_task() {
-        assert!(
-            !cancel_transfer("session-a", "missing-task")
-                .expect("missing transfer should return false")
-        );
+        assert!(!cancel_transfer("session-a", "missing-task")
+            .expect("missing transfer should return false"));
     }
 }

@@ -25,12 +25,21 @@ export type TransportPolicy = {
   proxyUsername: string;
   keepaliveSeconds: number;
   retry: RetryPolicy;
+  jitterRatio: number;
+  routeProbeTimeoutMs: number;
+  routeHealthWindowMs: number;
   transportPriority: string;
   quicEnabled: boolean;
   natMode: "off" | "stun-turn" | "relay";
   stunServers: string;
   turnServers: string;
   relayEndpoint: string;
+};
+
+export type TunnelPolicy = {
+  enabled: boolean;
+  host: string;
+  port: number;
 };
 
 export type SecurityPolicy = {
@@ -149,6 +158,7 @@ export type ConnectionProfile = {
   terminal: TerminalPolicy;
   auth: AuthPolicy;
   secretRefs: SecretRefs;
+  tunnel: TunnelPolicy;
   extension?: ProtocolExtension | null;
   rdp?: RdpSettings | null;
   vnc: VncConfig;

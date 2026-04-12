@@ -47,6 +47,15 @@ pub(super) fn normalize_draft(mut draft: ConnectionConfigDraftDto) -> Connection
     };
     draft.proxy_port = draft.proxy_port.clamp(1, 65535);
     draft.tunnel_port = draft.tunnel_port.clamp(1, 65535);
+    draft.retry_max_attempts = draft.retry_max_attempts.clamp(0, 20);
+    draft.retry_backoff_base_ms = draft.retry_backoff_base_ms.clamp(50, 60000);
+    draft.retry_backoff_max_ms = draft.retry_backoff_max_ms.clamp(100, 300000);
+    if draft.retry_backoff_max_ms < draft.retry_backoff_base_ms {
+        draft.retry_backoff_max_ms = draft.retry_backoff_base_ms;
+    }
+    draft.retry_jitter_ratio = draft.retry_jitter_ratio.clamp(0.0, 1.0);
+    draft.route_probe_timeout_ms = draft.route_probe_timeout_ms.clamp(250, 120000);
+    draft.route_health_window_ms = draft.route_health_window_ms.clamp(1000, 300000);
     draft.serial_data_bits = draft.serial_data_bits.clamp(5, 8);
     draft.ssh_keepalive_seconds = draft.ssh_keepalive_seconds.clamp(0, 3600);
     draft.mosh_ssh_port = draft.mosh_ssh_port.clamp(1, 65535);
@@ -169,7 +178,7 @@ fn normalize_transport_priority_csv(value: &str) -> String {
     }
 
     if accepted.is_empty() {
-        "tcp,quic,relay".to_string()
+        "tcp".to_string()
     } else {
         accepted.join(",")
     }

@@ -23,6 +23,15 @@ export type DesktopRecoveryAction =
   | "manualRetry"
   | "none";
 
+export type RuntimeErrorV3 = {
+  code: string;
+  messageKey: string;
+  args: Record<string, string>;
+  retryable: boolean;
+  failureKind: DesktopFailureKind;
+  recoveryAction: DesktopRecoveryAction;
+};
+
 export type DesktopRendererInfo = {
   engine: string;
   renderer: string;
@@ -212,6 +221,7 @@ export type DesktopSessionSnapshot = {
   lastFrameSeq: number;
   lastFrameAt: number;
   lastError?: string | null;
+  lastRuntimeError?: RuntimeErrorV3 | null;
   lastFailureKind?: DesktopFailureKind | null;
   actionRequired?: DesktopRecoveryAction | null;
   clipboardText?: string | null;
@@ -238,6 +248,7 @@ export type DesktopViewerControlEventV2 = {
     ;
   state?: RuntimeSessionState | null;
   message?: string | null;
+  messageArgs?: Record<string, string> | null;
   snapshot?: DesktopSessionSnapshot | null;
   metadata?: DesktopSessionMetadataDelta | null;
   capabilities?: DesktopSessionSnapshot["capabilities"] | null;
@@ -247,6 +258,7 @@ export type DesktopViewerControlEventV2 = {
   renderer?: DesktopRendererInfo | null;
   transport?: DesktopTransportStats | null;
   cursor?: DesktopCursorMetadata | null;
+  runtimeError?: RuntimeErrorV3 | null;
   lastFailureKind?: DesktopFailureKind | null;
   actionRequired?: DesktopRecoveryAction | null;
   companion?: DesktopCompanionState | null;

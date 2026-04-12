@@ -1,10 +1,12 @@
+use std::collections::BTreeMap;
+
 use tauri::AppHandle;
 
 use crate::errors::{AppError, Result};
 use crate::infrastructure::desktop_realtime::DesktopRealtimeSender;
 use crate::protocols::shared::desktop::{
     DesktopBandwidthMode, DesktopCompanionState, DesktopPerformanceProfile,
-    DesktopViewerControlEventV2,
+    DesktopViewerControlEventV2, runtime_error_args,
 };
 
 use super::local_runtime::RdpLocalRuntimeCommand;
@@ -63,9 +65,13 @@ impl RdpClient {
             .update_bandwidth_limit_kib(request.bandwidth_limit_kib)
             .await;
         let _ = self
-            .push_viewer_status(
+            .push_viewer_status_with_args(
                 session_id,
-                Some(format!("Desktop profile set to {}", profile.label())),
+                Some("desktop.status.profileSet".to_string()),
+                Some(runtime_error_args(&[(
+                    "profile",
+                    profile.label().to_string(),
+                )])),
             )
             .await;
         if self.runtime.get(session_id).is_some() {
@@ -100,10 +106,20 @@ impl RdpClient {
         session_id: &str,
         message: Option<String>,
     ) -> Result<()> {
+        self.push_viewer_status_with_args(session_id, message, None)
+            .await
+    }
+
+    pub(crate) async fn push_viewer_status_with_args(
+        &self,
+        session_id: &str,
+        message: Option<String>,
+        message_args: Option<BTreeMap<String, String>>,
+    ) -> Result<()> {
         let snapshot = self.sessions.get(session_id)?.snapshot().await;
         self.viewers.send_control(
             session_id,
-            DesktopViewerControlEventV2::status(snapshot, message),
+            DesktopViewerControlEventV2::status_with_args(snapshot, message, message_args),
         )
     }
 
@@ -130,10 +146,20 @@ impl RdpClient {
         session_id: &str,
         message: Option<String>,
     ) -> Result<()> {
+        self.push_viewer_runtime_state_with_args(session_id, message, None)
+            .await
+    }
+
+    pub(crate) async fn push_viewer_runtime_state_with_args(
+        &self,
+        session_id: &str,
+        message: Option<String>,
+        message_args: Option<BTreeMap<String, String>>,
+    ) -> Result<()> {
         let snapshot = self.sessions.get(session_id)?.snapshot().await;
         self.viewers.send_control(
             session_id,
-            DesktopViewerControlEventV2::worker_state(snapshot, message),
+            DesktopViewerControlEventV2::worker_state_with_args(snapshot, message, message_args),
         )
     }
 
@@ -218,7 +244,10 @@ impl RdpClient {
         session.mark_deferred_control().await;
         let _ = self.push_viewer_clipboard(session_id, text).await;
         let _ = self
-            .push_viewer_status(session_id, Some("Clipboard synchronized".to_string()))
+            .push_viewer_status(
+                session_id,
+                Some("desktop.status.clipboardSynchronized".to_string()),
+            )
             .await;
         Ok(())
     }
@@ -248,9 +277,13 @@ impl RdpClient {
             session.mark_deferred_control().await;
         }
         let _ = self
-            .push_viewer_status(
+            .push_viewer_status_with_args(
                 session_id,
-                Some(format!("Resolution changed to {width}x{height}")),
+                Some("desktop.status.resolutionChanged".to_string()),
+                Some(runtime_error_args(&[
+                    ("width", width.to_string()),
+                    ("height", height.to_string()),
+                ])),
             )
             .await;
         if let Some(state) = self.runtime.get(session_id) {
@@ -281,9 +314,9 @@ impl RdpClient {
             .push_viewer_status(
                 session_id,
                 Some(if fullscreen {
-                    "Fullscreen mode enabled".to_string()
+                    "desktop.status.fullscreenEnabled".to_string()
                 } else {
-                    "Fullscreen mode disabled".to_string()
+                    "desktop.status.fullscreenDisabled".to_string()
                 }),
             )
             .await;
@@ -320,9 +353,9 @@ impl RdpClient {
             .push_viewer_status(
                 session_id,
                 Some(if paused {
-                    "RDP display updates paused".to_string()
+                    "desktop.status.rdpDisplayPaused".to_string()
                 } else {
-                    "RDP display updates resumed".to_string()
+                    "desktop.status.rdpDisplayResumed".to_string()
                 }),
             )
             .await;
@@ -350,9 +383,13 @@ impl RdpClient {
                 .send_runtime_command(session_id, RdpLocalRuntimeCommand::UpdateRequest(request));
         }
         let _ = self
-            .push_viewer_status(
+            .push_viewer_status_with_args(
                 session_id,
-                Some(format!("RDP target FPS preference updated to {target_fps}")),
+                Some("desktop.status.rdpTargetFpsUpdated".to_string()),
+                Some(runtime_error_args(&[(
+                    "targetFps",
+                    target_fps.to_string(),
+                )])),
             )
             .await;
         Ok(())
@@ -403,19 +440,25 @@ impl RdpClient {
             })
             .await;
         let _ = self
-            .push_viewer_status(
+            .push_viewer_status_with_args(
                 session_id,
                 Some(match bandwidth_mode {
                     DesktopBandwidthMode::Unlimited => {
-                        "RDP bandwidth mode set to unlimited".to_string()
+                        "desktop.status.rdpBandwidthUnlimited".to_string()
                     }
                     DesktopBandwidthMode::Auto => {
-                        "RDP bandwidth mode set to auto-detect".to_string()
+                        "desktop.status.rdpBandwidthAuto".to_string()
                     }
-                    DesktopBandwidthMode::Manual => {
-                        format!("RDP bandwidth mode set to manual ({bandwidth_limit_kib} KiB/s)")
-                    }
+                    DesktopBandwidthMode::Manual => "desktop.status.rdpBandwidthManual".to_string(),
                 }),
+                if matches!(bandwidth_mode, DesktopBandwidthMode::Manual) {
+                    Some(runtime_error_args(&[(
+                        "limitKib",
+                        bandwidth_limit_kib.to_string(),
+                    )]))
+                } else {
+                    None
+                },
             )
             .await;
         Ok(())

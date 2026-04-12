@@ -374,7 +374,9 @@ fn build_rlogin_handshake(username: &str, terminal_type: &str) -> Vec<u8> {
 
 fn parse_rlogin_frame(data: &[u8], state: &mut RloginParserState) -> TcpTerminalReadOutcome {
     let output = decode_terminal_bytes(data, Some(&state.terminal_encoding));
-    let reply = state.auto_prompt.on_output(&output, &state.terminal_encoding);
+    let reply = state
+        .auto_prompt
+        .on_output(&output, &state.terminal_encoding);
     TcpTerminalReadOutcome { output, reply }
 }
 
@@ -414,17 +416,12 @@ fn looks_like_password_prompt(lowered: &str) -> bool {
 }
 
 fn looks_like_shell_prompt(output: &str) -> bool {
-    output
-        .lines()
-        .rev()
-        .take(4)
-        .map(str::trim)
-        .any(|line| {
-            if line.is_empty() {
-                return false;
-            }
-            line.ends_with('$') || line.ends_with('#') || line.ends_with('>') || line.ends_with('%')
-        })
+    output.lines().rev().take(4).map(str::trim).any(|line| {
+        if line.is_empty() {
+            return false;
+        }
+        line.ends_with('$') || line.ends_with('#') || line.ends_with('>') || line.ends_with('%')
+    })
 }
 
 #[cfg(test)]
@@ -464,8 +461,14 @@ mod tests {
         };
         let mut state = LegacyAutoPromptState::new(&options);
 
-        assert_eq!(state.on_output("Username:", "utf-8"), encode_rlogin_line("oracle", Some("utf-8")));
-        assert_eq!(state.on_output("Password:", "utf-8"), encode_rlogin_line("pwd", Some("utf-8")));
+        assert_eq!(
+            state.on_output("Username:", "utf-8"),
+            encode_rlogin_line("oracle", Some("utf-8"))
+        );
+        assert_eq!(
+            state.on_output("Password:", "utf-8"),
+            encode_rlogin_line("pwd", Some("utf-8"))
+        );
         assert_eq!(
             state.on_output("oracle@host:~$ ", "utf-8"),
             encode_rlogin_line("ls", Some("utf-8"))

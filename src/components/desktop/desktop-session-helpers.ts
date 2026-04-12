@@ -3,6 +3,7 @@ import type {
   DesktopSessionMetadataDelta,
   DesktopSessionSnapshot,
   DesktopViewerControlEventV2,
+  RuntimeErrorV3,
 } from "@services/api/desktop-sessions";
 import type { DesktopCursorShapeRecordV2 } from "@services/desktop/desktop-gl-renderer";
 import type { CSSProperties } from "react";
@@ -29,6 +30,8 @@ export const SPECIAL_KEYS: Array<[string, string[]]> = [
   ["Ctrl+Shift+Esc", ["ControlLeft", "ShiftLeft", "Escape"]],
 ];
 
+const MESSAGE_KEY_PATTERN = /^[a-z]+(?:\.[A-Za-z0-9_-]+)+$/;
+
 export function getDesktopSessionText(
   t: (key: string, params?: Record<string, string | number>) => string,
 ) {
@@ -41,7 +44,6 @@ export function getDesktopSessionText(
     resume: t("desktopSessionView.resume"),
     fullscreen: t("desktopSessionView.fullscreen"),
     screenshot: t("desktopSessionView.screenshot"),
-    print: "Print",
     record: t("desktopSessionView.record"),
     stop: t("desktopSessionView.stop"),
     log: t("desktopSessionView.log"),
@@ -55,11 +57,10 @@ export function getDesktopSessionText(
     noLogMatches: t("desktopSessionView.noLogMatches"),
     noViewerEvents: t("desktopSessionSidebar.noViewerEvents"),
     waiting: t("desktopSessionView.waiting"),
-    securityAlertUnencrypted: "VNC session is running without TLS protection.",
-    securityAlertIdentityStrict:
-      "VNC identity verification requires trust review before continuing safely.",
-    securityAlertIdentityWarn:
-      "VNC identity validation reported a warning for this session.",
+    print: t("desktopSessionView.print"),
+    securityAlertUnencrypted: t("desktopSessionView.securityAlertUnencrypted"),
+    securityAlertIdentityStrict: t("desktopSessionView.securityAlertIdentityStrict"),
+    securityAlertIdentityWarn: t("desktopSessionView.securityAlertIdentityWarn"),
   };
 }
 
@@ -68,6 +69,7 @@ export function syncDesktopSnapshot(
   setSnapshot: (value: DesktopSessionSnapshot) => void,
   setClipboardText: (value: string) => void,
   setStatusMessage: (value: string) => void,
+  t: (key: string, params?: Record<string, string | number>) => string,
   setProfileState: (value: DesktopPerformanceProfile) => void,
   setTargetFpsInput: (value: string) => void,
   setBandwidthMode: (value: BandwidthMode) => void,
@@ -75,11 +77,60 @@ export function syncDesktopSnapshot(
 ) {
   setSnapshot(next);
   setClipboardText(next.clipboardText ?? "");
-  if (next.lastError) setStatusMessage(next.lastError);
+  const nextMessage = resolveDesktopRuntimeErrorMessage(t, next.lastRuntimeError, next.lastError);
+  if (nextMessage) {
+    setStatusMessage(nextMessage);
+  }
   setProfileState(next.profile);
   setTargetFpsInput(String(next.metadata.targetFps));
   setBandwidthMode(next.metadata.bandwidthMode as BandwidthMode);
   setBandwidthLimitInput(String(next.metadata.bandwidthLimitKib));
+}
+
+function toI18nArgs(
+  args?: Record<string, string> | null,
+): Record<string, string | number> | undefined {
+  if (!args) {
+    return undefined;
+  }
+  return Object.fromEntries(
+    Object.entries(args).map(([key, value]) => [key, String(value)]),
+  );
+}
+
+export function isDesktopMessageKey(value: string | null | undefined): value is string {
+  if (!value) {
+    return false;
+  }
+  const trimmed = value.trim();
+  return MESSAGE_KEY_PATTERN.test(trimmed) && trimmed.includes(".");
+}
+
+export function resolveDesktopMessage(
+  t: (key: string, params?: Record<string, string | number>) => string,
+  message: string | null | undefined,
+  args?: Record<string, string> | null,
+): string {
+  if (!message) {
+    return "";
+  }
+  const trimmed = message.trim();
+  if (!trimmed) {
+    return "";
+  }
+  return isDesktopMessageKey(trimmed) ? t(trimmed, toI18nArgs(args)) : trimmed;
+}
+
+export function resolveDesktopRuntimeErrorMessage(
+  t: (key: string, params?: Record<string, string | number>) => string,
+  runtimeError?: RuntimeErrorV3 | null,
+  fallbackMessage?: string | null,
+  fallbackArgs?: Record<string, string> | null,
+): string {
+  if (runtimeError?.messageKey) {
+    return resolveDesktopMessage(t, runtimeError.messageKey, runtimeError.args);
+  }
+  return resolveDesktopMessage(t, fallbackMessage ?? "", fallbackArgs);
 }
 
 export function mergeDesktopSnapshotFields(
@@ -105,6 +156,10 @@ export function mergeDesktopSnapshotFields(
         : event.state === "error"
           ? event.message
           : current.lastError,
+    lastRuntimeError:
+      event.runtimeError === undefined
+        ? current.lastRuntimeError
+        : event.runtimeError,
     lastFailureKind:
       event.lastFailureKind === undefined ? current.lastFailureKind : event.lastFailureKind,
     actionRequired:

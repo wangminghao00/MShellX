@@ -6,10 +6,11 @@ use tokio::sync::mpsc;
 
 use crate::errors::{AppError, Result};
 use crate::protocols::shared::desktop::{
-    DesktopConnectionState, DesktopFailureKind, DesktopProtocol, DesktopRecoveryAction,
-    DesktopRendererInfo, DesktopSecurityMetadata, DesktopSession, DesktopSessionHandle,
-    DesktopSessionMetadata, DesktopSessionMetrics, DesktopSessionSnapshot, DesktopTransportStats,
-    DesktopWorkerRuntimeKind, DesktopWorkerState, VncConnectOptions,
+    decide_transport_route, DesktopConnectionState, DesktopFailureKind, DesktopProtocol,
+    DesktopRecoveryAction, DesktopRendererInfo, DesktopSecurityMetadata, DesktopSession,
+    DesktopSessionHandle, DesktopSessionMetadata, DesktopSessionMetrics, DesktopSessionSnapshot,
+    DesktopTransportStats, DesktopWorkerRuntimeKind, DesktopWorkerState, RuntimeErrorV3,
+    VncConnectOptions, runtime_error_args, validate_desktop_transport_support,
 };
 use crate::types::{redact_vnc_params, redact_vnc_value};
 use crate::utils;
@@ -19,7 +20,7 @@ use super::framebuffer::VncFramebuffer;
 use super::protocol::{handshake_vnc, VncSessionInit};
 use super::render::emit_placeholder_frame;
 use super::runtime::{run_vnc_loop, schedule_auto_reconnect, security_from_observation};
-use super::transport::{connect_status_message, connect_vnc_transport, route_kind, route_label};
+use super::transport::{connect_vnc_transport, route_kind, route_label};
 use super::{
     VncClient, VncInputEvent, VncInteractionState, VncSessionInfo, VncSessionState, VncStartOutcome,
 };
@@ -100,6 +101,7 @@ impl VncClient {
             last_frame_seq: 0,
             last_frame_at: 0,
             last_error: None,
+            last_runtime_error: None,
             last_failure_kind: None,
             action_required: None,
             clipboard_text: None,
@@ -147,13 +149,13 @@ impl VncClient {
         let _ = self
             .push_viewer_runtime_state(
                 session_id,
-                Some("Manual VNC reconnect requested".to_string()),
+                Some("desktop.status.vncManualReconnectRequested".to_string()),
             )
             .await;
         let _ = self
             .push_viewer_status(
                 session_id,
-                Some("Manual VNC reconnect requested".to_string()),
+                Some("desktop.status.vncManualReconnectRequested".to_string()),
             )
             .await;
 
@@ -177,7 +179,7 @@ impl VncClient {
                 .await;
             session.update_viewer_attached(false).await;
             let _ = self
-                .push_viewer_status(session_id, Some("VNC session closed".to_string()))
+                .push_viewer_status(session_id, Some("desktop.status.vncSessionClosed".to_string()))
                 .await;
         }
         self.viewers.detach(session_id);
@@ -202,16 +204,29 @@ impl VncClient {
         session: DesktopSessionHandle,
         request: VncSessionRequest,
     ) -> Result<VncStartOutcome> {
+        let route_decision = decide_transport_route(&request.connection);
         session
             .update_state(DesktopConnectionState::Connecting, None)
             .await;
         session.update_failure_context(None, None).await;
         session
-            .update_route_label(Some(route_label(&request)))
+            .update_route_label(Some(route_decision.route_label.clone()))
             .await;
-        session.update_route_kind(route_kind(&request)).await;
+        session.update_route_kind(route_decision.route_kind.clone()).await;
+        if let Err(runtime_error) =
+            validate_desktop_transport_support(DesktopProtocol::Vnc, &request.connection)
+        {
+            return Ok(
+                self.finish_start_failure(&session_id, &session, &request, runtime_error, None)
+                    .await,
+            );
+        }
         let _ = self
-            .push_viewer_status(&session_id, Some(connect_status_message(&request)))
+            .push_viewer_status_with_args(
+                &session_id,
+                Some(route_decision.message_key),
+                Some(route_decision.message_args),
+            )
             .await;
 
         let stream = match connect_vnc_transport(&request).await {
@@ -280,7 +295,10 @@ impl VncClient {
             .await;
         let _ = self.push_viewer_trust(&session_id).await;
         let _ = self
-            .push_viewer_status(&session_id, Some("Desktop runtime connected".to_string()))
+            .push_viewer_status(
+                &session_id,
+                Some("desktop.status.vncRuntimeConnected".to_string()),
+            )
             .await;
 
         let (input_tx, input_rx) = mpsc::unbounded_channel();
@@ -305,9 +323,13 @@ impl VncClient {
             },
         );
         let _ = self
-            .push_viewer_runtime_state(
+            .push_viewer_runtime_state_with_args(
                 &session_id,
-                Some(format!("VNC runtime {} activated", lease.generation)),
+                Some("desktop.status.vncRuntimeActivated".to_string()),
+                Some(runtime_error_args(&[(
+                    "generation",
+                    lease.generation.to_string(),
+                )])),
             )
             .await;
 
@@ -348,7 +370,30 @@ impl VncClient {
     ) -> VncStartOutcome {
         let (kind, action_required) =
             classify_start_failure(request, raw_message, trust_observation);
-        let message = normalize_start_failure_message(kind, raw_message);
+        let runtime_error =
+            runtime_error_for_start_failure(session_id, kind, action_required, raw_message);
+        self.finish_start_failure(
+            session_id,
+            session,
+            request,
+            runtime_error,
+            trust_observation,
+        )
+        .await
+    }
+
+    async fn finish_start_failure(
+        &self,
+        session_id: &str,
+        session: &DesktopSessionHandle,
+        request: &VncSessionRequest,
+        runtime_error: RuntimeErrorV3,
+        trust_observation: Option<&crate::services::vnc::VncTrustObservation>,
+    ) -> VncStartOutcome {
+        let message = runtime_error.message_key.clone();
+        let message_args = runtime_error.args.clone();
+        let kind = runtime_error.failure_kind;
+        let action_required = runtime_error.recovery_action;
 
         if let Some(observation) = trust_observation {
             session
@@ -359,12 +404,14 @@ impl VncClient {
                 )))
                 .await;
         }
+        session.mark_runtime_failure_v3(runtime_error.clone()).await;
         session
             .update_state(DesktopConnectionState::Error, Some(message.clone()))
             .await;
         session
             .update_failure_context(Some(kind), Some(action_required))
             .await;
+        session.update_runtime_error(Some(runtime_error)).await;
         emit_placeholder_frame(
             &self.viewers,
             session,
@@ -374,7 +421,11 @@ impl VncClient {
         )
         .await;
         let _ = self
-            .push_viewer_status(session_id, Some(message.clone()))
+            .push_viewer_status_with_args(
+                session_id,
+                Some(message.clone()),
+                Some(message_args),
+            )
             .await;
         if matches!(kind, DesktopFailureKind::Trust) {
             let _ = self.push_viewer_trust(session_id).await;
@@ -385,6 +436,44 @@ impl VncClient {
             action_required,
         }
     }
+}
+
+fn runtime_error_for_start_failure(
+    session_id: &str,
+    kind: DesktopFailureKind,
+    action_required: DesktopRecoveryAction,
+    raw_message: &str,
+) -> RuntimeErrorV3 {
+    let (code, message_key, retryable) = match kind {
+        DesktopFailureKind::Auth => ("VNC_AUTH_FAILED", "desktop.error.vncAuthFailed", true),
+        DesktopFailureKind::Trust => (
+            "VNC_TRUST_REQUIRED",
+            "desktop.error.vncTrustVerificationFailed",
+            true,
+        ),
+        DesktopFailureKind::Protocol => (
+            "VNC_PROTOCOL_UNSUPPORTED",
+            "desktop.error.vncProtocolUnsupported",
+            false,
+        ),
+        DesktopFailureKind::Transport => (
+            "VNC_TRANSPORT_FAILED",
+            "desktop.error.vncTransportFailed",
+            true,
+        ),
+    };
+
+    RuntimeErrorV3::new(
+        code,
+        message_key,
+        crate::protocols::shared::desktop::runtime_error_args(&[
+            ("sessionId", session_id.to_string()),
+            ("detail", raw_message.to_string()),
+        ]),
+        retryable,
+        kind,
+        action_required,
+    )
 }
 
 fn classify_start_failure(
@@ -454,28 +543,4 @@ fn is_protocol_failure_message(lower: &str) -> bool {
     ]
     .iter()
     .any(|pattern| lower.contains(pattern))
-}
-
-fn normalize_start_failure_message(kind: DesktopFailureKind, raw_message: &str) -> String {
-    if !matches!(kind, DesktopFailureKind::Auth) {
-        return raw_message.to_string();
-    }
-
-    let lower = raw_message.trim().to_ascii_lowercase();
-    if lower.contains("password required for vnc authentication")
-        || lower.contains("vnc password is required")
-    {
-        return "Password required for VNC authentication".to_string();
-    }
-
-    let reason = raw_message
-        .trim()
-        .strip_prefix("VNC authentication failed: ")
-        .or_else(|| {
-            raw_message
-                .trim()
-                .strip_prefix("VNC server rejected connection: ")
-        })
-        .unwrap_or(raw_message.trim());
-    format!("VNC authentication rejected by server: {reason}")
 }

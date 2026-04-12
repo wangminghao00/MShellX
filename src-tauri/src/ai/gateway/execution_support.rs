@@ -159,7 +159,10 @@ mod tests {
 
     #[test]
     fn codex_live_text_waits_for_chinese_answer_content() {
-        assert!(can_stream_codex_text_live("继续排查", "Understood. I'll continue."));
+        assert!(can_stream_codex_text_live(
+            "继续排查",
+            "Understood. I'll continue."
+        ));
         assert!(can_stream_codex_text_live(
             "继续排查",
             "继续排查这个问题，先检查 Codex 会话绑定。"

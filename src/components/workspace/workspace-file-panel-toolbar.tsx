@@ -23,7 +23,7 @@ export function WorkspaceFilePanelToolbar({
   terminalCommandStripProps,
 }: WorkspaceFilePanelToolbarProps) {
   return (
-    <div className="app-surface-dense flex shrink-0 flex-col gap-1 rounded-none border-x-0 border-t-0 px-3 py-1.5">
+    <div className="app-surface-dense flex shrink-0 flex-col gap-1 rounded-none border-x-0 border-t-0 bg-transparent px-3 py-1.5 shadow-none">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <div className="inline-flex items-center gap-1">
           <Button

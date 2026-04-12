@@ -5,6 +5,7 @@ import type {
   ConnectionTreeExportPayload,
   WorkspaceConnectionTreeNode,
 } from "@models/connections/connection-types";
+import type { ProtocolCapabilityRegistry } from "@models/connections/connection-capabilities";
 import type {
   ConnectionProfile,
   ProfileSecretPayload,
@@ -31,6 +32,10 @@ export interface SerialPortItem {
 
 export function listConnections() {
   return tauriInvoke<ConnectionNode[]>("connections_list");
+}
+
+export function getConnectionCapabilityRegistry() {
+  return tauriInvoke<ProtocolCapabilityRegistry>("capabilities_get_registry");
 }
 
 export function getConnection(id: string) {
@@ -145,11 +150,14 @@ function draftToProfile(draft: ConnectionConfigDraft, nodeId = ""): ConnectionPr
       proxyUsername: draft.proxyUsername,
       keepaliveSeconds: draft.sshKeepaliveSeconds,
       retry: {
-        maxAttempts: 3,
-        backoffBaseMs: 500,
-        backoffMaxMs: 5000,
+        maxAttempts: draft.retryMaxAttempts,
+        backoffBaseMs: draft.retryBackoffBaseMs,
+        backoffMaxMs: draft.retryBackoffMaxMs,
       },
-      transportPriority: "tcp,quic,relay",
+      jitterRatio: draft.retryJitterRatio,
+      routeProbeTimeoutMs: draft.routeProbeTimeoutMs,
+      routeHealthWindowMs: draft.routeHealthWindowMs,
+      transportPriority: "tcp",
       quicEnabled: false,
       natMode: "off",
       stunServers: "",
@@ -175,6 +183,11 @@ function draftToProfile(draft: ConnectionConfigDraft, nodeId = ""): ConnectionPr
     secretRefs: {
       proxyPasswordSecretRef: null,
       relayTokenSecretRef: null,
+    },
+    tunnel: {
+      enabled: draft.tunnelEnabled,
+      host: draft.tunnelHost,
+      port: draft.tunnelPort,
     },
     extension,
     rdp:

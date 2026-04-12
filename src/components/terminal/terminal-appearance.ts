@@ -337,8 +337,8 @@ export function getTerminalFrameClasses(lowPerfMode = false) {
     wrapper: "flex h-full min-h-0 flex-col bg-transparent p-0",
     shell:
       lowPerfMode
-        ? "relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[18px] border shadow-none"
-        : "relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[18px] border shadow-[0_14px_32px_rgba(3,8,16,0.42)]",
+        ? "relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-none border shadow-none"
+        : "relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-none border shadow-[0_14px_32px_rgba(3,8,16,0.42)]",
     body:
       lowPerfMode
         ? "relative min-h-0 flex-1 overflow-hidden"

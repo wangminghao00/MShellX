@@ -342,7 +342,7 @@ export function useConnectionsScreenActions({
         exportedAt?: unknown;
         profiles?: unknown;
       };
-      if (source.version !== 2 || !Array.isArray(source.profiles)) {
+      if (source.version !== 3 || !Array.isArray(source.profiles)) {
         toast.error(labels.invalidImport);
         event.target.value = "";
         return;
@@ -355,7 +355,7 @@ export function useConnectionsScreenActions({
       }
 
       ensureApiSuccess(await importConnections({
-        version: 2,
+        version: 3,
         exportedAt:
           typeof source.exportedAt === "number" && Number.isFinite(source.exportedAt)
             ? source.exportedAt

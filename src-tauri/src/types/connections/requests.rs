@@ -33,6 +33,9 @@ pub struct UpdateConfigRequest {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportConnectionsRequest {
+    pub version: i32,
+    #[serde(default)]
+    pub exported_at: Option<i64>,
     pub nodes: Vec<ConnectionNodeDto>,
     #[serde(default)]
     pub profiles: Vec<ConnectionProfileDto>,
@@ -93,7 +96,7 @@ mod tests {
     #[test]
     fn contract_connection_export_payload_serializes_stably() {
         let payload = ConnectionExportPayloadDto {
-            version: 2,
+            version: 3,
             exported_at: 123,
             nodes: vec![sample_folder_node()],
             profiles: vec![],
@@ -102,7 +105,7 @@ mod tests {
         let encoded =
             serde_json::to_value(payload).expect("connection export payload should encode");
 
-        assert_eq!(encoded["version"], json!(2));
+        assert_eq!(encoded["version"], json!(3));
         assert_eq!(encoded["exportedAt"], json!(123));
         assert_eq!(encoded["nodes"][0]["kind"], json!("folder"));
         assert_eq!(encoded["nodes"][0]["name"], json!("Servers"));
@@ -112,6 +115,8 @@ mod tests {
     #[test]
     fn contract_import_connections_request_deserializes_nodes_array() {
         let raw = json!({
+            "version": 3,
+            "exportedAt": 99,
             "nodes": [
                 {
                     "id": "folder-2",
@@ -128,6 +133,8 @@ mod tests {
         let decoded: ImportConnectionsRequest =
             serde_json::from_value(raw).expect("import request should decode");
 
+        assert_eq!(decoded.version, 3);
+        assert_eq!(decoded.exported_at, Some(99));
         assert_eq!(decoded.nodes.len(), 1);
         assert_eq!(decoded.profiles.len(), 0);
         match &decoded.nodes[0] {

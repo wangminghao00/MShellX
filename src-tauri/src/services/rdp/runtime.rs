@@ -8,19 +8,14 @@ use tokio::time::{interval, sleep, MissedTickBehavior};
 
 use crate::infrastructure::desktop_realtime::DesktopRealtimeSessionHub;
 use crate::protocols::shared::desktop::{
-    DesktopConnectionRequest, DesktopConnectionState, DesktopSessionHandle, DesktopSupervisor,
-    DesktopSupervisorLease, DesktopViewerControlEventV2,
+    build_retry_backoff, runtime_error_args, DesktopConnectionRequest, DesktopConnectionState,
+    DesktopFailureKind, DesktopRecoveryAction, DesktopSessionHandle, DesktopSupervisor,
+    DesktopSupervisorLease, DesktopViewerControlEventV2, RuntimeErrorV3,
 };
 
 use super::local_runtime::{RdpLocalRuntimeCommand, RdpLocalRuntimeEvent, RdpLocalRuntimeSender};
 use super::probe::{probe_rdp, RdpProbeResult};
 use super::RdpClient;
-
-const AUTO_RECONNECT_BACKOFF: [Duration; 3] = [
-    Duration::from_secs(1),
-    Duration::from_secs(2),
-    Duration::from_secs(5),
-];
 
 #[derive(Debug)]
 pub enum RdpInputEvent {
@@ -80,7 +75,17 @@ pub async fn run_rdp_loop(
                         if !is_active_runtime(&runtime, &session_id, &lease.worker_id) {
                             break;
                         }
-                        let message = format!("RDP health check failed: {error}");
+                        let runtime_error = RuntimeErrorV3::new(
+                            "RDP_HEALTH_CHECK_FAILED",
+                            "desktop.error.rdpHealthCheckFailed",
+                            runtime_error_args(&[
+                                ("sessionId", session_id.clone()),
+                                ("detail", error.to_string()),
+                            ]),
+                            true,
+                            DesktopFailureKind::Transport,
+                            DesktopRecoveryAction::ManualRetry,
+                        );
                         handle_runtime_error(
                             &client,
                             &supervisor,
@@ -89,7 +94,7 @@ pub async fn run_rdp_loop(
                             &session_id,
                             &runtime,
                             &lease.worker_id,
-                            message,
+                            runtime_error,
                         )
                         .await;
                         ended_with_error = true;
@@ -175,8 +180,20 @@ pub async fn run_rdp_loop(
                         if !is_active_runtime(&runtime, &session_id, &lease.worker_id) {
                             break;
                         }
-                        let message =
-                            message.unwrap_or_else(|| "RDP in-process runtime stopped unexpectedly".to_string());
+                        let runtime_error = RuntimeErrorV3::new(
+                            "RDP_RUNTIME_STOPPED",
+                            "desktop.error.rdpRuntimeStopped",
+                            runtime_error_args(&[
+                                ("sessionId", session_id.clone()),
+                                (
+                                    "detail",
+                                    message.unwrap_or_else(|| "runtime-stopped".to_string()),
+                                ),
+                            ]),
+                            true,
+                            DesktopFailureKind::Transport,
+                            DesktopRecoveryAction::ManualRetry,
+                        );
                         handle_runtime_error(
                             &client,
                             &supervisor,
@@ -185,7 +202,7 @@ pub async fn run_rdp_loop(
                             &session_id,
                             &runtime,
                             &lease.worker_id,
-                            message,
+                            runtime_error,
                         )
                         .await;
                         ended_with_error = true;
@@ -204,20 +221,22 @@ pub async fn run_rdp_loop(
         }
     }
     if ended_with_error && is_active && request.auto_reconnect {
-        schedule_auto_reconnect(client, app, session_id, session);
+        let reconnect_backoff = build_retry_backoff(
+            request.retry_max_attempts,
+            request.retry_backoff_base_ms,
+            request.retry_backoff_max_ms,
+            request.retry_jitter_ratio,
+        );
+        schedule_auto_reconnect(client, app, session_id, session, reconnect_backoff);
         return;
     }
     if !ended_with_error && is_active {
         session
             .update_state(DesktopConnectionState::Disconnected, None)
             .await;
-        let _ = viewers.send_control(
-            &session_id,
-            DesktopViewerControlEventV2::status(
-                session.snapshot().await,
-                Some("RDP session closed".to_string()),
-            ),
-        );
+        let _ = client
+            .push_viewer_status(&session_id, Some("desktop.status.rdpSessionClosed".to_string()))
+            .await;
     }
 }
 
@@ -240,24 +259,26 @@ async fn handle_runtime_error(
     session_id: &str,
     runtime: &Arc<DashMap<String, RdpSessionState>>,
     run_id: &str,
-    message: String,
+    runtime_error: RuntimeErrorV3,
 ) {
     if !is_active_runtime(runtime, session_id, run_id) {
         return;
     }
+    let message = runtime_error.message_key.clone();
+    let message_args = runtime_error.args.clone();
     let _ = supervisor.mark_error(lease, Some(message.clone()));
-    session.mark_runtime_error(Some(message.clone())).await;
+    session.mark_runtime_error_v3(runtime_error.clone()).await;
     session
         .update_state(DesktopConnectionState::Error, Some(message.clone()))
         .await;
+    session.update_runtime_error(Some(runtime_error)).await;
     if client.viewers.is_attached(session_id) {
-        let _ = client.viewers.send_control(
+        let _ = client.push_viewer_runtime_state_with_args(
             session_id,
-            DesktopViewerControlEventV2::worker_state(
-                session.snapshot().await,
-                Some(message.clone()),
-            ),
-        );
+            Some(message),
+            Some(message_args),
+        )
+        .await;
     }
 }
 
@@ -266,9 +287,10 @@ fn schedule_auto_reconnect(
     app: AppHandle,
     session_id: String,
     session: DesktopSessionHandle,
+    reconnect_backoff: Vec<Duration>,
 ) {
     tokio::spawn(async move {
-        for (attempt_index, delay) in AUTO_RECONNECT_BACKOFF.iter().enumerate() {
+        for (attempt_index, delay) in reconnect_backoff.iter().enumerate() {
             if client.requests.get(&session_id).is_none()
                 || client.runtime.get(&session_id).is_some()
             {
@@ -279,17 +301,26 @@ fn schedule_auto_reconnect(
             session
                 .update_state(DesktopConnectionState::Reconnecting, None)
                 .await;
-            let reconnect_message = format!(
-                "RDP runtime lost, retry {}/{} in {}s",
-                attempt_index + 1,
-                AUTO_RECONNECT_BACKOFF.len(),
-                delay.as_secs()
-            );
+            let reconnect_message_key = "desktop.status.rdpAutoReconnectRetry".to_string();
+            let reconnect_message_args = runtime_error_args(&[
+                ("sessionId", session_id.clone()),
+                ("attempt", (attempt_index + 1).to_string()),
+                ("total", reconnect_backoff.len().to_string()),
+                ("delaySeconds", delay.as_secs().to_string()),
+            ]);
             let _ = client
-                .push_viewer_runtime_state(&session_id, Some(reconnect_message.clone()))
+                .push_viewer_runtime_state_with_args(
+                    &session_id,
+                    Some(reconnect_message_key.clone()),
+                    Some(reconnect_message_args.clone()),
+                )
                 .await;
             let _ = client
-                .push_viewer_status(&session_id, Some(reconnect_message.clone()))
+                .push_viewer_status_with_args(
+                    &session_id,
+                    Some(reconnect_message_key),
+                    Some(reconnect_message_args),
+                )
                 .await;
 
             sleep(*delay).await;
@@ -316,19 +347,39 @@ fn schedule_auto_reconnect(
             return;
         }
 
-        let message = format!(
-            "RDP automatic reconnect exhausted after {} attempts",
-            AUTO_RECONNECT_BACKOFF.len()
+        let runtime_error = RuntimeErrorV3::new(
+            "RDP_AUTO_RECONNECT_EXHAUSTED",
+            "desktop.error.rdpAutoReconnectExhausted",
+            runtime_error_args(&[
+                ("sessionId", session_id.clone()),
+                ("attempts", reconnect_backoff.len().to_string()),
+                ("detail", "auto-reconnect-exhausted".to_string()),
+            ]),
+            false,
+            DesktopFailureKind::Transport,
+            DesktopRecoveryAction::ManualRetry,
         );
-        session.mark_runtime_error(Some(message.clone())).await;
+        session.mark_runtime_error_v3(runtime_error.clone()).await;
         session
-            .update_state(DesktopConnectionState::Error, Some(message.clone()))
+            .update_state(
+                DesktopConnectionState::Error,
+                Some(runtime_error.message_key.clone()),
+            )
+            .await;
+        session.update_runtime_error(Some(runtime_error.clone())).await;
+        let _ = client
+            .push_viewer_runtime_state_with_args(
+                &session_id,
+                Some(runtime_error.message_key.clone()),
+                Some(runtime_error.args.clone()),
+            )
             .await;
         let _ = client
-            .push_viewer_runtime_state(&session_id, Some(message.clone()))
-            .await;
-        let _ = client
-            .push_viewer_status(&session_id, Some(message.clone()))
+            .push_viewer_status_with_args(
+                &session_id,
+                Some(runtime_error.message_key),
+                Some(runtime_error.args),
+            )
             .await;
     });
 }

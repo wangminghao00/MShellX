@@ -10,7 +10,11 @@ import {
   TerminalSquare,
 } from "lucide-react";
 import { defaultPortByProtocol, isConfigNode } from "@models/connections/connection-tree";
-import { supportsCapability } from "@models/connections/connection-capabilities";
+import {
+  isCapabilityAvailable,
+  isCapabilityConfigurable,
+  type ProtocolCapabilityRegistry,
+} from "@models/connections/connection-capabilities";
 import {
   isSshLikeProtocol,
   isUsernameRequiredProtocol,
@@ -110,6 +114,12 @@ export function createDefaultDraft(): ConnectionConfigDraft {
     proxyPort: 1080,
     proxyUsername: "",
     proxyPassword: "",
+    retryMaxAttempts: 3,
+    retryBackoffBaseMs: 500,
+    retryBackoffMaxMs: 5000,
+    retryJitterRatio: 0.15,
+    routeProbeTimeoutMs: 2000,
+    routeHealthWindowMs: 15000,
     tunnelEnabled: false,
     tunnelHost: "",
     tunnelPort: 22,
@@ -179,6 +189,12 @@ export function createDraftFromNode(node: ConnectionNode | null): ConnectionConf
     proxyPort: node.proxyPort,
     proxyUsername: node.proxyUsername,
     proxyPassword: node.proxyPassword,
+    retryMaxAttempts: node.retryMaxAttempts,
+    retryBackoffBaseMs: node.retryBackoffBaseMs,
+    retryBackoffMaxMs: node.retryBackoffMaxMs,
+    retryJitterRatio: node.retryJitterRatio,
+    routeProbeTimeoutMs: node.routeProbeTimeoutMs,
+    routeHealthWindowMs: node.routeHealthWindowMs,
     tunnelEnabled: node.tunnelEnabled,
     tunnelHost: node.tunnelHost,
     tunnelPort: node.tunnelPort,
@@ -247,6 +263,15 @@ export function createDraftFromProfile(profile: ConnectionProfile): ConnectionCo
     proxyHost: profile.transport.proxyHost,
     proxyPort: profile.transport.proxyPort,
     proxyUsername: profile.transport.proxyUsername,
+    retryMaxAttempts: profile.transport.retry.maxAttempts,
+    retryBackoffBaseMs: profile.transport.retry.backoffBaseMs,
+    retryBackoffMaxMs: profile.transport.retry.backoffMaxMs,
+    retryJitterRatio: profile.transport.jitterRatio,
+    routeProbeTimeoutMs: profile.transport.routeProbeTimeoutMs,
+    routeHealthWindowMs: profile.transport.routeHealthWindowMs,
+    tunnelEnabled: profile.tunnel.enabled,
+    tunnelHost: profile.tunnel.host,
+    tunnelPort: profile.tunnel.port,
     sshStrictHostKey: profile.security.strictRemoteIdentity,
     sshKeepaliveSeconds: profile.transport.keepaliveSeconds,
     vnc: profile.protocol === "vnc" ? normalizeVncConfig(profile.vnc) : createDefaultVncConfig(),
@@ -561,8 +586,16 @@ export function createProtocolItems(labels: ConnectionEditorLabels): ProtocolIte
 export function createSectionItems(
   protocol: ConnectionProtocol,
   labels: ConnectionEditorLabels,
+  capabilityRegistry: ProtocolCapabilityRegistry,
 ): SectionItem[] {
-  return SECTION_ORDER_BY_PROTOCOL[protocol].map((id) => ({
+  const sectionIds = SECTION_ORDER_BY_PROTOCOL[protocol].filter((sectionId) => {
+    if (sectionId !== "proxy") {
+      return true;
+    }
+    return isCapabilityConfigurable(capabilityRegistry, protocol, "proxy");
+  });
+
+  return sectionIds.map((id) => ({
     id,
     label: SECTION_LABEL[id](labels),
     icon: SECTION_ICON[id],
@@ -597,12 +630,19 @@ export function resolveSectionHint(
 export function normalizeSubmitDraft(
   draft: ConnectionConfigDraft,
   labels: ConnectionEditorLabels,
+  capabilityRegistry: ProtocolCapabilityRegistry,
 ): ConnectionConfigDraft | null {
   const name = draft.name.trim();
   const host = draft.host.trim();
   const usernameRequired = isUsernameRequiredProtocol(draft.protocol);
   const sshLikeProtocol = isSshLikeProtocol(draft.protocol);
-  const terminalProtocol = supportsCapability(draft.protocol, "terminal");
+  const supportsCapability = (capability: Parameters<typeof isCapabilityAvailable>[2]) =>
+    isCapabilityAvailable(capabilityRegistry, draft.protocol, capability);
+  const terminalProtocol = supportsCapability("terminal");
+  const proxyEnabled = supportsCapability("proxy");
+  const strictIdentityEnabled = supportsCapability("strictRemoteIdentity");
+  const keepaliveEnabled = supportsCapability("keepalive");
+  const retryEnabled = supportsCapability("retry");
   const supportsStartupCommand = terminalProtocol && draft.protocol !== "serial";
   const supportsSshPrivateKey =
     sshLikeProtocol &&
@@ -650,37 +690,59 @@ export function normalizeSubmitDraft(
     terminalEncoding: terminalProtocol ? draft.terminalEncoding.trim() || "utf-8" : "utf-8",
     terminalType: terminalProtocol ? draft.terminalType.trim() || "xterm-256color" : "xterm-256color",
     startupCommand: supportsStartupCommand ? draft.startupCommand.trim() : "",
-    proxyType: supportsCapability(draft.protocol, "proxy") ? draft.proxyType : "none",
+    proxyType: proxyEnabled ? draft.proxyType : "none",
     proxyHost:
-      supportsCapability(draft.protocol, "proxy") && draft.proxyType !== "none"
+      proxyEnabled && draft.proxyType !== "none"
         ? draft.proxyHost.trim()
         : "",
     proxyPort:
-      supportsCapability(draft.protocol, "proxy") && draft.proxyType !== "none"
+      proxyEnabled && draft.proxyType !== "none"
         ? clampPort(draft.proxyPort, 1080)
         : 1080,
     proxyUsername:
-      supportsCapability(draft.protocol, "proxy") && draft.proxyType !== "none"
+      proxyEnabled && draft.proxyType !== "none"
         ? draft.proxyUsername.trim()
         : "",
     proxyPassword:
-      supportsCapability(draft.protocol, "proxy") && draft.proxyType !== "none"
+      proxyEnabled && draft.proxyType !== "none"
         ? draft.proxyPassword
         : "",
-    tunnelEnabled: false,
-    tunnelHost: "",
-    tunnelPort: 22,
+    retryMaxAttempts: retryEnabled
+      ? Math.max(0, Math.min(20, Math.round(Number(draft.retryMaxAttempts) || 3)))
+      : 0,
+    retryBackoffBaseMs: retryEnabled
+      ? Math.max(
+          50,
+          Math.min(60000, Math.round(Number(draft.retryBackoffBaseMs) || 500)),
+        )
+      : 500,
+    retryBackoffMaxMs: retryEnabled
+      ? Math.max(
+          100,
+          Math.min(300000, Math.round(Number(draft.retryBackoffMaxMs) || 5000)),
+        )
+      : 500,
+    retryJitterRatio: retryEnabled
+      ? Math.max(0, Math.min(1, Number(draft.retryJitterRatio) || 0.15))
+      : 0,
+    routeProbeTimeoutMs: Math.max(
+      250,
+      Math.min(120000, Math.round(Number(draft.routeProbeTimeoutMs) || 2000)),
+    ),
+    routeHealthWindowMs: Math.max(
+      1000,
+      Math.min(300000, Math.round(Number(draft.routeHealthWindowMs) || 15000)),
+    ),
+    tunnelEnabled: draft.tunnelEnabled,
+    tunnelHost: draft.tunnelEnabled ? draft.tunnelHost.trim() : "",
+    tunnelPort: draft.tunnelEnabled ? clampPort(draft.tunnelPort, 22) : 22,
     sshAgentForward: false,
     sshCompression: false,
-    sshStrictHostKey:
-      supportsCapability(draft.protocol, "strictRemoteIdentity")
-        ? draft.sshStrictHostKey
-        : false,
+    sshStrictHostKey: strictIdentityEnabled ? draft.sshStrictHostKey : false,
     sshX11Forward: false,
-    sshKeepaliveSeconds:
-      supportsCapability(draft.protocol, "keepalive")
-        ? Math.max(0, Math.min(3600, Math.round(Number(draft.sshKeepaliveSeconds) || 30)))
-        : 0,
+    sshKeepaliveSeconds: keepaliveEnabled
+      ? Math.max(0, Math.min(3600, Math.round(Number(draft.sshKeepaliveSeconds) || 30)))
+      : 0,
     moshSshPort:
       draft.protocol === "mosh" ? clampPort(draft.moshSshPort, 22) : 22,
     moshPredictMode:
@@ -718,7 +780,7 @@ export function normalizeSubmitDraft(
             backupTargets: draft.rdp.backupTargets.trim(),
             colorDepth: draft.rdp.colorDepth,
             audioMode: draft.rdp.audioMode,
-            adminMode: draft.rdp.adminMode,
+            adminMode: false,
             securityMode: "autoSecure",
             legacyRdpSecurityEnabled: draft.rdp.legacyRdpSecurityEnabled,
             tlsValidation: draft.rdp.tlsValidation,
