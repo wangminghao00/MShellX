@@ -9,7 +9,7 @@ use crate::core::runtime_session::{
 use crate::db;
 use crate::errors::{AppError, Result};
 use crate::infrastructure::realtime::WebSocketService;
-use crate::protocols::shared::desktop::{DesktopProxyOptions, DesktopProxyType};
+use crate::protocols::shared::desktop::proxy_options_from_connection;
 use crate::services::scheduler::SchedulerTaskEvent;
 use crate::services::{scripts, ConnectionService};
 use crate::types::{ConnectionConfigNodeDto, ConnectionProtocol};
@@ -351,29 +351,9 @@ fn emit_scheduler_event(
 
 fn to_exec_request(config: ConnectionConfigNodeDto) -> EphemeralExecRequest {
     let port = scheduler_exec_port(&config);
-    let proxy = {
-        let proxy_type = DesktopProxyType::from_config(&config.proxy_type);
-        let proxy_host = config.proxy_host.trim();
-        if config.protocol == ConnectionProtocol::Ssh {
-            if let Some(proxy_type) = proxy_type {
-                if !proxy_host.is_empty() {
-                    Some(DesktopProxyOptions {
-                        proxy_type,
-                        host: proxy_host.to_string(),
-                        port: config.proxy_port as u16,
-                        username: non_empty(&config.proxy_username),
-                        password: non_empty(&config.proxy_password),
-                    })
-                } else {
-                    None
-                }
-            } else {
-                None
-            }
-        } else {
-            None
-        }
-    };
+    let proxy = (config.protocol == ConnectionProtocol::Ssh)
+        .then(|| proxy_options_from_connection(&config))
+        .flatten();
 
     EphemeralExecRequest {
         host: config.host,
@@ -418,15 +398,6 @@ fn scheduler_exec_port(config: &ConnectionConfigNodeDto) -> u16 {
         .ok()
         .filter(|port| *port > 0)
         .unwrap_or(22)
-}
-
-fn non_empty(value: &str) -> Option<String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        None
-    } else {
-        Some(trimmed.to_string())
-    }
 }
 
 fn persist_run(task: &SchedulerTaskDefinition, status: &str, message: &str) -> Result<()> {
@@ -514,6 +485,7 @@ mod tests {
             mosh_predict_mode: "adaptive".to_string(),
             mosh_server_command: String::new(),
             mosh_udp_port_range: String::new(),
+            legacy_login_mode: crate::types::LegacyLoginMode::Interactive,
             serial_data_bits: 8,
             serial_stop_bits: "1".to_string(),
             serial_parity: "none".to_string(),

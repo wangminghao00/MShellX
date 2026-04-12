@@ -13,12 +13,15 @@ export type WorkspaceConnection = {
   id: string;
   name: string;
   ip: string;
-  sessionId?: string;
+  terminalSessionId?: string;
+  transferSessionId?: string;
   cwdPath?: string;
   cwdSyncVersion?: number;
   status?:
     | "idle"
     | "connecting"
+    | "closing"
+    | "close_failed"
     | "connected"
     | "reconnecting"
     | "degraded"

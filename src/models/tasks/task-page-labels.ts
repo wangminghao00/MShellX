@@ -71,6 +71,13 @@ export type TaskPageLabels = {
   validateConnection: string;
   validateSchedulableConnection: string;
   validateSchedule: string;
+  validateScheduleMinutesRange: string;
+  validateScheduleHoursRange: string;
+  validateScheduleMinuteOfHourRange: string;
+  validateScheduleDailyHourRange: string;
+  validateScheduleDailyMinuteRange: string;
+  validateScheduleResolveNextRun: string;
+  schedulePreviewNextRun: (time: string) => string;
   validateScripts: string;
   noScriptAvailable: string;
   noConnectionAvailable: string;
@@ -163,6 +170,13 @@ export function getTaskPageLabels(t: TranslateFn): TaskPageLabels {
     validateConnection: t("taskPage.validateConnection"),
     validateSchedulableConnection: t("taskPage.validateSchedulableConnection"),
     validateSchedule: t("taskPage.validateSchedule"),
+    validateScheduleMinutesRange: t("taskPage.validateScheduleMinutesRange"),
+    validateScheduleHoursRange: t("taskPage.validateScheduleHoursRange"),
+    validateScheduleMinuteOfHourRange: t("taskPage.validateScheduleMinuteOfHourRange"),
+    validateScheduleDailyHourRange: t("taskPage.validateScheduleDailyHourRange"),
+    validateScheduleDailyMinuteRange: t("taskPage.validateScheduleDailyMinuteRange"),
+    validateScheduleResolveNextRun: t("taskPage.validateScheduleResolveNextRun"),
+    schedulePreviewNextRun: (time: string) => t("taskPage.schedulePreviewNextRun", { time }),
     validateScripts: t("taskPage.validateScripts"),
     noScriptAvailable: t("taskPage.noScriptAvailable"),
     noConnectionAvailable: t("taskPage.noConnectionAvailable"),

@@ -11,7 +11,7 @@ mod types;
 use crate::errors::Result;
 
 pub use provider::SftpProvider;
-pub use queue::{TransferQueue, TransferStatus, TransferTaskStatus};
+pub use queue::{TransferQueue, TransferStatus};
 pub use transfer::cancel_transfer;
 pub use types::{SftpFileInfo, SftpTextFile};
 

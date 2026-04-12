@@ -1,11 +1,15 @@
 "use client";
 
+import type { TerminalChromePalette } from "./terminal-appearance";
+
 type TerminalViewGlobalStylesProps = {
   lineHeight: number;
+  chromePalette: TerminalChromePalette;
 };
 
 export function TerminalViewGlobalStyles({
   lineHeight,
+  chromePalette,
 }: TerminalViewGlobalStylesProps) {
   return (
     <style jsx global>{`
@@ -20,7 +24,7 @@ export function TerminalViewGlobalStyles({
 
       .terminal-shell-host .xterm-viewport {
         scrollbar-width: thin;
-        scrollbar-color: color-mix(in srgb, var(--theme-text-primary) 16%, transparent) transparent;
+        scrollbar-color: ${chromePalette.scrollbarThumb} transparent;
         background: transparent !important;
       }
 
@@ -35,12 +39,12 @@ export function TerminalViewGlobalStyles({
       .terminal-shell-host .xterm-viewport::-webkit-scrollbar-thumb {
         border: 1px solid transparent;
         border-radius: 999px;
-        background: color-mix(in srgb, var(--theme-text-primary) 14%, transparent);
+        background: ${chromePalette.scrollbarThumb};
         background-clip: padding-box;
       }
 
       .terminal-shell-host .xterm-viewport::-webkit-scrollbar-thumb:hover {
-        background: color-mix(in srgb, var(--theme-text-primary) 22%, transparent);
+        background: ${chromePalette.scrollbarThumbHover};
         background-clip: padding-box;
       }
 
@@ -65,23 +69,23 @@ export function TerminalViewGlobalStyles({
       }
 
       .terminal-shell-host .xterm a {
-        color: var(--theme-accent-primary);
+        color: ${chromePalette.link};
         text-decoration: none;
-        border-bottom: 1px solid color-mix(in srgb, var(--theme-accent-primary) 24%, transparent);
+        border-bottom: 1px solid ${chromePalette.scrollbarThumbHover};
       }
 
       .terminal-shell-host .xterm a:hover {
-        color: var(--theme-accent-hover);
-        border-bottom-color: color-mix(in srgb, var(--theme-accent-hover) 40%, transparent);
+        color: ${chromePalette.linkHover};
+        border-bottom-color: ${chromePalette.linkHover};
       }
 
       .terminal-shell-host .xterm-cursor-layer .xterm-cursor {
-        box-shadow: 0 0 0 1px color-mix(in srgb, var(--theme-text-primary) 8%, transparent);
+        box-shadow: 0 0 0 1px ${chromePalette.cursorOutline};
       }
 
       .terminal-shell-host .xterm-cursor.xterm-cursor-block {
-        background: color-mix(in srgb, var(--theme-text-primary) 82%, transparent) !important;
-        color: var(--theme-bg-primary) !important;
+        background: ${chromePalette.cursorBlockBackground} !important;
+        color: ${chromePalette.cursorBlockForeground} !important;
       }
 
       @keyframes terminal-view-cursor-blink {

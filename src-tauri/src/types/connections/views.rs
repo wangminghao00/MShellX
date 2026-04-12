@@ -30,3 +30,11 @@ pub struct RecentConnectionDto {
     pub username: String,
     pub updated_at: i64,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SerialPortItemDto {
+    pub path: String,
+    pub display_name: String,
+    pub port_type: String,
+}

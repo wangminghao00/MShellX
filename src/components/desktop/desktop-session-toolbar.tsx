@@ -16,7 +16,7 @@ import {
   Trash2,
   Video,
 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@components/ui/notify";
 import { Button } from "@components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@components/ui/dialog";
 import { Input } from "@components/ui/input";
@@ -219,21 +219,23 @@ export function DesktopSessionToolbar({
             </div>
           </div>
         </div>
-        <DesktopSessionLogDialog
-          open={logOpen}
-          onOpenChange={setLogOpen}
-          title={text.logTitle}
-          description={text.logDescription}
-          emptyLabel={text.noViewerEvents}
-          eventLog={eventLog}
-          searchPlaceholder={text.logSearchPlaceholder}
-          copyLabel={text.copyLog}
-          clearLabel={text.clearLog}
-          copySuccessLabel={text.logCopied}
-          copyErrorLabel={text.logCopyFailed}
-          noMatchesLabel={text.noLogMatches}
-          onClearEventLog={onClearEventLog}
-        />
+        {logOpen ? (
+          <DesktopSessionLogDialog
+            open
+            onOpenChange={setLogOpen}
+            title={text.logTitle}
+            description={text.logDescription}
+            emptyLabel={text.noViewerEvents}
+            eventLog={eventLog}
+            searchPlaceholder={text.logSearchPlaceholder}
+            copyLabel={text.copyLog}
+            clearLabel={text.clearLog}
+            copySuccessLabel={text.logCopied}
+            copyErrorLabel={text.logCopyFailed}
+            noMatchesLabel={text.noLogMatches}
+            onClearEventLog={onClearEventLog}
+          />
+        ) : null}
       </>
     );
   }
@@ -284,21 +286,23 @@ export function DesktopSessionToolbar({
           </Button>
         </div>
       </div>
-      <DesktopSessionLogDialog
-        open={logOpen}
-        onOpenChange={setLogOpen}
-        title={text.logTitle}
-        description={text.logDescription}
-        emptyLabel={text.noViewerEvents}
-        eventLog={eventLog}
-        searchPlaceholder={text.logSearchPlaceholder}
-        copyLabel={text.copyLog}
-        clearLabel={text.clearLog}
-        copySuccessLabel={text.logCopied}
-        copyErrorLabel={text.logCopyFailed}
-        noMatchesLabel={text.noLogMatches}
-        onClearEventLog={onClearEventLog}
-      />
+      {logOpen ? (
+        <DesktopSessionLogDialog
+          open
+          onOpenChange={setLogOpen}
+          title={text.logTitle}
+          description={text.logDescription}
+          emptyLabel={text.noViewerEvents}
+          eventLog={eventLog}
+          searchPlaceholder={text.logSearchPlaceholder}
+          copyLabel={text.copyLog}
+          clearLabel={text.clearLog}
+          copySuccessLabel={text.logCopied}
+          copyErrorLabel={text.logCopyFailed}
+          noMatchesLabel={text.noLogMatches}
+          onClearEventLog={onClearEventLog}
+        />
+      ) : null}
     </>
   );
 }

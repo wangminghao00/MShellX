@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
+import { LoaderCircle, ToggleLeft, ToggleRight } from "lucide-react";
 import { useAppDialog } from "@components/ui/app-dialog-provider";
-import { Switch } from "@components/ui/switch";
 import { useI18n } from "@hooks/app/use-i18n";
 import {
   deleteAIProviderProfile,
@@ -12,10 +13,28 @@ import {
 } from "@services/api/ai";
 import { ensureApiSuccess, ensureApiValue } from "@services/client/tauri-client";
 import { cn } from "@utils/cn";
-import { AiSettingsListPane, AiSettingsRecordCard, toErrorMessage, type NoticeState } from "./shared";
-import { AIProviderContextMenu } from "./provider-context-menu";
-import { AIProviderDetailDialog } from "./provider-detail-dialog";
-import { AIProviderEditorDialog } from "./provider-editor-dialog";
+import {
+  AiSettingsInlineNote,
+  AiSettingsListPane,
+  AiSettingsRecordCard,
+  toErrorMessage,
+  type NoticeState,
+} from "./shared";
+
+const AIProviderContextMenu = dynamic(
+  () => import("./provider-context-menu").then((mod) => mod.AIProviderContextMenu),
+  { ssr: false, loading: () => null },
+);
+
+const AIProviderDetailDialog = dynamic(
+  () => import("./provider-detail-dialog").then((mod) => mod.AIProviderDetailDialog),
+  { ssr: false, loading: () => null },
+);
+
+const AIProviderEditorDialog = dynamic(
+  () => import("./provider-editor-dialog").then((mod) => mod.AIProviderEditorDialog),
+  { ssr: false, loading: () => null },
+);
 
 function buildProviderInput(
   profile: ProviderProfile,
@@ -40,11 +59,13 @@ function buildProviderInput(
 export function AIProvidersPane({
   providers,
   loading,
+  errorMessage,
   onRefresh,
   onNotice,
 }: {
   providers: ProviderProfile[];
   loading: boolean;
+  errorMessage?: string | null;
   onRefresh: () => Promise<void>;
   onNotice: (notice: NoticeState | null) => void;
 }) {
@@ -210,6 +231,7 @@ export function AIProvidersPane({
         className="h-full"
         bodyClassName="min-h-0 flex-1 content-start overflow-y-auto pr-1"
       >
+        {errorMessage ? <AiSettingsInlineNote tone="warning">{errorMessage}</AiSettingsInlineNote> : null}
         {providers.map((provider) => (
           <AiSettingsRecordCard
             key={provider.id}
@@ -218,33 +240,49 @@ export function AIProvidersPane({
             align="center"
             className="pl-4 pr-3 py-2.5"
             actions={
-              <div
-                className="flex h-11 w-[4.5rem] items-center justify-center border-l border-[color:color-mix(in_srgb,var(--theme-border-primary)_62%,transparent)] pl-3"
+              <button
+                type="button"
+                className="flex h-11 w-[4.5rem] items-center justify-center border-l border-[color:color-mix(in_srgb,var(--theme-border-primary)_62%,transparent)] pl-3 focus-visible:outline-none"
                 title={
                   provider.enabled
                     ? t("aiSettings.providerDisableAction")
                     : t("aiSettings.providerEnableAction")
                 }
-                onClick={(event) => event.stopPropagation()}
-                onKeyDown={(event) => event.stopPropagation()}
+                aria-label={
+                  provider.enabled
+                    ? t("aiSettings.providerDisableAction")
+                    : t("aiSettings.providerEnableAction")
+                }
+                disabled={loading || activatingId !== null}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  if (provider.enabled) {
+                    void handleDisable(provider);
+                  } else {
+                    void handleEnable(provider);
+                  }
+                }}
               >
-                <Switch
-                  checked={provider.enabled}
-                  disabled={loading || activatingId !== null}
+                <span
                   className={cn(
+                    "inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors",
                     provider.enabled
-                      ? "bg-[color:var(--theme-success)]"
-                      : "bg-[color:color-mix(in_srgb,var(--theme-bg-tertiary)_92%,transparent)]",
+                      ? "bg-[color:color-mix(in_srgb,var(--theme-success)_14%,transparent)] text-[var(--theme-success)]"
+                      : "bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_12%,transparent)] text-[var(--theme-text-secondary)]",
+                    (loading || activatingId !== null) && "opacity-60",
                   )}
-                  onCheckedChange={(checked) => {
-                    if (checked) {
-                      void handleEnable(provider);
-                    } else {
-                      void handleDisable(provider);
-                    }
-                  }}
-                />
-              </div>
+                >
+                  {activatingId === provider.id ? (
+                    <LoaderCircle className="h-5 w-5 animate-spin" />
+                  ) : (
+                    provider.enabled ? (
+                      <ToggleRight className="h-5 w-5" />
+                    ) : (
+                      <ToggleLeft className="h-5 w-5" />
+                    )
+                  )}
+                </span>
+              </button>
             }
             onContextMenu={(event) => {
               event.preventDefault();
@@ -263,45 +301,51 @@ export function AIProvidersPane({
         ))}
       </AiSettingsListPane>
 
-      <AIProviderEditorDialog
-        open={dialogMode !== null}
-        mode={dialogMode ?? "create"}
-        provider={editingProvider}
-        onOpenChange={(open) => {
-          if (!open) {
-            setMode(null);
-            setEditingId(null);
-          }
-        }}
-        onRefresh={onRefresh}
-        onNotice={onNotice}
-      />
+      {dialogMode !== null ? (
+        <AIProviderEditorDialog
+          open
+          mode={dialogMode}
+          provider={editingProvider}
+          onOpenChange={(open) => {
+            if (!open) {
+              setMode(null);
+              setEditingId(null);
+            }
+          }}
+          onRefresh={onRefresh}
+          onNotice={onNotice}
+        />
+      ) : null}
 
-      <AIProviderDetailDialog
-        open={detailProvider !== null}
-        provider={detailProvider}
-        onOpenChange={(open) => {
-          if (!open) {
-            setDetailId(null);
-          }
-        }}
-      />
+      {detailProvider ? (
+        <AIProviderDetailDialog
+          open
+          provider={detailProvider}
+          onOpenChange={(open) => {
+            if (!open) {
+              setDetailId(null);
+            }
+          }}
+        />
+      ) : null}
 
-      <AIProviderContextMenu
-        open={contextMenuProvider !== null}
-        x={contextMenu?.x ?? 0}
-        y={contextMenu?.y ?? 0}
-        provider={contextMenuProvider}
-        labels={{
-          edit: t("aiSettings.providerContextEdit"),
-          detail: t("aiSettings.providerContextDetail"),
-          enable: t("aiSettings.providerEnableAction"),
-          disable: t("aiSettings.providerDisableAction"),
-          delete: t("aiSettings.providerContextDelete"),
-        }}
-        onClose={() => setContextMenu(null)}
-        onAction={handleContextAction}
-      />
+      {contextMenuProvider ? (
+        <AIProviderContextMenu
+          open
+          x={contextMenu?.x ?? 0}
+          y={contextMenu?.y ?? 0}
+          provider={contextMenuProvider}
+          labels={{
+            edit: t("aiSettings.providerContextEdit"),
+            detail: t("aiSettings.providerContextDetail"),
+            enable: t("aiSettings.providerEnableAction"),
+            disable: t("aiSettings.providerDisableAction"),
+            delete: t("aiSettings.providerContextDelete"),
+          }}
+          onClose={() => setContextMenu(null)}
+          onAction={handleContextAction}
+        />
+      ) : null}
     </>
   );
 }

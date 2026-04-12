@@ -1,19 +1,82 @@
 "use client";
 
-import { Bot, Download, Gauge, Globe2, type LucideIcon } from "lucide-react";
-import { useMemo, type ReactNode } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useI18n } from "@hooks/app/use-i18n";
+import { useAppDialog } from "@hooks/app/use-app-dialog";
 import { useConfigStore } from "@stores/config/use-config-store";
 import { useHostEnvironmentStore } from "@stores/system/use-host-environment-store";
+import { toast } from "@components/ui/notify";
+import { Button } from "@components/ui/button";
 import { Input } from "@components/ui/input";
 import { MONITOR_REFRESH_INTERVALS, type AppConfig } from "@models/config";
 import {
   SettingsChoice,
   SettingsGroup,
-  SettingsInfoList,
   SettingsPane,
   SettingsToggle,
 } from "./settings-primitives";
+
+function isTauriRuntime() {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+async function clearWebviewBrowsingData() {
+  if (!isTauriRuntime()) {
+    return;
+  }
+
+  const { getCurrentWebview } = await import("@tauri-apps/api/webview");
+  await getCurrentWebview().clearAllBrowsingData();
+}
+
+function clearStorage(storage: Storage | null | undefined) {
+  storage?.clear();
+}
+
+async function clearCacheStorage() {
+  if (typeof window === "undefined" || !("caches" in window)) {
+    return;
+  }
+
+  const keys = await window.caches.keys();
+  await Promise.all(
+    keys.map((key) =>
+      window.caches.delete(key).then(() => undefined)
+    ),
+  );
+}
+
+function deleteIndexedDb(name: string) {
+  return new Promise<void>((resolve) => {
+    const request = window.indexedDB.deleteDatabase(name);
+    const finalize = () => resolve();
+    request.onsuccess = finalize;
+    request.onerror = finalize;
+    request.onblocked = finalize;
+  });
+}
+
+async function clearIndexedDb() {
+  if (typeof window === "undefined" || !("indexedDB" in window)) {
+    return;
+  }
+
+  const indexedDb = window.indexedDB as IDBFactory & {
+    databases?: () => Promise<Array<{ name?: string | null }>>;
+  };
+
+  if (typeof indexedDb.databases !== "function") {
+    return;
+  }
+
+  const databases = await indexedDb.databases();
+  await Promise.all(
+    databases
+      .map((entry) => entry.name?.trim() ?? "")
+      .filter((name) => name.length > 0)
+      .map((name) => deleteIndexedDb(name)),
+  );
+}
 
 type LanguageOption = {
   value: AppConfig["language"];
@@ -21,37 +84,12 @@ type LanguageOption = {
   accent: string;
 };
 
-function SystemSideCard({
-  title,
-  subtitle,
-  icon: Icon,
-  children,
-}: {
-  title: string;
-  subtitle?: string;
-  icon: LucideIcon;
-  children: ReactNode;
-}) {
-  return (
-    <section className="rounded-[14px] border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] p-2.5">
-      <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.14em] text-[color:var(--theme-text-secondary)]">
-        <Icon className="h-3.5 w-3.5" />
-        <span>{title}</span>
-      </div>
-      {subtitle ? (
-        <div className="mb-2 text-[11px] text-[color:var(--theme-text-secondary)]">
-          {subtitle}
-        </div>
-      ) : null}
-      {children}
-    </section>
-  );
-}
-
 export function SystemSettingsPanel() {
   const { config, updateConfig } = useConfigStore();
   const hostEnvironment = useHostEnvironmentStore((state) => state.environment);
   const { t } = useI18n();
+  const { confirm } = useAppDialog();
+  const [clearingFrontendCache, setClearingFrontendCache] = useState(false);
   const performanceModeEnabled = !config.lowPerfMode;
   const downloadPlaceholderPath =
     hostEnvironment.hostPaths.downloadsDir.trim() ||
@@ -83,16 +121,70 @@ export function SystemSettingsPanel() {
     [t],
   );
 
-  const currentLanguageLabel =
-    languageOptions.find((option) => option.value === config.language)?.label ?? config.language;
-  const currentAiEntryLabel = config.aiAssistantEnabled
-    ? t("aiSettings.on")
-    : t("aiSettings.off");
   const currentDownloadPathLabel =
     config.defaultDownloadPath || t("systemSettings.defaultDownloadEmpty");
+  const handleClearFrontendCache = useCallback(async () => {
+    const confirmed = await confirm({
+      title: t("systemSettings.clearFrontendCacheConfirmTitle"),
+      message: t("systemSettings.clearFrontendCacheConfirmMessage"),
+      confirmText: t("systemSettings.clearFrontendCacheConfirmAction"),
+      cancelText: t("common.cancel"),
+      destructive: true,
+    });
+
+    if (!confirmed) {
+      return;
+    }
+
+    setClearingFrontendCache(true);
+
+    try {
+      const warnings: string[] = [];
+
+      await clearWebviewBrowsingData().catch((error) => {
+        warnings.push(error instanceof Error ? error.message : String(error));
+      });
+
+      try {
+        clearStorage(window.localStorage);
+      } catch (error) {
+        warnings.push(error instanceof Error ? error.message : String(error));
+      }
+
+      try {
+        clearStorage(window.sessionStorage);
+      } catch (error) {
+        warnings.push(error instanceof Error ? error.message : String(error));
+      }
+
+      await clearCacheStorage().catch((error) => {
+        warnings.push(error instanceof Error ? error.message : String(error));
+      });
+
+      await clearIndexedDb().catch((error) => {
+        warnings.push(error instanceof Error ? error.message : String(error));
+      });
+
+      if (warnings.length > 0) {
+        console.error("Clear frontend cache failed:", warnings);
+        toast.error(t("systemSettings.clearFrontendCacheFailed"));
+        return;
+      }
+
+      toast.success(t("systemSettings.clearFrontendCacheSuccess"));
+      window.setTimeout(() => {
+        window.location.reload();
+      }, 180);
+    } catch (error) {
+      console.error("Clear frontend cache failed:", error);
+      toast.error(t("systemSettings.clearFrontendCacheFailed"));
+    } finally {
+      setClearingFrontendCache(false);
+    }
+  }, [confirm, t]);
 
   return (
-    <div className="grid gap-3 xl:h-full xl:min-h-0 xl:grid-cols-[minmax(0,1.18fr)_300px]">
+    <div className="grid gap-3 xl:h-full xl:min-h-0 xl:grid-cols-[minmax(0,1.28fr)_288px]">
       <div className="min-w-0 space-y-3 xl:min-h-0 xl:overflow-x-hidden xl:overflow-y-auto xl:pr-1">
         <SettingsPane>
           <SettingsGroup
@@ -128,7 +220,7 @@ export function SystemSettingsPanel() {
               </div>
 
               <SettingsGroup title={t("systemSettings.defaultDownloadPath")}>
-                <div className="app-surface-dense rounded-xl px-3 py-3">
+                <div className="space-y-2">
                   <div className="mb-2 text-[12px] text-[color:var(--theme-text-secondary)]">
                     {t("systemSettings.defaultDownloadPathDesc")}
                   </div>
@@ -140,9 +232,9 @@ export function SystemSettingsPanel() {
                     placeholder={t("systemSettings.defaultDownloadPlaceholder", {
                       path: downloadPlaceholderPath,
                     })}
-                    className="h-10 rounded-xl border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_78%,transparent)] text-xs"
+                    className="h-10 rounded-xl border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] text-xs"
                   />
-                  <div className="mt-2 text-[11px] text-[color:var(--theme-text-secondary)]">
+                  <div className="text-[11px] text-[color:var(--theme-text-secondary)]">
                     {currentDownloadPathLabel}
                   </div>
                 </div>
@@ -152,6 +244,31 @@ export function SystemSettingsPanel() {
         </SettingsPane>
 
         <SettingsPane>
+          <SettingsGroup
+            title={t("systemSettings.cacheMaintenance")}
+            subtitle={t("systemSettings.cacheMaintenanceDesc")}
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                loading={clearingFrontendCache}
+                onClick={() => {
+                  void handleClearFrontendCache();
+                }}
+              >
+                {clearingFrontendCache
+                  ? t("systemSettings.clearingFrontendCache")
+                  : t("systemSettings.clearFrontendCache")}
+              </Button>
+            </div>
+          </SettingsGroup>
+        </SettingsPane>
+      </div>
+
+      <aside className="app-surface-card rounded-[18px] p-3 xl:min-h-0 xl:overflow-y-auto">
+        <div className="space-y-3">
           <SettingsGroup
             title={t("systemSettings.runtimeConfig")}
             subtitle={t("systemSettings.runtimeConfigDesc")}
@@ -165,7 +282,7 @@ export function SystemSettingsPanel() {
               />
 
               <SettingsGroup title={t("systemSettings.monitorInterval")}>
-                <div className="grid gap-2 sm:grid-cols-2">
+                <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
                   {monitorIntervalOptions.map((option) => (
                     <SettingsChoice
                       key={option.value}
@@ -182,61 +299,6 @@ export function SystemSettingsPanel() {
               </SettingsGroup>
             </div>
           </SettingsGroup>
-        </SettingsPane>
-      </div>
-
-      <aside className="app-surface-card rounded-[18px] p-3 xl:min-h-0 xl:overflow-y-auto">
-        <div className="space-y-3">
-          <SystemSideCard
-            title={t("settings.sectionSystem")}
-            subtitle={t("systemSettings.manageDefaults")}
-            icon={Globe2}
-          >
-            <SettingsInfoList
-              items={[
-                { label: t("theme.language"), value: currentLanguageLabel },
-                { label: t("ai.title"), value: currentAiEntryLabel },
-              ]}
-            />
-
-            <div className="mt-2 rounded-[12px] border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_78%,transparent)] px-3 py-3">
-              <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.12em] text-[color:var(--theme-text-secondary)]">
-                <Download className="h-3.5 w-3.5" />
-                <span>{t("systemSettings.defaultDownloadPath")}</span>
-              </div>
-              <div className="mt-1 break-all text-[12px] leading-5 text-[color:var(--theme-text-primary)]">
-                {currentDownloadPathLabel}
-              </div>
-            </div>
-          </SystemSideCard>
-
-          <SystemSideCard
-            title={t("systemSettings.runtimeConfig")}
-            subtitle={t("systemSettings.runtimeConfigDesc")}
-            icon={Gauge}
-          >
-            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
-              <div className="app-surface-dense rounded-xl px-3 py-2.5">
-                <div className="mb-1 flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.12em] text-[color:var(--theme-text-secondary)]">
-                  <Bot className="h-3.5 w-3.5" />
-                  <span>{t("systemSettings.lowPerformanceMode")}</span>
-                </div>
-                <div className="text-[13px] font-medium text-[color:var(--theme-text-primary)]">
-                  {performanceModeEnabled ? t("aiSettings.on") : t("aiSettings.off")}
-                </div>
-              </div>
-
-              <div className="app-surface-dense rounded-xl px-3 py-2.5">
-                <div className="mb-1 flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.12em] text-[color:var(--theme-text-secondary)]">
-                  <Gauge className="h-3.5 w-3.5" />
-                  <span>{t("systemSettings.monitorInterval")}</span>
-                </div>
-                <div className="text-[13px] font-medium text-[color:var(--theme-text-primary)]">
-                  {config.monitorRefreshInterval}ms
-                </div>
-              </div>
-            </div>
-          </SystemSideCard>
         </div>
       </aside>
     </div>

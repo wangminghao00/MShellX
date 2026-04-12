@@ -14,6 +14,7 @@ import {
 import { resolveEffectiveMonitorRefreshInterval } from "@models/config";
 import { appWebSocketClient } from "@services/client/app-websocket-client";
 import { useConfigStore } from "@stores/config/use-config-store";
+import { useDocumentVisibility } from "@hooks/app/use-document-visibility";
 
 export type { MonitorSummarySnapshot, ProcessDetailPage, ProcessInfo, ProcessPreview, SystemInfoSnapshot };
 
@@ -42,6 +43,7 @@ type UseSystemMonitorOptions = {
   includeLocal?: boolean;
   systemInfoDetailOpen?: boolean;
   processManagerOpen?: boolean;
+  suspendWhenHidden?: boolean;
 };
 
 const EMPTY_STATE: MonitorState = {
@@ -101,7 +103,10 @@ export function useSystemMonitor(
     includeLocal = true,
     systemInfoDetailOpen = false,
     processManagerOpen = false,
+    suspendWhenHidden = true,
   } = options;
+  const isDocumentVisible = useDocumentVisibility(suspendWhenHidden);
+  const monitorActive = enabled && (!suspendWhenHidden || isDocumentVisible);
   const monitorRefreshInterval = useConfigStore((state) =>
     resolveEffectiveMonitorRefreshInterval(
       state.config.monitorRefreshInterval,
@@ -146,7 +151,7 @@ export function useSystemMonitor(
   }, []);
 
   const refreshWorkspaceSummary = useCallback(async () => {
-    if (!enabled || !sessionId || !includeSystemInfo) {
+    if (!monitorActive || !sessionId || !includeSystemInfo) {
       await appWebSocketClient.setWorkspaceSummary(null);
       return 0;
     }
@@ -154,10 +159,10 @@ export function useSystemMonitor(
       sessionId,
       intervalMs: monitorRefreshInterval,
     });
-  }, [enabled, includeSystemInfo, monitorRefreshInterval, sessionId]);
+  }, [includeSystemInfo, monitorActive, monitorRefreshInterval, sessionId]);
 
   const refreshSystemInfoDetail = useCallback(async () => {
-    if (!enabled || !sessionId || !systemInfoDetailOpen) {
+    if (!monitorActive || !sessionId || !systemInfoDetailOpen) {
       await appWebSocketClient.setSystemInfoDetail(null);
       return 0;
     }
@@ -165,10 +170,10 @@ export function useSystemMonitor(
       sessionId,
       intervalMs: monitorRefreshInterval,
     });
-  }, [enabled, monitorRefreshInterval, sessionId, systemInfoDetailOpen]);
+  }, [monitorActive, monitorRefreshInterval, sessionId, systemInfoDetailOpen]);
 
   const refreshProcessDetail = useCallback(async () => {
-    if (!enabled || !sessionId || !processManagerOpen) {
+    if (!monitorActive || !sessionId || !processManagerOpen) {
       await appWebSocketClient.setProcessManagerDetail(null);
       return 0;
     }
@@ -184,7 +189,6 @@ export function useSystemMonitor(
       includePortsForCurrentPage: true,
     });
   }, [
-    enabled,
     monitorRefreshInterval,
     processDetailPage,
     processDetailQuery,
@@ -193,6 +197,7 @@ export function useSystemMonitor(
     processDetailStatusFilter,
     processManagerOpen,
     sessionId,
+    monitorActive,
   ]);
 
   const killProcess = useCallback(
@@ -204,7 +209,7 @@ export function useSystemMonitor(
   );
 
   useEffect(() => {
-    if (!enabled || !includeLocal) {
+    if (!monitorActive || !includeLocal) {
       return;
     }
 
@@ -237,9 +242,13 @@ export function useSystemMonitor(
       disposed = true;
       window.clearInterval(timer);
     };
-  }, [enabled, includeLocal, monitorRefreshInterval]);
+  }, [includeLocal, monitorActive, monitorRefreshInterval]);
 
   useEffect(() => {
+    if (!monitorActive || !sessionId) {
+      return;
+    }
+
     let disposed = false;
     const unsubscribe = appWebSocketClient.subscribeMonitor((event) => {
       if (disposed || event.sessionId !== sessionId) return;
@@ -308,10 +317,10 @@ export function useSystemMonitor(
       disposed = true;
       unsubscribe();
     };
-  }, [sessionId]);
+  }, [monitorActive, sessionId]);
 
   useEffect(() => {
-    if (!enabled || !sessionId || !includeSystemInfo) {
+    if (!monitorActive || !sessionId || !includeSystemInfo) {
       remoteTotalsRef.current = null;
       void appWebSocketClient.setWorkspaceSummary(null);
       return;
@@ -327,10 +336,10 @@ export function useSystemMonitor(
     return () => {
       void appWebSocketClient.setWorkspaceSummary(null);
     };
-  }, [enabled, includeLocal, includeSystemInfo, refreshWorkspaceSummary, sessionId]);
+  }, [includeSystemInfo, monitorActive, refreshWorkspaceSummary, sessionId]);
 
   useEffect(() => {
-    if (!enabled || !sessionId || !systemInfoDetailOpen) {
+    if (!monitorActive || !sessionId || !systemInfoDetailOpen) {
       void appWebSocketClient.setSystemInfoDetail(null);
       return;
     }
@@ -345,10 +354,10 @@ export function useSystemMonitor(
     return () => {
       void appWebSocketClient.setSystemInfoDetail(null);
     };
-  }, [enabled, refreshSystemInfoDetail, sessionId, systemInfoDetailOpen]);
+  }, [monitorActive, refreshSystemInfoDetail, sessionId, systemInfoDetailOpen]);
 
   useEffect(() => {
-    if (!enabled || !sessionId || !processManagerOpen) {
+    if (!monitorActive || !sessionId || !processManagerOpen) {
       void appWebSocketClient.setProcessManagerDetail(null);
       return;
     }
@@ -363,22 +372,22 @@ export function useSystemMonitor(
     return () => {
       void appWebSocketClient.setProcessManagerDetail(null);
     };
-  }, [enabled, processManagerOpen, refreshProcessDetail, sessionId]);
+  }, [monitorActive, processManagerOpen, refreshProcessDetail, sessionId]);
 
   const activeSessionMatches = Boolean(sessionId) && state.sessionId === sessionId;
   const visibleSummary =
-    enabled && includeSystemInfo && activeSessionMatches ? state.summary : null;
+    monitorActive && includeSystemInfo && activeSessionMatches ? state.summary : null;
   const visibleSystemInfoDetail =
-    enabled && systemInfoDetailOpen && activeSessionMatches
+    monitorActive && systemInfoDetailOpen && activeSessionMatches
       ? state.systemInfoDetail
       : null;
   const visibleProcessDetailPage =
-    enabled && processManagerOpen && activeSessionMatches
+    monitorActive && processManagerOpen && activeSessionMatches
       ? state.processDetailPage
       : null;
   const processPreviews = useMemo(
-    () => (includeProcesses && enabled && activeSessionMatches ? state.processPreviews : []),
-    [activeSessionMatches, enabled, includeProcesses, state.processPreviews],
+    () => (includeProcesses && monitorActive && activeSessionMatches ? state.processPreviews : []),
+    [activeSessionMatches, includeProcesses, monitorActive, state.processPreviews],
   );
 
   return useMemo(
@@ -387,10 +396,10 @@ export function useSystemMonitor(
       systemInfoDetail: visibleSystemInfoDetail,
       processPreviews,
       processDetailPage: visibleProcessDetailPage,
-      connected: enabled && activeSessionMatches ? state.connected : false,
+      connected: monitorActive && activeSessionMatches ? state.connected : false,
       error: state.error,
-      remoteTrend: enabled && activeSessionMatches ? state.remoteTrend : [],
-      localTrend: includeLocal ? state.localTrend : [],
+      remoteTrend: monitorActive && activeSessionMatches ? state.remoteTrend : [],
+      localTrend: includeLocal && monitorActive ? state.localTrend : [],
       processDetailQuery,
       processDetailSortKey,
       processDetailSortDirection,
@@ -427,7 +436,7 @@ export function useSystemMonitor(
       visibleProcessDetailPage,
       visibleSummary,
       visibleSystemInfoDetail,
-      enabled,
+      monitorActive,
       includeLocal,
       activeSessionMatches,
     ],

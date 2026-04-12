@@ -1,6 +1,5 @@
 "use client";
 
-import { motion } from "framer-motion";
 import {
   Check,
   Eye,
@@ -239,12 +238,9 @@ export function ThemeSettingsPanel() {
   return (
     <div className="grid gap-3 xl:h-full xl:min-h-0 xl:grid-cols-[minmax(0,1.28fr)_288px]">
       <div className="min-w-0 space-y-3 xl:min-h-0 xl:overflow-x-hidden xl:overflow-y-auto xl:pr-1">
-        <motion.div
+        <div
           key={`${config.theme}-${config.fontSize}-${config.accentTonePreset}-${matchedScenePreset}-${selectedMotionValue}-${config.surfaceOpacity}-${config.shadowDepthPreset}`}
-          initial={{ opacity: 0.94, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.18, ease: "easeOut" }}
-          className="app-interactive-surface app-surface-card relative flex min-h-[220px] overflow-hidden rounded-[18px] p-3.5 text-[color:var(--theme-text-primary)]"
+          className="app-interactive-surface app-surface-card relative flex min-h-[220px] overflow-hidden rounded-[18px] p-3.5 text-[color:var(--theme-text-primary)] transition-[opacity,transform] duration-150"
           style={{
             backgroundColor: "var(--background)",
             backgroundImage: "var(--app-shell-bg-image)",
@@ -309,7 +305,7 @@ export function ThemeSettingsPanel() {
               </div>
             </div>
           </div>
-        </motion.div>
+        </div>
 
         <div className="grid gap-3 xl:grid-cols-[0.86fr_0.86fr_1.28fr] xl:items-start">
           <CompactSection title={t("themeSettings.themeShort")} icon={Type}>

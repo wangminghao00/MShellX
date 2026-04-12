@@ -80,7 +80,7 @@ export type WorkspaceFilePanelHandlersContext = {
   deleteFile: (path: string, isDir: boolean) => Promise<void>;
   rename: (path: string, nextPath: string) => Promise<void>;
   stat: (path: string) => Promise<SftpFileInfo | null>;
-  upload: (localPath: string, remotePath: string) => Promise<void>;
+  uploadEntries: (localPaths: string[], remoteTargetDir: string) => Promise<void>;
   download: (remotePath: string, localPath: string) => Promise<void>;
   downloadEntries: (remotePaths: string[], localTargetDir: string) => Promise<void>;
 };

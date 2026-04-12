@@ -9,14 +9,13 @@
 | 项目 | Windows | macOS | Linux |
 | --- | --- | --- | --- |
 | Tauri 平台配置 | 已接通 | 已接通 | 已接通 |
-| 构建 smoke | 已本地验证 | 已接通 CI | 已接通 CI |
-| release smoke | 已本地验证 | 已接通 CI | 已接通 CI |
-| bundle smoke | 已本地验证 | 已接通 CI | 已接通 CI |
+| debug/release 构建 | 已本地验证 | 已接通 CI | 已接通 CI |
+| bundle 打包 | 已本地验证 | 已接通 CI | 已接通 CI |
 | 正式分发签名 | 视 Windows 发布策略而定 | 未完成 | 不适用签名闭环，但仍需发行版验证 |
 
 当前可以明确说：
 
-- 仓库已支持多平台桌面构建和启动 smoke
+- 仓库已支持多平台桌面构建和打包校验
 - Windows 已本地验证
 - macOS / Linux 已建立 CI 基线
 
@@ -61,7 +60,7 @@
 
 - 默认下载目录不再取安装目录
 - 当前统一落在用户级可写目录
-- DB 和 daemon runtime 也走统一宿主路径策略
+- DB 和核心 runtime 也走统一宿主路径策略
 
 ## 4. 远端系统差异
 
@@ -87,19 +86,19 @@
 
 ## 5. 本地命令
 
-### 三端桌面 smoke
+### 三端桌面构建
 
 ```bash
-pnpm smoke:desktop:build
-pnpm smoke:desktop:release
-pnpm smoke:desktop:bundle
+pnpm build:web
+pnpm build:desktop:debug
+pnpm build:desktop
 ```
 
 ### Windows 专项
 
 ```powershell
-pnpm smoke:windows:preflight
-pnpm smoke:windows:release
+pnpm build:windows:preflight
+pnpm build:windows:release
 ```
 
 ### 常规质量门禁
@@ -112,18 +111,18 @@ pnpm check:quality
 
 当前仓库已经有这些工作流：
 
-- `Desktop Build Smoke`
-- `Desktop Release Smoke`
+- `Desktop Build`
+- `Desktop Release`
 - `Desktop Bundles`
-- `Windows Release Smoke`
+- `Windows Release`
 - `Quality Gates`
 
 它们的职责分别是：
 
-- `Desktop Build Smoke`：三端 debug 二进制构建并真实启动
-- `Desktop Release Smoke`：三端 release 二进制构建并真实启动
-- `Desktop Bundles`：三端 bundle 构建并做 bundle 级 smoke
-- `Windows Release Smoke`：保持 Windows NSIS / MSI 路径稳定
+- `Desktop Build`：三端 debug 构建
+- `Desktop Release`：三端 release 构建
+- `Desktop Bundles`：三端 bundle 构建
+- `Windows Release`：保持 Windows NSIS / MSI 路径稳定
 - `Quality Gates`：仓库常规质量门禁
 
 ## 7. 当前仍需人工补足的部分
@@ -146,7 +145,7 @@ pnpm check:quality
 
 ## 8. 一句话结论
 
-当前仓库已经支持“多平台桌面打包与运行 smoke”，但还没有完成“多平台正式发布闭环”。
+当前仓库已经支持“多平台桌面构建与打包”，但还没有完成“多平台正式发布闭环”。
 
 ## 9. 相关截图
 

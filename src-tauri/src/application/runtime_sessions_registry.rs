@@ -107,7 +107,10 @@ impl RuntimeSessionsApplicationService {
         let descriptor = descriptor(
             session_id,
             RuntimeSessionType::Telnet,
-            vec![RuntimeSessionCapability::TerminalIo],
+            vec![
+                RuntimeSessionCapability::TerminalIo,
+                RuntimeSessionCapability::TerminalResize,
+            ],
             connection_id,
             display_name,
             Some(host),
@@ -141,7 +144,10 @@ impl RuntimeSessionsApplicationService {
         let descriptor = descriptor(
             session_id,
             RuntimeSessionType::Rlogin,
-            vec![RuntimeSessionCapability::TerminalIo],
+            vec![
+                RuntimeSessionCapability::TerminalIo,
+                RuntimeSessionCapability::TerminalResize,
+            ],
             connection_id,
             display_name,
             Some(host),
@@ -164,7 +170,6 @@ impl RuntimeSessionsApplicationService {
         connection_id: Option<&str>,
         display_name: &str,
         host: String,
-        port: u16,
         session_id: String,
     ) -> Result<RuntimeSessionDescriptor> {
         let adapter = Arc::new(SerialSessionAdapter::new(
@@ -179,7 +184,7 @@ impl RuntimeSessionsApplicationService {
             connection_id,
             display_name,
             Some(host),
-            Some(port),
+            None,
         );
         self.registry.register(RuntimeSessionRegistration {
             descriptor: descriptor.clone(),

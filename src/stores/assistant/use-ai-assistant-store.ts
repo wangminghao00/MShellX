@@ -190,7 +190,7 @@ export const useAIAssistantStore = create<AIAssistantState>()(
     }),
     {
       name: "mshellx-ai-assistant",
-      version: 5,
+      version: 7,
       partialize: (state) => ({
         position: state.position,
         windowPosition: state.windowPosition,

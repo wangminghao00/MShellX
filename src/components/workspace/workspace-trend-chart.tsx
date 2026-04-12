@@ -26,6 +26,8 @@ type WorkspaceTrendChartProps = {
   yMax: number;
   rxLabel?: string;
   txLabel?: string;
+  showRx?: boolean;
+  showTx?: boolean;
 };
 
 const VIEWBOX_WIDTH = 240;
@@ -120,13 +122,20 @@ export function WorkspaceTrendChart({
   yMax,
   rxLabel = "↓",
   txLabel = "↑",
+  showRx = true,
+  showTx = true,
 }: WorkspaceTrendChartProps) {
   const gradientId = useId().replace(/[:]/g, "");
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [hover, setHover] = useState<HoverState | null>(null);
   const maxValue = useMemo(
-    () => Math.max(...data.map((point) => Math.max(point.rx, point.tx)), yMax, 0),
-    [data, yMax],
+    () =>
+      Math.max(
+        ...data.map((point) => Math.max(showRx ? point.rx : 0, showTx ? point.tx : 0)),
+        yMax,
+        0,
+      ),
+    [data, showRx, showTx, yMax],
   );
   const safeMax = maxValue <= 0 ? 0.1 : maxValue;
   const tickCount = 3;
@@ -178,7 +187,7 @@ export function WorkspaceTrendChart({
     if (!rxPoint || !txPoint) return;
 
     const plotX = (rxPoint.x / VIEWBOX_WIDTH) * rect.width;
-    const topY = Math.min(rxPoint.y, txPoint.y);
+    const topY = showRx && showTx ? Math.min(rxPoint.y, txPoint.y) : showRx ? rxPoint.y : txPoint.y;
     const plotY = (topY / VIEWBOX_HEIGHT) * rect.height;
 
     setHover({
@@ -193,7 +202,7 @@ export function WorkspaceTrendChart({
   const activeDatum = hover ? data[hover.index] : null;
   const activeRxPoint = hover ? rxPoints[hover.index] : null;
   const activeTxPoint = hover ? txPoints[hover.index] : null;
-  const activeX = activeRxPoint?.x ?? null;
+  const activeX = (showRx ? activeRxPoint?.x : activeTxPoint?.x) ?? null;
   const tooltipLeft = hover ? clamp(hover.x, 62, hover.width - 62) : 0;
   const showTooltipBelow = hover ? hover.y < 42 : false;
   const tooltipTop = hover
@@ -255,19 +264,19 @@ export function WorkspaceTrendChart({
             );
           })}
 
-          {rxAreaPath ? <path d={rxAreaPath} fill={`url(#${gradientId}-rx)`} /> : null}
-          {txAreaPath ? <path d={txAreaPath} fill={`url(#${gradientId}-tx)`} /> : null}
-          {rxPath ? <path d={rxPath} className="ws-chart-rx-line" /> : null}
-          {txPath ? <path d={txPath} className="ws-chart-tx-line" /> : null}
+          {showRx && rxAreaPath ? <path d={rxAreaPath} fill={`url(#${gradientId}-rx)`} /> : null}
+          {showTx && txAreaPath ? <path d={txAreaPath} fill={`url(#${gradientId}-tx)`} /> : null}
+          {showRx && rxPath ? <path d={rxPath} className="ws-chart-rx-line" /> : null}
+          {showTx && txPath ? <path d={txPath} className="ws-chart-tx-line" /> : null}
 
           {activeX !== null ? (
             <line className="ws-chart-focus-line" x1={activeX} y1={chartTop} x2={activeX} y2={chartBottom} />
           ) : null}
 
-          {activeRxPoint ? (
+          {showRx && activeRxPoint ? (
             <circle cx={activeRxPoint.x} cy={activeRxPoint.y} r="2.5" fill="var(--ws-chart-rx)" />
           ) : null}
-          {activeTxPoint ? (
+          {showTx && activeTxPoint ? (
             <circle cx={activeTxPoint.x} cy={activeTxPoint.y} r="2.5" fill="var(--ws-chart-tx)" />
           ) : null}
         </svg>
@@ -279,14 +288,18 @@ export function WorkspaceTrendChart({
           style={{ left: `${tooltipLeft}px`, top: `${tooltipTop}px` }}
         >
           <div className="ws-text-primary mb-1 font-semibold">{formatTrendTime(activeDatum.time)}</div>
-          <div className="ws-chart-legend">
-            <span className="ws-chart-dot" style={{ background: "var(--ws-chart-rx)" }} />
-            <span>{rxLabel} {formatRateValue(activeDatum.rx)}</span>
-          </div>
-          <div className="ws-chart-legend">
-            <span className="ws-chart-dot" style={{ background: "var(--ws-chart-tx)" }} />
-            <span>{txLabel} {formatRateValue(activeDatum.tx)}</span>
-          </div>
+          {showRx ? (
+            <div className="ws-chart-legend">
+              <span className="ws-chart-dot" style={{ background: "var(--ws-chart-rx)" }} />
+              <span>{rxLabel} {formatRateValue(activeDatum.rx)}</span>
+            </div>
+          ) : null}
+          {showTx ? (
+            <div className="ws-chart-legend">
+              <span className="ws-chart-dot" style={{ background: "var(--ws-chart-tx)" }} />
+              <span>{txLabel} {formatRateValue(activeDatum.tx)}</span>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

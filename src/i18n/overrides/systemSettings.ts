@@ -22,6 +22,21 @@ export const systemSettingsLocaleOverrides = {
       higherRefreshCost: "Higher refresh cost",
       recommendedBaseline: "Recommended baseline",
       lowestMonitoringCost: "Lowest monitoring cost",
+      cacheMaintenance: "Frontend Cache",
+      cacheMaintenanceDesc: "Clear temporary webview data and reload the app shell.",
+      clearFrontendCache: "Clear Frontend Cache",
+      clearFrontendCacheDesc:
+        "This removes WebView browsing data and local browser storage, then reloads the page.",
+      clearFrontendCacheHint:
+        "This only resets frontend temporary state and does not delete backend data such as connections or tasks.",
+      clearFrontendCacheConfirmTitle: "Clear frontend cache?",
+      clearFrontendCacheConfirmMessage:
+        "This will clear local frontend cache and reload the current window. Temporary UI state will be reset.",
+      clearFrontendCacheConfirmAction: "Clear and Reload",
+      clearingFrontendCache: "Clearing...",
+      clearFrontendCacheSuccess: "Frontend cache cleared. Reloading...",
+      clearFrontendCacheFailed:
+        "Frontend cache could not be fully cleared. Please fully exit the app and try again.",
     },
   },
   "zh-CN": {
@@ -42,6 +57,21 @@ export const systemSettingsLocaleOverrides = {
       higherRefreshCost: "刷新更快，负载更高",
       recommendedBaseline: "推荐基线",
       lowestMonitoringCost: "监控成本最低",
+      cacheMaintenance: "前端缓存",
+      cacheMaintenanceDesc: "清理临时 WebView 数据并重新加载应用壳层。",
+      clearFrontendCache: "清理前端缓存",
+      clearFrontendCacheDesc:
+        "这会移除 WebView 浏览数据和本地浏览器存储，然后重新加载当前页面。",
+      clearFrontendCacheHint:
+        "该操作只会重置前端临时状态，不会删除连接、任务等后端数据。",
+      clearFrontendCacheConfirmTitle: "确定清理前端缓存吗？",
+      clearFrontendCacheConfirmMessage:
+        "这会清理本地前端缓存并重新加载当前窗口，临时 UI 状态会被重置。",
+      clearFrontendCacheConfirmAction: "清理并重载",
+      clearingFrontendCache: "正在清理...",
+      clearFrontendCacheSuccess: "前端缓存已清理，正在重新加载...",
+      clearFrontendCacheFailed:
+        "前端缓存未能完整清理，请完全退出应用后重试。",
     },
   },
   "zh-TW": {
@@ -62,6 +92,21 @@ export const systemSettingsLocaleOverrides = {
       higherRefreshCost: "刷新更快，負載更高",
       recommendedBaseline: "建議基線",
       lowestMonitoringCost: "監控成本最低",
+      cacheMaintenance: "前端快取",
+      cacheMaintenanceDesc: "清理暫時 WebView 資料並重新載入應用殼層。",
+      clearFrontendCache: "清理前端快取",
+      clearFrontendCacheDesc:
+        "這會移除 WebView 瀏覽資料與本地瀏覽器儲存，然後重新載入目前頁面。",
+      clearFrontendCacheHint:
+        "此操作只會重置前端暫時狀態，不會刪除連線、任務等後端資料。",
+      clearFrontendCacheConfirmTitle: "確定清理前端快取嗎？",
+      clearFrontendCacheConfirmMessage:
+        "這會清理本地前端快取並重新載入目前視窗，暫時 UI 狀態會被重置。",
+      clearFrontendCacheConfirmAction: "清理並重載",
+      clearingFrontendCache: "正在清理...",
+      clearFrontendCacheSuccess: "前端快取已清理，正在重新載入...",
+      clearFrontendCacheFailed:
+        "前端快取未能完整清理，請完整退出應用後再試一次。",
     },
   },
 } as const;

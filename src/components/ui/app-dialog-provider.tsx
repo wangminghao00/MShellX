@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useMemo, useState } from "react
 import { Button } from "@components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@components/ui/dialog";
 import { Input } from "@components/ui/input";
+import { useI18n } from "@hooks/app/use-i18n";
 
 export type AppConfirmOptions = {
   title?: string;
@@ -54,6 +55,7 @@ function getPromptValueForRequest(request: DialogRequest | null | undefined) {
 }
 
 export function AppDialogProvider({ children }: { children: React.ReactNode }) {
+  const { t } = useI18n();
   const [dialogState, setDialogState] = useState<DialogState>({
     queue: [],
     promptValue: "",
@@ -141,20 +143,20 @@ export function AppDialogProvider({ children }: { children: React.ReactNode }) {
 
   const title =
     active?.kind === "confirm"
-      ? (active.options.title ?? "Confirm")
-      : (active?.options.title ?? "Input");
+      ? (active.options.title ?? t("common.confirm"))
+      : (active?.options.title ?? t("common.input"));
   const message =
     active?.kind === "confirm"
       ? active.options.message
       : (active?.options.message ?? "");
   const confirmText =
     active?.kind === "confirm"
-      ? (active.options.confirmText ?? "Confirm")
-      : (active?.options.confirmText ?? "Confirm");
+      ? (active.options.confirmText ?? t("common.confirm"))
+      : (active?.options.confirmText ?? t("common.confirm"));
   const cancelText =
     active?.kind === "confirm"
-      ? (active.options.cancelText ?? "Cancel")
-      : (active?.options.cancelText ?? "Cancel");
+      ? (active.options.cancelText ?? t("common.cancel"))
+      : (active?.options.cancelText ?? t("common.cancel"));
 
   return (
     <AppDialogContext.Provider value={contextValue}>

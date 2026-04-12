@@ -1,5 +1,10 @@
-import ThemeSettingsScreen from "@views/settings/theme-settings-screen";
+import { ThemeSettingsPanel } from "@components/settings/theme-settings-panel";
+import { SettingsSectionScreen } from "@views/settings/settings-section-screen";
 
 export default function ThemePage() {
-  return <ThemeSettingsScreen />;
+  return (
+    <SettingsSectionScreen section="theme">
+      <ThemeSettingsPanel />
+    </SettingsSectionScreen>
+  );
 }

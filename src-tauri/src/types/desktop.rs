@@ -4,8 +4,6 @@ use serde_json::Value;
 use crate::protocols::shared::desktop::DesktopPerformanceProfile;
 use crate::types::ConnectionProtocol;
 
-pub const DESKTOP_LAUNCH_CONTEXT_ENV: &str = "MSHELLX_DESKTOP_LAUNCH_CONTEXT_B64";
-
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum DesktopBandwidthMode {

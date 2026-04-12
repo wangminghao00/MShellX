@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { toast } from "sonner";
+import { toast } from "@components/ui/notify";
 import type { TranslateFn } from "@i18n/messages";
 
 type UseWorkspaceMonitorActionsArgs = {

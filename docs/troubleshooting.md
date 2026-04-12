@@ -1,6 +1,6 @@
 # MShellX 故障排查
 
-> 以当前仓库和开发环境为准，优先解决“项目跑不起来、桌面程序拉不起来、打包失败、启动 smoke 失败”这类真实问题。
+> 以当前仓库和开发环境为准，优先解决“项目跑不起来、桌面程序拉不起来、打包失败、构建失败”这类真实问题。
 
 相关入口：[项目首页](../README.zh-CN.md) · [使用指南](./guide.md) · [多平台支持说明](./platform-support.md)
 
@@ -58,43 +58,42 @@ pnpm check:quality
 - `cargo check`
 - Rust scheduler / contract tests
 
-### 桌面二进制 smoke
+### 桌面构建与打包
 
-当前仓库已经有三类桌面 smoke：
+当前仓库推荐先跑这三类命令：
 
 ```bash
-pnpm smoke:desktop:build
-pnpm smoke:desktop:release
-pnpm smoke:desktop:bundle
+pnpm build:web
+pnpm build:desktop:debug
+pnpm build:desktop
 ```
 
 它们的区别：
 
-- `build`：验证 debug 二进制是否能构建并启动
-- `release`：验证 release 二进制是否能构建并启动
-- `bundle`：验证 bundle 产物是否存在，并做 bundle 级启动 smoke
+- `build:web`：验证前端编译链路
+- `build:desktop:debug`：验证 debug 桌面编译链路（无 bundle）
+- `build:desktop`：验证 release 桌面编译与当前平台打包链路
 
-### `smoke:desktop:*` 失败
+### `build:*` 失败
 
 优先看失败阶段：
 
-1. 前端 smoke 断言失败
-2. `next build` 失败
-3. `tauri build --no-bundle` 失败
-4. ready 文件等待超时
-5. 应用退出码不为 `0`
+1. `next build` 失败
+2. `tauri build --debug --no-bundle --ci` 失败
+3. `tauri build` 失败
+4. 平台打包器（如 NSIS / MSI / dmg / appimage）失败
 
-如果是 ready 文件超时，通常说明：
+如果是桌面构建阶段失败，通常优先看：
 
-- 应用没有真正拉起主窗口
-- 页面加载未进入 `PageLoadEvent::Finished`
-- 宿主缺少 WebView / GTK 依赖
+- 宿主缺少 WebView / GTK 或打包依赖
+- Rust toolchain 或 cargo 依赖状态异常
+- Tauri bundler 前置工具未就绪
 
-### Windows 专项 smoke
+### Windows 专项构建
 
 ```powershell
-pnpm smoke:windows:preflight
-pnpm smoke:windows:release
+pnpm build:windows:preflight
+pnpm build:windows:release
 ```
 
 如果 Windows bundling 失败，先确认：
@@ -120,7 +119,7 @@ pnpm prepare:windows-tools
 
 ### macOS
 
-当前仓库已经具备 build / release / bundle smoke 基线，但正式分发还缺：
+当前仓库已经具备 build / release / bundle 基线，但正式分发还缺：
 
 - Code signing
 - Notarization
@@ -185,7 +184,7 @@ pnpm prepare:windows-tools
 - 远端系统类型（如果问题发生在远端监控 / 远端工具）
 - 你执行的命令
 - 完整报错
-- 是否是 `pnpm dev`、`pnpm build`、`pnpm smoke:desktop:*` 还是运行时页面行为问题
+- 是否是 `pnpm dev`、`pnpm build`、`pnpm build:*` 还是运行时页面行为问题
 - 复现步骤
 
 问题反馈：

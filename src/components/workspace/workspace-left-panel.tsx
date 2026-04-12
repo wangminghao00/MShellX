@@ -17,8 +17,6 @@ import {
   Server,
   Wifi,
 } from "lucide-react";
-import { motion } from "framer-motion";
-import { useTransition } from "@hooks/app/use-animation-config";
 import { Button } from "@components/ui/button";
 import { WorkspaceTrendChart } from "./workspace-trend-chart";
 import { triggerWorkspaceRipple } from "./workspace-ripple";
@@ -171,7 +169,6 @@ export function WorkspaceLeftPanel({
 }: WorkspaceLeftPanelProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const [density, setDensity] = useState<"regular" | "compact" | "tight">("regular");
-  const transition = useTransition();
 
   useEffect(() => {
     const resolveDensity = () => {
@@ -202,12 +199,7 @@ export function WorkspaceLeftPanel({
       style={{ width: `${width}px` }}
     >
       <div className="absolute left-0 right-0 top-0 h-px bg-gradient-to-r from-transparent via-[var(--theme-accent-primary)]/10 to-transparent" />
-      <motion.div
-        initial={{ opacity: 0, x: -20 }}
-        animate={{ opacity: 1, x: 0 }}
-        transition={transition}
-        className="ws-left-content relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto"
-      >
+      <div className="ws-left-content relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto transition-[opacity,transform] duration-150">
         {/* 统一卡片：所有监控区块在一个容器内，分隔线区隔 */}
         <div className="app-interactive-surface app-surface-card ws-left-edge-card rounded-xl overflow-hidden flex-1">
 
@@ -337,7 +329,7 @@ export function WorkspaceLeftPanel({
           </div>
 
         </div>
-      </motion.div>
+      </div>
     </div>
   );
 }

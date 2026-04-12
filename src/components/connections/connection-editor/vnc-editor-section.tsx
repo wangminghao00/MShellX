@@ -314,7 +314,7 @@ export function VncEditorSection({
                 className={connectionEditorUi.input}
                 value={draft.name}
                 onChange={(event) => setDraft((prev) => ({ ...prev, name: event.target.value }))}
-                placeholder="vnc-console"
+                placeholder={labels.vncNamePlaceholder}
               />
             </label>
 
@@ -327,7 +327,7 @@ export function VncEditorSection({
                 className={connectionEditorUi.input}
                 value={draft.host}
                 onChange={(event) => setDraft((prev) => ({ ...prev, host: event.target.value }))}
-                placeholder="10.0.6.43"
+                placeholder={labels.vncHostPlaceholder}
               />
             </label>
 

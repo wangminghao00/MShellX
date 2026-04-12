@@ -6,7 +6,6 @@ use crate::errors::Result;
 
 pub mod claude_code;
 pub mod codex;
-pub mod codex_app_server;
 pub mod codex_cli;
 pub mod codex_events;
 pub mod local;

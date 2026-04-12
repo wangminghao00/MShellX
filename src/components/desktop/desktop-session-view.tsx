@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import dynamic from "next/dynamic";
 import { ChevronLeft, LayoutPanelLeft } from "lucide-react";
-import { useAppDialog } from "@hooks/app/use-app-dialog";
 import { useI18n } from "@hooks/app/use-i18n";
 import type {
   DesktopRecoveryAction,
@@ -10,10 +10,8 @@ import type {
   DesktopSessionDescriptor,
 } from "@services/api/desktop-sessions";
 import { cn } from "@utils/cn";
-import {
-  DesktopSessionSidebar,
-  type DesktopRuntimeEffective,
-} from "./desktop-session-sidebar";
+import { registerDesktopActionDispatcher } from "@hooks/ai/page-context-adapter";
+import type { DesktopRuntimeEffective } from "./desktop-session-sidebar";
 import {
   SPECIAL_KEYS,
   getDesktopSessionText,
@@ -21,13 +19,26 @@ import {
   type BandwidthMode,
   type ScaleMode,
 } from "./desktop-session-helpers";
-import { DesktopSessionSurface } from "./desktop-session-surface";
-import { DesktopSessionToolbar } from "./desktop-session-toolbar";
 import { useDesktopSessionActions } from "./use-desktop-session-actions";
 import { useDesktopSessionCompanionTools } from "./use-desktop-session-companion-tools";
 import { sendDesktopKeyCombo } from "./desktop-session-pointer";
 import { useDesktopSessionSidebarState } from "./use-desktop-session-sidebar-state";
 import { useVncViewerRuntime } from "./use-vnc-viewer-runtime";
+
+const DesktopSessionSidebar = dynamic(
+  () => import("./desktop-session-sidebar").then((mod) => mod.DesktopSessionSidebar),
+  { ssr: false, loading: () => null },
+);
+
+const DesktopSessionSurface = dynamic(
+  () => import("./desktop-session-surface").then((mod) => mod.DesktopSessionSurface),
+  { ssr: false, loading: () => null },
+);
+
+const DesktopSessionToolbar = dynamic(
+  () => import("./desktop-session-toolbar").then((mod) => mod.DesktopSessionToolbar),
+  { ssr: false, loading: () => null },
+);
 
 type DesktopSessionViewProps = {
   sessionId: string;
@@ -89,7 +100,6 @@ export function DesktopSessionView({
   onSnapshotChange,
 }: DesktopSessionViewProps) {
   const { t } = useI18n();
-  const { confirm } = useAppDialog();
   const text = useMemo(() => getDesktopSessionText(t), [t]);
   const scaleMode: ScaleMode = viewerConfig?.scalingMode ?? "fit";
   const zoomInput = String(viewerConfig?.scalePercent ?? 125);
@@ -106,7 +116,6 @@ export function DesktopSessionView({
   const preserveAspectRatio = viewerConfig?.preserveAspectRatio ?? true;
   const keyPassthrough = viewerConfig?.keyPassthrough ?? true;
   const showToolbar = viewerConfig?.showToolbar ?? true;
-  const hideCloseAlert = viewerConfig?.hideCloseAlert ?? false;
   const recordingControlEnabled = viewerConfig?.allowRecordingControl ?? true;
   const recordAllSessions = viewerConfig?.recordAllSessions ?? false;
   const recordingFrameRate = viewerConfig?.recordingFrameRate ?? 20;
@@ -153,18 +162,6 @@ export function DesktopSessionView({
         : SPECIAL_KEYS,
     [menuKey],
   );
-
-  const confirmDisconnectIfNeeded = useCallback(async () => {
-    if (protocol !== "vnc" || hideCloseAlert) {
-      return true;
-    }
-    return confirm({
-      title: t("desktopSession.closeConfirmTitle"),
-      message: t("desktopSession.closeConfirmMessage"),
-      confirmText: t("desktopSession.disconnect"),
-      cancelText: t("common.cancel"),
-    });
-  }, [confirm, hideCloseAlert, protocol, t]);
 
   const runtime = useVncViewerRuntime({
     sessionId,
@@ -271,20 +268,8 @@ export function DesktopSessionView({
   }, [closeRealtimeSocket, onReconnect]);
 
   const handleDisconnectSession = useCallback(() => {
-    void (async () => {
-      const confirmed = await confirmDisconnectIfNeeded();
-      if (!confirmed) {
-        return;
-      }
-      try {
-        void sendCommand({ type: "session.close" }).catch(() => undefined);
-      } catch {
-        // Ignore close failures during shutdown.
-      }
-      closeRealtimeSocket();
-      void onDisconnect?.();
-    })();
-  }, [closeRealtimeSocket, confirmDisconnectIfNeeded, onDisconnect, sendCommand]);
+    void onDisconnect?.();
+  }, [onDisconnect]);
 
   const remoteWidth = snapshot?.metadata.width ?? viewerStats.surface.width;
   const remoteHeight = snapshot?.metadata.height ?? viewerStats.surface.height;
@@ -358,6 +343,34 @@ export function DesktopSessionView({
     setIsRecording,
     sendCommand,
   });
+
+  useEffect(() => {
+    return registerDesktopActionDispatcher(
+      { sessionId, protocol },
+      async (actionKey, payload) => {
+        if (actionKey === "desktop.refresh") {
+          onRefresh();
+          return { ok: true };
+        }
+        if (actionKey === "desktop.togglePause") {
+          onTogglePause();
+          return { ok: true };
+        }
+        if (actionKey === "desktop.sendCommand") {
+          const command =
+            payload && typeof payload === "object" && "command" in (payload as Record<string, unknown>)
+              ? (payload as Record<string, unknown>).command
+              : payload;
+          if (!command || typeof command !== "object") {
+            throw new Error("desktop.sendCommand requires object payload.command");
+          }
+          await sendCommand(command as Parameters<typeof sendCommand>[0]);
+          return { ok: true };
+        }
+        throw new Error(`Unsupported desktop action \`${actionKey}\``);
+      },
+    );
+  }, [onRefresh, onTogglePause, protocol, sendCommand, sessionId]);
 
   useEffect(() => {
     if (!recordAllSessions || effectiveRecording || autoRecordingStartedRef.current) {

@@ -15,6 +15,14 @@ pub enum ChatTaskHint {
     General,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum ChatProviderMode {
+    #[default]
+    Auto,
+    Explicit,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PageContextSnapshotDto {
@@ -26,7 +34,63 @@ pub struct PageContextSnapshotDto {
     #[serde(default)]
     pub selected_entity: Value,
     #[serde(default)]
+    pub active_target: Value,
+    #[serde(default)]
+    pub available_actions: Vec<PageActionDescriptorDto>,
+    #[serde(default)]
+    pub context_version: String,
+    #[serde(default)]
     pub data: Value,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageActionDescriptorDto {
+    pub key: String,
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub mutating: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageActionRequestDto {
+    pub run_id: String,
+    pub action_id: String,
+    pub page_id: String,
+    pub action_key: String,
+    pub title: String,
+    #[serde(default)]
+    pub payload: Value,
+    #[serde(default)]
+    pub mutating: bool,
+    #[serde(default)]
+    pub requires_confirmation: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageActionResultDto {
+    pub run_id: String,
+    pub action_id: String,
+    pub status: String,
+    #[serde(default)]
+    pub output: Value,
+    #[serde(default)]
+    pub error: String,
+    pub page_context: PageContextSnapshotDto,
+    pub page_switched: Option<PageSwitchedDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageSwitchedDto {
+    pub from_page_id: String,
+    pub from_page_path: String,
+    pub to_page_id: String,
+    pub to_page_path: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -71,11 +135,13 @@ pub struct ChatRequest {
     pub thread_id: Option<String>,
     pub message: String,
     pub page_context: PageContextSnapshotDto,
+    #[serde(skip)]
+    pub page_switched: Option<PageSwitchedDto>,
     pub provider_id: Option<String>,
     #[serde(default)]
-    pub model: String,
-    #[serde(default)]
-    pub reasoning_effort: String,
+    pub provider_mode: ChatProviderMode,
+    pub model: Option<String>,
+    pub reasoning_effort: Option<String>,
     #[serde(default)]
     pub task_hint: ChatTaskHint,
 }
@@ -88,17 +154,13 @@ pub struct AiStreamStartRequestDto {
     pub page_context: PageContextSnapshotDto,
     pub provider_id: Option<String>,
     #[serde(default)]
-    pub model: String,
+    pub provider_mode: ChatProviderMode,
+    pub model: Option<String>,
+    pub reasoning_effort: Option<String>,
     #[serde(default)]
-    pub reasoning_effort: String,
+    pub create_new_thread: bool,
     #[serde(default)]
     pub task_hint: ChatTaskHint,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AiStreamRetryRequestDto {
-    pub run_id: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -145,7 +207,9 @@ pub enum ChatChunkPayload {
         #[serde(default)]
         workspace_root: String,
         #[serde(default)]
-        mcp_bridge_state: String,
+        thread_session_bound: bool,
+        #[serde(default)]
+        binding_mode: String,
     },
     ProviderEvent {
         category: String,
@@ -153,6 +217,20 @@ pub enum ChatChunkPayload {
         detail: String,
         #[serde(default)]
         data: Value,
+    },
+    PageSwitched {
+        event: PageSwitchedDto,
+    },
+    ActionRequest {
+        request: PageActionRequestDto,
+    },
+    ActionStatus {
+        action_id: String,
+        status: String,
+        #[serde(default)]
+        output: Value,
+        #[serde(default)]
+        error: String,
     },
     TextDelta {
         delta: String,
@@ -231,6 +309,8 @@ pub struct ProviderChatRequest {
     pub reasoning_effort: String,
     pub prompt: String,
     pub messages: Vec<LlmMessage>,
+    pub page_context: PageContextSnapshotDto,
+    pub page_switched: Option<PageSwitchedDto>,
     pub tool_schema: Vec<ToolSchema>,
     pub timeout_ms: u64,
 }
@@ -248,13 +328,24 @@ pub enum ProviderChunk {
         session_id: String,
         resumed: bool,
         workspace_root: String,
-        mcp_bridge_state: String,
     },
     ProviderEvent {
         category: String,
         title: String,
         detail: String,
         data: Value,
+    },
+    PageSwitched {
+        event: PageSwitchedDto,
+    },
+    ActionRequest {
+        request: PageActionRequestDto,
+    },
+    ActionStatus {
+        action_id: String,
+        status: String,
+        output: Value,
+        error: String,
     },
     TextDelta(String),
     ToolCall(LlmToolCall),

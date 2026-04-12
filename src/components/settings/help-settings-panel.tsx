@@ -1,15 +1,88 @@
 "use client";
 
+import { Bug, type LucideIcon, GitBranch, GitFork, Github, Star } from "lucide-react";
 import { useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { Button } from "@components/ui/button";
 import { useI18n } from "@hooks/app/use-i18n";
+import { ensureApiSuccess } from "@services/client/tauri-client";
+import { openExternalUrl } from "@services/api/system";
 import {
   SettingsChoice,
   SettingsGroup,
   SettingsInfoList,
   SettingsPane,
 } from "./settings-primitives";
+
+const GITHUB_REPO_URL = "https://github.com/wangminghao00/MShellX";
+const GITHUB_ISSUES_URL = "https://github.com/wangminghao00/MShellX/issues";
+const GITHUB_STAR_URL = "https://github.com/wangminghao00/MShellX/stargazers";
+const GITHUB_FORK_URL = "https://github.com/wangminghao00/MShellX/fork";
+const GITEE_REPO_URL = "https://gitee.com/ming-hao-wang1/msell-x";
+
+type ExternalLinkCard = {
+  label: string;
+  description: string;
+  href: string;
+  icon: LucideIcon;
+  accent: string;
+};
+
+function openExternalLink(href: string) {
+  const openInBrowser = () => {
+    const opened = window.open(href, "_blank", "noopener,noreferrer");
+    if (!opened) {
+      window.location.href = href;
+    }
+  };
+
+  if (typeof window === "undefined") {
+    return;
+  }
+
+  const isTauriRuntime = "__TAURI_INTERNALS__" in window;
+  if (!isTauriRuntime) {
+    openInBrowser();
+    return;
+  }
+
+  void openExternalUrl(href)
+    .then((response) => {
+      ensureApiSuccess(response);
+    })
+    .catch(() => {
+      openInBrowser();
+    });
+}
+
+function ExternalLinkChoice({
+  label,
+  description,
+  icon: Icon,
+  accent,
+  onClick,
+}: ExternalLinkCard & {
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="app-interactive-surface app-surface-card group relative flex min-h-[136px] w-full flex-col items-center justify-center gap-3 rounded-[18px] border-[color:color-mix(in_srgb,var(--theme-border-primary)_78%,transparent)] px-4 py-4 text-center hover:border-[color:color-mix(in_srgb,var(--theme-accent-primary)_32%,var(--theme-border-secondary)_68%)] hover:bg-[color:var(--theme-bg-hover)]"
+    >
+      <span
+        className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_84%,transparent)]"
+        style={{ color: accent }}
+      >
+        <Icon className="h-4 w-4" />
+      </span>
+
+      <div className="space-y-1.5">
+        <div className="text-[13px] font-semibold text-[color:var(--theme-text-primary)]">{label}</div>
+        <div className="text-[11px] leading-5 text-[color:var(--theme-text-secondary)]">{description}</div>
+      </div>
+    </button>
+  );
+}
 
 export function HelpSettingsPanel() {
   const router = useRouter();
@@ -58,19 +131,42 @@ export function HelpSettingsPanel() {
     [t],
   );
 
-  const references = useMemo(
+  const projectLinks = useMemo<ExternalLinkCard[]>(
     () => [
       {
-        label: t("helpSettings.knowledgeBase"),
-        value: t("helpSettings.reference"),
+        label: t("helpSettings.githubRepo"),
+        description: t("helpSettings.githubRepoDesc"),
+        href: GITHUB_REPO_URL,
+        icon: Github,
+        accent: "var(--theme-accent-primary)",
       },
       {
-        label: t("helpSettings.securityNotes"),
-        value: t("helpSettings.operationGuide"),
+        label: t("helpSettings.githubIssues"),
+        description: t("helpSettings.githubIssuesDesc"),
+        href: GITHUB_ISSUES_URL,
+        icon: Bug,
+        accent: "var(--theme-warning)",
       },
       {
-        label: t("helpSettings.supportStatus"),
-        value: t("helpSettings.healthy"),
+        label: t("helpSettings.giteeRepo"),
+        description: t("helpSettings.giteeRepoDesc"),
+        href: GITEE_REPO_URL,
+        icon: GitBranch,
+        accent: "var(--theme-success)",
+      },
+      {
+        label: t("helpSettings.starProject"),
+        description: t("helpSettings.starProjectDesc"),
+        href: GITHUB_STAR_URL,
+        icon: Star,
+        accent: "var(--theme-warning)",
+      },
+      {
+        label: t("helpSettings.forkProject"),
+        description: t("helpSettings.forkProjectDesc"),
+        href: GITHUB_FORK_URL,
+        icon: GitFork,
+        accent: "var(--theme-accent-secondary)",
       },
     ],
     [t],
@@ -109,39 +205,17 @@ export function HelpSettingsPanel() {
 
       <SettingsPane>
         <SettingsGroup
-          title={t("helpSettings.support")}
-          subtitle={t("helpSettings.logsPanelDesc")}
+          title={t("helpSettings.projectLinks")}
+          subtitle={t("helpSettings.projectLinksDesc")}
         >
-          <div className="grid gap-3 xl:grid-cols-[1.1fr_0.9fr]">
-            <SettingsInfoList items={references} />
-            <div className="space-y-2">
-              <Button
-                type="button"
-                size="sm"
-                className="w-full rounded-full"
-                onClick={() => router.push("/settings/monitor")}
-              >
-                {t("helpSettings.logsPanel")}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="w-full rounded-full"
-                onClick={() => router.push("/settings/monitor")}
-              >
-                {t("helpSettings.systemMonitor")}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="w-full rounded-full"
-                onClick={() => router.push("/connections")}
-              >
-                {t("helpSettings.connectionFlow")}
-              </Button>
-            </div>
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {projectLinks.map((item) => (
+              <ExternalLinkChoice
+                key={item.href}
+                {...item}
+                onClick={() => openExternalLink(item.href)}
+              />
+            ))}
           </div>
         </SettingsGroup>
       </SettingsPane>

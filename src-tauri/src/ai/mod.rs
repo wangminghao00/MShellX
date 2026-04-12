@@ -1,6 +1,5 @@
 pub mod agent;
 pub mod gateway;
-pub mod mcp;
 pub mod models;
 pub mod planner;
 pub mod provider;

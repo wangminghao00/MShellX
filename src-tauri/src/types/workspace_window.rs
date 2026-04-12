@@ -3,8 +3,6 @@ use serde_json::Value;
 
 use super::ConnectionProtocol;
 
-pub const WORKSPACE_LAUNCH_CONTEXT_ENV: &str = "MSHELLX_WORKSPACE_LAUNCH_CONTEXT_B64";
-
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum WorkspaceWindowIntentKind {
@@ -52,6 +50,13 @@ pub struct WorkspaceWindowIntentCreateRequest {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct TransferTerminalTabIntentPayloadDto {
+    pub tab: WorkspaceWindowTerminalTabDto,
+    pub was_active: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct WorkspaceWindowIntentLookupRequest {
     pub intent_id: String,
 }
@@ -89,7 +94,7 @@ pub struct WorkspaceWindowSpawnProcessRequest {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceWindowSpawnProcessResultDto {
-    pub pid: Option<u32>,
+    pub window_label: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -122,6 +127,9 @@ pub enum WorkspaceWindowTabKindDto {
 pub enum WorkspaceWindowTabStatusDto {
     Idle,
     Connecting,
+    Closing,
+    #[serde(rename = "close_failed")]
+    CloseFailed,
     Connected,
     Reconnecting,
     Degraded,
@@ -147,7 +155,8 @@ pub struct WorkspaceWindowTerminalTabDto {
     pub protocol: Option<ConnectionProtocol>,
     pub kind: Option<WorkspaceWindowTabKindDto>,
     pub terminal_session_id: Option<String>,
-    pub runtime_session_id: Option<String>,
+    pub workspace_session_id: Option<String>,
+    pub transfer_session_id: Option<String>,
     pub status: Option<WorkspaceWindowTabStatusDto>,
     pub error_message: Option<String>,
     pub cwd_path: Option<String>,
@@ -168,7 +177,8 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        WorkspaceWindowIntentCreateRequest, WorkspaceWindowIntentKind,
+        TransferTerminalTabIntentPayloadDto, WorkspaceWindowIntentCreateRequest,
+        WorkspaceWindowIntentKind,
         WorkspaceWindowLaunchContextDto, WorkspaceWindowTabKindDto, WorkspaceWindowTabStatusDto,
         WorkspaceWindowTabTransferStateDto, WorkspaceWindowTerminalTabDto,
     };
@@ -221,7 +231,8 @@ mod tests {
             protocol: Some(ConnectionProtocol::Ssh),
             kind: Some(WorkspaceWindowTabKindDto::Terminal),
             terminal_session_id: Some("term-1".to_string()),
-            runtime_session_id: None,
+            workspace_session_id: Some("ws-1".to_string()),
+            transfer_session_id: Some("xfer-1".to_string()),
             status: Some(WorkspaceWindowTabStatusDto::Connected),
             error_message: None,
             cwd_path: Some("/srv/app".to_string()),
@@ -244,6 +255,98 @@ mod tests {
         assert_eq!(encoded["kind"], json!("terminal"));
         assert_eq!(encoded["status"], json!("connected"));
         assert_eq!(encoded["cwdPath"], json!("/srv/app"));
+        assert_eq!(encoded["workspaceSessionId"], json!("ws-1"));
+        assert_eq!(encoded["transferSessionId"], json!("xfer-1"));
         assert_eq!(encoded["transferState"], json!("idle"));
+    }
+
+    #[test]
+    fn contract_workspace_window_terminal_tab_serializes_closing_status() {
+        let tab = WorkspaceWindowTerminalTabDto {
+            id: 21,
+            node_id: "node-2".to_string(),
+            node_name: "Web".to_string(),
+            node_ip: "10.0.0.9".to_string(),
+            protocol: Some(ConnectionProtocol::Ssh),
+            kind: Some(WorkspaceWindowTabKindDto::Terminal),
+            terminal_session_id: Some("term-2".to_string()),
+            workspace_session_id: Some("ws-2".to_string()),
+            transfer_session_id: Some("xfer-2".to_string()),
+            status: Some(WorkspaceWindowTabStatusDto::Closing),
+            error_message: None,
+            cwd_path: None,
+            home_path: None,
+            last_health_check_at: None,
+            last_connected_at: None,
+            recovery_attempts: None,
+            search: None,
+            command_history: None,
+            ui_paused: Some(true),
+            viewer_attached: Some(false),
+            transfer_state: Some(WorkspaceWindowTabTransferStateDto::Idle),
+            transfer_intent_id: None,
+        };
+
+        let encoded = serde_json::to_value(tab).expect("terminal tab should encode");
+        assert_eq!(encoded["status"], json!("closing"));
+    }
+
+    #[test]
+    fn contract_workspace_window_terminal_tab_serializes_close_failed_status() {
+        let tab = WorkspaceWindowTerminalTabDto {
+            id: 22,
+            node_id: "node-3".to_string(),
+            node_name: "Api".to_string(),
+            node_ip: "10.0.0.10".to_string(),
+            protocol: Some(ConnectionProtocol::Ssh),
+            kind: Some(WorkspaceWindowTabKindDto::Terminal),
+            terminal_session_id: Some("term-3".to_string()),
+            workspace_session_id: Some("ws-3".to_string()),
+            transfer_session_id: Some("xfer-3".to_string()),
+            status: Some(WorkspaceWindowTabStatusDto::CloseFailed),
+            error_message: Some("Session close failed".to_string()),
+            cwd_path: None,
+            home_path: None,
+            last_health_check_at: None,
+            last_connected_at: None,
+            recovery_attempts: Some(1),
+            search: None,
+            command_history: None,
+            ui_paused: Some(false),
+            viewer_attached: Some(false),
+            transfer_state: Some(WorkspaceWindowTabTransferStateDto::Idle),
+            transfer_intent_id: None,
+        };
+
+        let encoded = serde_json::to_value(tab).expect("terminal tab should encode");
+        assert_eq!(encoded["status"], json!("close_failed"));
+    }
+
+    #[test]
+    fn contract_transfer_terminal_tab_payload_deserializes_stably() {
+        let raw = json!({
+            "tab": {
+                "id": 1,
+                "nodeId": "node-1",
+                "nodeName": "DB",
+                "nodeIp": "10.0.0.8",
+                "kind": "terminal",
+                "terminalSessionId": "term-1",
+                "workspaceSessionId": "ws-1",
+                "transferSessionId": "xfer-1",
+                "status": "close_failed"
+            },
+            "wasActive": true
+        });
+
+        let payload: TransferTerminalTabIntentPayloadDto =
+            serde_json::from_value(raw).expect("payload should decode");
+        assert!(payload.was_active);
+        assert_eq!(payload.tab.id, 1);
+        assert_eq!(payload.tab.workspace_session_id.as_deref(), Some("ws-1"));
+        assert_eq!(
+            payload.tab.status,
+            Some(WorkspaceWindowTabStatusDto::CloseFailed)
+        );
     }
 }

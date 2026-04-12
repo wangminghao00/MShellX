@@ -2,7 +2,8 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { toast } from "sonner";
+import dynamic from "next/dynamic";
+import { toast } from "@components/ui/notify";
 import { useI18n } from "@hooks/app/use-i18n";
 import { useAppDialog } from "@hooks/app/use-app-dialog";
 import { getConnectionPageText } from "@models/connections/connection-page-text";
@@ -26,17 +27,24 @@ import {
   resolveFolderTargetId,
 } from "@models/connections/connection-tree";
 import { ConnectionsWorkbench } from "@components/connections/connections-workbench";
-import { ConnectionContextMenu } from "@components/connections/connection-context-menu";
-import { ConnectionEditorDialog } from "@components/connections/connection-editor-dialog";
-import { FolderEditorDialog } from "@components/connections/folder-editor-dialog";
 import type { ConnectionProfile } from "@models/connections/connection-profile";
 import type { ConnectionConfigDraft, ConnectionNode } from "@models/connections/connection-types";
 import { useConnectionsScreenActions } from "./use-connections-screen-actions";
 
-type ConnectionsScreenProps = {
-  active?: boolean;
-  preloaded?: boolean;
-};
+const ConnectionContextMenu = dynamic(
+  () => import("@components/connections/connection-context-menu").then((mod) => mod.ConnectionContextMenu),
+  { ssr: false, loading: () => null },
+);
+
+const ConnectionEditorDialog = dynamic(
+  () => import("@components/connections/connection-editor-dialog").then((mod) => mod.ConnectionEditorDialog),
+  { ssr: false, loading: () => null },
+);
+
+const FolderEditorDialog = dynamic(
+  () => import("@components/connections/folder-editor-dialog").then((mod) => mod.FolderEditorDialog),
+  { ssr: false, loading: () => null },
+);
 
 function resolveSelectedConnectionId(
   nodes: ConnectionNode[],
@@ -55,9 +63,7 @@ function resolveSelectedConnectionId(
   );
 }
 
-function ConnectionsPageContent({
-  active = true,
-}: ConnectionsScreenProps) {
+function ConnectionsPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { t } = useI18n();
@@ -131,9 +137,6 @@ function ConnectionsPageContent({
   );
 
   useEffect(() => {
-    if (!active) {
-      return;
-    }
     let cancelled = false;
     setNodesLoaded(false);
 
@@ -158,7 +161,7 @@ function ConnectionsPageContent({
     return () => {
       cancelled = true;
     };
-  }, [active, applyConnectionSnapshot, labels]);
+  }, [applyConnectionSnapshot, labels]);
 
   const nodeMap = useMemo(() => new Map(nodes.map((item) => [item.id, item])), [nodes]);
   const selectedFolderId = resolveFolderTargetId(nodes, selectedId);
@@ -373,9 +376,6 @@ function ConnectionsPageContent({
   };
 
   useEffect(() => {
-    if (!active) {
-      return;
-    }
     const intent = searchParams.get("intent");
     if (!intent) {
       handledIntentRef.current = null;
@@ -424,7 +424,6 @@ function ConnectionsPageContent({
       router.replace("/connections");
     }
   }, [
-    active,
     nodeMap,
     nodesLoaded,
     openCreateConfig,
@@ -503,56 +502,58 @@ function ConnectionsPageContent({
         onChange={handleImportFile}
       />
 
-      <ConnectionEditorDialog
-        key={configDialogKey}
-        open={configDialogOpen}
-        node={editingConfigNode}
-        onOpenChange={(open) => {
-          setConfigDialogOpen(open);
-          if (!open) {
-            setEditingConfigId(null);
-            setConfigParentId(null);
-          }
-        }}
-        onSubmit={handleSaveConfig}
-      />
+      {configDialogOpen ? (
+        <ConnectionEditorDialog
+          key={configDialogKey}
+          open
+          node={editingConfigNode}
+          onOpenChange={(open) => {
+            setConfigDialogOpen(open);
+            if (!open) {
+              setEditingConfigId(null);
+              setConfigParentId(null);
+            }
+          }}
+          onSubmit={handleSaveConfig}
+        />
+      ) : null}
 
-      <FolderEditorDialog
-        key={folderDialogKey}
-        open={folderDialogOpen}
-        initialName={editingFolderNode?.name ?? ""}
-        editing={Boolean(folderDialogEditingId)}
-        onOpenChange={(open) => {
-          setFolderDialogOpen(open);
-          if (!open) {
-            setFolderDialogEditingId(null);
-            setFolderDialogParentId(null);
-          }
-        }}
-        onSubmit={handleSaveFolder}
-      />
+      {folderDialogOpen ? (
+        <FolderEditorDialog
+          key={folderDialogKey}
+          open
+          initialName={editingFolderNode?.name ?? ""}
+          editing={Boolean(folderDialogEditingId)}
+          onOpenChange={(open) => {
+            setFolderDialogOpen(open);
+            if (!open) {
+              setFolderDialogEditingId(null);
+              setFolderDialogParentId(null);
+            }
+          }}
+          onSubmit={handleSaveFolder}
+        />
+      ) : null}
 
-      <ConnectionContextMenu
-        open={contextMenu.open}
-        x={contextMenu.x}
-        y={contextMenu.y}
-        node={contextNode}
-        hasClipboard={Boolean(clipboardDraft)}
-        onClose={closeContextMenu}
-        onAction={handleContextAction}
-      />
+      {contextMenu.open ? (
+        <ConnectionContextMenu
+          open
+          x={contextMenu.x}
+          y={contextMenu.y}
+          node={contextNode}
+          hasClipboard={Boolean(clipboardDraft)}
+          onClose={closeContextMenu}
+          onAction={handleContextAction}
+        />
+      ) : null}
     </>
   );
 }
 
-export default function ConnectionsPage({
-  active = true,
-}: ConnectionsScreenProps) {
+export default function ConnectionsPage() {
   return (
     <Suspense fallback={null}>
-      <ConnectionsPageContent active={active} />
+      <ConnectionsPageContent />
     </Suspense>
   );
 }
-
-

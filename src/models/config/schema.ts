@@ -15,8 +15,22 @@ export const SHELL_BACKGROUND_PRESETS = [
 ] as const;
 export type ShellBackgroundPreset = (typeof SHELL_BACKGROUND_PRESETS)[number];
 
-export const TERMINAL_COLOR_PRESETS = ["cyan", "emerald", "amber"] as const;
-export type TerminalColorPreset = (typeof TERMINAL_COLOR_PRESETS)[number];
+export const TERMINAL_BACKGROUND_MODES = ["preset", "custom-image"] as const;
+export type TerminalBackgroundMode = (typeof TERMINAL_BACKGROUND_MODES)[number];
+
+export const TERMINAL_BACKGROUND_PRESETS = [
+  "graphite",
+  "midnight",
+  "forest",
+  "ocean",
+  "violet",
+  "slate",
+  "carbon",
+  "aurora",
+  "ember",
+  "polar",
+] as const;
+export type TerminalBackgroundPreset = (typeof TERMINAL_BACKGROUND_PRESETS)[number];
 
 export const MONITOR_REFRESH_INTERVALS = [1000, 2000, 5000, 10000] as const;
 export type MonitorRefreshInterval = (typeof MONITOR_REFRESH_INTERVALS)[number];
@@ -55,7 +69,10 @@ export interface AppConfig {
   terminalMouseWheelSpeed: number;
   terminalCopyOnSelect: boolean;
   terminalRightClickPaste: boolean;
-  terminalColorPreset: TerminalColorPreset;
+  terminalForegroundColor: string;
+  terminalBackgroundMode: TerminalBackgroundMode;
+  terminalBackgroundPreset: TerminalBackgroundPreset;
+  terminalBackgroundImagePath: string | null;
   defaultDownloadPath: string;
   lowPerfMode: boolean;
   monitorRefreshInterval: MonitorRefreshInterval;

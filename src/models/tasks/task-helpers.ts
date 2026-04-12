@@ -2,9 +2,17 @@ import type { TaskDraft, TaskSchedule, TaskScheduleKind, TaskStep } from "@model
 
 export type TaskSchedulePreview = {
   valid: boolean;
-  error: string | null;
+  errorCode: TaskScheduleValidationErrorCode | null;
   nextRunAt: number | null;
 };
+
+export type TaskScheduleValidationErrorCode =
+  | "minutesRange"
+  | "hoursRange"
+  | "minuteOfHourRange"
+  | "dailyHourRange"
+  | "dailyMinuteRange"
+  | "resolveNextRun";
 
 const TASK_SCHEDULE_KINDS: TaskScheduleKind[] = ["minutes", "hours", "daily"];
 
@@ -125,10 +133,12 @@ export function normalizeTaskDraft(draft: TaskDraft): TaskDraft {
   };
 }
 
-function createScheduleError(message: string): TaskSchedulePreview {
+function createScheduleError(
+  errorCode: TaskScheduleValidationErrorCode,
+): TaskSchedulePreview {
   return {
     valid: false,
-    error: message,
+    errorCode,
     nextRunAt: null,
   };
 }
@@ -167,71 +177,44 @@ function findNextTaskScheduleOccurrence(schedule: TaskSchedule, from = new Date(
   return null;
 }
 
-export function getTaskSchedulePreview(
-  schedule: TaskSchedule,
-  isEnglish: boolean,
-): TaskSchedulePreview {
+export function getTaskSchedulePreview(schedule: TaskSchedule): TaskSchedulePreview {
   const kind = normalizeTaskScheduleKind(schedule.kind);
 
   if (kind === "minutes" && (!Number.isFinite(schedule.every) || schedule.every < 1 || schedule.every > 59)) {
-    return createScheduleError(
-      isEnglish
-        ? "Minute interval must be between 1 and 59."
-        : "分钟间隔需要在 1 到 59 之间。",
-    );
+    return createScheduleError("minutesRange");
   }
 
   if (kind === "hours" && (!Number.isFinite(schedule.every) || schedule.every < 1 || schedule.every > 23)) {
-    return createScheduleError(
-      isEnglish
-        ? "Hour interval must be between 1 and 23."
-        : "小时间隔需要在 1 到 23 之间。",
-    );
+    return createScheduleError("hoursRange");
   }
 
   if (kind === "hours" && (!Number.isFinite(schedule.minute) || schedule.minute < 0 || schedule.minute > 59)) {
-    return createScheduleError(
-      isEnglish
-        ? "Minute of hour must be between 0 and 59."
-        : "小时内分钟需要在 0 到 59 之间。",
-    );
+    return createScheduleError("minuteOfHourRange");
   }
 
   if (
     kind === "daily" &&
     (!Number.isFinite(schedule.hour) || schedule.hour < 0 || schedule.hour > 23)
   ) {
-    return createScheduleError(
-      isEnglish
-        ? "Daily hour must be between 0 and 23."
-        : "每日执行小时需要在 0 到 23 之间。",
-    );
+    return createScheduleError("dailyHourRange");
   }
 
   if (
     kind === "daily" &&
     (!Number.isFinite(schedule.minute) || schedule.minute < 0 || schedule.minute > 59)
   ) {
-    return createScheduleError(
-      isEnglish
-        ? "Daily minute must be between 0 and 59."
-        : "每日执行分钟需要在 0 到 59 之间。",
-    );
+    return createScheduleError("dailyMinuteRange");
   }
 
   const normalized = normalizeTaskSchedule(schedule);
   const nextRun = findNextTaskScheduleOccurrence(normalized);
   if (!nextRun) {
-    return createScheduleError(
-      isEnglish
-        ? "Unable to resolve the next run time from this schedule."
-        : "无法从当前调度设置解析出下一次触发时间。",
-    );
+    return createScheduleError("resolveNextRun");
   }
 
   return {
     valid: true,
-    error: null,
+    errorCode: null,
     nextRunAt: nextRun.getTime(),
   };
 }

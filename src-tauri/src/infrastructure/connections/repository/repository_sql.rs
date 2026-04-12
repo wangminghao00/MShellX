@@ -40,6 +40,7 @@ pub(super) const LIST_SQL: &str = "SELECT
         COALESCE(me.predict_mode, 'adaptive'),
         COALESCE(me.server_command, ''),
         COALESCE(me.udp_port_range, ''),
+        COALESCE(te.legacy_login_mode, re.legacy_login_mode, 'interactive'),
         COALESCE(sre.data_bits, 8),
         COALESCE(sre.stop_bits, '1'),
         COALESCE(sre.parity, 'none'),
@@ -82,6 +83,8 @@ pub(super) const LIST_SQL: &str = "SELECT
      LEFT JOIN profile_auth_policy ap ON ap.profile_id = p.profile_id
      LEFT JOIN profile_ssh_ext se ON se.profile_id = p.profile_id
      LEFT JOIN profile_mosh_ext me ON me.profile_id = p.profile_id
+      LEFT JOIN profile_telnet_ext te ON te.profile_id = p.profile_id
+      LEFT JOIN profile_rlogin_ext re ON re.profile_id = p.profile_id
       LEFT JOIN profile_serial_ext sre ON sre.profile_id = p.profile_id
       LEFT JOIN profile_rdp_endpoint rde ON rde.profile_id = p.profile_id
       LEFT JOIN profile_rdp_security rds ON rds.profile_id = p.profile_id
@@ -128,6 +131,7 @@ pub(super) const GET_BY_ID_SQL: &str = "SELECT
         COALESCE(me.predict_mode, 'adaptive'),
         COALESCE(me.server_command, ''),
         COALESCE(me.udp_port_range, ''),
+        COALESCE(te.legacy_login_mode, re.legacy_login_mode, 'interactive'),
         COALESCE(sre.data_bits, 8),
         COALESCE(sre.stop_bits, '1'),
         COALESCE(sre.parity, 'none'),
@@ -170,6 +174,8 @@ pub(super) const GET_BY_ID_SQL: &str = "SELECT
      LEFT JOIN profile_auth_policy ap ON ap.profile_id = p.profile_id
      LEFT JOIN profile_ssh_ext se ON se.profile_id = p.profile_id
      LEFT JOIN profile_mosh_ext me ON me.profile_id = p.profile_id
+      LEFT JOIN profile_telnet_ext te ON te.profile_id = p.profile_id
+      LEFT JOIN profile_rlogin_ext re ON re.profile_id = p.profile_id
       LEFT JOIN profile_serial_ext sre ON sre.profile_id = p.profile_id
       LEFT JOIN profile_rdp_endpoint rde ON rde.profile_id = p.profile_id
       LEFT JOIN profile_rdp_security rds ON rds.profile_id = p.profile_id
@@ -303,5 +309,185 @@ mod tests {
             .expect("run get-by-id query");
 
         assert!(matches!(node, Some(ConnectionNodeDto::Folder(_))));
+    }
+
+    #[test]
+    fn list_sql_defaults_legacy_login_mode_to_interactive_when_ext_absent() {
+        let connection = Connection::open_in_memory().expect("open in-memory sqlite");
+        connection
+            .execute_batch(SCHEMA_SQL)
+            .expect("initialize schema");
+        connection
+            .execute(
+                "INSERT INTO connection_nodes (id, kind, parent_id, name, sort_order, created_at, updated_at)
+                 VALUES (?1, 'config', NULL, ?2, 0, ?3, ?4)",
+                ("node-1", "legacy", 1_i64, 1_i64),
+            )
+            .expect("seed config node");
+
+        let mut stmt = connection.prepare(LIST_SQL).expect("prepare list sql");
+        let rows = stmt
+            .query_map([], super::super::repository_mapper::map_connection_node)
+            .expect("run list query");
+        let nodes = rows
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .expect("collect list rows");
+        let config = nodes
+            .into_iter()
+            .find_map(|node| match node {
+                ConnectionNodeDto::Config(config) => Some(config),
+                ConnectionNodeDto::Folder(_) => None,
+            })
+            .expect("expected config row");
+        assert!(matches!(
+            config.legacy_login_mode,
+            crate::types::LegacyLoginMode::Interactive
+        ));
+    }
+
+    #[test]
+    fn list_sql_reads_legacy_login_mode_from_telnet_and_rlogin_extensions() {
+        let connection = Connection::open_in_memory().expect("open in-memory sqlite");
+        connection
+            .execute_batch(SCHEMA_SQL)
+            .expect("initialize schema");
+
+        connection
+            .execute(
+                "INSERT INTO connection_nodes (id, kind, parent_id, name, sort_order, created_at, updated_at)
+                 VALUES (?1, 'config', NULL, ?2, 0, ?3, ?4)",
+                ("node-telnet", "telnet-config", 1_i64, 1_i64),
+            )
+            .expect("seed telnet config node");
+        connection
+            .execute(
+                "INSERT INTO connection_nodes (id, kind, parent_id, name, sort_order, created_at, updated_at)
+                 VALUES (?1, 'config', NULL, ?2, 0, ?3, ?4)",
+                ("node-rlogin", "rlogin-config", 1_i64, 1_i64),
+            )
+            .expect("seed rlogin config node");
+
+        connection
+            .execute(
+                "INSERT INTO connection_profiles (profile_id, node_id, protocol, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                ("profile-telnet", "node-telnet", "telnet", 1_i64, 1_i64),
+            )
+            .expect("seed telnet profile");
+        connection
+            .execute(
+                "INSERT INTO connection_profiles (profile_id, node_id, protocol, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                ("profile-rlogin", "node-rlogin", "rlogin", 1_i64, 1_i64),
+            )
+            .expect("seed rlogin profile");
+
+        connection
+            .execute(
+                "INSERT INTO profile_common (profile_id, host, port, username, remark)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                ("profile-telnet", "127.0.0.1", 23_i64, "root", ""),
+            )
+            .expect("seed telnet profile common");
+        connection
+            .execute(
+                "INSERT INTO profile_common (profile_id, host, port, username, remark)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                ("profile-rlogin", "127.0.0.1", 513_i64, "oracle", ""),
+            )
+            .expect("seed rlogin profile common");
+
+        connection
+            .execute(
+                "INSERT INTO profile_telnet_ext (profile_id, legacy_login_mode)
+                 VALUES (?1, ?2)",
+                ("profile-telnet", "autoPrompt"),
+            )
+            .expect("seed telnet extension");
+        connection
+            .execute(
+                "INSERT INTO profile_rlogin_ext (profile_id, legacy_login_mode)
+                 VALUES (?1, ?2)",
+                ("profile-rlogin", "autoPrompt"),
+            )
+            .expect("seed rlogin extension");
+
+        let mut stmt = connection.prepare(LIST_SQL).expect("prepare list sql");
+        let rows = stmt
+            .query_map([], super::super::repository_mapper::map_connection_node)
+            .expect("run list query");
+        let nodes = rows
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .expect("collect list rows");
+
+        let telnet = nodes
+            .iter()
+            .find_map(|node| match node {
+                ConnectionNodeDto::Config(config) if config.id == "node-telnet" => Some(config),
+                _ => None,
+            })
+            .expect("expected telnet config row");
+        assert!(matches!(
+            telnet.legacy_login_mode,
+            crate::types::LegacyLoginMode::AutoPrompt
+        ));
+
+        let rlogin = nodes
+            .iter()
+            .find_map(|node| match node {
+                ConnectionNodeDto::Config(config) if config.id == "node-rlogin" => Some(config),
+                _ => None,
+            })
+            .expect("expected rlogin config row");
+        assert!(matches!(
+            rlogin.legacy_login_mode,
+            crate::types::LegacyLoginMode::AutoPrompt
+        ));
+    }
+
+    #[test]
+    fn list_sql_keeps_serial_baud_rate_over_65535() {
+        let connection = Connection::open_in_memory().expect("open in-memory sqlite");
+        connection
+            .execute_batch(SCHEMA_SQL)
+            .expect("initialize schema");
+
+        connection
+            .execute(
+                "INSERT INTO connection_nodes (id, kind, parent_id, name, sort_order, created_at, updated_at)
+                 VALUES (?1, 'config', NULL, ?2, 0, ?3, ?4)",
+                ("node-serial", "serial-config", 1_i64, 1_i64),
+            )
+            .expect("seed serial config node");
+        connection
+            .execute(
+                "INSERT INTO connection_profiles (profile_id, node_id, protocol, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                ("profile-serial", "node-serial", "serial", 1_i64, 1_i64),
+            )
+            .expect("seed serial profile");
+        connection
+            .execute(
+                "INSERT INTO profile_common (profile_id, host, port, username, remark)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                ("profile-serial", "COM3", 115200_i64, "", ""),
+            )
+            .expect("seed serial profile common");
+
+        let mut stmt = connection.prepare(LIST_SQL).expect("prepare list sql");
+        let rows = stmt
+            .query_map([], super::super::repository_mapper::map_connection_node)
+            .expect("run list query");
+        let nodes = rows
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .expect("collect list rows");
+        let serial = nodes
+            .into_iter()
+            .find_map(|node| match node {
+                ConnectionNodeDto::Config(config) if config.id == "node-serial" => Some(config),
+                _ => None,
+            })
+            .expect("expected serial config row");
+        assert_eq!(serial.port, 115200);
     }
 }

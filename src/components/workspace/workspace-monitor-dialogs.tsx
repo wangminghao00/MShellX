@@ -13,6 +13,7 @@ type SessionMeta = {
 };
 
 type SystemInfoPanelDialogProps = {
+  t: (key: string, params?: Record<string, string | number>) => string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   snapshot: SystemInfoSnapshot | null;
@@ -21,6 +22,7 @@ type SystemInfoPanelDialogProps = {
 };
 
 export function WorkspaceSystemInfoPanelDialog({
+  t,
   open,
   onOpenChange,
   snapshot,
@@ -39,7 +41,9 @@ export function WorkspaceSystemInfoPanelDialog({
         className="app-surface-overlay h-[min(82vh,690px)] w-[min(94vw,740px)] max-w-none !overflow-y-hidden overflow-x-hidden rounded-[20px] p-4 text-[color:var(--theme-text-primary)] lg:w-[min(46vw,740px)]"
       >
         <div className="mb-2 border-b border-[color:var(--theme-border-primary)] pb-2">
-          <DialogTitle className="w-full text-center text-sm font-semibold tracking-[0.08em]">系统信息</DialogTitle>
+          <DialogTitle className="w-full text-center text-sm font-semibold tracking-[0.08em]">
+            {t("workspace.systemInfoCurrent")}
+          </DialogTitle>
           <DialogDescription className="mt-1 text-center text-xs text-[color:var(--theme-text-secondary)]">
             {sessionMeta?.nodeIp ?? "-"}
           </DialogDescription>
@@ -54,7 +58,6 @@ export function WorkspaceSystemInfoPanelDialog({
 
 type ProcessManagerPanelDialogProps = {
   t: (key: string, params?: Record<string, string | number>) => string;
-  isEnglish: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   processes: ProcessInfo[];
@@ -87,7 +90,6 @@ type ProcessManagerPanelDialogProps = {
 
 export function WorkspaceProcessManagerPanelDialog({
   t,
-  isEnglish,
   open,
   onOpenChange,
   processes,
@@ -128,7 +130,6 @@ export function WorkspaceProcessManagerPanelDialog({
         <div className="h-[calc(100%-3.25rem)] min-h-0">
           <WorkspaceProcessManagerPanel
             t={t}
-            isEnglish={isEnglish}
             processes={processes}
             detailPage={detailPage}
             query={query}

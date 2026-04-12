@@ -273,7 +273,7 @@ impl AppError {
     pub fn UnsupportedCommand(command: impl Into<String>) -> Self {
         let command = command.into();
         Self::with_kind(
-            anyhow!("Unsupported daemon command: {command}"),
+            anyhow!("Unsupported command: {command}"),
             AppErrorKind::UnsupportedCommand { command },
         )
     }
@@ -468,7 +468,7 @@ fn extract_error_detail<'a>(message: &'a str, prefix: &str) -> Option<&'a str> {
 
 fn classify_other_code(message: &str) -> ApiErrorCode {
     let lower = message.to_ascii_lowercase();
-    if lower.contains("unsupported daemon command") {
+    if lower.contains("unsupported command") {
         ApiErrorCode::UnsupportedCommand
     } else if lower.contains("vnc") || lower.contains("vencrypt") || lower.contains("tight") {
         ApiErrorCode::VncFailure

@@ -18,13 +18,6 @@ pub enum TransferStatus {
     Canceled,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TransferTaskStatus {
-    pub task_id: String,
-    pub status: TransferStatus,
-}
-
 #[derive(Clone)]
 pub struct TransferQueue {
     limiter: Arc<Semaphore>,
@@ -97,19 +90,6 @@ impl TransferQueue {
         removed
     }
 
-    pub fn get_status(&self, task_id: &str) -> Option<TransferStatus> {
-        self.tasks.get(task_id).map(|entry| *entry.value())
-    }
-
-    pub fn list_tasks(&self) -> Vec<TransferTaskStatus> {
-        self.tasks
-            .iter()
-            .map(|entry| TransferTaskStatus {
-                task_id: entry.key().clone(),
-                status: *entry.value(),
-            })
-            .collect()
-    }
 }
 
 fn is_cancelled_error(error: &AppError) -> bool {

@@ -1,7 +1,7 @@
 "use client";
 
 import { getRealtimeConfig } from "@services/api/realtime";
-import { logInfo } from "@services/client/app-log";
+import { logDebug, logInfo } from "@services/client/app-log";
 import { ensureApiValue } from "@services/client/tauri-client";
 import {
   SLOT_AI_RUN_STREAM,
@@ -74,7 +74,6 @@ class AppWebSocketClient {
   getState() {
     return this.state;
   }
-
   subscribeTerminal(listener: (event: TerminalSocketMessage) => void) {
     this.terminalListeners.add(listener);
     void this.ensureConnected().catch(() => undefined);
@@ -82,7 +81,6 @@ class AppWebSocketClient {
       this.terminalListeners.delete(listener);
     };
   }
-
   subscribeMonitor(listener: (event: MonitorSocketMessage) => void) {
     this.monitorListeners.add(listener);
     void this.ensureConnected().catch(() => undefined);
@@ -90,7 +88,6 @@ class AppWebSocketClient {
       this.monitorListeners.delete(listener);
     };
   }
-
   subscribeScheduler(listener: (event: SchedulerSocketMessage) => void) {
     this.schedulerListeners.add(listener);
     this.schedulerEventsRefCount += 1;
@@ -107,7 +104,6 @@ class AppWebSocketClient {
       }
     };
   }
-
   subscribeAIRunStream(listener: (event: AIRunStreamSocketMessage) => void) {
     this.aiRunStreamListeners.add(listener);
     void this.ensureConnected().catch(() => undefined);
@@ -115,7 +111,6 @@ class AppWebSocketClient {
       this.aiRunStreamListeners.delete(listener);
     };
   }
-
   subscribeSessionStatus(listener: (event: SessionStatusMessage) => void) {
     this.sessionStatusListeners.add(listener);
     void this.ensureConnected().catch(() => undefined);
@@ -123,7 +118,6 @@ class AppWebSocketClient {
       this.sessionStatusListeners.delete(listener);
     };
   }
-
   subscribeState(listener: (state: SocketConnectionState) => void) {
     this.stateListeners.add(listener);
     listener(this.state);
@@ -131,7 +125,6 @@ class AppWebSocketClient {
       this.stateListeners.delete(listener);
     };
   }
-
   async sendTerminalWrite(sessionId: string, data: string) {
     if (!data) {
       return;
@@ -142,7 +135,6 @@ class AppWebSocketClient {
       data,
     });
   }
-
   async sendTerminalResize(sessionId: string, rows: number, cols: number) {
     await this.sendJson({
       type: "terminalResize",
@@ -297,21 +289,21 @@ class AppWebSocketClient {
 
   async setAIRunStream(sessionId?: string | null) {
     if (!sessionId) {
-      logAIRunWebSocket("clear subscription requested");
+      logDebug("ai-run-ws", "clear subscription requested");
       this.aiRunStreamSessionId = null;
       this.aiRunStreamGeneration = 0;
       await this.clearSlot(SLOT_AI_RUN_STREAM);
       return 0;
     }
     if (this.aiRunStreamSessionId === sessionId) {
-      logAIRunWebSocket("reuse subscription", {
+      logDebug("ai-run-ws", "reuse subscription", {
         sessionId,
         generation: this.aiRunStreamGeneration,
       });
       return this.aiRunStreamGeneration;
     }
     const generation = this.nextGeneration(SLOT_AI_RUN_STREAM);
-    logAIRunWebSocket("subscribe requested", {
+    logDebug("ai-run-ws", "subscribe requested", {
       sessionId,
       generation,
     });
@@ -479,12 +471,24 @@ class AppWebSocketClient {
       case "done":
       case "cancel":
         if ("slotId" in message && message.slotId === SLOT_AI_RUN_STREAM) {
-          logAIRunWebSocket("message received", aiRunMessageLogDetails(message));
+          if (!this.shouldDeliverAiRunMessage(message)) {
+            logDebug("ai-run-ws", "ignore stale message", aiRunMessageLogDetails(message));
+            return;
+          }
+          if (message.type === "chunk") {
+            logDebug("ai-run-ws", "message received", aiRunMessageLogDetails(message));
+          } else {
+            logAIRunWebSocket("message received", aiRunMessageLogDetails(message));
+          }
         }
         emitToListeners(this.aiRunStreamListeners, message);
         return;
       case "error":
         if ("slotId" in message && message.slotId === SLOT_AI_RUN_STREAM) {
+          if (!this.shouldDeliverAiRunMessage(message)) {
+            logDebug("ai-run-ws", "ignore stale message", aiRunMessageLogDetails(message));
+            return;
+          }
           logAIRunWebSocket("message received", aiRunMessageLogDetails(message));
           emitToListeners(this.aiRunStreamListeners, message);
           return;
@@ -497,20 +501,28 @@ class AppWebSocketClient {
       case "auth":
         return;
       case "subscribed":
+        const expectedGeneration = this.slotSubscriptions.get(message.slotId)?.generation ?? 0;
+        if (!expectedGeneration || expectedGeneration !== message.generation) {
+          if (message.slotId === SLOT_AI_RUN_STREAM) {
+            logDebug("ai-run-ws", "ignore stale subscribed", { slotId: message.slotId, generation: message.generation, expectedGeneration });
+          }
+          return;
+        }
         if (message.slotId === SLOT_AI_RUN_STREAM) {
-          logAIRunWebSocket("subscription ready", {
-            slotId: message.slotId,
-            generation: message.generation,
-          });
+          logAIRunWebSocket("subscription ready", { slotId: message.slotId, generation: message.generation });
         }
         this.slotReadyGenerations.set(message.slotId, message.generation);
         this.resolveSlotWaiter(message.slotId, message.generation);
         return;
       case "unsubscribed":
+        if (this.slotSubscriptions.has(message.slotId)) {
+          if (message.slotId === SLOT_AI_RUN_STREAM) {
+            logDebug("ai-run-ws", "ignore stale unsubscribed", { slotId: message.slotId });
+          }
+          return;
+        }
         if (message.slotId === SLOT_AI_RUN_STREAM) {
-          logAIRunWebSocket("subscription removed", {
-            slotId: message.slotId,
-          });
+          logAIRunWebSocket("subscription removed", { slotId: message.slotId });
         }
         this.slotReadyGenerations.delete(message.slotId);
         this.rejectSlotWaiter(message.slotId, "Subscription was removed");
@@ -671,6 +683,14 @@ class AppWebSocketClient {
     }
     this.slotReadyWaiters.clear();
   }
+
+  private shouldDeliverAiRunMessage(message: AIRunStreamSocketMessage) {
+    if (message.slotId !== SLOT_AI_RUN_STREAM) return true;
+    if (!this.aiRunStreamSessionId) return false;
+    if (this.aiRunStreamGeneration > 0 && message.generation !== this.aiRunStreamGeneration) return false;
+    if (message.sessionId !== this.aiRunStreamSessionId) return false;
+    return true;
+  }
 }
 
 export const appWebSocketClient = new AppWebSocketClient();
@@ -708,13 +728,33 @@ function aiRunMessageLogDetails(message: AIRunStreamSocketMessage): Record<strin
           providerSessionId: message.payload.sessionId,
           resumed: message.payload.resumed,
           workspaceRoot: message.payload.workspaceRoot,
-          mcpBridgeState: message.payload.mcpBridgeState,
+          threadSessionBound: message.payload.threadSessionBound,
+          bindingMode: message.payload.bindingMode,
         };
       case "providerEvent":
         return {
           ...base,
           category: message.payload.category,
           title: message.payload.title,
+        };
+      case "pageSwitched":
+        return {
+          ...base,
+          fromPagePath: message.payload.event.fromPagePath,
+          toPagePath: message.payload.event.toPagePath,
+        };
+      case "actionRequest":
+        return {
+          ...base,
+          actionId: message.payload.request.actionId,
+          actionKey: message.payload.request.actionKey,
+          pageId: message.payload.request.pageId,
+        };
+      case "actionStatus":
+        return {
+          ...base,
+          actionId: message.payload.actionId,
+          status: message.payload.status,
         };
       case "textDelta":
         return {
@@ -754,6 +794,3 @@ function aiRunMessageLogDetails(message: AIRunStreamSocketMessage): Record<strin
     generation: message.generation,
   };
 }
-
-
-

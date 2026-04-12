@@ -4,7 +4,7 @@ use super::common::{
     non_empty_secret, normalize_nat_mode, parse_backup_targets, parse_display_size,
     parse_endpoint_list, parse_transport_priority, DesktopDisplaySize,
 };
-use super::proxy::{DesktopProxyOptions, DesktopProxyType};
+use super::proxy::{proxy_options_from_connection, DesktopProxyOptions};
 
 #[derive(Debug, Clone)]
 pub struct RdpConnectOptions {
@@ -44,7 +44,7 @@ impl RdpConnectOptions {
             port: config.port as u16,
             username: config.username.clone(),
             password: non_empty_secret(&config.password),
-            proxy: proxy_from_connection(config),
+            proxy: proxy_options_from_connection(config),
             strict_remote_identity: config.rdp_tls_validation != "insecureNoValidation",
             tls_server_name: non_empty_secret(&config.host),
             tls_validation: config.rdp_tls_validation.clone(),
@@ -69,20 +69,4 @@ impl RdpConnectOptions {
             relay_token: non_empty_secret(&config.relay_token),
         }
     }
-}
-
-fn proxy_from_connection(config: &ConnectionConfigNodeDto) -> Option<DesktopProxyOptions> {
-    let proxy_type = DesktopProxyType::from_config(&config.proxy_type)?;
-    let host = config.proxy_host.trim();
-    if host.is_empty() {
-        return None;
-    }
-
-    Some(DesktopProxyOptions {
-        proxy_type,
-        host: host.to_string(),
-        port: config.proxy_port as u16,
-        username: non_empty_secret(&config.proxy_username),
-        password: non_empty_secret(&config.proxy_password),
-    })
 }

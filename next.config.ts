@@ -5,6 +5,9 @@ const nextConfig: NextConfig = {
   output: "export",
   reactCompiler: true,
   devIndicators: false,
+  logging: {
+    incomingRequests: false,
+  },
   turbopack: {
     root: path.join(__dirname),
   },

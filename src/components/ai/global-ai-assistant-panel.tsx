@@ -1,9 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { usePathname } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { useI18n } from "@hooks/app/use-i18n";
-import { buildPageContextSnapshot } from "@hooks/ai/page-context-adapter";
+import {
+  buildPageContextSnapshot,
+  registerAiNavigationDispatcher,
+} from "@hooks/ai/page-context-adapter";
 import {
   cancelAIStream,
   getAIThreadDetail,
@@ -12,34 +15,59 @@ import {
   type ChatTaskHint,
   type AgentRun,
   type ChatMessage,
+  type ProviderProfile,
 } from "@services/api/ai";
 import { ensureApiArray, ensureApiSuccess, ensureApiValue } from "@services/client/tauri-client";
-import { logInfo } from "@services/client/app-log";
+import { logDebug, logInfo } from "@services/client/app-log";
 import { useAIAssistantStore } from "@stores/assistant/use-ai-assistant-store";
 import { useWorkspaceStore } from "@stores/workspace/use-workspace-store";
 import { hasWorkspaceProtocolCapability } from "@models/workspace/workspace-protocols";
 import { getWorkspaceTerminalSessionId } from "@models/workspace/workspace-session";
 import {
   createClientMessage,
-  localizeAIMessageText,
+  sortChatMessages,
+  sortRuns,
   toUiMessage,
   upsertMessage,
   upsertRun,
 } from "./ai-message-adapter";
+import type { AIAssistantSendOptions } from "./ai-assistant-chat-panel";
 import { AIAssistantWindow } from "./ai-assistant-window";
 import { resolveProviderReasoning, useAIAssistantRuntime } from "./use-ai-assistant-runtime";
 import { type RunActivityState, useAIRunStream } from "./use-ai-run-stream";
 
 function logAIAssistantPanel(message: string, details?: Record<string, unknown>) {
+  logDebug("ai-assistant-panel", message, details);
+}
+
+function logAIAssistantPanelInfo(message: string, details?: Record<string, unknown>) {
   logInfo("ai-assistant-panel", message, details);
+}
+
+function resolveProviderForRequest(params: {
+  providers: ProviderProfile[];
+  codexModelOptions: string[];
+  taskHint?: ChatTaskHint;
+  model?: string;
+}) {
+  const { providers, codexModelOptions, taskHint, model } = params;
+  const codexProvider = providers.find((provider) => provider.kind === "codex") ?? null;
+  const normalizedModel = model?.trim() ?? "";
+  if (taskHint === "code" && codexProvider) {
+    return codexProvider;
+  }
+  if (codexProvider && normalizedModel && codexModelOptions.includes(normalizedModel)) {
+    return codexProvider;
+  }
+  return providers[0] ?? null;
 }
 
 export function GlobalAIAssistantPanel() {
   const pathname = usePathname();
+  const router = useRouter();
   const { t } = useI18n();
   const windowState = useAIAssistantStore((state) => state.window);
   const windowPosition = useAIAssistantStore((state) => state.windowPosition);
-  const sessionContext = useAIAssistantStore((state) => state.context);
   const currentThreadId = useAIAssistantStore((state) => state.currentThreadId);
   const freshThreadRequested = useAIAssistantStore((state) => state.freshThreadRequested);
   const setContext = useAIAssistantStore((state) => state.setContext);
@@ -53,8 +81,9 @@ export function GlobalAIAssistantPanel() {
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [runs, setRuns] = useState<AgentRun[]>([]);
-  const [runActivities, setRunActivities] = useState<Record<string, RunActivityState>>({});
+  const [, setRunActivities] = useState<Record<string, RunActivityState>>({});
   const [loading, setLoading] = useState(false);
+  const sendingRef = useRef(false);
 
   const activeWorkspaceSessionId = useMemo(() => {
     if (activeTerminalId === null) {
@@ -80,15 +109,13 @@ export function GlobalAIAssistantPanel() {
   );
 
   const {
-    providerDisabledReason,
     runtimeLoading,
-    activeProvider,
-    sendBlockedReason,
     codexModelOptions,
     providers,
-  } = useAIAssistantRuntime(windowState.open, t);
+  } = useAIAssistantRuntime(windowState.open);
   const [modelValue, setModelValue] = useState("");
   const [reasoningValue, setReasoningValue] = useState("");
+  const activeProvider = providers[0] ?? null;
 
   const { clearRunTracking, connectRunStream, resetRunTracking } = useAIRunStream({
     open: windowState.open,
@@ -99,36 +126,23 @@ export function GlobalAIAssistantPanel() {
     t,
   });
 
-  const activeRunActivity = useMemo(
-    () => (activeRunId ? runActivities[activeRunId] ?? null : null),
-    [activeRunId, runActivities],
-  );
-  const activeRunEvents = useMemo(
-    () => activeRunActivity?.events ?? [],
-    [activeRunActivity],
-  );
-
-  const codexEnabled = useMemo(
-    () => providers.some((provider) => provider.kind === "codex"),
-    [providers],
-  );
-  const shouldUseCodexModelList = useMemo(
-    () => activeProvider?.kind === "codex" || (!activeProvider && codexEnabled),
-    [activeProvider, codexEnabled],
-  );
   const modelOptions = useMemo(() => {
-    if (shouldUseCodexModelList) {
+    if (activeProvider?.kind === "codex") {
       return codexModelOptions;
     }
     const fallback = activeProvider?.defaultModel.trim() ?? "";
     return fallback ? [fallback] : [];
-  }, [activeProvider, codexModelOptions, shouldUseCodexModelList]);
+  }, [activeProvider, codexModelOptions]);
+  const reasoningEnabled = activeProvider?.kind === "codex";
 
   const providerModelPlaceholder =
     activeProvider?.defaultModel.trim() || t("aiAssistant.runtimeModel");
 
   useEffect(() => {
     if (modelOptions.length === 0) {
+      if (modelValue.trim()) {
+        setModelValue("");
+      }
       return;
     }
     const current = modelValue.trim();
@@ -139,12 +153,8 @@ export function GlobalAIAssistantPanel() {
   }, [modelOptions, modelValue]);
 
   useEffect(() => {
-    const preferredReasoning = resolveProviderReasoning(activeProvider);
-    if (!preferredReasoning || reasoningValue.trim()) {
-      return;
-    }
-    setReasoningValue(preferredReasoning);
-  }, [activeProvider, reasoningValue]);
+    setReasoningValue(resolveProviderReasoning(activeProvider) ?? "");
+  }, [activeProvider?.id]);
 
   useEffect(() => {
     const title = typeof document !== "undefined" ? document.title : "MShellX";
@@ -154,6 +164,12 @@ export function GlobalAIAssistantPanel() {
       workspaceSessionId: activeWorkspaceSessionId,
     });
   }, [activeWorkspaceSessionId, pathname, setContext]);
+
+  useEffect(() => {
+    return registerAiNavigationDispatcher((path) => {
+      router.push(path);
+    });
+  }, [router]);
 
   useEffect(() => {
     let disposed = false;
@@ -182,8 +198,8 @@ export function GlobalAIAssistantPanel() {
               runs: detail.runs.length,
             });
             setFreshThreadRequested(false);
-            setMessages(detail.messages);
-            setRuns(detail.runs);
+            setMessages(sortChatMessages(detail.messages));
+            setRuns(sortRuns(detail.runs));
           } else {
             logAIAssistantPanel("hydrate thread missing", {
               currentThreadId,
@@ -220,7 +236,7 @@ export function GlobalAIAssistantPanel() {
           setRunActivities({});
         }
       } catch (error) {
-        logAIAssistantPanel("hydrate failed", {
+        logAIAssistantPanelInfo("hydrate failed", {
           currentThreadId,
           freshThreadRequested,
           error: error instanceof Error ? error.message : String(error),
@@ -246,27 +262,39 @@ export function GlobalAIAssistantPanel() {
   ]);
 
   const onSend = useCallback(
-    async (
-      value: string,
-      options?: {
-        taskHint?: ChatTaskHint;
-        model?: string;
-        reasoningEffort?: string;
-      },
-    ) => {
+    async (value: string, options?: AIAssistantSendOptions) => {
+      if (sendingRef.current) {
+        logAIAssistantPanel("send ignored while another send is pending");
+        return;
+      }
       try {
-        if (sendBlockedReason) {
-          throw new Error(sendBlockedReason);
-        }
+        sendingRef.current = true;
+        const requestedTaskHint = options?.taskHint;
+        const requestedModel = options?.model?.trim() || modelValue.trim();
+        const requestedReasoning =
+          reasoningEnabled && options?.reasoningEffort?.trim()
+            ? options.reasoningEffort.trim()
+            : "";
+        const providerForRequest = resolveProviderForRequest({
+          providers,
+          codexModelOptions,
+          taskHint: requestedTaskHint,
+          model: requestedModel,
+        });
+        const requestedProviderId = options?.providerId?.trim() || providerForRequest?.id || null;
+        const requestedProviderMode = options?.providerId?.trim() ? "explicit" : "auto";
 
         logAIAssistantPanel("send requested", {
           currentThreadId,
           freshThreadRequested,
           activeProviderId: activeProvider?.id ?? null,
+          requestProviderId: requestedProviderId,
+          requestProviderMode: requestedProviderMode,
+          requestProviderKind: providerForRequest?.kind ?? null,
           pathname,
           messageLength: value.length,
-          model: options?.model?.trim() || "",
-          reasoningEffort: options?.reasoningEffort?.trim() || "",
+          model: requestedModel,
+          reasoningEffort: requestedReasoning,
         });
         const pageTitle = typeof document !== "undefined" ? document.title : "MShellX";
         const pageContext = await buildPageContextSnapshot(
@@ -277,58 +305,69 @@ export function GlobalAIAssistantPanel() {
         const result = ensureApiValue(
           await startAIStream({
             threadId: currentThreadId,
+            createNewThread: freshThreadRequested || !currentThreadId,
             message: value,
             pageContext,
-            model: options?.model?.trim() || undefined,
-            reasoningEffort: options?.reasoningEffort?.trim() || undefined,
+            providerId: requestedProviderId,
+            providerMode: requestedProviderMode,
+            model: requestedModel || null,
+            reasoningEffort: requestedReasoning || null,
             taskHint: options?.taskHint,
           }),
         );
+
+        await connectRunStream(result.run.id);
 
         logAIAssistantPanel("send accepted", {
           runId: result.run.id,
           threadId: result.thread.id,
           resumedThread: currentThreadId === result.thread.id,
           activeProviderId: activeProvider?.id ?? null,
+          requestProviderId: requestedProviderId,
+          requestProviderMode: requestedProviderMode,
+          requestProviderKind: providerForRequest?.kind ?? null,
           streamSessionId: result.streamSession.sessionId,
         });
         resetRunTracking(result.run.id);
-        void connectRunStream(result.run.id);
         setFreshThreadRequested(false);
         setCurrentThreadId(result.thread.id);
         setMessages((items) =>
           currentThreadId === result.thread.id
             ? upsertMessage(upsertMessage(items, result.userMessage), result.assistantMessage)
-            : [result.userMessage, result.assistantMessage],
+            : sortChatMessages([result.userMessage, result.assistantMessage]),
         );
         setRuns((items) =>
           currentThreadId === result.thread.id ? upsertRun(items, result.run) : [result.run],
         );
       } catch (error) {
-        logAIAssistantPanel("send failed", {
+        logAIAssistantPanelInfo("send failed", {
           currentThreadId,
           freshThreadRequested,
           activeProviderId: activeProvider?.id ?? null,
+          providers: providers.map((provider) => ({ id: provider.id, kind: provider.kind })),
           error: error instanceof Error ? error.message : String(error),
         });
         const message =
-          error instanceof Error
-            ? localizeAIMessageText(error.message, t)
-            : t("aiAssistant.requestFailed");
+          error instanceof Error ? error.message : String(error);
         setMessages((items) =>
           upsertMessage(items, createClientMessage("system", message, "error")),
         );
+      } finally {
+        sendingRef.current = false;
       }
     },
     [
       activeWorkspaceSessionId,
-      activeProvider,
+      providers,
       connectRunStream,
+      codexModelOptions,
+      modelValue,
       currentThreadId,
       freshThreadRequested,
       pathname,
       resetRunTracking,
-      sendBlockedReason,
+      reasoningEnabled,
+      activeProvider,
       setCurrentThreadId,
       setFreshThreadRequested,
       t,
@@ -339,20 +378,15 @@ export function GlobalAIAssistantPanel() {
     return null;
   }
 
+  const sortedUiMessages = sortChatMessages(messages).map((message) => toUiMessage(message));
+
   return (
     <AIAssistantWindow
       windowState={windowState}
       windowPosition={windowPosition}
-      pageTitle={sessionContext.pageTitle}
-      messages={messages.map((message) => toUiMessage(message, t))}
-      activeEvents={activeRunEvents}
-      activeRunId={activeRunId}
+      messages={sortedUiMessages}
       activeRunStatus={activeRunStatus}
       busy={loading || runtimeLoading || runningRun !== null}
-      providerDisabledReason={providerDisabledReason}
-      pendingConfirmPreview={null}
-      onConfirmPending={() => undefined}
-      onCancelPending={() => undefined}
       onMinimize={() => setWindowMinimized(true)}
       onResize={(delta) => setWindowSize(windowState.width + delta, windowState.height + delta)}
       onWindowPositionChange={setWindowPosition}
@@ -384,6 +418,7 @@ export function GlobalAIAssistantPanel() {
       modelValue={modelValue}
       modelOptions={modelOptions}
       reasoningValue={reasoningValue}
+      reasoningEnabled={reasoningEnabled}
       modelPlaceholder={providerModelPlaceholder}
       onModelChange={setModelValue}
       onReasoningChange={setReasoningValue}

@@ -7,6 +7,8 @@ export const workspaceScriptsLocaleOverrides = {
       "renameAction": "Rename",
       "save": "Save",
       "saveDone": "Saved.",
+      "samplesFolder": "Samples",
+      "healthCheckSample": "Health Check",
       "reset": "Reset",
       "sendScript": "Send Script",
       "sendOnlyScript": "Only script items can be sent."
@@ -20,6 +22,8 @@ export const workspaceScriptsLocaleOverrides = {
       "renameAction": "重命名",
       "save": "保存",
       "saveDone": "已保存。",
+      "samplesFolder": "示例脚本",
+      "healthCheckSample": "健康检查",
       "reset": "重置",
       "sendScript": "发送脚本",
       "sendOnlyScript": "仅脚本项可发送。"
@@ -33,6 +37,8 @@ export const workspaceScriptsLocaleOverrides = {
       "renameAction": "重新命名",
       "save": "儲存",
       "saveDone": "已儲存。",
+      "samplesFolder": "範例腳本",
+      "healthCheckSample": "健康檢查",
       "reset": "重設",
       "sendScript": "發送腳本",
       "sendOnlyScript": "僅腳本項可發送。"

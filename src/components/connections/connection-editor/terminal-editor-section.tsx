@@ -5,6 +5,7 @@ import {
   EditorField,
   type ProtocolSectionProps,
 } from "./shared";
+import { TERMINAL_ENCODING_OPTIONS, TERMINAL_TYPE_OPTIONS } from "./terminal-option-data";
 
 export function TerminalEditorSection({ draft, setDraft, labels }: ProtocolSectionProps) {
   return (
@@ -19,10 +20,11 @@ export function TerminalEditorSection({ draft, setDraft, labels }: ProtocolSecti
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="utf-8">UTF-8</SelectItem>
-              <SelectItem value="gbk">GBK</SelectItem>
-              <SelectItem value="gb18030">GB18030</SelectItem>
-              <SelectItem value="latin1">Latin-1</SelectItem>
+              {TERMINAL_ENCODING_OPTIONS.terminal.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </EditorField>
@@ -36,10 +38,11 @@ export function TerminalEditorSection({ draft, setDraft, labels }: ProtocolSecti
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="xterm-256color">xterm-256color</SelectItem>
-              <SelectItem value="xterm">xterm</SelectItem>
-              <SelectItem value="vt100">vt100</SelectItem>
-              <SelectItem value="ansi">ansi</SelectItem>
+              {TERMINAL_TYPE_OPTIONS.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </EditorField>

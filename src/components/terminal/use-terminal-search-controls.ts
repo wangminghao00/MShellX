@@ -9,8 +9,9 @@ type UseTerminalSearchControlsArgs = {
   searchAddonRef: React.MutableRefObject<SearchAddonLike | null>;
   searchOpen: boolean;
   searchQuery?: string;
-  theme: AppConfig["theme"];
+  terminalBackgroundPreset: AppConfig["terminalBackgroundPreset"];
   shouldLoadSearchAddon: boolean;
+  ensureSearchAddonLoaded?: () => Promise<boolean>;
   terminalEpoch: number;
   onSearchResultsChange?: (payload: {
     activeMatchIndex: number;
@@ -22,8 +23,9 @@ export function useTerminalSearchControls({
   searchAddonRef,
   searchOpen,
   searchQuery,
-  theme,
+  terminalBackgroundPreset,
   shouldLoadSearchAddon,
+  ensureSearchAddonLoaded,
   terminalEpoch,
   onSearchResultsChange,
 }: UseTerminalSearchControlsArgs) {
@@ -35,8 +37,10 @@ export function useTerminalSearchControls({
   }, [onSearchResultsChange]);
 
   const searchOptions = useMemo(
-    () => ({ decorations: getTerminalSearchDecorations(theme) }),
-    [theme],
+    () => ({
+      decorations: getTerminalSearchDecorations(terminalBackgroundPreset),
+    }),
+    [terminalBackgroundPreset],
   );
 
   const clearSearchResults = useCallback(() => {
@@ -78,20 +82,31 @@ export function useTerminalSearchControls({
         searchRetryTimerRef.current = null;
       }
 
-      const attempt = () => runSearch(direction, incremental);
-      window.requestAnimationFrame(() => {
+      const startAttempt = () => {
+        const attempt = () => runSearch(direction, incremental);
         window.requestAnimationFrame(() => {
-          if (attempt()) {
-            return;
-          }
-          searchRetryTimerRef.current = window.setTimeout(() => {
-            attempt();
-            searchRetryTimerRef.current = null;
-          }, 80);
+          window.requestAnimationFrame(() => {
+            if (attempt()) {
+              return;
+            }
+            searchRetryTimerRef.current = window.setTimeout(() => {
+              attempt();
+              searchRetryTimerRef.current = null;
+            }, 80);
+          });
         });
+      };
+
+      if (searchAddonRef.current || !ensureSearchAddonLoaded) {
+        startAttempt();
+        return;
+      }
+
+      void ensureSearchAddonLoaded().finally(() => {
+        startAttempt();
       });
     },
-    [clearSearchResults, runSearch, shouldLoadSearchAddon],
+    [clearSearchResults, ensureSearchAddonLoaded, runSearch, searchAddonRef, shouldLoadSearchAddon],
   );
 
   useEffect(() => {

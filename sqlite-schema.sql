@@ -67,7 +67,7 @@ CREATE TABLE IF NOT EXISTS connection_history (
   connection_name TEXT NOT NULL,
   protocol TEXT NOT NULL CHECK (protocol IN ('ssh', 'mosh', 'telnet', 'rlogin', 'serial', 'rdp', 'vnc')),
   host TEXT NOT NULL,
-  port INTEGER NOT NULL CHECK (port BETWEEN 1 AND 65535),
+  port INTEGER NOT NULL CHECK (port BETWEEN 1 AND 4000000),
   username TEXT NOT NULL DEFAULT '',
   connected_at INTEGER NOT NULL
 );
@@ -169,7 +169,7 @@ CREATE TABLE IF NOT EXISTS connection_profiles (
 CREATE TABLE IF NOT EXISTS profile_common (
   profile_id TEXT PRIMARY KEY REFERENCES connection_profiles(profile_id) ON DELETE CASCADE,
   host TEXT NOT NULL DEFAULT '',
-  port INTEGER NOT NULL CHECK (port BETWEEN 1 AND 65535),
+  port INTEGER NOT NULL CHECK (port BETWEEN 1 AND 4000000),
   username TEXT NOT NULL DEFAULT '',
   remark TEXT NOT NULL DEFAULT ''
 );
@@ -229,6 +229,16 @@ CREATE TABLE IF NOT EXISTS profile_mosh_ext (
   predict_mode TEXT NOT NULL DEFAULT 'adaptive' CHECK (predict_mode IN ('adaptive', 'always', 'never')),
   server_command TEXT NOT NULL DEFAULT '',
   udp_port_range TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS profile_telnet_ext (
+  profile_id TEXT PRIMARY KEY REFERENCES connection_profiles(profile_id) ON DELETE CASCADE,
+  legacy_login_mode TEXT NOT NULL DEFAULT 'interactive' CHECK (legacy_login_mode IN ('interactive', 'autoPrompt'))
+);
+
+CREATE TABLE IF NOT EXISTS profile_rlogin_ext (
+  profile_id TEXT PRIMARY KEY REFERENCES connection_profiles(profile_id) ON DELETE CASCADE,
+  legacy_login_mode TEXT NOT NULL DEFAULT 'interactive' CHECK (legacy_login_mode IN ('interactive', 'autoPrompt'))
 );
 
 CREATE TABLE IF NOT EXISTS profile_serial_ext (

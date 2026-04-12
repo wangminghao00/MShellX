@@ -13,7 +13,6 @@ import {
   normalizeHoverEffectPreset,
   normalizeShadowDepthPreset,
   normalizeSurfaceOpacity,
-  normalizeTerminalColorPreset,
   resolveEffectiveMonitorRefreshInterval,
   resolveEffectiveMotionEnabled,
 } from "@models/config";
@@ -114,13 +113,6 @@ export function useConfigSync() {
   useEffect(() => {
     document.documentElement.style.removeProperty("--app-shell-custom-bg");
   }, [config.theme, config.shellBackgroundImage]);
-
-  useEffect(() => {
-    const colorPreset = normalizeTerminalColorPreset(
-      config.terminalColorPreset ?? DEFAULT_CONFIG.terminalColorPreset
-    );
-    document.documentElement.setAttribute("data-app-terminal-color", colorPreset);
-  }, [config.terminalColorPreset]);
 
   useEffect(() => {
     const hoverPreset = normalizeHoverEffectPreset(

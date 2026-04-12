@@ -1,10 +1,11 @@
 use crate::types::ProtocolExtension;
 use crate::types::{
     normalize_vnc_config, AuthPolicy, ConnectionProfileDto, ConnectionProtocol, EndpointProfile,
-    MoshProtocolExtension, ProfileCommon, RdpChannelSettings, RdpDisplaySettings,
-    RdpEndpointSettings, RdpGraphicsSettings, RdpHighAvailabilitySettings, RdpSecuritySettings,
-    RdpSettings, RetryPolicy, SecretRefs, SecurityPolicy, SerialProtocolExtension,
-    SshProtocolExtension, TerminalPolicy, TransportPolicy, VncConfigDto,
+    LegacyLoginMode, LegacyProtocolExtension, MoshProtocolExtension, ProfileCommon,
+    RdpChannelSettings, RdpDisplaySettings, RdpEndpointSettings, RdpGraphicsSettings,
+    RdpHighAvailabilitySettings, RdpSecuritySettings, RdpSettings, RetryPolicy, SecretRefs,
+    SecurityPolicy, SerialProtocolExtension, SshProtocolExtension, TerminalPolicy, TransportPolicy,
+    VncConfigDto,
 };
 
 pub(super) fn map_profile_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ConnectionProfileDto> {
@@ -21,16 +22,20 @@ pub(super) fn map_profile_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Conne
             server_command: row.get(42)?,
             udp_port_range: row.get(43)?,
         })),
-        ConnectionProtocol::Telnet => Some(ProtocolExtension::Telnet),
-        ConnectionProtocol::Rlogin => Some(ProtocolExtension::Rlogin),
+        ConnectionProtocol::Telnet => Some(ProtocolExtension::Telnet(LegacyProtocolExtension {
+            legacy_login_mode: legacy_login_mode_from_str(row.get::<_, String>(44)?.as_str())?,
+        })),
+        ConnectionProtocol::Rlogin => Some(ProtocolExtension::Rlogin(LegacyProtocolExtension {
+            legacy_login_mode: legacy_login_mode_from_str(row.get::<_, String>(44)?.as_str())?,
+        })),
         ConnectionProtocol::Serial => Some(ProtocolExtension::Serial(SerialProtocolExtension {
-            data_bits: row.get(44)?,
-            stop_bits: row.get(45)?,
-            parity: row.get(46)?,
-            flow_control: row.get(47)?,
-            local_echo: int_to_bool(row.get::<_, i64>(48)?),
-            rts_on_connect: int_to_bool(row.get::<_, i64>(49)?),
-            dtr_on_connect: int_to_bool(row.get::<_, i64>(50)?),
+            data_bits: row.get(45)?,
+            stop_bits: row.get(46)?,
+            parity: row.get(47)?,
+            flow_control: row.get(48)?,
+            local_echo: int_to_bool(row.get::<_, i64>(49)?),
+            rts_on_connect: int_to_bool(row.get::<_, i64>(50)?),
+            dtr_on_connect: int_to_bool(row.get::<_, i64>(51)?),
         })),
         ConnectionProtocol::Rdp => None,
         ConnectionProtocol::Vnc => None,
@@ -92,41 +97,41 @@ pub(super) fn map_profile_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Conne
         rdp: if matches!(protocol, ConnectionProtocol::Rdp) {
             Some(RdpSettings {
                 endpoint: RdpEndpointSettings {
-                    domain: row.get(51)?,
-                    admin_mode: int_to_bool(row.get::<_, i64>(52)?),
-                    backup_targets: row.get(53)?,
+                    domain: row.get(52)?,
+                    admin_mode: int_to_bool(row.get::<_, i64>(53)?),
+                    backup_targets: row.get(54)?,
                 },
                 security: RdpSecuritySettings {
-                    security_mode: row.get(54)?,
-                    legacy_rdp_security_enabled: int_to_bool(row.get::<_, i64>(55)?),
-                    tls_validation: row.get(56)?,
+                    security_mode: row.get(55)?,
+                    legacy_rdp_security_enabled: int_to_bool(row.get::<_, i64>(56)?),
+                    tls_validation: row.get(57)?,
                 },
                 display: RdpDisplaySettings {
-                    resolution: row.get(57)?,
-                    fullscreen: int_to_bool(row.get::<_, i64>(58)?),
-                    dynamic_resize: int_to_bool(row.get::<_, i64>(59)?),
-                    color_depth: row.get(60)?,
+                    resolution: row.get(58)?,
+                    fullscreen: int_to_bool(row.get::<_, i64>(59)?),
+                    dynamic_resize: int_to_bool(row.get::<_, i64>(60)?),
+                    color_depth: row.get(61)?,
                 },
                 graphics: RdpGraphicsSettings {
-                    smart_acceleration: int_to_bool(row.get::<_, i64>(61)?),
-                    target_fps: row.get(62)?,
+                    smart_acceleration: int_to_bool(row.get::<_, i64>(62)?),
+                    target_fps: row.get(63)?,
                 },
                 channels: RdpChannelSettings {
-                    clipboard: int_to_bool(row.get::<_, i64>(63)?),
-                    drive_redirect: int_to_bool(row.get::<_, i64>(64)?),
-                    printer_redirect: int_to_bool(row.get::<_, i64>(65)?),
-                    audio_out: row.get(66)?,
+                    clipboard: int_to_bool(row.get::<_, i64>(64)?),
+                    drive_redirect: int_to_bool(row.get::<_, i64>(65)?),
+                    printer_redirect: int_to_bool(row.get::<_, i64>(66)?),
+                    audio_out: row.get(67)?,
                 },
                 high_availability: RdpHighAvailabilitySettings {
-                    auto_reconnect: int_to_bool(row.get::<_, i64>(67)?),
-                    connect_timeout_ms: row.get(68)?,
-                    health_check_ms: row.get(69)?,
+                    auto_reconnect: int_to_bool(row.get::<_, i64>(68)?),
+                    connect_timeout_ms: row.get(69)?,
+                    health_check_ms: row.get(70)?,
                 },
             })
         } else {
             None
         },
-        vnc: parse_vnc_config(row.get(70)?, row.get(71)?),
+        vnc: parse_vnc_config(row.get(71)?, row.get(72)?),
         created_at: row.get(5)?,
         updated_at: row.get(6)?,
     })
@@ -187,6 +192,21 @@ fn ssh_auth_mode_from_str(value: &str) -> rusqlite::Result<crate::types::SshAuth
             Box::new(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
                 format!("Unknown SSH auth mode value: {other}"),
+            )),
+        )),
+    }
+}
+
+fn legacy_login_mode_from_str(value: &str) -> rusqlite::Result<LegacyLoginMode> {
+    match value {
+        "interactive" => Ok(LegacyLoginMode::Interactive),
+        "autoPrompt" => Ok(LegacyLoginMode::AutoPrompt),
+        other => Err(rusqlite::Error::FromSqlConversionFailure(
+            0,
+            rusqlite::types::Type::Text,
+            Box::new(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("Unknown legacy login mode value: {other}"),
             )),
         )),
     }

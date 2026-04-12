@@ -1,6 +1,5 @@
 mod app_context;
-mod daemon_context;
-pub mod proxy;
+mod core_services;
 
-pub use app_context::{AppContext, WindowLeaseManager};
-pub use daemon_context::DaemonContext;
+pub use app_context::{AppContext, WindowIdentityRegistry};
+pub use core_services::CoreServices;

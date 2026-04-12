@@ -1,208 +1,301 @@
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
-use base64::Engine as _;
 use dashmap::DashMap;
+use tokio::sync::{Mutex as AsyncMutex, Notify};
 
-use crate::application::DesktopSessionsApplicationService;
-use crate::config;
-use crate::daemon::DaemonClient;
-use crate::db;
+use crate::ai::AiService;
+use crate::application::{
+    ConnectionsApplicationService, DesktopSessionsApplicationService, MonitoringApplicationService,
+    PortForwardsApplicationService, RemoteExecApplicationService,
+    RemoteFileSystemApplicationService, RuntimeSessionsApplicationService,
+    SchedulerApplicationService, WorkspaceSessionsApplicationService,
+    WorkspaceWindowsApplicationService,
+};
 use crate::errors::Result;
 use crate::infrastructure::desktop_realtime::{DesktopRealtimeSessionHub, DesktopWebSocketService};
-use crate::services::{ConnectionService, RdpClient, VncClient, VncTrustStore};
-use crate::types::{
-    DesktopProcessLaunchContextDto, WorkspaceWindowLaunchContextDto, DESKTOP_LAUNCH_CONTEXT_ENV,
-    WORKSPACE_LAUNCH_CONTEXT_ENV,
-};
+use crate::infrastructure::realtime::WebSocketService;
+use crate::services::{RdpClient, VncClient, VncTrustStore};
+use crate::types::{DesktopProcessLaunchContextDto, WorkspaceWindowLaunchContextDto};
 
-use super::proxy::{
-    AiProxyService, ConnectionsProxyService, MonitoringProxyService, PortForwardsProxyService,
-    RealtimeProxyService, RemoteExecProxyService, RemoteFileSystemProxyService,
-    RuntimeSessionsProxyService, SchedulerProxyService, TerminalSessionsProxyService,
-    WorkspaceWindowsProxyService,
-};
-
-const WINDOW_HEARTBEAT_PERIOD: Duration = Duration::from_secs(5);
+use super::CoreServices;
 
 #[derive(Debug, Clone)]
-pub struct WindowLeaseManager {
-    client: Arc<DaemonClient>,
-    active_windows: Arc<DashMap<String, String>>,
+pub struct WindowIdentityRegistry {
+    shell_id: String,
+    window_ids: Arc<DashMap<String, String>>,
 }
 
-impl WindowLeaseManager {
-    pub fn new(client: Arc<DaemonClient>) -> Self {
-        let manager = Self {
-            client,
-            active_windows: Arc::new(DashMap::new()),
-        };
-        manager.spawn_heartbeat_loop();
-        manager
-    }
-
-    pub fn register_window_label(&self, label: &str) -> Result<String> {
-        if let Some(existing) = self.active_windows.get(label) {
-            return Ok(existing.value().clone());
+impl WindowIdentityRegistry {
+    pub fn new() -> Self {
+        Self {
+            shell_id: crate::utils::generate_id(),
+            window_ids: Arc::new(DashMap::new()),
         }
-        let window_id = self.client.window_id(label);
-        self.client.register_window(&window_id)?;
-        self.active_windows
-            .insert(label.to_string(), window_id.clone());
-        Ok(window_id)
     }
 
-    pub fn release_window_label(&self, label: &str) -> Result<()> {
-        let window_id = self
-            .active_windows
-            .remove(label)
-            .map(|(_, value)| value)
-            .unwrap_or_else(|| self.client.window_id(label));
-        self.client.release_window(&window_id)
+    pub fn register_window_label(&self, label: &str) -> String {
+        if let Some(existing) = self.window_ids.get(label) {
+            return existing.value().clone();
+        }
+        let window_id = self.window_id(label);
+        self.window_ids.insert(label.to_string(), window_id.clone());
+        window_id
+    }
+
+    pub fn release_window_label(&self, label: &str) -> Option<String> {
+        self.window_ids.remove(label).map(|(_, value)| value)
     }
 
     pub fn window_id_for_label(&self, label: &str) -> String {
-        self.active_windows
+        self.window_ids
             .get(label)
             .map(|entry| entry.value().clone())
-            .unwrap_or_else(|| self.client.window_id(label))
+            .unwrap_or_else(|| self.window_id(label))
     }
 
-    fn spawn_heartbeat_loop(&self) {
-        let manager = self.clone();
-        std::thread::spawn(move || loop {
-            std::thread::sleep(WINDOW_HEARTBEAT_PERIOD);
-            let window_ids = manager
-                .active_windows
-                .iter()
-                .map(|entry| entry.value().clone())
-                .collect::<Vec<_>>();
-            for window_id in window_ids {
-                if let Err(error) = manager.client.heartbeat_window(&window_id) {
-                    log::warn!("Window lease heartbeat failed: {}", error);
-                }
-            }
-        });
+    fn window_id(&self, label: &str) -> String {
+        format!("{}:{label}", self.shell_id)
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct AppContext {
-    window_leases: WindowLeaseManager,
-    launch_context: Arc<Mutex<Option<WorkspaceWindowLaunchContextDto>>>,
-    desktop_launch_context: Arc<Mutex<Option<DesktopProcessLaunchContextDto>>>,
-    connections: ConnectionsProxyService,
-    runtime_sessions: RuntimeSessionsProxyService,
-    terminal_sessions: TerminalSessionsProxyService,
-    remote_exec: RemoteExecProxyService,
-    remote_fs: RemoteFileSystemProxyService,
-    port_forwards: PortForwardsProxyService,
-    monitoring: MonitoringProxyService,
-    scheduler: SchedulerProxyService,
-    realtime: RealtimeProxyService,
-    workspace_windows: WorkspaceWindowsProxyService,
-    ai: AiProxyService,
+    core: CoreServices,
+    window_registry: WindowIdentityRegistry,
+    window_build_gate: Arc<AsyncMutex<()>>,
+    window_ready_notifiers: Arc<DashMap<String, Arc<WindowReadySignal>>>,
+    launch_contexts: Arc<DashMap<String, WorkspaceWindowLaunchContextDto>>,
+    desktop_launch_contexts: Arc<DashMap<String, DesktopProcessLaunchContextDto>>,
+    pending_app_exit_windows: Arc<DashMap<String, ()>>,
+    shutdown_started: Arc<AtomicBool>,
     desktop_sessions: DesktopSessionsApplicationService,
     desktop_realtime: DesktopWebSocketService,
 }
 
+#[derive(Debug)]
+struct WindowReadySignal {
+    ready: AtomicBool,
+    notify: Notify,
+}
+
 impl AppContext {
     pub fn new() -> Result<Self> {
-        let _config = config::load()?;
-        db::init()?;
-
-        let client = Arc::new(DaemonClient::new()?);
-        let window_leases = WindowLeaseManager::new(client.clone());
-        let launch_context = Arc::new(Mutex::new(parse_launch_context_from_env()));
-        let desktop_launch_context = Arc::new(Mutex::new(parse_desktop_launch_context_from_env()));
+        let core = CoreServices::new()?;
         let desktop_realtime_hub = DesktopRealtimeSessionHub::default();
         let desktop_sessions = DesktopSessionsApplicationService::new(
-            ConnectionService::new(),
+            core.connections().inner().clone(),
             RdpClient::new(desktop_realtime_hub.clone()),
             VncClient::new(VncTrustStore::new(), desktop_realtime_hub.clone()),
         );
         let desktop_realtime = DesktopWebSocketService::new(desktop_sessions.clone());
 
         Ok(Self {
-            window_leases,
-            launch_context,
-            desktop_launch_context,
-            connections: ConnectionsProxyService::new(client.clone()),
-            runtime_sessions: RuntimeSessionsProxyService::new(client.clone()),
-            terminal_sessions: TerminalSessionsProxyService::new(client.clone()),
-            remote_exec: RemoteExecProxyService::new(client.clone()),
-            remote_fs: RemoteFileSystemProxyService::new(client.clone()),
-            port_forwards: PortForwardsProxyService::new(client.clone()),
-            monitoring: MonitoringProxyService::new(client.clone()),
-            scheduler: SchedulerProxyService::new(client.clone()),
-            realtime: RealtimeProxyService::new(client.clone()),
-            ai: AiProxyService::new(client.clone()),
-            workspace_windows: WorkspaceWindowsProxyService::new(client),
+            core,
+            window_registry: WindowIdentityRegistry::new(),
+            window_build_gate: Arc::new(AsyncMutex::new(())),
+            window_ready_notifiers: Arc::new(DashMap::new()),
+            launch_contexts: Arc::new(DashMap::new()),
+            desktop_launch_contexts: Arc::new(DashMap::new()),
+            pending_app_exit_windows: Arc::new(DashMap::new()),
+            shutdown_started: Arc::new(AtomicBool::new(false)),
             desktop_sessions,
             desktop_realtime,
         })
     }
 
-    pub fn window_leases(&self) -> &WindowLeaseManager {
-        &self.window_leases
+    pub fn bind_realtime_services(&self, app: tauri::AppHandle<tauri::Wry>) {
+        self.realtime().bind_app_handle(app.clone());
+        self.desktop_realtime().bind_app_handle(app);
     }
 
-    pub fn take_launch_context(&self) -> Option<WorkspaceWindowLaunchContextDto> {
-        self.launch_context
-            .lock()
-            .ok()
-            .and_then(|mut guard| guard.take())
+    pub fn start_background_tasks(&self) {
+        let core = self.core.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Err(error) = core.start_background_tasks().await {
+                log::error!("Start background recovery tasks failed: {}", error);
+            }
+        });
     }
 
-    pub fn take_desktop_launch_context(&self) -> Option<DesktopProcessLaunchContextDto> {
-        self.desktop_launch_context
-            .lock()
-            .ok()
-            .and_then(|mut guard| guard.take())
+    pub fn window_registry(&self) -> &WindowIdentityRegistry {
+        &self.window_registry
     }
 
-    pub fn connections(&self) -> &ConnectionsProxyService {
-        &self.connections
+    pub fn window_build_gate(&self) -> Arc<AsyncMutex<()>> {
+        self.window_build_gate.clone()
     }
 
-    pub fn runtime_sessions(&self) -> &RuntimeSessionsProxyService {
-        &self.runtime_sessions
+    pub fn prepare_window_ready_wait(&self, label: &str) {
+        self.window_ready_notifiers.insert(
+            label.to_string(),
+            Arc::new(WindowReadySignal {
+                ready: AtomicBool::new(false),
+                notify: Notify::new(),
+            }),
+        );
     }
 
-    pub fn terminal_sessions(&self) -> &TerminalSessionsProxyService {
-        &self.terminal_sessions
+    pub fn mark_window_ready(&self, label: &str) {
+        if let Some(signal) = self
+            .window_ready_notifiers
+            .get(label)
+            .map(|entry| entry.value().clone())
+        {
+            signal.ready.store(true, Ordering::SeqCst);
+            signal.notify.notify_waiters();
+        }
     }
 
-    pub fn remote_exec(&self) -> &RemoteExecProxyService {
-        &self.remote_exec
+    pub async fn wait_window_ready(&self, label: &str, timeout: Duration) -> Result<()> {
+        let signal = self
+            .window_ready_notifiers
+            .get(label)
+            .map(|entry| entry.value().clone())
+            .ok_or_else(|| {
+                crate::errors::AppError::Other(format!("Window ready notifier missing for {label}"))
+            })?;
+        if signal.ready.load(Ordering::SeqCst) {
+            return Ok(());
+        }
+        match tokio::time::timeout(timeout, signal.notify.notified()).await {
+            Ok(()) => Ok(()),
+            Err(_) => Err(crate::errors::AppError::Other(format!(
+                "Window ready timeout for {label}"
+            ))),
+        }
     }
 
-    pub fn remote_fs(&self) -> &RemoteFileSystemProxyService {
-        &self.remote_fs
+    pub fn clear_window_ready_wait(&self, label: &str) {
+        self.window_ready_notifiers.remove(label);
     }
 
-    pub fn port_forwards(&self) -> &PortForwardsProxyService {
-        &self.port_forwards
+    pub fn set_launch_context_for_label(
+        &self,
+        label: String,
+        context: WorkspaceWindowLaunchContextDto,
+    ) {
+        self.launch_contexts.insert(label, context);
     }
 
-    pub fn monitoring(&self) -> &MonitoringProxyService {
-        &self.monitoring
+    pub fn take_launch_context_for_label(
+        &self,
+        label: &str,
+    ) -> Option<WorkspaceWindowLaunchContextDto> {
+        self.launch_contexts
+            .remove(label)
+            .map(|(_, context)| context)
     }
 
-    pub fn scheduler(&self) -> &SchedulerProxyService {
-        &self.scheduler
+    pub fn set_desktop_launch_context_for_label(
+        &self,
+        label: String,
+        context: DesktopProcessLaunchContextDto,
+    ) {
+        self.desktop_launch_contexts.insert(label, context);
     }
 
-    pub fn realtime(&self) -> &RealtimeProxyService {
-        &self.realtime
+    pub fn take_desktop_launch_context_for_label(
+        &self,
+        label: &str,
+    ) -> Option<DesktopProcessLaunchContextDto> {
+        self.desktop_launch_contexts
+            .remove(label)
+            .map(|(_, context)| context)
     }
 
-    pub fn workspace_windows(&self) -> &WorkspaceWindowsProxyService {
-        &self.workspace_windows
+    pub fn clear_window_state(&self, label: &str) {
+        self.window_registry.release_window_label(label);
+        self.clear_window_ready_wait(label);
+        self.launch_contexts.remove(label);
+        self.desktop_launch_contexts.remove(label);
     }
 
-    pub fn ai(&self) -> &AiProxyService {
-        &self.ai
+    pub fn request_application_exit(&self, label: &str) {
+        self.pending_app_exit_windows.insert(label.to_string(), ());
+    }
+
+    pub fn clear_application_exit_request(&self, label: &str) {
+        self.pending_app_exit_windows.remove(label);
+    }
+
+    pub fn take_application_exit_request(&self, label: &str) -> bool {
+        self.pending_app_exit_windows.remove(label).is_some()
+    }
+
+    pub fn begin_application_shutdown(&self, app: tauri::AppHandle<tauri::Wry>) {
+        if self.shutdown_started.swap(true, Ordering::SeqCst) {
+            return;
+        }
+
+        let context = self.clone();
+        tauri::async_runtime::spawn(async move {
+            context.run_application_shutdown(&app).await;
+            app.exit(0);
+        });
+    }
+
+    async fn run_application_shutdown(&self, app: &tauri::AppHandle<tauri::Wry>) {
+        self.ai().shutdown();
+
+        if let Err(error) = self.desktop_sessions.close_all(app).await {
+            log::warn!(
+                "Close desktop sessions during app shutdown failed: {}",
+                error
+            );
+        }
+
+        if let Err(error) = self.runtime_sessions().close_all().await {
+            log::warn!(
+                "Close runtime sessions during app shutdown failed: {}",
+                error
+            );
+        }
+    }
+
+    pub fn connections(&self) -> &ConnectionsApplicationService {
+        self.core.connections()
+    }
+
+    pub fn runtime_sessions(&self) -> &RuntimeSessionsApplicationService {
+        self.core.runtime_sessions()
+    }
+
+    pub fn remote_exec(&self) -> &RemoteExecApplicationService {
+        self.core.remote_exec()
+    }
+
+    pub fn remote_fs(&self) -> &RemoteFileSystemApplicationService {
+        self.core.remote_fs()
+    }
+
+    pub fn port_forwards(&self) -> &PortForwardsApplicationService {
+        self.core.port_forwards()
+    }
+
+    pub fn monitoring(&self) -> &MonitoringApplicationService {
+        self.core.monitoring()
+    }
+
+    pub fn scheduler(&self) -> &SchedulerApplicationService {
+        self.core.scheduler()
+    }
+
+    pub fn realtime(&self) -> &WebSocketService {
+        self.core.realtime()
+    }
+
+    pub fn workspace_windows(&self) -> &WorkspaceWindowsApplicationService {
+        self.core.workspace_windows()
+    }
+
+    pub fn workspace_sessions(&self) -> &WorkspaceSessionsApplicationService {
+        self.core.workspace_sessions()
+    }
+
+    pub fn ai(&self) -> &AiService {
+        self.core.ai()
     }
 
     pub fn desktop_sessions(&self) -> &DesktopSessionsApplicationService {
@@ -214,18 +307,35 @@ impl AppContext {
     }
 }
 
-fn parse_launch_context_from_env() -> Option<WorkspaceWindowLaunchContextDto> {
-    let encoded = std::env::var(WORKSPACE_LAUNCH_CONTEXT_ENV).ok()?;
-    let decoded = base64::engine::general_purpose::STANDARD
-        .decode(encoded.as_bytes())
-        .ok()?;
-    serde_json::from_slice::<WorkspaceWindowLaunchContextDto>(&decoded).ok()
-}
+#[cfg(test)]
+mod tests {
+    use super::WindowIdentityRegistry;
 
-fn parse_desktop_launch_context_from_env() -> Option<DesktopProcessLaunchContextDto> {
-    let encoded = std::env::var(DESKTOP_LAUNCH_CONTEXT_ENV).ok()?;
-    let decoded = base64::engine::general_purpose::STANDARD
-        .decode(encoded.as_bytes())
-        .ok()?;
-    serde_json::from_slice::<DesktopProcessLaunchContextDto>(&decoded).ok()
+    #[test]
+    fn window_registry_returns_stable_id_per_label() {
+        let registry = WindowIdentityRegistry::new();
+        let registered = registry.register_window_label("main");
+        let looked_up = registry.window_id_for_label("main");
+        assert_eq!(registered, looked_up);
+        assert!(registered.ends_with(":main"));
+    }
+
+    #[test]
+    fn window_registry_generates_distinct_ids_for_distinct_labels() {
+        let registry = WindowIdentityRegistry::new();
+        let first = registry.register_window_label("workspace-window-a");
+        let second = registry.register_window_label("workspace-window-b");
+        assert_ne!(first, second);
+    }
+
+    #[test]
+    fn window_registry_releases_label_mapping() {
+        let registry = WindowIdentityRegistry::new();
+        let window_id = registry.register_window_label("workspace-window-1");
+        let released = registry.release_window_label("workspace-window-1");
+        assert_eq!(released.as_deref(), Some(window_id.as_str()));
+        assert!(registry
+            .release_window_label("workspace-window-1")
+            .is_none());
+    }
 }

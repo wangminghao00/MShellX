@@ -1,10 +1,10 @@
 use serde_json::json;
 
 use crate::ai::models::{
-    AgentRunStatus, AiRunSnapshotDto, AiStreamRetryRequestDto, AiStreamSessionDto,
-    AiStreamStartRequestDto, AiStreamStartResultDto, ChatMessageDto, ChatRequest, ThreadDetailDto,
+    AgentRunStatus, AiRunSnapshotDto, AiStreamSessionDto, AiStreamStartRequestDto,
+    AiStreamStartResultDto, ChatMessageDto, ChatRequest, PageSwitchedDto, ThreadDetailDto,
 };
-use crate::ai::repo::{chat_repo, run_repo};
+use crate::ai::repo::{chat_repo, run_event_repo, run_repo};
 use crate::errors::{AppError, Result};
 
 use super::RunRegistry;
@@ -37,13 +37,35 @@ impl ThreadService {
         &self,
         request: AiStreamStartRequestDto,
     ) -> Result<(ChatRequest, AiStreamStartResultDto)> {
-        let thread = chat_repo::ensure_thread(request.thread_id.as_deref(), &request.message)?;
+        if !request.create_new_thread
+            && request
+                .thread_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .is_none()
+        {
+            return Err(AppError::Other(
+                "AI stream start requires thread_id unless create_new_thread=true".to_string(),
+            ));
+        }
+        let normalized_page_context = normalize_page_context(request.page_context.clone());
+
+        let thread = chat_repo::ensure_thread(
+            if request.create_new_thread {
+                None
+            } else {
+                request.thread_id.as_deref()
+            },
+            &request.message,
+        )?;
         chat_repo::upsert_thread(&thread)?;
 
+        let previous_run = run_repo::list_runs(&thread.id)?.into_iter().next();
         let run = run_repo::new_run(
             thread.id.clone(),
             request.message.clone(),
-            request.page_context.clone(),
+            normalized_page_context.clone(),
             request.task_hint,
         );
         run_repo::upsert_run(&run)?;
@@ -56,7 +78,7 @@ impl ThreadService {
             role: "user".to_string(),
             content: request.message.clone(),
             status: "done".to_string(),
-            context: json!(request.page_context.clone()),
+            context: json!(normalized_page_context.clone()),
             created_at: now,
         };
         let assistant_message = ChatMessageDto {
@@ -72,6 +94,26 @@ impl ThreadService {
         chat_repo::upsert_message(&user_message)?;
         chat_repo::upsert_message(&assistant_message)?;
         chat_repo::touch_thread(&thread.id, Some(&thread.title))?;
+        let mut page_switched = None;
+        if let Some(previous) = previous_run {
+            if page_context_changed(&previous.page_context, &run.page_context) {
+                let event = PageSwitchedDto {
+                    from_page_id: previous.page_context.page_id,
+                    from_page_path: previous.page_context.page_path,
+                    to_page_id: run.page_context.page_id.clone(),
+                    to_page_path: run.page_context.page_path.clone(),
+                };
+                page_switched = Some(event.clone());
+                let _ = run_event_repo::append_run_event(
+                    &run.id,
+                    0,
+                    "page_switched",
+                    "页面已切换",
+                    &format!("{} -> {}", event.from_page_path, event.to_page_path),
+                    &serde_json::to_value(event).unwrap_or_else(|_| json!({})),
+                );
+            }
+        }
 
         let run_id = run.id.clone();
         Ok((
@@ -80,7 +122,9 @@ impl ThreadService {
                 thread_id: Some(thread.id.clone()),
                 message: request.message,
                 page_context: run.page_context.clone(),
+                page_switched,
                 provider_id: request.provider_id,
+                provider_mode: request.provider_mode,
                 model: request.model,
                 reasoning_effort: request.reasoning_effort,
                 task_hint: run.task_hint,
@@ -98,23 +142,6 @@ impl ThreadService {
                 },
             },
         ))
-    }
-
-    pub fn build_retry_request(
-        &self,
-        request: AiStreamRetryRequestDto,
-    ) -> Result<AiStreamStartRequestDto> {
-        let run = run_repo::get_run(&request.run_id)?
-            .ok_or_else(|| AppError::Other(format!("Unknown AI run `{}`", request.run_id)))?;
-        Ok(AiStreamStartRequestDto {
-            thread_id: Some(run.thread_id),
-            message: run.question,
-            page_context: run.page_context,
-            provider_id: run.provider_snapshot.provider_id,
-            model: run.provider_snapshot.model_snapshot,
-            reasoning_effort: run.provider_snapshot.reasoning_snapshot,
-            task_hint: run.task_hint,
-        })
     }
 
     pub fn mark_run_finished(
@@ -162,9 +189,45 @@ impl ThreadService {
     }
 }
 
+fn normalize_page_context(
+    mut page_context: crate::ai::models::PageContextSnapshotDto,
+) -> crate::ai::models::PageContextSnapshotDto {
+    let page_path = page_context.page_path.trim();
+    if page_path.is_empty() {
+        page_context.page_path = "/".to_string();
+    }
+    let page_id = page_context.page_id.trim();
+    if page_id.is_empty() {
+        page_context.page_id = page_context.page_path.trim().trim_start_matches('/').to_string();
+        if page_context.page_id.is_empty() {
+            page_context.page_id = "home".to_string();
+        }
+    }
+    if page_context.page_title.trim().is_empty() {
+        page_context.page_title = "MShellX".to_string();
+    }
+    if page_context.summary.trim().is_empty() {
+        page_context.summary = format!(
+            "Current page: {} ({})",
+            page_context.page_title.trim(),
+            page_context.page_path.trim()
+        );
+    }
+    page_context
+}
+
 fn assistant_message_for_run(run_id: &str, thread_id: &str) -> Result<Option<ChatMessageDto>> {
     let messages = chat_repo::list_messages(thread_id)?;
     Ok(messages
         .into_iter()
         .find(|message| message.run_id.as_deref() == Some(run_id) && message.role == "assistant"))
+}
+
+fn page_context_changed(
+    previous: &crate::ai::models::PageContextSnapshotDto,
+    current: &crate::ai::models::PageContextSnapshotDto,
+) -> bool {
+    previous.page_id != current.page_id
+        || previous.page_path != current.page_path
+        || previous.context_version != current.context_version
 }

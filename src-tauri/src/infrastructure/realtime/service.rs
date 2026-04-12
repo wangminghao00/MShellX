@@ -545,12 +545,10 @@ impl WebSocketService {
     }
 
     fn broadcast_session_status_if_needed(&self, session_id: &str, kind: &str, data: &str) {
-        let status = if kind == "status" && data == "connected" {
+        let status = if kind == "lifecycle" && data == "connected" {
             Some(("connected".to_string(), None))
-        } else if kind == "status" && data.starts_with("closed") {
+        } else if kind == "lifecycle" && (data.starts_with("closed") || data == "disconnected") {
             Some(("disconnected".to_string(), Some(data.to_string())))
-        } else if kind == "error" {
-            Some(("error".to_string(), Some(data.to_string())))
         } else {
             None
         };

@@ -9,7 +9,8 @@ import {
   MONITOR_REFRESH_INTERVALS,
   SHADOW_DEPTH_PRESETS,
   SHELL_BACKGROUND_PRESETS,
-  TERMINAL_COLOR_PRESETS,
+  TERMINAL_BACKGROUND_MODES,
+  TERMINAL_BACKGROUND_PRESETS,
   type AccentTonePreset,
   type AnimationPreset,
   type GridIntensityPreset,
@@ -17,7 +18,8 @@ import {
   type MonitorRefreshInterval,
   type ShadowDepthPreset,
   type ShellBackgroundPreset,
-  type TerminalColorPreset,
+  type TerminalBackgroundMode,
+  type TerminalBackgroundPreset,
   type ThemePreset,
 } from "./schema";
 
@@ -76,11 +78,46 @@ export function normalizeTerminalMouseWheelSpeed(raw: unknown): number {
   return Math.max(1, Math.min(10, value));
 }
 
-export function normalizeTerminalColorPreset(raw: unknown): TerminalColorPreset {
-  if (typeof raw === "string" && TERMINAL_COLOR_PRESETS.includes(raw as TerminalColorPreset)) {
-    return raw as TerminalColorPreset;
+export function normalizeTerminalForegroundColor(raw: unknown): string {
+  if (typeof raw !== "string") {
+    return DEFAULT_CONFIG.terminalForegroundColor;
   }
-  return DEFAULT_CONFIG.terminalColorPreset;
+  const normalized = raw.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(normalized)) {
+    return normalized.toLowerCase();
+  }
+  return DEFAULT_CONFIG.terminalForegroundColor;
+}
+
+export function normalizeTerminalBackgroundMode(raw: unknown): TerminalBackgroundMode {
+  if (
+    typeof raw === "string" &&
+    TERMINAL_BACKGROUND_MODES.includes(raw as TerminalBackgroundMode)
+  ) {
+    return raw as TerminalBackgroundMode;
+  }
+  return DEFAULT_CONFIG.terminalBackgroundMode;
+}
+
+export function normalizeTerminalBackgroundPreset(raw: unknown): TerminalBackgroundPreset {
+  if (
+    typeof raw === "string" &&
+    TERMINAL_BACKGROUND_PRESETS.includes(raw as TerminalBackgroundPreset)
+  ) {
+    return raw as TerminalBackgroundPreset;
+  }
+  return DEFAULT_CONFIG.terminalBackgroundPreset;
+}
+
+export function normalizeTerminalBackgroundImagePath(raw: unknown): string | null {
+  if (typeof raw !== "string") {
+    return DEFAULT_CONFIG.terminalBackgroundImagePath;
+  }
+  const normalized = raw.trim();
+  if (!normalized) {
+    return null;
+  }
+  return normalized;
 }
 
 export function normalizeMonitorRefreshInterval(raw: unknown): MonitorRefreshInterval {

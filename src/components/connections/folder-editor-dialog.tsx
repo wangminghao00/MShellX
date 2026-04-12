@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { FolderPlus, PencilLine } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@components/ui/notify";
 import { useI18n } from "@hooks/app/use-i18n";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@components/ui/dialog";
 import { Button } from "@components/ui/button";

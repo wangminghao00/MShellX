@@ -1,22 +1,20 @@
 import { useCallback } from "react";
-import { toast } from "sonner";
+import { toast } from "@components/ui/notify";
 import type { WorkspaceTerminalTab } from "@models/workspace/workspace-model";
-import { getWorkspaceSessionDescriptor } from "@models/workspace/workspace-session";
+import { getWorkspaceSessionId } from "@models/workspace/workspace-session";
 import { hasWorkspaceProtocolCapability } from "@models/workspace/workspace-protocols";
 import type { TranslateFn } from "@i18n/messages";
+import { useWorkspaceStore } from "@stores/workspace/use-workspace-store";
 
 type TerminalTab = WorkspaceTerminalTab;
 
 type UseWorkspaceTerminalActionsArgs = {
   terminals: TerminalTab[];
   activeTerminalId: number | null;
-  setTerminals: (
-    updater: TerminalTab[] | ((prev: TerminalTab[]) => TerminalTab[]),
-  ) => void;
-  setActiveTerminalId: (id: number | null) => void;
   createLauncherTab: () => number;
-  disconnect: (sessionId: string) => Promise<void>;
-  reconnect: (sessionId: string) => Promise<string>;
+  closeWorkspace: (workspaceSessionId: string) => Promise<void>;
+  disconnectTerminal: (workspaceSessionId: string) => Promise<void>;
+  reconnect: (workspaceSessionId: string) => Promise<string>;
   connectToTerminal: (
     nodeId: string,
     nodeName: string,
@@ -33,15 +31,20 @@ type UseWorkspaceTerminalActionsArgs = {
 export function useWorkspaceTerminalActions({
   terminals,
   activeTerminalId,
-  setTerminals,
-  setActiveTerminalId,
   createLauncherTab,
-  disconnect,
+  closeWorkspace,
+  disconnectTerminal,
   reconnect,
   connectToTerminal,
   refreshTerminalWorkingDirectory,
   t,
 }: UseWorkspaceTerminalActionsArgs) {
+  const patchWorkspaceTerminal = useWorkspaceStore(
+    (state) => state.patchWorkspaceTerminal,
+  );
+  const removeWorkspaceTerminals = useWorkspaceStore(
+    (state) => state.removeWorkspaceTerminals,
+  );
   const openHomeCard = useCallback(() => {
     createLauncherTab();
   }, [createLauncherTab]);
@@ -52,37 +55,62 @@ export function useWorkspaceTerminalActions({
       const idSet = new Set(ids);
       const removableTerminals = terminals.filter(
         (terminal) =>
-          idSet.has(terminal.id) && terminal.transferState !== "transferring",
+          idSet.has(terminal.id) &&
+          terminal.transferState !== "transferring" &&
+          terminal.status !== "closing",
       );
       if (removableTerminals.length === 0) return;
-      const removableIdSet = new Set(removableTerminals.map((terminal) => terminal.id));
-      const sessionsToClose = removableTerminals
-        .filter((terminal) => Boolean(getWorkspaceSessionDescriptor(terminal)))
-        .map((terminal) => getWorkspaceSessionDescriptor(terminal))
-        .filter((value): value is NonNullable<typeof value> => Boolean(value))
-        .map((session) => session.sessionId);
-
-      if (sessionsToClose.length > 0) {
-        await Promise.allSettled(
-          sessionsToClose.map((sessionId) => disconnect(sessionId)),
+      const closableEntries = removableTerminals
+        .map((terminal) => ({
+          terminalId: terminal.id,
+          sessionId: getWorkspaceSessionId(terminal),
+        }))
+        .filter((entry): entry is { terminalId: number; sessionId: string } =>
+          Boolean(entry.sessionId),
         );
-      }
-
-      // Use an updater function so we operate on the latest state rather
-      // than a potentially stale closure snapshot.  This prevents a race
-      // with commitTransferredTab (which also uses an updater) from
-      // overwriting each other's results.
-      let nextTerminals: TerminalTab[] = [];
-      setTerminals((prev) => {
-        nextTerminals = prev.filter((terminal) => !removableIdSet.has(terminal.id));
-        return nextTerminals;
+      const immediateRemovals = removableTerminals
+        .filter((terminal) => !getWorkspaceSessionId(terminal))
+        .map((terminal) => terminal.id);
+      closableEntries.forEach((entry) => {
+        patchWorkspaceTerminal(entry.terminalId, (terminal) => ({
+          ...terminal,
+          status: "closing",
+          errorMessage: null,
+        }));
       });
 
-      if (activeTerminalId !== null && idSet.has(activeTerminalId)) {
-        setActiveTerminalId(nextTerminals.length > 0 ? nextTerminals[0]!.id : null);
+      const closeResults = closableEntries.length > 0
+        ? await Promise.allSettled(
+            closableEntries.map((entry) => closeWorkspace(entry.sessionId)),
+          )
+        : [];
+      const closedIds = new Set(
+        closableEntries
+          .filter((_, index) => closeResults[index]?.status === "fulfilled")
+          .map((entry) => entry.terminalId),
+      );
+      const failedIds = closableEntries
+        .filter((_, index) => closeResults[index]?.status === "rejected")
+        .map((entry) => entry.terminalId);
+      const failedCount = closeResults.filter(
+        (result) => result.status === "rejected",
+      ).length;
+      if (failedCount > 0) {
+        failedIds.forEach((terminalId) => {
+          patchWorkspaceTerminal(terminalId, (terminal) => ({
+            ...terminal,
+            status: "close_failed",
+            errorMessage: t("workspace.sessionCloseFailed"),
+          }));
+        });
+        toast.error(t("workspace.sessionCloseFailed"));
       }
+      removeWorkspaceTerminals([
+        ...immediateRemovals,
+        ...closedIds,
+      ]);
     },
-    [activeTerminalId, disconnect, setActiveTerminalId, setTerminals, terminals],
+    [closeWorkspace, patchWorkspaceTerminal, removeWorkspaceTerminals, t, terminals],
   );
 
   const closeTerminal = useCallback(async (id: number) => {
@@ -116,7 +144,13 @@ export function useWorkspaceTerminalActions({
   const duplicateTerminal = useCallback(
     async (id: number) => {
       const target = terminals.find((terminal) => terminal.id === id);
-      if (!target || target.transferState === "transferring") return;
+      if (
+        !target ||
+        target.transferState === "transferring" ||
+        target.status === "closing"
+      ) {
+        return;
+      }
       await connectToTerminal(target.nodeId, target.nodeName, target.nodeIp, {
         duplicate: true,
       });
@@ -134,35 +168,31 @@ export function useWorkspaceTerminalActions({
       toast.info(t("workspace.sessionTransferInProgress"));
       return;
     }
+    if (active.status === "closing") {
+      toast.info(t("workspace.sessionClosingInProgress"));
+      return;
+    }
 
-    setTerminals((prev) =>
-      prev.map((terminal) =>
-        terminal.id === active.id
-          ? { ...terminal, status: "connecting", errorMessage: null }
-          : terminal,
-      ),
-    );
+    patchWorkspaceTerminal(active.id, (terminal) => ({
+      ...terminal,
+      status: "connecting",
+      errorMessage: null,
+    }));
 
     try {
-      const activeSession = getWorkspaceSessionDescriptor(active);
-      if (!activeSession) {
+      const workspaceSessionId = getWorkspaceSessionId(active);
+      if (!workspaceSessionId) {
         await connectToTerminal(active.nodeId, active.nodeName, active.nodeIp);
         return;
       }
 
-      const nextSessionId = await reconnect(activeSession.sessionId);
-      setTerminals((prev) =>
-        prev.map((terminal) =>
-          terminal.id === active.id
-            ? {
-                ...terminal,
-                terminalSessionId: nextSessionId,
-                status: "connected",
-                errorMessage: null,
-              }
-            : terminal,
-        ),
-      );
+      const nextSessionId = await reconnect(workspaceSessionId);
+      patchWorkspaceTerminal(active.id, (terminal) => ({
+        ...terminal,
+        terminalSessionId: nextSessionId,
+        status: "connected",
+        errorMessage: null,
+      }));
       if (hasWorkspaceProtocolCapability(active.protocol, "workingDirectory")) {
         void refreshTerminalWorkingDirectory(active.id, nextSessionId).catch(
           () => undefined,
@@ -173,13 +203,11 @@ export function useWorkspaceTerminalActions({
         error instanceof Error
           ? error.message
           : t("workspace.sessionReconnectFailed");
-      setTerminals((prev) =>
-        prev.map((terminal) =>
-          terminal.id === active.id
-            ? { ...terminal, status: "error", errorMessage: message }
-            : terminal,
-        ),
-      );
+      patchWorkspaceTerminal(active.id, (terminal) => ({
+        ...terminal,
+        status: "error",
+        errorMessage: message,
+      }));
       toast.error(message);
     }
   }, [
@@ -187,7 +215,7 @@ export function useWorkspaceTerminalActions({
     connectToTerminal,
     reconnect,
     refreshTerminalWorkingDirectory,
-    setTerminals,
+    patchWorkspaceTerminal,
     t,
     terminals,
   ]);
@@ -202,26 +230,25 @@ export function useWorkspaceTerminalActions({
       toast.info(t("workspace.sessionTransferInProgress"));
       return;
     }
-    const activeSession = getWorkspaceSessionDescriptor(active);
-    if (!activeSession) {
+    if (active.status === "closing") {
+      toast.info(t("workspace.sessionClosingInProgress"));
+      return;
+    }
+    const workspaceSessionId = getWorkspaceSessionId(active);
+    if (!workspaceSessionId) {
       toast.info(t("workspace.noActiveSession"));
       return;
     }
 
     try {
-      await disconnect(activeSession.sessionId);
-      setTerminals((prev) =>
-        prev.map((terminal) =>
-          terminal.id === active.id
-            ? {
-                ...terminal,
-                terminalSessionId: undefined,
-                status: "disconnected",
-                errorMessage: null,
-              }
-            : terminal,
-        ),
-      );
+      await disconnectTerminal(workspaceSessionId);
+      patchWorkspaceTerminal(active.id, (terminal) => ({
+        ...terminal,
+        terminalSessionId: undefined,
+        status: "disconnected",
+        errorMessage: null,
+      }));
+      toast.info(t("workspaceTerminals.terminalOnlyDisconnected"));
     } catch (error) {
       const message =
         error instanceof Error
@@ -229,7 +256,7 @@ export function useWorkspaceTerminalActions({
           : t("workspace.sessionDisconnectFailed");
       toast.error(message);
     }
-  }, [activeTerminalId, disconnect, setTerminals, t, terminals]);
+  }, [activeTerminalId, disconnectTerminal, patchWorkspaceTerminal, t, terminals]);
 
   return {
     openHomeCard,

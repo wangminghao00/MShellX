@@ -107,6 +107,18 @@ export async function setStoredAppConfig(config: AppConfig) {
   return ensureApiValue(response);
 }
 
+export async function saveTerminalBackgroundImage(dataUrl: string) {
+  if (!isTauriRuntime()) {
+    return null;
+  }
+  const response = await tauriInvoke<string>("terminal_background_image_save", {
+    payload: {
+      dataUrl,
+    },
+  });
+  return ensureApiValue(response);
+}
+
 export function readLegacyPersistedConfigState() {
   return readBrowserJson(LEGACY_CONFIG_STORAGE_KEY);
 }

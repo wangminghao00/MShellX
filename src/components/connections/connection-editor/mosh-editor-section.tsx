@@ -66,7 +66,7 @@ export function MoshEditorSection({
           <Input
             value={draft.name}
             onChange={(e) => setDraft((prev) => ({ ...prev, name: e.target.value }))}
-            placeholder="mosh-edge-01"
+            placeholder={labels.moshNamePlaceholder}
           />
         </label>
 
@@ -80,7 +80,7 @@ export function MoshEditorSection({
           <Input
             value={draft.host}
             onChange={(e) => setDraft((prev) => ({ ...prev, host: e.target.value }))}
-            placeholder="203.0.113.10"
+            placeholder={labels.moshHostPlaceholder}
           />
         </label>
 
@@ -135,7 +135,7 @@ export function MoshEditorSection({
             onChange={(e) =>
               setDraft((prev) => ({ ...prev, username: e.target.value }))
             }
-            placeholder="root"
+            placeholder={labels.rootUsernamePlaceholder}
           />
         </label>
 
@@ -283,13 +283,13 @@ export function MoshEditorSection({
             >
               {labels.terminalType}
             </span>
-            <Input
-              value={draft.terminalType}
-              onChange={(e) =>
-                setDraft((prev) => ({ ...prev, terminalType: e.target.value }))
-              }
-              placeholder="xterm-256color"
-            />
+          <Input
+            value={draft.terminalType}
+            onChange={(e) =>
+              setDraft((prev) => ({ ...prev, terminalType: e.target.value }))
+            }
+            placeholder={labels.moshTerminalTypePlaceholder}
+          />
           </label>
 
           <label className="space-y-1.5">

@@ -122,6 +122,7 @@ export function createDefaultDraft(): ConnectionConfigDraft {
     moshPredictMode: "adaptive",
     moshServerCommand: "",
     moshUdpPortRange: "",
+    legacyLoginMode: "interactive",
     serialDataBits: 8,
     serialStopBits: "1",
     serialParity: "none",
@@ -190,6 +191,7 @@ export function createDraftFromNode(node: ConnectionNode | null): ConnectionConf
     moshPredictMode: node.moshPredictMode,
     moshServerCommand: node.moshServerCommand,
     moshUdpPortRange: node.moshUdpPortRange,
+    legacyLoginMode: node.legacyLoginMode,
     serialDataBits: node.serialDataBits,
     serialStopBits: node.serialStopBits,
     serialParity: node.serialParity,
@@ -281,9 +283,6 @@ export function createDraftFromProfile(profile: ConnectionProfile): ConnectionCo
 
   switch (profile.extension?.protocol) {
     case "ssh":
-      draft.sshAgentForward = profile.extension.agentForward;
-      draft.sshCompression = profile.extension.compression;
-      draft.sshX11Forward = profile.extension.x11Forward;
       break;
     case "mosh":
       draft.moshSshPort = profile.extension.sshPort;
@@ -300,6 +299,10 @@ export function createDraftFromProfile(profile: ConnectionProfile): ConnectionCo
       draft.serialRtsOnConnect = profile.extension.rtsOnConnect;
       draft.serialDtrOnConnect = profile.extension.dtrOnConnect;
       break;
+    case "telnet":
+    case "rlogin":
+      draft.legacyLoginMode = profile.extension.legacyLoginMode;
+      break;
     default:
       break;
   }
@@ -307,11 +310,19 @@ export function createDraftFromProfile(profile: ConnectionProfile): ConnectionCo
   return draft;
 }
 
-export function clampPort(value: unknown, fallback: number): number {
+export function clampPort(value: unknown, fallback: number, max = 65535): number {
   const parsed = Number(value);
   if (!Number.isFinite(parsed)) return fallback;
-  if (parsed < 1 || parsed > 65535) return fallback;
+  if (parsed < 1 || parsed > max) return fallback;
   return Math.round(parsed);
+}
+
+export function clampConnectionPort(
+  value: unknown,
+  fallback: number,
+  protocol: ConnectionProtocol,
+): number {
+  return clampPort(value, fallback, protocol === "serial" ? 4_000_000 : 65535);
 }
 
 export function defaultSectionByProtocol(protocol: ConnectionProtocol): SectionId {
@@ -402,10 +413,7 @@ export function createConnectionEditorLabels(t: TranslateFn): ConnectionEditorLa
     mapClipboard: t("connectionEditor.mapClipboard"),
     localDrives: t("connectionEditor.localDrives"),
     smartAcceleration: t("connectionEditor.smartAcceleration"),
-    sshAgentForward: t("connectionEditor.sshAgentForward"),
-    sshCompression: t("connectionEditor.sshCompression"),
     sshStrictHostKey: t("connectionEditor.sshStrictHostKey"),
-    sshX11Forward: t("connectionEditor.sshX11Forward"),
     sshKeepaliveSeconds: t("connectionEditor.sshKeepaliveSeconds"),
     moshSshPort: t("connectionEditor.moshSshPort"),
     moshPredictMode: t("connectionEditor.moshPredictMode"),
@@ -418,6 +426,9 @@ export function createConnectionEditorLabels(t: TranslateFn): ConnectionEditorLa
     serialLocalEcho: t("connectionEditor.serialLocalEcho"),
     serialRtsOnConnect: t("connectionEditor.serialRtsOnConnect"),
     serialDtrOnConnect: t("connectionEditor.serialDtrOnConnect"),
+    legacyLoginMode: t("connectionEditor.legacyLoginMode"),
+    legacyLoginModeInteractive: t("connectionEditor.legacyLoginModeInteractive"),
+    legacyLoginModeAutoPrompt: t("connectionEditor.legacyLoginModeAutoPrompt"),
     rdpDomain: t("connectionEditor.rdpDomain"),
     rdpColorDepth: t("connectionEditor.rdpColorDepth"),
     rdpAudioMode: t("connectionEditor.rdpAudioMode"),
@@ -449,26 +460,48 @@ export function createConnectionEditorLabels(t: TranslateFn): ConnectionEditorLa
     legacyPasswordDeferredPlaceholder: t("connectionEditor.legacyPasswordDeferredPlaceholder"),
     legacyStartupCommandPlaceholder: t("connectionEditor.legacyStartupCommandPlaceholder"),
     legacyRemarkPlaceholder: t("connectionEditor.legacyRemarkPlaceholder"),
+    legacyRloginNamePlaceholder: t("connectionEditor.legacyRloginNamePlaceholder"),
+    legacyTelnetNamePlaceholder: t("connectionEditor.legacyTelnetNamePlaceholder"),
+    legacyHostPlaceholder: t("connectionEditor.legacyHostPlaceholder"),
+    legacyRloginUsernamePlaceholder: t("connectionEditor.legacyRloginUsernamePlaceholder"),
+    legacyTelnetUsernamePlaceholder: t("connectionEditor.legacyTelnetUsernamePlaceholder"),
+    legacyTerminalTypePlaceholder: t("connectionEditor.legacyTerminalTypePlaceholder"),
     serialHostPlaceholder: t("connectionEditor.serialHostPlaceholder"),
     serialRemarkPlaceholder: t("connectionEditor.serialRemarkPlaceholder"),
+    serialNamePlaceholder: t("connectionEditor.serialNamePlaceholder"),
     serialParityNone: t("connectionEditor.serialParityNone"),
     serialParityOdd: t("connectionEditor.serialParityOdd"),
     serialParityEven: t("connectionEditor.serialParityEven"),
     serialParityMark: t("connectionEditor.serialParityMark"),
     serialParitySpace: t("connectionEditor.serialParitySpace"),
     serialFlowControlNone: t("connectionEditor.serialFlowControlNone"),
+    serialDetectedPorts: t("connectionEditor.serialDetectedPorts"),
+    serialRefreshPorts: t("connectionEditor.serialRefreshPorts"),
+    serialNoPortsDetected: t("connectionEditor.serialNoPortsDetected"),
+    serialSelectDetectedPort: t("connectionEditor.serialSelectDetectedPort"),
     moshClientDetected: t("connectionEditor.moshClientDetected"),
     moshClientMissing: t("connectionEditor.moshClientMissing"),
     moshClientDetectedPath: t("connectionEditor.moshClientDetectedPath"),
     moshClientResolved: t("connectionEditor.moshClientResolved"),
     moshClientInstallHint: t("connectionEditor.moshClientInstallHint"),
+    moshNamePlaceholder: t("connectionEditor.moshNamePlaceholder"),
+    moshHostPlaceholder: t("connectionEditor.moshHostPlaceholder"),
     moshPasswordPlaceholder: t("connectionEditor.moshPasswordPlaceholder"),
     moshPrivateKeyPlaceholder: t("connectionEditor.moshPrivateKeyPlaceholder"),
     moshPredictAdaptive: t("connectionEditor.moshPredictAdaptive"),
     moshPredictAlways: t("connectionEditor.moshPredictAlways"),
     moshPredictNever: t("connectionEditor.moshPredictNever"),
+    moshTerminalTypePlaceholder: t("connectionEditor.moshTerminalTypePlaceholder"),
     moshServerCommandPlaceholder: t("connectionEditor.moshServerCommandPlaceholder"),
     moshUdpPortRangePlaceholder: t("connectionEditor.moshUdpPortRangePlaceholder"),
+    rootUsernamePlaceholder: t("connectionEditor.rootUsernamePlaceholder"),
+    sshNamePlaceholder: t("connectionEditor.sshNamePlaceholder"),
+    sshHostPlaceholder: t("connectionEditor.sshHostPlaceholder"),
+    rdpNamePlaceholder: t("connectionEditor.rdpNamePlaceholder"),
+    rdpHostPlaceholder: t("connectionEditor.rdpHostPlaceholder"),
+    rdpUsernamePlaceholder: t("connectionEditor.rdpUsernamePlaceholder"),
+    vncNamePlaceholder: t("connectionEditor.vncNamePlaceholder"),
+    vncHostPlaceholder: t("connectionEditor.vncHostPlaceholder"),
     vncParameterSearch: t("connectionEditor.vncParameterSearch"),
     vncParameterSearchPlaceholder: t("connectionEditor.vncParameterSearchPlaceholder"),
     vncResetSection: t("connectionEditor.vncResetSection"),
@@ -589,7 +622,11 @@ export function normalizeSubmitDraft(
     ...draft,
     name,
     host,
-    port: clampPort(draft.port, defaultPortByProtocol(draft.protocol)),
+    port: clampConnectionPort(
+      draft.port,
+      defaultPortByProtocol(draft.protocol),
+      draft.protocol,
+    ),
     remark: draft.remark.trim(),
     sshAuthMode: supportsSshKeyboardInteractive
       ? (draft.sshAuthMode === "privateKey" || draft.sshAuthMode === "keyboardInteractive"
@@ -633,19 +670,13 @@ export function normalizeSubmitDraft(
     tunnelEnabled: false,
     tunnelHost: "",
     tunnelPort: 22,
-    sshAgentForward:
-      draft.protocol === "ssh" || draft.protocol === "mosh"
-        ? draft.sshAgentForward
-        : false,
-    sshCompression:
-      draft.protocol === "ssh" || draft.protocol === "mosh"
-        ? draft.sshCompression
-        : false,
+    sshAgentForward: false,
+    sshCompression: false,
     sshStrictHostKey:
       supportsCapability(draft.protocol, "strictRemoteIdentity")
         ? draft.sshStrictHostKey
         : false,
-    sshX11Forward: draft.protocol === "ssh" ? draft.sshX11Forward : false,
+    sshX11Forward: false,
     sshKeepaliveSeconds:
       supportsCapability(draft.protocol, "keepalive")
         ? Math.max(0, Math.min(3600, Math.round(Number(draft.sshKeepaliveSeconds) || 30)))
@@ -658,6 +689,10 @@ export function normalizeSubmitDraft(
       draft.protocol === "mosh" ? draft.moshServerCommand.trim() : "",
     moshUdpPortRange:
       draft.protocol === "mosh" ? draft.moshUdpPortRange.trim() : "",
+    legacyLoginMode:
+      draft.protocol === "telnet" || draft.protocol === "rlogin"
+        ? draft.legacyLoginMode
+        : "interactive",
     serialDataBits: draft.protocol === "serial" ? draft.serialDataBits : 8,
     serialStopBits: draft.protocol === "serial" ? draft.serialStopBits : "1",
     serialParity: draft.protocol === "serial" ? draft.serialParity : "none",

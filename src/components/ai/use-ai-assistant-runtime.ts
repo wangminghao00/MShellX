@@ -1,21 +1,37 @@
 import { useEffect, useMemo, useState } from "react";
-import type { TranslateFn } from "@i18n/messages";
 import {
   getAICodexConfig,
   listAIProviderProfiles,
   type CodexConfig,
   type ProviderProfile,
 } from "@services/api/ai";
-import { logInfo } from "@services/client/app-log";
+import { logDebug, logInfo } from "@services/client/app-log";
 import { ensureApiArray, ensureApiValue } from "@services/client/tauri-client";
 
 function logAIAssistantRuntime(message: string, details?: Record<string, unknown>) {
+  logDebug("ai-assistant-runtime", message, details);
+}
+
+function logAIAssistantRuntimeInfo(message: string, details?: Record<string, unknown>) {
   logInfo("ai-assistant-runtime", message, details);
 }
 
 function readConfigString(config: Record<string, unknown>, key: string) {
   const value = config[key];
   return typeof value === "string" ? value.trim() : "";
+}
+
+function providerPriority(provider: ProviderProfile) {
+  switch (provider.kind) {
+    case "codex":
+      return 0;
+    case "claudeCode":
+      return 1;
+    case "local":
+      return 2;
+    default:
+      return 99;
+  }
 }
 
 function normalizeCodexModelOptions(config: CodexConfig | null): string[] {
@@ -40,7 +56,7 @@ function normalizeCodexModelOptions(config: CodexConfig | null): string[] {
 }
 
 export function resolveProviderReasoning(provider: ProviderProfile | null) {
-  if (!provider) {
+  if (!provider || provider.kind !== "codex") {
     return null;
   }
   const reasoning =
@@ -49,7 +65,7 @@ export function resolveProviderReasoning(provider: ProviderProfile | null) {
   return reasoning || null;
 }
 
-export function useAIAssistantRuntime(open: boolean, t: TranslateFn) {
+export function useAIAssistantRuntime(open: boolean) {
   const [providers, setProviders] = useState<ProviderProfile[]>([]);
   const [codexModelOptions, setCodexModelOptions] = useState<string[]>([]);
   const [runtimeLoading, setRuntimeLoading] = useState(false);
@@ -71,10 +87,9 @@ export function useAIAssistantRuntime(open: boolean, t: TranslateFn) {
         ]);
         const next =
           providersResult.status === "fulfilled" ? ensureApiArray(providersResult.value) : [];
-        const nextCodexModels =
-          codexResult.status === "fulfilled"
-            ? normalizeCodexModelOptions(ensureApiValue(codexResult.value))
-            : [];
+        const nextCodex =
+          codexResult.status === "fulfilled" ? ensureApiValue(codexResult.value) : null;
+        const nextCodexModels = normalizeCodexModelOptions(nextCodex);
 
         if (!cancelled) {
           logAIAssistantRuntime("load providers succeeded", {
@@ -91,7 +106,7 @@ export function useAIAssistantRuntime(open: boolean, t: TranslateFn) {
           setCodexModelOptions(nextCodexModels);
         }
       } catch (error) {
-        logAIAssistantRuntime("load providers failed", {
+        logAIAssistantRuntimeInfo("load providers failed", {
           error: error instanceof Error ? error.message : String(error),
         });
         if (!cancelled) {
@@ -113,24 +128,27 @@ export function useAIAssistantRuntime(open: boolean, t: TranslateFn) {
   }, [open]);
 
   const enabledProviders = useMemo(
-    () => providers.filter((provider) => provider.enabled),
+    () =>
+      providers
+        .filter((provider) => provider.enabled)
+        .sort((left, right) => {
+          const byPriority = providerPriority(left) - providerPriority(right);
+          if (byPriority !== 0) {
+            return byPriority;
+          }
+          if (left.updatedAt !== right.updatedAt) {
+            return right.updatedAt - left.updatedAt;
+          }
+          return left.name.localeCompare(right.name);
+        }),
     [providers],
   );
-
-  const activeProvider = useMemo(
-    () => enabledProviders[0] ?? null,
-    [enabledProviders],
-  );
-
-  const sendBlockedReason =
-    enabledProviders.length === 0 ? t("aiAssistant.errorNoChatProvider") : null;
 
   return {
     providers: enabledProviders,
     runtimeLoading,
-    providerDisabledReason: sendBlockedReason,
-    sendBlockedReason,
+    providerDisabledReason: null,
+    sendBlockedReason: null,
     codexModelOptions,
-    activeProvider,
   };
 }

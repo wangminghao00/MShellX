@@ -56,7 +56,7 @@ export function RdpEditorSection(props: RdpEditorSectionProps) {
           <Input
             value={draft.name}
             onChange={(e) => setDraft((prev) => ({ ...prev, name: e.target.value }))}
-            placeholder="windows-admin"
+            placeholder={labels.rdpNamePlaceholder}
           />
         </label>
 
@@ -65,7 +65,7 @@ export function RdpEditorSection(props: RdpEditorSectionProps) {
           <Input
             value={draft.host}
             onChange={(e) => setDraft((prev) => ({ ...prev, host: e.target.value }))}
-            placeholder="10.10.0.20"
+            placeholder={labels.rdpHostPlaceholder}
           />
         </label>
 
@@ -127,7 +127,7 @@ export function RdpEditorSection(props: RdpEditorSectionProps) {
             <Input
               value={draft.username}
               onChange={(e) => setDraft((prev) => ({ ...prev, username: e.target.value }))}
-              placeholder="Administrator"
+              placeholder={labels.rdpUsernamePlaceholder}
             />
           </label>
 

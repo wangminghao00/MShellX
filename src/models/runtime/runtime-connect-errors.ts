@@ -1,15 +1,34 @@
 import type { ConnectionProtocol } from "@models/connections/connection-types";
 
 type ConnectionErrorContext = {
-  isEnglish: boolean;
+  labels: ConnectionErrorLabels;
   protocol?: ConnectionProtocol;
   host?: string;
   port?: number;
 };
 
+export type ConnectionErrorLabels = {
+  remoteProtocol: string;
+  portHintRdp: string;
+  portHintVnc: string;
+  connectionRefused: (params: {
+    protocol: string;
+    endpoint: string;
+    hint: string;
+  }) => string;
+  connectionTimedOut: (params: {
+    protocol: string;
+    endpoint: string;
+  }) => string;
+  hostUnreachable: (params: {
+    protocol: string;
+    endpoint: string;
+  }) => string;
+};
+
 function protocolLabel(
   protocol: ConnectionProtocol | undefined,
-  isEnglish: boolean,
+  labels: ConnectionErrorLabels,
 ) {
   if (protocol === "rdp") {
     return "RDP";
@@ -23,7 +42,7 @@ function protocolLabel(
   if (protocol === "mosh") {
     return "MOSH";
   }
-  return isEnglish ? "remote" : "远程";
+  return labels.remoteProtocol;
 }
 
 function endpointLabel(host?: string, port?: number) {
@@ -35,13 +54,13 @@ function endpointLabel(host?: string, port?: number) {
 
 function portHint(
   protocol: ConnectionProtocol | undefined,
-  isEnglish: boolean,
+  labels: ConnectionErrorLabels,
 ) {
   if (protocol === "rdp") {
-    return isEnglish ? "Common RDP port: 3389." : "常见 RDP 端口：3389。";
+    return labels.portHintRdp;
   }
   if (protocol === "vnc") {
-    return isEnglish ? "Common VNC ports: 5900 / 5901." : "常见 VNC 端口：5900 / 5901。";
+    return labels.portHintVnc;
   }
   return "";
 }
@@ -51,9 +70,9 @@ export function humanizeConnectionError(
   context: ConnectionErrorContext,
 ) {
   const lowered = message.toLowerCase();
-  const protocol = protocolLabel(context.protocol, context.isEnglish);
+  const protocol = protocolLabel(context.protocol, context.labels);
   const endpoint = endpointLabel(context.host, context.port);
-  const hint = portHint(context.protocol, context.isEnglish);
+  const hint = portHint(context.protocol, context.labels);
 
   if (
     lowered.includes("os error 10061") ||
@@ -61,15 +80,11 @@ export function humanizeConnectionError(
     message.includes("积极拒绝") ||
     lowered.includes("connection refused")
   ) {
-    return context.isEnglish
-      ? `${protocol} connection was refused${endpoint ? `: ${endpoint}` : ""}. The target service is likely not listening, the port may be wrong, or a firewall is blocking the connection. ${hint}`.trim()
-      : `${protocol} 连接被拒绝${endpoint ? `：${endpoint}` : ""}。目标服务很可能没有监听该端口、端口配置错误，或被防火墙拦截。${hint}`.trim();
+    return context.labels.connectionRefused({ protocol, endpoint, hint }).trim();
   }
 
   if (lowered.includes("timed out")) {
-    return context.isEnglish
-      ? `${protocol} connection timed out${endpoint ? `: ${endpoint}` : ""}. Please check network reachability, security groups/firewall rules, and whether the target service is online.`
-      : `${protocol} 连接超时${endpoint ? `：${endpoint}` : ""}。请检查网络是否可达、防火墙或安全组规则，以及目标服务是否在线。`;
+    return context.labels.connectionTimedOut({ protocol, endpoint }).trim();
   }
 
   if (
@@ -77,9 +92,7 @@ export function humanizeConnectionError(
     lowered.includes("network unreachable") ||
     lowered.includes("no route to host")
   ) {
-    return context.isEnglish
-      ? `${protocol} host is unreachable${endpoint ? `: ${endpoint}` : ""}. Please verify the IP, routing, VPN, and firewall settings.`
-      : `${protocol} 目标主机不可达${endpoint ? `：${endpoint}` : ""}。请检查 IP、路由、VPN 和防火墙配置。`;
+    return context.labels.hostUnreachable({ protocol, endpoint }).trim();
   }
 
   return message;

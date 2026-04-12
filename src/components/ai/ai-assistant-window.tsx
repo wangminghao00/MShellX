@@ -1,16 +1,17 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { ChatTaskHint, RunEvent } from "@services/api/ai";
 import {
   Bot,
-  Check,
   Minus,
   Minimize2,
   Plus,
 } from "lucide-react";
 import { Button } from "@components/ui/button";
-import { AIAssistantChatPanel } from "./ai-assistant-chat-panel";
+import {
+  AIAssistantChatPanel,
+  type AIAssistantSendOptions,
+} from "./ai-assistant-chat-panel";
 import { useI18n } from "@hooks/app/use-i18n";
 import { clampAIAssistantPosition, useAIAssistantDrag } from "./ai-assistant-drag";
 import type {
@@ -22,64 +23,35 @@ import type {
 type AIAssistantWindowProps = {
   windowState: AIAssistantWindowState;
   windowPosition: AIAssistantPosition;
-  pageTitle: string;
   messages: AIAssistantMessage[];
-  activeEvents: RunEvent[];
-  activeRunId: string | null;
   activeRunStatus: string | null;
   busy: boolean;
-  providerDisabledReason: string | null;
   modelValue: string;
   modelOptions: string[];
   reasoningValue: string;
+  reasoningEnabled: boolean;
   modelPlaceholder: string;
-  pendingConfirmPreview: string | null;
-  onConfirmPending: () => void;
-  onCancelPending: () => void;
   onMinimize: () => void;
   onResize: (delta: number) => void;
   onWindowPositionChange: (position: AIAssistantPosition) => void;
-  onSend: (
-    value: string,
-    options?: {
-      taskHint?: ChatTaskHint;
-      model?: string;
-      reasoningEffort?: string;
-    },
-  ) => void;
+  onSend: (value: string, options?: AIAssistantSendOptions) => void;
   onStop: () => void;
   onClear: () => void;
   onModelChange: (value: string) => void;
   onReasoningChange: (value: string) => void;
 };
 
-function ContextChip({ value }: { value: string }) {
-  return (
-    <span
-      className="inline-flex max-w-full items-center rounded-full border border-[color:color-mix(in_srgb,var(--theme-border-primary)_74%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_52%,transparent)] px-2 py-0.5 text-[9px] leading-4 text-[var(--theme-text-secondary)]"
-    >
-      <span className="truncate">{value}</span>
-    </span>
-  );
-}
-
 export function AIAssistantWindow({
   windowState,
   windowPosition,
-  pageTitle,
   messages,
-  activeEvents,
-  activeRunId,
   activeRunStatus,
   busy,
-  providerDisabledReason,
   modelValue,
   modelOptions,
   reasoningValue,
+  reasoningEnabled,
   modelPlaceholder,
-  pendingConfirmPreview,
-  onConfirmPending,
-  onCancelPending,
   onMinimize,
   onResize,
   onWindowPositionChange,
@@ -161,11 +133,6 @@ export function AIAssistantWindow({
               <div className="shrink-0 font-semibold text-[var(--theme-text-primary)]">
                 {t("aiAssistant.title")}
               </div>
-              {pageTitle ? (
-                <div className="min-w-0 overflow-hidden">
-                  <ContextChip value={pageTitle} />
-                </div>
-              ) : null}
             </div>
 
             <div className="flex shrink-0 items-center gap-0">
@@ -203,59 +170,15 @@ export function AIAssistantWindow({
           </div>
         </header>
 
-        {pendingConfirmPreview ? (
-          <div className="shrink-0 border-b border-[color:color-mix(in_srgb,var(--theme-border-primary)_60%,transparent)] px-4 py-3">
-            <div className="rounded-[20px] bg-[linear-gradient(180deg,color-mix(in_srgb,var(--theme-warning)_10%,var(--theme-bg-secondary)_90%),color-mix(in_srgb,var(--theme-warning)_6%,var(--theme-bg-primary)_94%))] p-3">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <div className="text-[11px] font-semibold text-[var(--theme-text-primary)]">
-                    {t("aiAssistant.confirmTitle")}
-                  </div>
-                  <div className="mt-1 text-[10px] leading-5 text-[var(--theme-text-secondary)]">
-                    {t("aiAssistant.confirmHint")}
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 rounded-full px-3 text-[10px]"
-                    onClick={onCancelPending}
-                  >
-                    {t("aiAssistant.cancel")}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="h-7 rounded-full px-3 text-[10px]"
-                    onClick={onConfirmPending}
-                    disabled={busy}
-                  >
-                    <Check className="h-3.5 w-3.5" />
-                    {t("aiAssistant.confirm")}
-                  </Button>
-                </div>
-              </div>
-
-              <pre className="mt-3 max-h-[132px] overflow-auto whitespace-pre-wrap rounded-[16px] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_44%,transparent)] px-3 py-2.5 font-[inherit] text-[10px] leading-5 text-[var(--theme-text-primary)]">
-                {pendingConfirmPreview}
-              </pre>
-            </div>
-          </div>
-        ) : null}
-
         <div className="flex min-h-0 flex-1 px-3 pb-3 pt-1.5">
           <AIAssistantChatPanel
             messages={messages}
-            activeEvents={activeEvents}
-            activeRunId={activeRunId}
             activeRunStatus={activeRunStatus}
             busy={busy}
-            providerDisabledReason={providerDisabledReason}
             modelValue={modelValue}
             modelOptions={modelOptions}
             reasoningValue={reasoningValue}
+            reasoningEnabled={reasoningEnabled}
             modelPlaceholder={modelPlaceholder}
             onSend={onSend}
             onStop={onStop}

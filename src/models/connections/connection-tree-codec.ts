@@ -107,6 +107,8 @@ function parseNode(raw: unknown): ConnectionNode | null {
       typeof source.moshServerCommand === "string" ? source.moshServerCommand : "",
     moshUdpPortRange:
       typeof source.moshUdpPortRange === "string" ? source.moshUdpPortRange.trim() : "",
+    legacyLoginMode:
+      source.legacyLoginMode === "autoPrompt" ? "autoPrompt" : "interactive",
     serialDataBits:
       source.serialDataBits === 5 ||
       source.serialDataBits === 6 ||

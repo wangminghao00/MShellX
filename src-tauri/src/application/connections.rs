@@ -3,7 +3,7 @@ use crate::services::connections::ConnectionService;
 use crate::types::{
     ConnectionExportPayloadDto, ConnectionFolderNodeDto, ConnectionNodeDto, ConnectionProfileDto,
     CreateFolderRequest, CreateProfileRequest, ImportConnectionsRequest, RecentConnectionDto,
-    UpdateFolderRequest, UpdateProfileRequest, WorkspaceConnectionTreeNode,
+    SerialPortItemDto, UpdateFolderRequest, UpdateProfileRequest, WorkspaceConnectionTreeNode,
 };
 
 #[derive(Debug, Clone)]
@@ -44,6 +44,10 @@ impl ConnectionsApplicationService {
 
     pub fn recent(&self, limit: usize) -> Result<Vec<RecentConnectionDto>> {
         self.inner.recent(limit)
+    }
+
+    pub fn list_serial_ports(&self) -> Result<Vec<SerialPortItemDto>> {
+        self.inner.list_serial_ports()
     }
 
     pub fn record_history(&self, connection_id: &str) -> Result<RecentConnectionDto> {

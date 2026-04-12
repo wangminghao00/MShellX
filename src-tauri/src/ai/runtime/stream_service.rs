@@ -5,14 +5,19 @@ use serde_json::json;
 
 use crate::ai::gateway::AiGateway;
 use crate::ai::models::{
-    AgentRunStatus, AgentStepStatus, AiRunSnapshotDto, AiStreamRetryRequestDto,
-    AiStreamStartRequestDto, AiStreamStartResultDto, ChatChunk, ChatChunkPayload,
+    AgentRunStatus, AgentStepStatus, AiRunSnapshotDto, AiStreamStartRequestDto,
+    AiStreamStartResultDto, ChatChunk, ChatChunkPayload, PageActionResultDto,
 };
-use crate::ai::repo::{chat_repo, run_event_repo, run_repo, thread_session_repo};
-use crate::errors::Result;
+use crate::ai::repo::{chat_repo, run_event_repo, run_repo};
+use crate::errors::{AppError, Result};
 use crate::infrastructure::realtime::WebSocketService;
 
 use super::{RunRegistry, ThreadService};
+use super::stream_codex_bindings::{
+    apply_provider_runtime_metadata, apply_thread_session_binding_runtime_metadata,
+    extract_provider_session_id, handle_codex_thread_session_clear_event,
+    record_codex_thread_session_binding, should_extract_codex_session,
+};
 
 #[derive(Clone)]
 pub struct StreamService {
@@ -43,10 +48,11 @@ impl StreamService {
     ) -> Result<AiStreamStartResultDto> {
         let (chat_request, result) = self.threads.begin_run(request)?;
         log::info!(
-            "[ai-stream] start run_id={} thread_id={} provider_id={} task_hint={} message_len={}",
+            "[ai-stream] start run_id={} thread_id={} provider_id={} provider_mode={} task_hint={} message_len={}",
             chat_request.run_id,
             chat_request.thread_id.as_deref().unwrap_or(""),
             chat_request.provider_id.as_deref().unwrap_or("auto"),
+            provider_mode_label(chat_request.provider_mode),
             task_hint_label(chat_request.task_hint),
             chat_request.message.len()
         );
@@ -73,19 +79,36 @@ impl StreamService {
         Ok(result)
     }
 
-    pub async fn retry_stream(
-        &self,
-        request: AiStreamRetryRequestDto,
-    ) -> Result<AiStreamStartResultDto> {
-        log::info!("[ai-stream] retry requested run_id={}", request.run_id);
-        let start = self.threads.build_retry_request(request)?;
-        self.start_stream(start).await
-    }
-
     pub fn cancel_stream(&self, run_id: &str) -> Result<()> {
         log::info!("[ai-stream] cancel requested run_id={}", run_id);
         self.runs.cancel(run_id);
         Ok(())
+    }
+
+    pub fn cancel_all(&self) {
+        self.runs.cancel_all();
+    }
+
+    pub fn submit_action_result(&self, result: PageActionResultDto) -> Result<()> {
+        let run_id = result.run_id.clone();
+        log::info!(
+            "[ai-stream] action submit run_id={} action_id={} status={}",
+            run_id,
+            result.action_id,
+            result.status
+        );
+        if self.runs.submit_action_result(&run_id, result.clone()) {
+            if let Some(mut run) = run_repo::get_run(&run_id)? {
+                run.page_context = result.page_context;
+                run.updated_at = crate::utils::unix_timestamp_ms() as i64;
+                run_repo::upsert_run(&run)?;
+            }
+            Ok(())
+        } else {
+            Err(AppError::Other(
+                "AI page action is no longer pending or run is unavailable".to_string(),
+            ))
+        }
     }
 
     pub fn get_stream_detail(&self, run_id: &str) -> Result<Option<AiRunSnapshotDto>> {
@@ -118,6 +141,9 @@ impl StreamService {
         let mut answer = String::new();
         let mut tool_records = HashMap::<String, (String, String)>::new();
         let mut next_step_order = run_repo::list_steps(&run_id)?.len() as i64 + 1;
+        let mut chunk_count = 0_u64;
+        let mut text_delta_count = 0_u64;
+        let mut provider_event_count = 0_u64;
 
         while let Some(chunk) = stream.next().await {
             if self.runs.is_canceled(&run_id) {
@@ -130,15 +156,25 @@ impl StreamService {
                 return Ok(());
             }
 
-            match chunk.clone() {
-                ChatChunk::Chunk { seq, payload, .. } => {
+            match chunk {
+                ChatChunk::Chunk {
+                    run_id: chunk_run_id,
+                    seq,
+                    mut payload,
+                } => {
+                    ensure_run_record_exists(&run_id)?;
+                    chunk_count += 1;
+                    match &payload {
+                        ChatChunkPayload::TextDelta { .. } => text_delta_count += 1,
+                        ChatChunkPayload::ProviderEvent { .. } => provider_event_count += 1,
+                        _ => {}
+                    }
                     log::info!(
                         "[ai-stream] chunk run_id={} seq={} {}",
                         run_id,
                         seq,
                         payload_summary(&payload)
                     );
-                    self.runs.set_last_seq(&run_id, seq);
                     self.apply_chunk(
                         &run_id,
                         seq,
@@ -146,46 +182,84 @@ impl StreamService {
                         &mut answer,
                         &mut tool_records,
                         &mut next_step_order,
-                        payload,
+                        &mut payload,
                     )?;
-                    self.realtime.broadcast_ai_chunk(chunk);
+                    self.runs.set_last_seq(&run_id, seq);
+                    self.realtime.broadcast_ai_chunk(ChatChunk::Chunk {
+                        run_id: chunk_run_id,
+                        seq,
+                        payload,
+                    });
                 }
                 ChatChunk::Done { .. } => {
                     log::info!(
-                        "[ai-stream] done run_id={} answer_len={}",
+                        "[ai-stream] done run_id={} answer_len={} chunks={} text_deltas={} provider_events={}",
                         run_id,
-                        answer.len()
+                        answer.len(),
+                        chunk_count,
+                        text_delta_count,
+                        provider_event_count
                     );
                     self.finish_succeeded(&run_id, &answer)?;
                     self.runs.clear_process(&run_id);
-                    self.realtime.broadcast_ai_chunk(chunk);
+                    self.realtime.broadcast_ai_chunk(ChatChunk::Done {
+                        run_id: run_id.clone(),
+                    });
                     return Ok(());
                 }
                 ChatChunk::Error { message, .. } => {
-                    log::info!("[ai-stream] error run_id={} message={}", run_id, message);
+                    log::info!(
+                        "[ai-stream] error run_id={} message={} chunks={} text_deltas={} provider_events={}",
+                        run_id,
+                        message,
+                        chunk_count,
+                        text_delta_count,
+                        provider_event_count
+                    );
                     self.finish_failed(&run_id, &message)?;
                     self.runs.clear_process(&run_id);
-                    self.realtime.broadcast_ai_chunk(chunk);
+                    self.realtime.broadcast_ai_chunk(ChatChunk::Error {
+                        run_id: run_id.clone(),
+                        message,
+                    });
                     return Ok(());
                 }
                 ChatChunk::Canceled { .. } => {
-                    log::info!("[ai-stream] canceled run_id={}", run_id);
+                    log::info!(
+                        "[ai-stream] canceled run_id={} chunks={} text_deltas={} provider_events={}",
+                        run_id,
+                        chunk_count,
+                        text_delta_count,
+                        provider_event_count
+                    );
                     self.finish_canceled(&run_id)?;
                     self.runs.clear_process(&run_id);
-                    self.realtime.broadcast_ai_chunk(chunk);
+                    self.realtime.broadcast_ai_chunk(ChatChunk::Canceled {
+                        run_id: run_id.clone(),
+                    });
                     return Ok(());
                 }
             }
         }
 
-        log::info!(
-            "[ai-stream] provider stream exhausted run_id={} answer_len={}",
+        let message = if answer.trim().is_empty() {
+            "AI gateway stream ended unexpectedly before terminal event".to_string()
+        } else {
+            "AI gateway stream ended unexpectedly after partial output".to_string()
+        };
+        log::warn!(
+            "[ai-stream] provider stream exhausted unexpectedly run_id={} answer_len={} chunks={} text_deltas={} provider_events={} message={}",
             run_id,
-            answer.len()
+            answer.len(),
+            chunk_count,
+            text_delta_count,
+            provider_event_count,
+            message
         );
-        self.finish_succeeded(&run_id, &answer)?;
+        self.finish_failed(&run_id, &message)?;
         self.runs.clear_process(&run_id);
-        self.realtime.broadcast_ai_chunk(ChatChunk::Done { run_id });
+        self.realtime
+            .broadcast_ai_chunk(ChatChunk::Error { run_id, message });
         Ok(())
     }
 
@@ -197,10 +271,19 @@ impl StreamService {
         answer: &mut String,
         tool_records: &mut HashMap<String, (String, String)>,
         next_step_order: &mut i64,
-        payload: ChatChunkPayload,
+        payload: &mut ChatChunkPayload,
     ) -> Result<()> {
         match payload {
             ChatChunkPayload::StepUpdated { step } => {
+                if step.run_id.trim() != run_id {
+                    log::warn!(
+                        "[ai-stream] fix mismatched step run_id run_id={} step_run_id={} step_id={}",
+                        run_id,
+                        step.run_id,
+                        step.id
+                    );
+                    step.run_id = run_id.to_string();
+                }
                 run_repo::upsert_step(&step)?;
                 if let Some(mut run) = run_repo::get_run(run_id)? {
                     mark_run_progress(&mut run, seq);
@@ -209,8 +292,11 @@ impl StreamService {
             }
             ChatChunkPayload::ProviderSelected { snapshot } => {
                 if let Some(mut run) = run_repo::get_run(run_id)? {
-                    run.provider_snapshot = snapshot;
+                    run.provider_snapshot = snapshot.clone();
                     mark_run_progress(&mut run, seq);
+                    if let Some(binding) = record_codex_thread_session_binding(run_id, seq, &run) {
+                        apply_thread_session_binding_runtime_metadata(&mut run, &binding);
+                    }
                     run_repo::upsert_run(&run)?;
                 }
             }
@@ -218,32 +304,26 @@ impl StreamService {
                 session_id,
                 resumed,
                 workspace_root,
-                mcp_bridge_state,
+                thread_session_bound,
+                binding_mode,
             } => {
                 if let Some(mut run) = run_repo::get_run(run_id)? {
                     let mut runtime = run.runtime_metadata;
-                    runtime["codexSessionId"] = json!(session_id);
-                    runtime["sessionResumed"] = json!(resumed);
+                    runtime["codexSessionId"] = json!(session_id.as_str());
+                    runtime["sessionResumed"] = json!(*resumed);
                     if !workspace_root.trim().is_empty() {
-                        runtime["workspaceRoot"] = json!(workspace_root);
-                    }
-                    if !mcp_bridge_state.trim().is_empty() {
-                        runtime["mcpBridgeState"] = json!(mcp_bridge_state);
+                        runtime["workspaceRoot"] = json!(workspace_root.as_str());
                     }
                     run.runtime_metadata = runtime;
                     mark_run_progress(&mut run, seq);
-                    if let (Some(provider_id), Some(provider_kind)) = (
-                        run.provider_snapshot.provider_id.as_deref(),
-                        run.provider_snapshot.provider_kind,
-                    ) {
-                        let _ = thread_session_repo::bind_thread_session(
-                            &run.thread_id,
-                            provider_id,
-                            provider_kind,
-                            &session_id,
-                            &workspace_root,
-                            &run.runtime_metadata,
-                        );
+                    if let Some(binding) = record_codex_thread_session_binding(run_id, seq, &run) {
+                        apply_thread_session_binding_runtime_metadata(&mut run, &binding);
+                        *thread_session_bound = true;
+                        *binding_mode = if binding.resumed {
+                            "resumed".to_string()
+                        } else {
+                            "fresh".to_string()
+                        };
                     }
                     run_repo::upsert_run(&run)?;
                 }
@@ -255,6 +335,99 @@ impl StreamService {
                 data,
             } => {
                 run_event_repo::append_run_event(run_id, seq, &category, &title, &detail, &data)?;
+                if let Some(mut run) = run_repo::get_run(run_id)? {
+                    apply_provider_runtime_metadata(&mut run, &data);
+                    let handled_codex_session_clear = if run.provider_snapshot.provider_kind
+                        == Some(crate::ai::models::ProviderKind::Codex)
+                    {
+                        handle_codex_thread_session_clear_event(&mut run, &title, data)
+                    } else {
+                        false
+                    };
+                    if !handled_codex_session_clear
+                        && run.provider_snapshot.provider_kind
+                            == Some(crate::ai::models::ProviderKind::Codex)
+                        && should_extract_codex_session(&category, &title, &detail)
+                    {
+                        if let Some(session_id) =
+                            extract_provider_session_id(&data, run.runtime_metadata.clone())
+                        {
+                            run.runtime_metadata["codexSessionId"] = json!(session_id.clone());
+                            if let Some(binding) =
+                                record_codex_thread_session_binding(run_id, seq, &run)
+                            {
+                                apply_thread_session_binding_runtime_metadata(&mut run, &binding);
+                                if !data.is_object() {
+                                    *data = json!({});
+                                }
+                                if let Some(object) = data.as_object_mut() {
+                                    object.insert("threadSessionBound".to_string(), json!(true));
+                                    object.insert(
+                                        "bindingMode".to_string(),
+                                        json!(if binding.resumed { "resumed" } else { "fresh" }),
+                                    );
+                                }
+                            }
+                            log::info!(
+                                "[ai-stream] provider event session extracted run_id={} session_id={}",
+                                run_id,
+                                session_id
+                            );
+                        }
+                    }
+                    mark_run_progress(&mut run, seq);
+                    run_repo::upsert_run(&run)?;
+                }
+            }
+            ChatChunkPayload::PageSwitched { event } => {
+                run_event_repo::append_run_event(
+                    run_id,
+                    seq,
+                    "page_switched",
+                    "页面已切换",
+                    &format!("{} -> {}", event.from_page_path, event.to_page_path),
+                    &serde_json::to_value(event).unwrap_or_else(|_| json!({})),
+                )?;
+                if let Some(mut run) = run_repo::get_run(run_id)? {
+                    mark_run_progress(&mut run, seq);
+                    run_repo::upsert_run(&run)?;
+                }
+            }
+            ChatChunkPayload::ActionRequest { request } => {
+                let event_data =
+                    serde_json::to_value(request.clone()).unwrap_or_else(|_| json!({}));
+                run_event_repo::append_run_event(
+                    run_id,
+                    seq,
+                    "action_requested",
+                    &request.title,
+                    &request.action_key,
+                    &event_data,
+                )?;
+                if let Some(mut run) = run_repo::get_run(run_id)? {
+                    mark_run_progress(&mut run, seq);
+                    run_repo::upsert_run(&run)?;
+                }
+            }
+            ChatChunkPayload::ActionStatus {
+                action_id,
+                status,
+                output,
+                error,
+            } => {
+                run_event_repo::append_run_event(
+                    run_id,
+                    seq,
+                    "action_status",
+                    &status,
+                    &action_id,
+                    &json!({
+                        "actionId": action_id,
+                        "status": status,
+                        "output": output,
+                        "error": error,
+                    }),
+                )?;
                 if let Some(mut run) = run_repo::get_run(run_id)? {
                     mark_run_progress(&mut run, seq);
                     run_repo::upsert_run(&run)?;
@@ -286,11 +459,11 @@ impl StreamService {
                 let record = run_repo::new_tool_call(
                     run_id.to_string(),
                     step.id.clone(),
-                    call.name,
-                    call.arguments,
+                    call.name.clone(),
+                    call.arguments.clone(),
                 );
                 run_repo::upsert_tool_call(&record)?;
-                tool_records.insert(call.id, (step.id, record.id));
+                tool_records.insert(call.id.clone(), (step.id, record.id));
                 *next_step_order += 1;
             }
             ChatChunkPayload::ToolResult {
@@ -299,17 +472,17 @@ impl StreamService {
                 output,
                 is_error,
             } => {
-                if let Some((step_id, record_id)) = tool_records.get(&call_id).cloned() {
+                if let Some((step_id, record_id)) = tool_records.get(call_id.as_str()).cloned() {
                     if let Some(mut step) = run_repo::list_steps(run_id)?
                         .into_iter()
                         .find(|step| step.id == step_id)
                     {
-                        step.status = if is_error {
+                        step.status = if *is_error {
                             AgentStepStatus::Failed
                         } else {
                             AgentStepStatus::Succeeded
                         };
-                        step.detail = if is_error {
+                        step.detail = if *is_error {
                             format!("{} failed", tool_name)
                         } else {
                             format!("{} completed", tool_name)
@@ -323,12 +496,12 @@ impl StreamService {
                         .into_iter()
                         .find(|record| record.id == record_id)
                     {
-                        record.status = if is_error {
+                        record.status = if *is_error {
                             "failed".to_string()
                         } else {
                             "succeeded".to_string()
                         };
-                        record.output = output;
+                        record.output = output.clone();
                         record.updated_at = crate::utils::unix_timestamp_ms() as i64;
                         run_repo::upsert_tool_call(&record)?;
                     }
@@ -337,14 +510,14 @@ impl StreamService {
                         run_id.to_string(),
                         *next_step_order,
                         "tool",
-                        &tool_name,
+                        tool_name.as_str(),
                     );
-                    step.status = if is_error {
+                    step.status = if *is_error {
                         AgentStepStatus::Failed
                     } else {
                         AgentStepStatus::Succeeded
                     };
-                    step.detail = if is_error {
+                    step.detail = if *is_error {
                         format!("{} failed", tool_name)
                     } else {
                         format!("{} completed", tool_name)
@@ -356,15 +529,15 @@ impl StreamService {
                     let mut record = run_repo::new_tool_call(
                         run_id.to_string(),
                         step.id.clone(),
-                        tool_name,
+                        tool_name.to_string(),
                         json!({}),
                     );
-                    record.status = if is_error {
+                    record.status = if *is_error {
                         "failed".to_string()
                     } else {
                         "succeeded".to_string()
                     };
-                    record.output = output;
+                    record.output = output.clone();
                     run_repo::upsert_tool_call(&record)?;
                     *next_step_order += 1;
                 }
@@ -436,10 +609,15 @@ fn payload_summary(payload: &ChatChunkPayload) -> String {
             session_id,
             resumed,
             workspace_root,
-            mcp_bridge_state,
+            thread_session_bound,
+            binding_mode,
         } => format!(
-            "payload=providerSession session_id={} resumed={} workspace_root={} mcp_bridge_state={}",
-            session_id, resumed, workspace_root, mcp_bridge_state
+            "payload=providerSession session_id={} resumed={} workspace_root={} thread_session_bound={} binding_mode={}",
+            session_id,
+            resumed,
+            workspace_root,
+            thread_session_bound,
+            binding_mode
         ),
         ChatChunkPayload::ProviderEvent {
             category,
@@ -451,6 +629,25 @@ fn payload_summary(payload: &ChatChunkPayload) -> String {
             category,
             title,
             detail.len()
+        ),
+        ChatChunkPayload::PageSwitched { event } => format!(
+            "payload=pageSwitched from={} to={}",
+            event.from_page_path, event.to_page_path
+        ),
+        ChatChunkPayload::ActionRequest { request } => format!(
+            "payload=actionRequest action_id={} action_key={} requires_confirmation={}",
+            request.action_id, request.action_key, request.requires_confirmation
+        ),
+        ChatChunkPayload::ActionStatus {
+            action_id,
+            status,
+            error,
+            ..
+        } => format!(
+            "payload=actionStatus action_id={} status={} error_len={}",
+            action_id,
+            status,
+            error.len()
         ),
         ChatChunkPayload::TextDelta { delta } => {
             format!("payload=textDelta delta_len={}", delta.len())
@@ -478,6 +675,13 @@ fn task_hint_label(value: crate::ai::models::ChatTaskHint) -> &'static str {
     }
 }
 
+fn provider_mode_label(value: crate::ai::models::ChatProviderMode) -> &'static str {
+    match value {
+        crate::ai::models::ChatProviderMode::Auto => "auto",
+        crate::ai::models::ChatProviderMode::Explicit => "explicit",
+    }
+}
+
 fn mark_run_progress(run: &mut crate::ai::models::AgentRunDto, seq: u64) {
     if !run.runtime_metadata.is_object() {
         run.runtime_metadata = json!({});
@@ -486,3 +690,13 @@ fn mark_run_progress(run: &mut crate::ai::models::AgentRunDto, seq: u64) {
     run.status = AgentRunStatus::Running;
     run.updated_at = crate::utils::unix_timestamp_ms() as i64;
 }
+
+fn ensure_run_record_exists(run_id: &str) -> Result<()> {
+    if run_repo::get_run(run_id)?.is_some() {
+        return Ok(());
+    }
+    Err(AppError::Database(format!(
+        "AI run `{run_id}` no longer exists while streaming; data may have been reset by another process"
+    )))
+}
+

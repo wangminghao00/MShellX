@@ -2,7 +2,7 @@ use rusqlite::params;
 use serde::Serialize;
 
 use crate::db;
-use crate::errors::{AppError, Result};
+use crate::errors::Result;
 use crate::utils;
 
 #[derive(Debug, Clone)]
@@ -152,15 +152,4 @@ fn normalize_fingerprint(value: &str) -> String {
         return trimmed.to_string();
     }
     format!("SHA256:{trimmed}")
-}
-
-#[allow(dead_code)]
-fn require_fingerprint(value: &str) -> Result<String> {
-    let fingerprint = normalize_fingerprint(value);
-    if fingerprint.is_empty() {
-        return Err(AppError::Other(
-            "No SSH host key fingerprint is available".to_string(),
-        ));
-    }
-    Ok(fingerprint)
 }

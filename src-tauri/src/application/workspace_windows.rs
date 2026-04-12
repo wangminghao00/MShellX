@@ -6,7 +6,8 @@ use dashmap::DashMap;
 use crate::errors::{AppError, Result};
 use crate::types::{
     WorkspaceWindowIntentCreateRequest, WorkspaceWindowIntentCreateResultDto,
-    WorkspaceWindowIntentRecordDto, WorkspaceWindowIntentStatus,
+    WorkspaceWindowIntentKind, WorkspaceWindowIntentRecordDto, WorkspaceWindowIntentStatus,
+    TransferTerminalTabIntentPayloadDto,
 };
 
 const PENDING_INTENT_TTL: Duration = Duration::from_secs(45);
@@ -43,6 +44,7 @@ impl WorkspaceWindowsApplicationService {
                 "workspace window intent payload must be an object".to_string(),
             ));
         }
+        validate_workspace_intent_payload(request.kind, &request.payload)?;
 
         let now = now_ms();
         let intent_id = crate::utils::generate_id();
@@ -220,4 +222,92 @@ fn now_ms() -> i64 {
 
 fn ttl_ms(duration: Duration) -> i64 {
     duration.as_millis().min(i64::MAX as u128) as i64
+}
+
+fn validate_workspace_intent_payload(
+    kind: WorkspaceWindowIntentKind,
+    payload: &serde_json::Value,
+) -> Result<()> {
+    match kind {
+        WorkspaceWindowIntentKind::TransferTerminalTab => {
+            serde_json::from_value::<TransferTerminalTabIntentPayloadDto>(payload.clone())
+                .map_err(|error| {
+                    AppError::InvalidPayload(format!(
+                        "invalid transferTerminalTab payload: {error}"
+                    ))
+                })?;
+            Ok(())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::validate_workspace_intent_payload;
+    use crate::errors::AppErrorKind;
+    use crate::types::WorkspaceWindowIntentKind;
+
+    #[test]
+    fn contract_workspace_window_intent_payload_allows_close_failed_status() {
+        let payload = json!({
+            "tab": {
+                "id": 9,
+                "nodeId": "node-9",
+                "nodeName": "api",
+                "nodeIp": "10.0.0.9",
+                "kind": "terminal",
+                "workspaceSessionId": "ws-9",
+                "terminalSessionId": "term-9",
+                "transferSessionId": "xfer-9",
+                "status": "close_failed",
+                "errorMessage": "Session close failed"
+            },
+            "wasActive": true
+        });
+
+        let result = validate_workspace_intent_payload(
+            WorkspaceWindowIntentKind::TransferTerminalTab,
+            &payload,
+        );
+
+        assert!(result.is_ok(), "payload with close_failed should be accepted");
+    }
+
+    #[test]
+    fn contract_workspace_window_intent_payload_rejects_unknown_status() {
+        let payload = json!({
+            "tab": {
+                "id": 10,
+                "nodeId": "node-10",
+                "nodeName": "db",
+                "nodeIp": "10.0.0.10",
+                "kind": "terminal",
+                "workspaceSessionId": "ws-10",
+                "terminalSessionId": "term-10",
+                "transferSessionId": "xfer-10",
+                "status": "closing_failed_typo"
+            },
+            "wasActive": false
+        });
+
+        let result = validate_workspace_intent_payload(
+            WorkspaceWindowIntentKind::TransferTerminalTab,
+            &payload,
+        );
+
+        let error = result.expect_err("payload with unknown status should be rejected");
+        assert!(
+            matches!(error.kind(), AppErrorKind::InvalidPayload { .. }),
+            "expected invalid payload kind, got: {:?}",
+            error.kind()
+        );
+        assert!(
+            error
+                .to_string()
+                .contains("invalid transferTerminalTab payload"),
+            "unexpected invalid payload message: {error}"
+        );
+    }
 }

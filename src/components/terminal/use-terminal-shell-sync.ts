@@ -7,7 +7,7 @@ import {
   type MutableRefObject,
   type SetStateAction,
 } from "react";
-import { toast } from "sonner";
+import { toast } from "@components/ui/notify";
 import { useI18n } from "@hooks/app/use-i18n";
 import { appWebSocketClient } from "@services/client/app-websocket-client";
 import type {
@@ -39,6 +39,7 @@ type UseTerminalShellSyncOptions = {
   shellOutputBufferRef: MutableRefObject<string>;
   onCdCommand?: (path: string | null) => void;
   onPwdCommand?: (path: string) => void;
+  onOutput?: (chunk: string) => void;
   setConnectionStatus: Dispatch<SetStateAction<ConnectionStatus>>;
 };
 
@@ -59,6 +60,7 @@ export function useTerminalShellSync({
   shellOutputBufferRef,
   onCdCommand,
   onPwdCommand,
+  onOutput,
   setConnectionStatus,
 }: UseTerminalShellSyncOptions) {
   const { t } = useI18n();
@@ -84,9 +86,10 @@ export function useTerminalShellSync({
         lastShellEventSeqRef.current = payload.seq;
       }
 
-      if (payload.kind === "output") {
+      if (payload.kind === "stdout") {
         const normalizedOutput = normalizeOutputNewlines(payload.data);
         terminal.write(normalizedOutput);
+        onOutput?.(normalizedOutput);
         shellOutputBufferRef.current = `${shellOutputBufferRef.current}${normalizedOutput}`.slice(-4096);
 
         const pendingSync = pendingWorkingDirectorySyncRef.current;
@@ -108,9 +111,16 @@ export function useTerminalShellSync({
         return;
       }
 
-      if (payload.kind === "error") {
-        setConnectionStatus("error");
-        terminal.write(`\r\n\x1b[31m[mshellx] ${payload.data}\x1b[0m\r\n`);
+      if (payload.kind === "stderr") {
+        terminal.write(
+          `\r\n\x1b[31m${t("workspaceTerminals.runtimeErrorBanner", {
+            detail: payload.data,
+          })}\x1b[0m\r\n`,
+        );
+        return;
+      }
+
+      if (payload.kind !== "lifecycle") {
         return;
       }
 
@@ -123,7 +133,9 @@ export function useTerminalShellSync({
         setConnectionStatus("connected");
         if (!hasConnectedMessageRef.current) {
           hasConnectedMessageRef.current = true;
-          terminal.write("\x1b[32m[mshellx] Connected\x1b[0m\r\n");
+          terminal.write(
+            `\x1b[32m${t("workspaceTerminals.runtimeConnectedBanner")}\x1b[0m\r\n`,
+          );
         }
         if (!suppressBootstrapOutputRef.current) {
           return;
@@ -132,7 +144,19 @@ export function useTerminalShellSync({
         return;
       }
 
-      if (payload.data.startsWith("closed")) {
+      if (payload.data === "reconnecting") {
+        connectionStatusRef.current = "reconnecting";
+        setConnectionStatus("reconnecting");
+        return;
+      }
+
+      if (payload.data === "degraded") {
+        connectionStatusRef.current = "degraded";
+        setConnectionStatus("degraded");
+        return;
+      }
+
+      if (payload.data === "disconnected" || payload.data.startsWith("closed")) {
         connectionStatusRef.current = "disconnected";
         setConnectionStatus("disconnected");
       }

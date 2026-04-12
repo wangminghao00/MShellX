@@ -1,16 +1,16 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlarmClock, FolderTree, Terminal } from "lucide-react";
 import { useI18n } from "@hooks/app/use-i18n";
 import { useConfigStore } from "@stores/config/use-config-store";
-import { HomeStarDialog } from "./home-star-dialog";
 
-type HomeScreenProps = {
-  active?: boolean;
-  preloaded?: boolean;
-};
+const HomeStarDialog = dynamic(
+  () => import("./home-star-dialog").then((mod) => mod.HomeStarDialog),
+  { ssr: false, loading: () => null },
+);
 
 const CARD_DEFINITIONS = [
   { path: "/workspace", icon: Terminal, titleKey: "homeScreen.workspaceTitle", descKey: "homeScreen.workspaceDesc" },
@@ -77,9 +77,7 @@ function openStarUrl() {
   }
 }
 
-export default function HomeScreen({
-  active = true,
-}: HomeScreenProps) {
+export default function HomeScreen() {
   const router = useRouter();
   const { t } = useI18n();
   const lowPerfMode = useConfigStore((state) => state.config.lowPerfMode === true);
@@ -97,7 +95,7 @@ export default function HomeScreen({
   );
 
   useEffect(() => {
-    if (!active || starPromptCheckedRef.current) {
+    if (starPromptCheckedRef.current) {
       return;
     }
 
@@ -113,7 +111,7 @@ export default function HomeScreen({
     return () => {
       window.clearTimeout(timer);
     };
-  }, [active]);
+  }, []);
 
   const handleStarLater = () => {
     markPromptSeenThisSession();
@@ -173,17 +171,19 @@ export default function HomeScreen({
           </div>
         </div>
       </div>
-      <HomeStarDialog
-        open={starDialogOpen}
-        onOpenChange={(open) => {
-          setStarDialogOpen(open);
-          if (!open) {
-            markPromptSeenThisSession();
-          }
-        }}
-        onConfirmStar={handleConfirmStar}
-        onLater={handleStarLater}
-      />
+      {starDialogOpen ? (
+        <HomeStarDialog
+          open
+          onOpenChange={(open) => {
+            setStarDialogOpen(open);
+            if (!open) {
+              markPromptSeenThisSession();
+            }
+          }}
+          onConfirmStar={handleConfirmStar}
+          onLater={handleStarLater}
+        />
+      ) : null}
     </>
   );
 }

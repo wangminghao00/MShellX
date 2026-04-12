@@ -23,6 +23,12 @@ export interface RecentConnectionItem {
   updatedAt: number;
 }
 
+export interface SerialPortItem {
+  path: string;
+  displayName: string;
+  portType: "usb" | "bluetooth" | "pci" | "unknown";
+}
+
 export function listConnections() {
   return tauriInvoke<ConnectionNode[]>("connections_list");
 }
@@ -59,6 +65,10 @@ export function clearConnectionHistory() {
   return tauriInvoke("connections_clear_history");
 }
 
+export function listSerialPorts() {
+  return tauriInvoke<SerialPortItem[]>("connections_list_serial_ports");
+}
+
 export function exportConnections() {
   return tauriInvoke<ConnectionTreeExportPayload>("connections_export");
 }
@@ -75,12 +85,7 @@ function draftToProfile(draft: ConnectionConfigDraft, nodeId = ""): ConnectionPr
   const extension: ProtocolExtension | null = (() => {
     switch (draft.protocol) {
       case "ssh":
-        return {
-          protocol: "ssh",
-          agentForward: draft.sshAgentForward,
-          compression: draft.sshCompression,
-          x11Forward: draft.sshX11Forward,
-        };
+        return null;
       case "mosh":
         return {
           protocol: "mosh",
@@ -105,9 +110,9 @@ function draftToProfile(draft: ConnectionConfigDraft, nodeId = ""): ConnectionPr
       case "vnc":
         return null;
       case "telnet":
-        return { protocol: "telnet" };
+        return { protocol: "telnet", legacyLoginMode: draft.legacyLoginMode };
       case "rlogin":
-        return { protocol: "rlogin" };
+        return { protocol: "rlogin", legacyLoginMode: draft.legacyLoginMode };
       default:
         return null;
     }

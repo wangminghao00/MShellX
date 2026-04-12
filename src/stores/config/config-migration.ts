@@ -10,8 +10,11 @@ import {
   normalizeShadowDepthPreset,
   normalizeShellBackgroundImage,
   normalizeSurfaceOpacity,
-  normalizeTerminalColorPreset,
+  normalizeTerminalBackgroundImagePath,
+  normalizeTerminalBackgroundMode,
+  normalizeTerminalBackgroundPreset,
   normalizeTerminalFontSize,
+  normalizeTerminalForegroundColor,
   normalizeTerminalMouseWheelSpeed,
 } from "@models/config/normalizers";
 import { DEFAULT_CONFIG } from "@models/config/defaults";
@@ -45,6 +48,8 @@ const REMOVED_CONFIG_KEYS = new Set([
   "terminalHotkeyNewTab",
   "terminalHotkeySplit",
   "terminalHotkeyClear",
+  "terminalColorSchemeId",
+  "terminalForegroundFollowScheme",
 ]);
 
 export function migrateConfigState(persistedState: unknown, persistedVersion: number) {
@@ -93,7 +98,10 @@ export function migrateConfigState(persistedState: unknown, persistedVersion: nu
   const nextShellBackgroundPreset = getThemeMatchedShellBackground(nextTheme);
   const nextShellBackgroundImage = normalizeShellBackgroundImage(state.config?.shellBackgroundImage);
   const nextTerminalMouseWheelSpeed = normalizeTerminalMouseWheelSpeed(state.config?.terminalMouseWheelSpeed);
-  const nextTerminalColorPreset = normalizeTerminalColorPreset(state.config?.terminalColorPreset);
+  const nextTerminalForegroundColor = normalizeTerminalForegroundColor(state.config?.terminalForegroundColor);
+  const nextTerminalBackgroundMode = normalizeTerminalBackgroundMode(state.config?.terminalBackgroundMode);
+  const nextTerminalBackgroundPreset = normalizeTerminalBackgroundPreset(state.config?.terminalBackgroundPreset);
+  const nextTerminalBackgroundImagePath = normalizeTerminalBackgroundImagePath(state.config?.terminalBackgroundImagePath);
   const nextTerminalCopyOnSelect =
     typeof state.config?.terminalCopyOnSelect === "boolean"
       ? state.config.terminalCopyOnSelect
@@ -144,7 +152,10 @@ export function migrateConfigState(persistedState: unknown, persistedVersion: nu
       terminalMouseWheelSpeed: nextTerminalMouseWheelSpeed,
       terminalCopyOnSelect: nextTerminalCopyOnSelect,
       terminalRightClickPaste: nextTerminalRightClickPaste,
-      terminalColorPreset: nextTerminalColorPreset,
+      terminalForegroundColor: nextTerminalForegroundColor,
+      terminalBackgroundMode: nextTerminalBackgroundMode,
+      terminalBackgroundPreset: nextTerminalBackgroundPreset,
+      terminalBackgroundImagePath: nextTerminalBackgroundImagePath,
       defaultDownloadPath: nextDefaultDownloadPath,
       lowPerfMode: nextLowPerfMode,
       monitorRefreshInterval: nextMonitorRefreshInterval,

@@ -1,7 +1,7 @@
 use serde::Deserialize;
 
 use crate::api::response::ApiResponse;
-use crate::api::tauri::support::{ok_proxy, resolve_api_locale};
+use crate::api::tauri::support::ok_local;
 use crate::bootstrap::AppContext;
 use crate::core::runtime_session::{PortForwardDirection, PortForwardRequest};
 use crate::errors::Result;
@@ -42,13 +42,11 @@ pub async fn port_forwards_start_local(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<PortForwardInfo>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(
+    ok_local(
         locale,
         context
             .port_forwards()
             .start_local(
-                api_locale,
                 &request.session_id,
                 PortForwardRequest {
                     local_host: request.local_host,
@@ -67,13 +65,11 @@ pub async fn port_forwards_start_remote(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<PortForwardInfo>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(
+    ok_local(
         locale,
         context
             .port_forwards()
             .start_remote(
-                api_locale,
                 &request.session_id,
                 PortForwardRequest {
                     local_host: request.local_host,
@@ -92,12 +88,11 @@ pub async fn port_forwards_stop(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<()>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(
+    ok_local(
         locale,
         context
             .port_forwards()
-            .stop(api_locale, &request.session_id, &request.forward_id)
+            .stop(&request.session_id, &request.forward_id)
             .await,
     )
 }
@@ -108,13 +103,11 @@ pub async fn port_forwards_replace(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<PortForwardInfo>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(
+    ok_local(
         locale,
         context
             .port_forwards()
             .replace(
-                api_locale,
                 &request.session_id,
                 &request.forward_id,
                 request.direction,
@@ -135,11 +128,7 @@ pub async fn port_forwards_list(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<Vec<PortForwardInfo>>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(
-        locale,
-        context.port_forwards().list(api_locale, &session_id).await,
-    )
+    ok_local(locale, context.port_forwards().list(&session_id).await)
 }
 
 #[cfg(test)]

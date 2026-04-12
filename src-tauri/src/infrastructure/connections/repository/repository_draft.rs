@@ -1,6 +1,6 @@
 use crate::types::{
     create_default_vnc_config, normalize_vnc_config, ConnectionConfigDraftDto, ConnectionProtocol,
-    SshAuthMode,
+    LegacyLoginMode, SshAuthMode,
 };
 
 pub(super) fn normalize_draft(mut draft: ConnectionConfigDraftDto) -> ConnectionConfigDraftDto {
@@ -30,6 +30,7 @@ pub(super) fn normalize_draft(mut draft: ConnectionConfigDraftDto) -> Connection
     draft.mosh_predict_mode = blank_as(draft.mosh_predict_mode, "adaptive");
     draft.mosh_server_command = draft.mosh_server_command.trim().to_string();
     draft.mosh_udp_port_range = draft.mosh_udp_port_range.trim().to_string();
+    draft.legacy_login_mode = normalize_legacy_login_mode(draft.legacy_login_mode);
     draft.serial_stop_bits = blank_as(draft.serial_stop_bits, "1");
     draft.serial_parity = blank_as(draft.serial_parity, "none");
     draft.serial_flow_control = blank_as(draft.serial_flow_control, "none");
@@ -39,7 +40,11 @@ pub(super) fn normalize_draft(mut draft: ConnectionConfigDraftDto) -> Connection
     draft.turn_servers = normalize_endpoint_list_csv(&draft.turn_servers);
     draft.relay_endpoint = draft.relay_endpoint.trim().to_string();
     draft.relay_token = draft.relay_token.trim().to_string();
-    draft.port = draft.port.clamp(1, 65535);
+    draft.port = if draft.protocol == ConnectionProtocol::Serial {
+        draft.port.clamp(1, 4_000_000)
+    } else {
+        draft.port.clamp(1, 65535)
+    };
     draft.proxy_port = draft.proxy_port.clamp(1, 65535);
     draft.tunnel_port = draft.tunnel_port.clamp(1, 65535);
     draft.serial_data_bits = draft.serial_data_bits.clamp(5, 8);
@@ -70,6 +75,11 @@ pub(super) fn normalize_draft(mut draft: ConnectionConfigDraftDto) -> Connection
         draft.mosh_predict_mode = "adaptive".to_string();
         draft.mosh_server_command.clear();
         draft.mosh_udp_port_range.clear();
+    }
+
+    if draft.protocol != ConnectionProtocol::Telnet && draft.protocol != ConnectionProtocol::Rlogin
+    {
+        draft.legacy_login_mode = LegacyLoginMode::Interactive;
     }
 
     if draft.protocol != ConnectionProtocol::Serial {
@@ -124,6 +134,12 @@ pub(super) fn normalize_draft(mut draft: ConnectionConfigDraftDto) -> Connection
     }
 
     draft
+}
+
+fn normalize_legacy_login_mode(mode: LegacyLoginMode) -> LegacyLoginMode {
+    match mode {
+        LegacyLoginMode::Interactive | LegacyLoginMode::AutoPrompt => mode,
+    }
 }
 
 fn blank_as(value: String, fallback: &str) -> String {

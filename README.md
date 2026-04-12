@@ -47,13 +47,13 @@ Current repository status:
 
 | Platform | Packaging status | Runtime status | Notes |
 | --- | --- | --- | --- |
-| Windows | Ready | Validated locally | Debug smoke, release smoke, and bundle smoke have been run locally |
-| macOS | Ready for CI | CI smoke only | Signing / notarization still needs release credentials |
-| Linux | Ready for CI | CI smoke only | AppImage / deb flow is wired; distro-level validation still needed |
+| Windows | Ready | Validated locally | Debug/release build and Windows bundle commands have been run locally |
+| macOS | Ready for CI | CI baseline | Build and bundle verification is available in CI |
+| Linux | Ready for CI | CI baseline | AppImage / deb flow is wired; distro-level validation still needed |
 
 Important scope note:
 
-- The repository now supports cross-platform desktop build and startup smoke.
+- The repository now supports cross-platform desktop build and bundle verification.
 - This does **not** mean every remote protocol behaves identically on every host OS.
 - In particular, RDP CredSSP / NLA is still host-capability sensitive, and macOS / Linux distribution signing is not finished.
 
@@ -74,31 +74,31 @@ Important scope note:
 Useful local commands:
 
 ```bash
-pnpm smoke:desktop:build
-pnpm smoke:desktop:release
-pnpm smoke:desktop:bundle
+pnpm build:web
+pnpm build:desktop:debug
+pnpm build:desktop
 ```
 
 Windows-specific commands:
 
 ```powershell
-pnpm smoke:windows:preflight
-pnpm smoke:windows:release
+pnpm build:windows:preflight
+pnpm build:windows:release
 ```
 
 What these commands do:
 
-- `smoke:desktop:build`: build a debug desktop binary and launch it once
-- `smoke:desktop:release`: build a release desktop binary and launch it once
-- `smoke:desktop:bundle`: validate bundle artifacts and run a bundle-level startup smoke
-- `smoke:windows:*`: keep the Windows NSIS / MSI path validated
+- `build:web`: compile the Next.js frontend
+- `build:desktop:debug`: compile a debug desktop binary without bundles (CI-style)
+- `build:desktop`: compile desktop release artifacts for current host
+- `build:windows:*`: run Windows preflight checks and NSIS/MSI bundle commands
 
 CI workflows:
 
-- `Desktop Build Smoke`
-- `Desktop Release Smoke`
+- `Desktop Build`
+- `Desktop Release`
 - `Desktop Bundles`
-- `Windows Release Smoke`
+- `Windows Release`
 
 ## Quick Start
 
@@ -135,7 +135,7 @@ pnpm dev:web
 
 ```bash
 pnpm check:quality
-pnpm smoke:desktop:build
+pnpm build:desktop:debug
 ```
 
 Useful repository commands:
@@ -146,9 +146,10 @@ pnpm check:i18n
 pnpm check:arch
 pnpm check:lines
 pnpm build:web
+pnpm build:desktop:debug
 pnpm build:desktop
-pnpm smoke:desktop:release
-pnpm smoke:desktop:bundle
+pnpm build:windows:preflight
+pnpm build:windows:release
 ```
 
 ## Documentation

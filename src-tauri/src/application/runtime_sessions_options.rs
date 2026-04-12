@@ -1,15 +1,18 @@
 use super::OpenSessionRequest;
-use crate::protocols::shared::desktop::{DesktopProxyOptions, DesktopProxyType};
+use crate::protocols::shared::desktop::{
+    proxy_options_from_connection, proxy_options_from_fields, DesktopProxyOptions,
+};
 use crate::services::ssh::SshConnectionOptions;
 use crate::services::MoshConnectionOptions;
 use crate::types::ConnectionConfigNodeDto;
 
 pub(super) fn ssh_options_from_connection(
     config: &ConnectionConfigNodeDto,
+    port: u16,
 ) -> SshConnectionOptions {
     SshConnectionOptions {
         host: config.host.clone(),
-        port: config.port as u16,
+        port,
         username: config.username.clone(),
         ssh_auth_mode: config.ssh_auth_mode,
         password: non_empty(&config.password),
@@ -30,6 +33,7 @@ pub(super) fn ssh_options_from_connection(
 
 pub(super) fn mosh_options_from_connection(
     config: &ConnectionConfigNodeDto,
+    udp_port: u16,
 ) -> MoshConnectionOptions {
     MoshConnectionOptions {
         host: config.host.clone(),
@@ -40,11 +44,10 @@ pub(super) fn mosh_options_from_connection(
         private_key: non_empty(&config.private_key),
         private_key_passphrase: non_empty(&config.private_key_passphrase),
         ssh_strict_host_key: config.ssh_strict_host_key,
-        ssh_port: if config.mosh_ssh_port > 0 {
-            config.mosh_ssh_port as u16
-        } else {
-            22
-        },
+        ssh_port: u16::try_from(config.mosh_ssh_port)
+            .ok()
+            .filter(|port| *port > 0)
+            .unwrap_or(22),
         predict_mode: if config.mosh_predict_mode.trim().is_empty() {
             "adaptive".to_string()
         } else {
@@ -60,16 +63,17 @@ pub(super) fn mosh_options_from_connection(
         startup_command: config.startup_command.clone(),
         keepalive_seconds: (config.ssh_keepalive_seconds > 0)
             .then_some(config.ssh_keepalive_seconds as u64),
+        proxy: build_proxy_from_config(config),
         initial_rows: 32,
         initial_cols: 120,
-        udp_port: config.port as u16,
+        udp_port,
     }
 }
 
 pub(super) fn build_proxy_from_open_request(
     request: &OpenSessionRequest,
 ) -> Option<DesktopProxyOptions> {
-    build_proxy_from_parts(
+    proxy_options_from_fields(
         request.proxy_type.as_deref(),
         request.proxy_host.as_deref(),
         request.proxy_port,
@@ -81,41 +85,7 @@ pub(super) fn build_proxy_from_open_request(
 pub(super) fn build_proxy_from_config(
     config: &ConnectionConfigNodeDto,
 ) -> Option<DesktopProxyOptions> {
-    build_proxy_from_parts(
-        Some(config.proxy_type.as_str()),
-        Some(config.proxy_host.as_str()),
-        Some(config.proxy_port as u16),
-        Some(config.proxy_username.as_str()),
-        Some(config.proxy_password.as_str()),
-    )
-}
-
-fn build_proxy_from_parts(
-    proxy_type: Option<&str>,
-    proxy_host: Option<&str>,
-    proxy_port: Option<u16>,
-    proxy_username: Option<&str>,
-    proxy_password: Option<&str>,
-) -> Option<DesktopProxyOptions> {
-    let proxy_type = DesktopProxyType::from_config(proxy_type.unwrap_or_default())?;
-    let host = proxy_host?.trim();
-    if host.is_empty() {
-        return None;
-    }
-
-    Some(DesktopProxyOptions {
-        proxy_type,
-        host: host.to_string(),
-        port: proxy_port.unwrap_or(0),
-        username: proxy_username
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(str::to_string),
-        password: proxy_password
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(str::to_string),
-    })
+    proxy_options_from_connection(config)
 }
 
 fn non_empty(value: &str) -> Option<String> {

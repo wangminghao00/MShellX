@@ -1,4 +1,5 @@
 mod run_state;
+mod stream_codex_bindings;
 mod stream_service;
 mod thread_service;
 

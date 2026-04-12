@@ -1,16 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import type { MouseEvent as ReactMouseEvent, MutableRefObject, ReactNode } from "react";
-import { AnimatePresence, motion, type Transition } from "framer-motion";
 import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
 import { Button } from "@components/ui/button";
-import { TerminalView, type TerminalHandle } from "@components/terminal/terminal-view";
+import type { TerminalHandle } from "@components/terminal/terminal-view-types";
 import { cn } from "@utils/cn";
 import { isTerminalProtocol } from "@models/workspace/workspace-protocols";
 import { getWorkspaceTerminalSessionId } from "@models/workspace/workspace-session";
-import { WorkspaceFilePanel } from "./workspace-file-panel";
-import { WorkspaceHomeCard } from "./workspace-home-card";
 import type {
   ConnectionTreeNode,
   RecentConnection,
@@ -19,11 +17,24 @@ import type {
 } from "@models/workspace/workspace-right-panel-types";
 import { FILE_PANEL_HEIGHT_COLLAPSED } from "@models/workspace/workspace-right-panel-types";
 
+const WorkspaceHomeCard = dynamic(
+  () => import("./workspace-home-card").then((mod) => mod.WorkspaceHomeCard),
+  { ssr: false, loading: () => null },
+);
+
+const WorkspaceFilePanel = dynamic(
+  () => import("./workspace-file-panel").then((mod) => mod.WorkspaceFilePanel),
+  { ssr: false, loading: () => null },
+);
+
+const TerminalViewLazy = dynamic(
+  () => import("@components/terminal/terminal-view-lazy").then((mod) => mod.TerminalViewLazy),
+  { ssr: false, loading: () => null },
+);
+
 type WorkspaceRightPanelContentProps = {
   active: boolean;
   t: TranslateFn;
-  isEnglish: boolean;
-  transition: Transition;
   showHomeCard: boolean;
   innerContainerRef: MutableRefObject<HTMLDivElement | null>;
   innerLeftWidth: number;
@@ -93,7 +104,8 @@ type WorkspaceRightPanelContentProps = {
     id: string;
     name: string;
     ip: string;
-    sessionId?: string;
+    terminalSessionId?: string;
+    transferSessionId?: string;
     cwdPath?: string;
     cwdSyncVersion?: number;
   } | null;
@@ -108,8 +120,6 @@ type WorkspaceRightPanelContentProps = {
 export function WorkspaceRightPanelContent({
   active,
   t,
-  isEnglish,
-  transition,
   showHomeCard,
   innerContainerRef,
   innerLeftWidth,
@@ -162,11 +172,34 @@ export function WorkspaceRightPanelContent({
     isOpen: false,
   };
   const activeTerminalSessionId = getWorkspaceTerminalSessionId(activeTerminal);
+  const terminalIsClosing = activeTerminal?.status === "closing";
   const showTerminalCommandStrip =
     active &&
+    !terminalIsClosing &&
     activeTerminal?.transferState !== "transferring" &&
     isTerminalProtocol(activeTerminal?.protocol) &&
     Boolean(activeTerminalSessionId);
+  const activeTerminalInitialStatus:
+    | "connecting"
+    | "connected"
+    | "reconnecting"
+    | "degraded"
+    | "disconnected"
+    | "error" = (() => {
+    switch (activeTerminal?.status) {
+      case "connected":
+      case "connecting":
+      case "reconnecting":
+      case "degraded":
+      case "disconnected":
+      case "error":
+        return activeTerminal.status;
+      case "close_failed":
+        return "error";
+      default:
+        return "connecting";
+    }
+  })();
 
   return (
     <div
@@ -174,42 +207,34 @@ export function WorkspaceRightPanelContent({
         "ws-main-surface min-h-0 flex-1 overflow-hidden rounded-none bg-transparent text-sm",
       )}
     >
-      <AnimatePresence initial={false} mode="wait">
-        {showHomeCard ? (
-          <WorkspaceHomeCard
-            t={t}
-            transition={transition}
-            innerContainerRef={innerContainerRef}
-            innerLeftWidth={innerLeftWidth}
-            startInnerResize={startInnerResize}
-            isInnerResizing={isInnerResizing}
-            connectionSearch={connectionSearch}
-            setConnectionSearch={setConnectionSearch}
-            recentSearch={recentSearch}
-            setRecentSearch={setRecentSearch}
-            normalizedConnectionSearch={normalizedConnectionSearch}
-            filteredConnections={filteredConnections}
-            renderTreeNode={renderTreeNode}
-            filteredRecentConnections={filteredRecentConnections}
-            onDetachConnection={onDetachConnection}
-            onConnectRecent={onConnectRecent}
-            onDeleteRecent={onDeleteRecent}
-            onClearRecent={onClearRecent}
-          />
-        ) : (
-          <motion.div
-            key="workspace-terminal"
-            initial={{ opacity: 0, y: 8, scale: 0.995 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -8, scale: 0.995 }}
-            transition={transition}
-            className="h-full min-h-0"
-          >
+      {showHomeCard ? (
+        <WorkspaceHomeCard
+          t={t}
+          innerContainerRef={innerContainerRef}
+          innerLeftWidth={innerLeftWidth}
+          startInnerResize={startInnerResize}
+          isInnerResizing={isInnerResizing}
+          connectionSearch={connectionSearch}
+          setConnectionSearch={setConnectionSearch}
+          recentSearch={recentSearch}
+          setRecentSearch={setRecentSearch}
+          normalizedConnectionSearch={normalizedConnectionSearch}
+          filteredConnections={filteredConnections}
+          renderTreeNode={renderTreeNode}
+          filteredRecentConnections={filteredRecentConnections}
+          onDetachConnection={onDetachConnection}
+          onConnectRecent={onConnectRecent}
+          onDeleteRecent={onDeleteRecent}
+          onClearRecent={onClearRecent}
+        />
+      ) : (
+        <div className="h-full min-h-0 transition-[opacity,transform] duration-150">
             <div ref={fileSplitContainerRef} className="flex h-full min-h-0 flex-col">
               <div className="min-h-0 flex-1 overflow-hidden">
                 <div className="relative h-full">
                   {active &&
                   activeSearchState.isOpen &&
+                  !terminalIsClosing &&
                   activeTerminal?.transferState !== "transferring" &&
                   isTerminalProtocol(activeTerminal?.protocol) &&
                   activeTerminalSessionId ? (
@@ -275,20 +300,19 @@ export function WorkspaceRightPanelContent({
 
                   {active &&
                   activeTerminal &&
+                  !terminalIsClosing &&
                   activeTerminal.transferState !== "transferring" &&
                   isTerminalProtocol(activeTerminal.protocol) &&
                   activeTerminalSessionId ? (
                     <div className="absolute inset-0 z-10">
-                      <TerminalView
-                        ref={(handle) => {
+                      <TerminalViewLazy
+                        onHandleChange={(handle) => {
                           setTerminalHandle(activeTerminal.id, handle);
                         }}
                         sessionId={activeTerminalSessionId}
-                        initialStatus={
-                          activeTerminal.status === "idle"
-                            ? "connecting"
-                            : (activeTerminal.status ?? "connecting")
-                        }
+                        visible={active}
+                        evictionPolicy="disposeWhenHidden"
+                        initialStatus={activeTerminalInitialStatus}
                         layoutVersion={`${filePanelCollapsed ? "collapsed" : "expanded"}:${filePanelHeight ?? "auto"}`}
                         searchOpen={activeTerminalSearchState.isOpen}
                         searchQuery={activeTerminalSearchState.query}
@@ -321,51 +345,63 @@ export function WorkspaceRightPanelContent({
                   {activeTerminal &&
                   activeTerminal.transferState !== "transferring" &&
                   !activeTabIsLauncher &&
-                  !(isTerminalProtocol(activeTerminal.protocol) &&
-                    getWorkspaceTerminalSessionId(activeTerminal)) ? (
+                  (terminalIsClosing ||
+                    !(isTerminalProtocol(activeTerminal.protocol) &&
+                      getWorkspaceTerminalSessionId(activeTerminal))) ? (
                     <div className="flex h-full items-center justify-center px-4 py-3">
                       <div className="ws-card-surface flex max-w-md flex-col gap-3 rounded-none px-6 py-6 text-center">
                         <div className="text-sm font-medium text-[var(--theme-text-primary)]">
-                          {activeTerminal.status === "connecting"
-                            ? t("workspaceRightPanel.shellPreparing")
-                            : t("workspaceRightPanel.shellUnavailable")}
+                          {terminalIsClosing
+                            ? t("workspaceRightPanel.shellClosing")
+                            : activeTerminal.status === "close_failed"
+                              ? t("workspaceRightPanel.shellCloseFailed")
+                            : activeTerminal.status === "connecting"
+                              ? t("workspaceRightPanel.shellPreparing")
+                              : t("workspaceRightPanel.shellUnavailable")}
                         </div>
                         <div className="text-xs text-[var(--theme-text-secondary)]">
-                          {activeTerminal.errorMessage ??
-                            t("workspaceRightPanel.shellNotReady")}
+                          {terminalIsClosing
+                            ? t("workspaceRightPanel.shellClosingDesc")
+                            : activeTerminal.status === "close_failed"
+                              ? (activeTerminal.errorMessage ??
+                                t("workspaceRightPanel.shellCloseFailedDesc"))
+                            : (activeTerminal.errorMessage ??
+                              t("workspaceRightPanel.shellNotReady"))}
                         </div>
-                        <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                          <Button
-                            type="button"
-                            size="sm"
-                            className="h-8 rounded-full px-3"
-                            onClick={onReconnectActive}
-                          >
-                            {t("workspaceRightPanel.retryConnection")}
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="secondary"
-                            className="h-8 rounded-full px-3"
-                            onClick={() => router.push("/connections")}
-                          >
-                            {t("workspaceRightPanel.openConnections")}
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            className="h-8 rounded-full px-3"
-                            onClick={() =>
-                              router.push(
-                                `/connections?intent=edit-config&nodeId=${encodeURIComponent(activeTerminal.nodeId)}`,
-                              )
-                            }
-                          >
-                            {t("workspaceRightPanel.editConnection")}
-                          </Button>
-                        </div>
+                        {!terminalIsClosing ? (
+                          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="h-8 rounded-full px-3"
+                              onClick={onReconnectActive}
+                            >
+                              {t("workspaceRightPanel.retryConnection")}
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              className="h-8 rounded-full px-3"
+                              onClick={() => router.push("/connections")}
+                            >
+                              {t("workspaceRightPanel.openConnections")}
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="h-8 rounded-full px-3"
+                              onClick={() =>
+                                router.push(
+                                  `/connections?intent=edit-config&nodeId=${encodeURIComponent(activeTerminal.nodeId)}`,
+                                )
+                              }
+                            >
+                              {t("workspaceRightPanel.editConnection")}
+                            </Button>
+                          </div>
+                        ) : null}
                       </div>
                     </div>
                   ) : null}
@@ -399,7 +435,6 @@ export function WorkspaceRightPanelContent({
                 }}
               >
                 <WorkspaceFilePanel
-                  isEnglish={isEnglish}
                   collapsed={filePanelCollapsed}
                   onToggleCollapsed={toggleFilePanelCollapsed}
                   connection={activeConnection}
@@ -426,9 +461,8 @@ export function WorkspaceRightPanelContent({
                 />
               </div>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+        </div>
+      )}
     </div>
   );
 }

@@ -63,7 +63,8 @@ export function normalizeText(value: string): string {
 export function normalizePort(value: unknown, protocol: ConnectionProtocol): number {
   const parsed = Number(value);
   if (!Number.isFinite(parsed)) return defaultPortByProtocol(protocol);
-  if (parsed < 1 || parsed > 65535) return defaultPortByProtocol(protocol);
+  const max = protocol === "serial" ? 4_000_000 : 65535;
+  if (parsed < 1 || parsed > max) return defaultPortByProtocol(protocol);
   return Math.round(parsed);
 }
 

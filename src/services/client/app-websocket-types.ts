@@ -13,7 +13,7 @@ export type SocketConnectionState = "connecting" | "open" | "closed";
 export type TerminalEventPayload = {
   seq: number;
   sessionId: string;
-  kind: "output" | "error" | "status";
+  kind: "stdout" | "stderr" | "lifecycle";
   data: string;
 };
 
@@ -53,7 +53,7 @@ export type MonitorSocketMessage =
 export type SessionStatusMessage = {
   type: "sessionStatus";
   sessionId: string;
-  status: "connected" | "disconnected" | "error";
+  status: "connected" | "disconnected";
   detail?: string | null;
 };
 

@@ -1,11 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
 import {
   Brain,
-  ChevronDown,
-  ChevronUp,
   Bot,
   LoaderCircle,
   Plus,
@@ -17,7 +14,6 @@ import {
 import {
   AssistantSelectRow,
   MessageBubble,
-  TimelineEventRow,
 } from "@components/ai/ai-assistant-chat-primitives";
 import { Button } from "@components/ui/button";
 import {
@@ -27,27 +23,26 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@components/ui/select";
-import type { ChatTaskHint, RunEvent } from "@services/api/ai";
+import type { ChatTaskHint } from "@services/api/ai";
 import type { AIAssistantMessage } from "@stores/assistant/use-ai-assistant-store";
 import { useI18n } from "@hooks/app/use-i18n";
 import { cn } from "@utils/cn";
 
 export type AIAssistantSendOptions = {
   taskHint?: ChatTaskHint;
+  providerId?: string;
   model?: string;
   reasoningEffort?: string;
 };
 
 type AIAssistantChatPanelProps = {
   messages: AIAssistantMessage[];
-  activeEvents: RunEvent[];
-  activeRunId: string | null;
   activeRunStatus: string | null;
   busy: boolean;
-  providerDisabledReason: string | null;
   modelValue: string;
   modelOptions: string[];
   reasoningValue: string;
+  reasoningEnabled: boolean;
   modelPlaceholder: string;
   onSend: (value: string, options?: AIAssistantSendOptions) => void;
   onStop: () => void;
@@ -62,14 +57,12 @@ const AUTO_REASONING_VALUE = "__auto_reasoning__";
 
 export function AIAssistantChatPanel({
   messages,
-  activeEvents,
-  activeRunId,
   activeRunStatus,
   busy,
-  providerDisabledReason,
   modelValue,
   modelOptions,
   reasoningValue,
+  reasoningEnabled,
   modelPlaceholder,
   onSend,
   onStop,
@@ -80,7 +73,6 @@ export function AIAssistantChatPanel({
   const { t, locale } = useI18n();
   const [draft, setDraft] = useState("");
   const [quickActionsOpen, setQuickActionsOpen] = useState(false);
-  const [timelineOpen, setTimelineOpen] = useState(false);
   const historyRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const quickActionsRef = useRef<HTMLDivElement | null>(null);
@@ -88,7 +80,7 @@ export function AIAssistantChatPanel({
   const actionBarRef = useRef<HTMLDivElement | null>(null);
   const modelMeasureRef = useRef<HTMLSpanElement | null>(null);
   const reasoningMeasureRef = useRef<HTMLSpanElement | null>(null);
-  const sendDisabled = busy || Boolean(providerDisabledReason);
+  const sendDisabled = busy;
   const [layoutMetrics, setLayoutMetrics] = useState({
     controlsWidth: 0,
     actionsWidth: 0,
@@ -163,7 +155,7 @@ export function AIAssistantChatPanel({
     }
     onSend(value, {
       model: resolvedModelValue || undefined,
-      reasoningEffort: reasoningValue.trim() || undefined,
+      reasoningEffort: reasoningEnabled ? reasoningValue.trim() || undefined : undefined,
     });
     setDraft("");
   };
@@ -248,7 +240,10 @@ export function AIAssistantChatPanel({
   const modelControlWidth = useMemo(() => {
     const desired = layoutMetrics.modelLabelWidth + 34;
     const reserved =
-      layoutMetrics.actionsWidth + layoutMetrics.quickWidth + reasoningControlWidth + 18;
+      layoutMetrics.actionsWidth +
+      layoutMetrics.quickWidth +
+      reasoningControlWidth +
+      24;
     const available =
       layoutMetrics.controlsWidth > 0
         ? Math.max(88, layoutMetrics.controlsWidth - reserved)
@@ -302,16 +297,6 @@ export function AIAssistantChatPanel({
     };
   }, [resolvedModelValue, selectedReasoningLabel]);
 
-  const visibleEvents = useMemo(
-    () => [...activeEvents].slice(-12).reverse(),
-    [activeEvents],
-  );
-  const showActivityPanel =
-    Boolean(activeRunId) &&
-    (activeEvents.length > 0 ||
-      activeRunStatus === "pending" ||
-      activeRunStatus === "running");
-
   function insertQuote(content: string) {
     const normalized = content.trim();
     if (!normalized) {
@@ -322,57 +307,14 @@ export function AIAssistantChatPanel({
     queueMicrotask(() => {
       textareaRef.current?.focus();
     });
-    toast.success(t("aiAssistant.quoteInserted"));
   }
 
   async function copyMessage(content: string) {
-    try {
-      await navigator.clipboard.writeText(content);
-      toast.success(t("aiAssistant.copySuccess"));
-    } catch {
-      toast.error(t("aiAssistant.copyFailed"));
-    }
+    await navigator.clipboard.writeText(content);
   }
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
-      {showActivityPanel ? (
-        <section className="mb-2 rounded-[18px] border border-[color:color-mix(in_srgb,var(--theme-border-primary)_42%,transparent)] bg-[linear-gradient(180deg,color-mix(in_srgb,var(--theme-bg-primary)_10%,transparent),color-mix(in_srgb,var(--theme-bg-primary)_5%,transparent))] px-3 py-2">
-          <button
-            type="button"
-            className="flex w-full items-center justify-between gap-3 text-left"
-            onClick={() => setTimelineOpen((current) => !current)}
-          >
-            <div className="min-w-0">
-              <div className="text-[11px] font-semibold text-[var(--theme-text-primary)]">
-                {t("aiAssistant.activityTitle")}
-              </div>
-            </div>
-            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[color:color-mix(in_srgb,var(--theme-border-primary)_42%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_10%,transparent)] text-[var(--theme-text-secondary)]">
-              {timelineOpen ? (
-                <ChevronUp className="h-3.5 w-3.5" />
-              ) : (
-                <ChevronDown className="h-3.5 w-3.5" />
-              )}
-            </div>
-          </button>
-
-          {timelineOpen ? (
-            activeEvents.length > 0 ? (
-              <div className="mt-2 max-h-[7.5rem] space-y-1.5 overflow-y-auto pr-1 [scrollbar-gutter:stable]">
-                {visibleEvents.map((event) => (
-                  <TimelineEventRow key={event.id} event={event} locale={locale} />
-                ))}
-              </div>
-            ) : (
-              <div className="mt-2 text-[10px] text-[var(--theme-text-secondary)]">
-                {t("aiAssistant.activityWaiting")}
-              </div>
-            )
-          ) : null}
-        </section>
-      ) : null}
-
       <div
         ref={historyRef}
         className="min-h-0 flex-1 overflow-y-auto px-1 py-1 [scrollbar-gutter:stable]"
@@ -391,7 +333,9 @@ export function AIAssistantChatPanel({
                   onContinue={() =>
                     onSend(t("aiAssistant.actionContinue"), {
                       model: resolvedModelValue || undefined,
-                      reasoningEffort: reasoningValue.trim() || undefined,
+                      reasoningEffort: reasoningEnabled
+                        ? reasoningValue.trim() || undefined
+                        : undefined,
                     })
                   }
                   onQuote={() => insertQuote(message.content)}
@@ -454,7 +398,9 @@ export function AIAssistantChatPanel({
                           onSend(action.prompt, {
                             taskHint: action.taskHint,
                             model: resolvedModelValue || undefined,
-                            reasoningEffort: reasoningValue.trim() || undefined,
+                            reasoningEffort: reasoningEnabled
+                              ? reasoningValue.trim() || undefined
+                              : undefined,
                           });
                         }}
                         className="flex items-center gap-2 rounded-[14px] px-2.5 py-2 text-left text-[11px] text-[var(--theme-text-secondary)] transition-colors hover:bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_16%,transparent)] hover:text-[var(--theme-text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
@@ -522,6 +468,7 @@ export function AIAssistantChatPanel({
                 onValueChange={(value) =>
                   onReasoningChange(value === AUTO_REASONING_VALUE ? "" : value)
                 }
+                disabled={!reasoningEnabled}
               >
                 <SelectTrigger
                   title={t("aiAssistant.runtimeReasoning")}

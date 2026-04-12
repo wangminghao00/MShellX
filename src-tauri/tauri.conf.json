@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "MShellX",
-  "version": "0.1.0",
+  "version": "0.0.4",
   "identifier": "com.mshellx.desktop",
   "build": {
     "frontendDist": "../out",

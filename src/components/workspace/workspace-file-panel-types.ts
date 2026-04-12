@@ -3,7 +3,6 @@ import type { WorkspaceScriptSessionTarget } from "./workspace-script-panel-shar
 import type { WorkspaceTerminalCommandStripProps } from "./workspace-terminal-command-strip";
 
 export type WorkspaceFilePanelProps = {
-  isEnglish: boolean;
   collapsed: boolean;
   onToggleCollapsed: () => void;
   connection: WorkspaceConnection;

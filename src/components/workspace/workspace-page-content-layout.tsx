@@ -1,12 +1,9 @@
 ﻿"use client";
 
 import type { MutableRefObject, ReactNode } from "react";
+import dynamic from "next/dynamic";
 import { cn } from "@utils/cn";
 import { WorkspaceLeftPanel } from "./workspace-left-panel";
-import {
-  WorkspaceSystemInfoPanelDialog,
-  WorkspaceProcessManagerPanelDialog,
-} from "./workspace-monitor-dialogs";
 import { WorkspaceRightPanel } from "./workspace-right-panel";
 import type { WorkspaceTerminalTab } from "@models/workspace/workspace-model";
 import type {
@@ -16,6 +13,16 @@ import type {
 } from "@models/workspace/workspace-page-model";
 import { hasWorkspaceProtocolCapability } from "@models/workspace/workspace-protocols";
 import { getWorkspaceTerminalSessionId } from "@models/workspace/workspace-session";
+
+const WorkspaceSystemInfoPanelDialog = dynamic(
+  () => import("./workspace-monitor-dialogs").then((mod) => mod.WorkspaceSystemInfoPanelDialog),
+  { ssr: false, loading: () => null },
+);
+
+const WorkspaceProcessManagerPanelDialog = dynamic(
+  () => import("./workspace-monitor-dialogs").then((mod) => mod.WorkspaceProcessManagerPanelDialog),
+  { ssr: false, loading: () => null },
+);
 
 type WorkspacePageContentLayoutProps = {
   active: boolean;
@@ -81,11 +88,6 @@ type WorkspacePageContentLayoutProps = {
     target: "outer" | "inner",
   ) => (event: React.MouseEvent<HTMLDivElement>) => void;
   terminals: WorkspaceTerminalTab[];
-  setTerminals: (
-    updater:
-      | WorkspaceTerminalTab[]
-      | ((prev: WorkspaceTerminalTab[]) => WorkspaceTerminalTab[]),
-  ) => void;
   activeTerminalId: number | null;
   setActiveTerminalId: (id: number | null) => void;
   openHomeCard: () => void;
@@ -161,7 +163,6 @@ export function WorkspacePageContentLayout({
   handleKillProcess,
   startResize,
   terminals,
-  setTerminals,
   activeTerminalId,
   setActiveTerminalId,
   openHomeCard,
@@ -226,34 +227,38 @@ export function WorkspacePageContentLayout({
         onShowProcessManager={openProcessManager}
       />
 
-      <WorkspaceSystemInfoPanelDialog
-        open={systemInfoOpen}
-        onOpenChange={setSystemInfoOpen}
-        snapshot={systemInfo as never}
-        onRefresh={refreshSystemInfo}
-        sessionMeta={sessionMeta}
-      />
-      <WorkspaceProcessManagerPanelDialog
-        t={t}
-        isEnglish={isEnglish}
-        open={processManagerOpen}
-        onOpenChange={setProcessManagerOpen}
-        processes={processes as never}
-        detailPage={processDetailPage as never}
-        query={processDetailQuery}
-        sortKey={processDetailSortKey}
-        sortDirection={processDetailSortDirection}
-        statusFilter={processDetailStatusFilter}
-        page={processDetailPageIndex}
-        onQueryChange={setProcessDetailQuery}
-        onSortKeyChange={setProcessDetailSortKey}
-        onSortDirectionChange={setProcessDetailSortDirection}
-        onStatusFilterChange={setProcessDetailStatusFilter}
-        onPageChange={setProcessDetailPage}
-        onRefresh={refreshProcesses}
-        onKill={handleKillProcess}
-        sessionMeta={sessionMeta}
-      />
+      {systemInfoOpen ? (
+        <WorkspaceSystemInfoPanelDialog
+          t={t}
+          open
+          onOpenChange={setSystemInfoOpen}
+          snapshot={systemInfo as never}
+          onRefresh={refreshSystemInfo}
+          sessionMeta={sessionMeta}
+        />
+      ) : null}
+      {processManagerOpen ? (
+        <WorkspaceProcessManagerPanelDialog
+          t={t}
+          open
+          onOpenChange={setProcessManagerOpen}
+          processes={processes as never}
+          detailPage={processDetailPage as never}
+          query={processDetailQuery}
+          sortKey={processDetailSortKey}
+          sortDirection={processDetailSortDirection}
+          statusFilter={processDetailStatusFilter}
+          page={processDetailPageIndex}
+          onQueryChange={setProcessDetailQuery}
+          onSortKeyChange={setProcessDetailSortKey}
+          onSortDirectionChange={setProcessDetailSortDirection}
+          onStatusFilterChange={setProcessDetailStatusFilter}
+          onPageChange={setProcessDetailPage}
+          onRefresh={refreshProcesses}
+          onKill={handleKillProcess}
+          sessionMeta={sessionMeta}
+        />
+      ) : null}
 
       <div
         role="separator"
@@ -272,7 +277,6 @@ export function WorkspacePageContentLayout({
         t={t}
         isEnglish={isEnglish}
         terminals={terminals}
-        setTerminals={setTerminals}
         activeTerminalId={activeTerminalId}
         setActiveTerminalId={setActiveTerminalId}
         openHomeCard={openHomeCard}

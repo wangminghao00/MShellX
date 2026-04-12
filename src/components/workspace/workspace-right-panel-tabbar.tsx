@@ -4,7 +4,6 @@ import type { DragEvent as ReactDragEvent, MutableRefObject, RefObject } from "r
 import { PanelsTopLeft, Plus, Search, X } from "lucide-react";
 import { Button } from "@components/ui/button";
 import {
-  getTerminalStatusStyles,
   getTerminalTabbarClasses,
 } from "@components/terminal/terminal-appearance";
 import { triggerWorkspaceRipple } from "./workspace-ripple";
@@ -56,6 +55,45 @@ type WorkspaceRightPanelTabbarProps = {
   suppressTabClickRef: MutableRefObject<number | null>;
 };
 
+function getTerminalTabStatusDotStyle(status?: TerminalTab["status"]) {
+  switch (status) {
+    case "connected":
+      return {
+        backgroundColor: "#34d399",
+        boxShadow: "0 0 8px rgba(52,211,153,0.52)",
+      };
+    case "connecting":
+    case "reconnecting":
+      return {
+        backgroundColor: "#fbbf24",
+        boxShadow: "0 0 8px rgba(251,191,36,0.52)",
+      };
+    case "closing":
+      return {
+        backgroundColor: "#60a5fa",
+        boxShadow: "0 0 8px rgba(96,165,250,0.5)",
+      };
+    case "degraded":
+      return {
+        backgroundColor: "#f59e0b",
+        boxShadow: "0 0 8px rgba(245,158,11,0.5)",
+      };
+    case "close_failed":
+    case "error":
+      return {
+        backgroundColor: "#fb7185",
+        boxShadow: "0 0 8px rgba(251,113,133,0.52)",
+      };
+    case "disconnected":
+    case "idle":
+    default:
+      return {
+        backgroundColor: "#94a3b8",
+        boxShadow: "0 0 8px rgba(148,163,184,0.4)",
+      };
+  }
+}
+
 export function WorkspaceRightPanelTabbar({
   t,
   terminals,
@@ -102,7 +140,12 @@ export function WorkspaceRightPanelTabbar({
           ) : null}
 
           {terminals.map((terminal) => {
-            const statusStyle = getTerminalStatusStyles(terminal.status ?? "idle");
+            const dotStyle = getTerminalTabStatusDotStyle(terminal.status);
+            const dotPulse =
+              terminal.status === "connecting" ||
+              terminal.status === "reconnecting" ||
+              terminal.status === "degraded" ||
+              terminal.status === "closing";
 
             return (
               <div
@@ -140,8 +183,9 @@ export function WorkspaceRightPanelTabbar({
                   <span
                     className={[
                       "h-1.5 w-1.5 shrink-0 rounded-full",
-                      statusStyle.dot,
+                      dotPulse ? "animate-pulse" : "",
                     ].join(" ")}
+                    style={dotStyle}
                   />
                   <span className="truncate">{terminal.nodeName}</span>
                 </button>

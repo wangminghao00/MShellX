@@ -1,21 +1,15 @@
-use std::process::Stdio;
-
-use base64::Engine as _;
-
 use crate::api::response::ApiResponse;
-use crate::api::tauri::support::{ok_local, ok_proxy, resolve_api_locale};
+use crate::api::tauri::support::{build_app_window_with_retry, ok_local, AppWindowBuildOptions};
 use crate::bootstrap::AppContext;
-use crate::db;
-use crate::db::path::DB_PATH_ENV;
-use crate::errors::{AppError, Result};
-use crate::host::configure_background_command;
+use crate::errors::Result;
 use crate::types::{
     WorkspaceWindowIntentAbortRequest, WorkspaceWindowIntentCreateRequest,
     WorkspaceWindowIntentCreateResultDto, WorkspaceWindowIntentLookupRequest,
     WorkspaceWindowIntentRecordDto, WorkspaceWindowLaunchContextDto,
     WorkspaceWindowSpawnProcessRequest, WorkspaceWindowSpawnProcessResultDto,
-    WORKSPACE_LAUNCH_CONTEXT_ENV,
 };
+use std::time::Duration;
+use tauri::Manager;
 
 #[tauri::command]
 pub async fn workspace_windows_create_intent(
@@ -24,13 +18,14 @@ pub async fn workspace_windows_create_intent(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<WorkspaceWindowIntentCreateResultDto>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    let source_window_id = context.window_leases().window_id_for_label(window.label());
-    ok_proxy(
+    let source_window_id = context
+        .window_registry()
+        .window_id_for_label(window.label());
+    ok_local(
         locale,
         context
             .workspace_windows()
-            .create_intent(api_locale, &source_window_id, request),
+            .create_intent(source_window_id, request),
     )
 }
 
@@ -41,13 +36,14 @@ pub async fn workspace_windows_claim_intent(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<WorkspaceWindowIntentRecordDto>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    let target_window_id = context.window_leases().window_id_for_label(window.label());
-    ok_proxy(
+    let target_window_id = context
+        .window_registry()
+        .window_id_for_label(window.label());
+    ok_local(
         locale,
         context
             .workspace_windows()
-            .claim_intent(api_locale, &target_window_id, request),
+            .claim_intent(&request.intent_id, target_window_id),
     )
 }
 
@@ -58,13 +54,14 @@ pub async fn workspace_windows_commit_intent(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<WorkspaceWindowIntentRecordDto>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    let target_window_id = context.window_leases().window_id_for_label(window.label());
-    ok_proxy(
+    let target_window_id = context
+        .window_registry()
+        .window_id_for_label(window.label());
+    ok_local(
         locale,
         context
             .workspace_windows()
-            .commit_intent(api_locale, &target_window_id, request),
+            .commit_intent(&request.intent_id, &target_window_id),
     )
 }
 
@@ -75,13 +72,14 @@ pub async fn workspace_windows_abort_intent(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<WorkspaceWindowIntentRecordDto>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    let actor_window_id = context.window_leases().window_id_for_label(window.label());
-    ok_proxy(
+    let _actor_window_id = context
+        .window_registry()
+        .window_id_for_label(window.label());
+    ok_local(
         locale,
         context
             .workspace_windows()
-            .abort_intent(api_locale, &actor_window_id, request),
+            .abort_intent(&request.intent_id, request.reason),
     )
 }
 
@@ -91,71 +89,122 @@ pub async fn workspace_windows_get_intent(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<WorkspaceWindowIntentRecordDto>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(
+    ok_local(
         locale,
-        context.workspace_windows().get_intent(api_locale, request),
+        context.workspace_windows().get_intent(&request.intent_id),
     )
 }
 
 #[tauri::command]
 pub async fn workspace_windows_spawn_process(
     request: WorkspaceWindowSpawnProcessRequest,
+    app: tauri::AppHandle,
     locale: Option<String>,
+    context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<WorkspaceWindowSpawnProcessResultDto>> {
-    ok_local(locale, spawn_workspace_shell_process(request))
+    let result = spawn_workspace_window(request, &app, &context).await;
+    ok_local(locale, result)
 }
 
 #[tauri::command]
 pub async fn workspace_windows_get_launch_context(
+    window: tauri::WebviewWindow,
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<Option<WorkspaceWindowLaunchContextDto>>> {
-    ok_local(locale, Ok(context.take_launch_context()))
+    ok_local(
+        locale,
+        Ok(context.take_launch_context_for_label(window.label())),
+    )
 }
 
-fn spawn_workspace_shell_process(
+async fn spawn_workspace_window(
     request: WorkspaceWindowSpawnProcessRequest,
+    app: &tauri::AppHandle,
+    context: &AppContext,
 ) -> Result<WorkspaceWindowSpawnProcessResultDto> {
-    let launch_context = serde_json::to_vec(&request.launch_context).map_err(|error| {
-        AppError::Serialization(format!("workspace launch context encode failed: {error}"))
-    })?;
-    let encoded_context =
-        base64::engine::general_purpose::STANDARD.encode(launch_context.as_slice());
-
-    let exe = std::env::current_exe()
-        .map_err(|error| AppError::Other(format!("Resolve current executable failed: {error}")))?;
-
-    let mut command = std::process::Command::new(&exe);
-    configure_background_command(&mut command);
-    command.stdin(Stdio::null());
-    if cfg!(debug_assertions) {
-        command.stdout(Stdio::inherit());
-        command.stderr(Stdio::inherit());
-    } else {
-        command.stdout(Stdio::null());
-        command.stderr(Stdio::null());
+    let window_label = format!("workspace-window-{}", crate::utils::generate_id());
+    let window_title = workspace_window_title(&request.launch_context);
+    let gate = context.window_build_gate();
+    let _gate = gate.lock().await;
+    context.prepare_window_ready_wait(&window_label);
+    context.set_launch_context_for_label(window_label.clone(), request.launch_context);
+    if let Err(error) = build_app_window_with_retry(
+        app,
+        window_label.as_str(),
+        window_title,
+        "Open workspace window",
+        AppWindowBuildOptions {
+            decorations: Some(false),
+            inner_size: Some((1400.0, 800.0)),
+            center: true,
+        },
+    ) {
+        context.clear_window_state(&window_label);
+        return Err(error);
     }
-    command.env(WORKSPACE_LAUNCH_CONTEXT_ENV, encoded_context);
-    // Inherit data directory so the child window finds the same daemon manifest.
-    let data_dir = crate::host::resolve_app_data_dir();
-    command.env("MSHELLX_DATA_DIR", data_dir);
-    if let Ok(db) = db::instance() {
-        command.env(DB_PATH_ENV, db.path());
+    if let Err(error) = context
+        .wait_window_ready(&window_label, Duration::from_secs(10))
+        .await
+    {
+        if let Some(window) = app.get_webview_window(window_label.as_str()) {
+            let _ = window.close();
+        }
+        context.clear_window_state(&window_label);
+        return Err(error);
+    }
+    context.clear_window_ready_wait(&window_label);
+    Ok(WorkspaceWindowSpawnProcessResultDto { window_label })
+}
+
+fn workspace_window_title(context: &WorkspaceWindowLaunchContextDto) -> String {
+    match context {
+        WorkspaceWindowLaunchContextDto::TransferExistingTerminal { .. } => {
+            "MShellX Workspace".to_string()
+        }
+        WorkspaceWindowLaunchContextDto::OpenConnectionInNewProcess { node_name, .. } => {
+            if node_name.trim().is_empty() {
+                "MShellX Workspace".to_string()
+            } else {
+                format!("MShellX - {}", node_name.trim())
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::workspace_window_title;
+    use crate::types::WorkspaceWindowLaunchContextDto;
+
+    #[test]
+    fn workspace_window_title_uses_default_for_transfer_context() {
+        let context = WorkspaceWindowLaunchContextDto::TransferExistingTerminal {
+            transfer_id: "transfer-1".to_string(),
+        };
+
+        assert_eq!(workspace_window_title(&context), "MShellX Workspace");
     }
 
-    let child = command.spawn().map_err(|error| {
-        AppError::Other(format!("Spawn workspace shell process failed: {error}"))
-    })?;
+    #[test]
+    fn workspace_window_title_uses_node_name_when_available() {
+        let context = WorkspaceWindowLaunchContextDto::OpenConnectionInNewProcess {
+            connection_id: "conn-1".to_string(),
+            node_name: "  Bastion Host  ".to_string(),
+            node_ip: Some("10.0.0.1".to_string()),
+        };
 
-    log::info!(
-        "[workspace-spawn] exe={} pid={} context={:?}",
-        exe.display(),
-        child.id(),
-        request.launch_context
-    );
+        assert_eq!(workspace_window_title(&context), "MShellX - Bastion Host");
+    }
 
-    Ok(WorkspaceWindowSpawnProcessResultDto {
-        pid: Some(child.id()),
-    })
+    #[test]
+    fn workspace_window_title_falls_back_when_node_name_empty() {
+        let context = WorkspaceWindowLaunchContextDto::OpenConnectionInNewProcess {
+            connection_id: "conn-2".to_string(),
+            node_name: "   ".to_string(),
+            node_ip: None,
+        };
+
+        assert_eq!(workspace_window_title(&context), "MShellX Workspace");
+    }
 }

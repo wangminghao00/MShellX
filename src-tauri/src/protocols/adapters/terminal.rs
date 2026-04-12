@@ -104,8 +104,8 @@ impl TerminalSessionPort for TelnetSessionAdapter {
         self.client.write(&self.session_id, data)
     }
 
-    async fn resize(&self, _rows: u16, _cols: u16) -> Result<()> {
-        Ok(())
+    async fn resize(&self, rows: u16, cols: u16) -> Result<()> {
+        self.client.resize(&self.session_id, rows, cols)
     }
 
     async fn health(&self) -> Result<bool> {
@@ -154,8 +154,8 @@ impl TerminalSessionPort for RloginSessionAdapter {
         self.client.write(&self.session_id, data)
     }
 
-    async fn resize(&self, _rows: u16, _cols: u16) -> Result<()> {
-        Ok(())
+    async fn resize(&self, rows: u16, cols: u16) -> Result<()> {
+        self.client.resize(&self.session_id, rows, cols)
     }
 
     async fn health(&self) -> Result<bool> {

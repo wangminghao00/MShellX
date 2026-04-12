@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    create_default_vnc_config, ConnectionNodeKind, ConnectionProtocol, SshAuthMode, VncConfigDto,
+    create_default_vnc_config, ConnectionNodeKind, ConnectionProtocol, LegacyLoginMode,
+    SshAuthMode, VncConfigDto,
 };
 
 fn default_transport_priority() -> String {
@@ -30,6 +31,10 @@ fn default_rdp_health_check_ms() -> i64 {
 
 fn default_rdp_tls_validation() -> String {
     "systemOrTrustStore".to_string()
+}
+
+fn default_legacy_login_mode() -> LegacyLoginMode {
+    LegacyLoginMode::Interactive
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -82,6 +87,8 @@ pub struct ConnectionConfigDraftDto {
     pub mosh_predict_mode: String,
     pub mosh_server_command: String,
     pub mosh_udp_port_range: String,
+    #[serde(default = "default_legacy_login_mode")]
+    pub legacy_login_mode: LegacyLoginMode,
     pub serial_data_bits: i64,
     pub serial_stop_bits: String,
     pub serial_parity: String,
@@ -173,6 +180,8 @@ pub struct ConnectionConfigNodeDto {
     pub mosh_predict_mode: String,
     pub mosh_server_command: String,
     pub mosh_udp_port_range: String,
+    #[serde(default = "default_legacy_login_mode")]
+    pub legacy_login_mode: LegacyLoginMode,
     pub serial_data_bits: i64,
     pub serial_stop_bits: String,
     pub serial_parity: String,
@@ -274,6 +283,7 @@ mod tests {
             "moshPredictMode": "adaptive",
             "moshServerCommand": "",
             "moshUdpPortRange": "",
+            "legacyLoginMode": "interactive",
             "serialDataBits": 8,
             "serialStopBits": "1",
             "serialParity": "none",

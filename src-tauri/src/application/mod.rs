@@ -11,7 +11,7 @@ mod remote_fs;
 mod runtime_sessions;
 mod runtime_state;
 mod scheduler;
-mod terminal_sessions;
+mod workspace_sessions;
 mod workspace_windows;
 
 pub use connections::ConnectionsApplicationService;
@@ -22,8 +22,8 @@ pub use port_forwards::PortForwardsApplicationService;
 pub use remote_exec::RemoteExecApplicationService;
 pub use remote_fs::RemoteFileSystemApplicationService;
 pub use runtime_sessions::{
-    OpenSessionKind, OpenSessionRequest, RuntimeSessionsApplicationService, TerminalConnectRequest,
+    OpenSessionKind, OpenSessionRequest, RuntimeSessionsApplicationService,
 };
 pub use scheduler::SchedulerApplicationService;
-pub use terminal_sessions::TerminalSessionsApplicationService;
+pub use workspace_sessions::WorkspaceSessionsApplicationService;
 pub use workspace_windows::WorkspaceWindowsApplicationService;

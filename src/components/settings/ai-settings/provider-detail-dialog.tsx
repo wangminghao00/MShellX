@@ -26,13 +26,6 @@ function readConfigBool(config: Record<string, unknown>, key: string) {
   return config[key] === true;
 }
 
-function readConfigList(config: Record<string, unknown>, key: string) {
-  const value = config[key];
-  return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === "string")
-    : [];
-}
-
 export function AIProviderDetailDialog({
   open,
   provider,
@@ -50,7 +43,6 @@ export function AIProviderDetailDialog({
   const authState = authConfigured
     ? t("aiSettings.providerCodexAuthReady")
     : t("aiSettings.providerCodexAuthMissing");
-  const mcpTools = readConfigList(provider.config, "mcpTools").join(", ");
 
   return (
     <AiSettingsEditorDialog
@@ -181,29 +173,6 @@ export function AIProviderDetailDialog({
               <AiSettingsReadonlyField
                 label={t("aiSettings.providerCodexAuth")}
                 value={authState}
-              />
-            </div>
-
-            <div className="mt-3 grid gap-3 md:grid-cols-2">
-              <AiSettingsReadonlyField
-                label={t("aiSettings.providerCodexMcpBridge")}
-                value={
-                  readConfigBool(provider.config, "mcpBridgeRegistered")
-                    ? t("aiSettings.providerCodexMcpBridgeReady")
-                    : t("aiSettings.providerCodexMcpBridgeMissing")
-                }
-              />
-              <AiSettingsReadonlyField
-                label={t("aiSettings.providerCodexMcpCommand")}
-                value={readConfigString(provider.config, "mcpBridgeCommand")}
-                monospace
-              />
-            </div>
-
-            <div className="mt-3 grid gap-3">
-              <AiSettingsReadonlyField
-                label={t("aiSettings.providerCodexMcpTools")}
-                value={mcpTools}
               />
             </div>
 

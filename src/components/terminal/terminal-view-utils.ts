@@ -2,6 +2,7 @@
 
 import type { ConnectionStatus } from "./terminal-view-types";
 import { normalizeRemotePath } from "@utils/workspace-path";
+import { DEFAULT_CONFIG } from "@models/config";
 
 export const initializedShellSessions = new Set<string>();
 export const CONNECTION_STATUS_TIMEOUT_MS = 15000;
@@ -59,7 +60,11 @@ function stripWrappingQuotes(value: string) {
 }
 
 export function normalizeOutputNewlines(data: string) {
-  return data;
+  if (!data) {
+    return data;
+  }
+
+  return data.replace(/\r\n/g, "\r\n").replace(/(?<!\r)\n/g, "\r\n");
 }
 
 export function stripTerminalReportSequences(data: string) {
@@ -148,4 +153,28 @@ export function resolveWorkingDirectoryFromPromptBuffer(
     }
   }
   return null;
+}
+
+export function resolveTerminalWheelLineDelta(
+  event: Pick<WheelEvent, "deltaX" | "deltaY" | "deltaMode">,
+  mouseWheelSpeed: number,
+) {
+  const dominantDelta =
+    Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+  if (!dominantDelta) {
+    return 0;
+  }
+
+  const normalizedSpeed = Number.isFinite(mouseWheelSpeed)
+    ? Math.max(1, Math.min(10, Math.round(mouseWheelSpeed)))
+    : DEFAULT_CONFIG.terminalMouseWheelSpeed;
+  const speedScale = normalizedSpeed / DEFAULT_CONFIG.terminalMouseWheelSpeed;
+  const baseStep = Math.max(
+    1,
+    Math.round(Math.abs(dominantDelta) / (event.deltaMode === 1 ? 1 : 40)),
+  );
+  const scaledStep = Math.max(1, Math.round(baseStep * speedScale));
+  const direction = dominantDelta > 0 ? 1 : -1;
+
+  return direction * scaledStep;
 }

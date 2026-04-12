@@ -8,7 +8,7 @@ mod registry;
 #[path = "runtime_sessions_requests.rs"]
 mod requests;
 
-pub use requests::{OpenSessionKind, OpenSessionRequest, TerminalConnectRequest};
+pub use requests::{OpenSessionKind, OpenSessionRequest};
 
 use self::options::{
     build_proxy_from_config, build_proxy_from_open_request, mosh_options_from_connection,
@@ -22,9 +22,10 @@ use crate::infrastructure::realtime::WebSocketService;
 use crate::services::connections::ConnectionService;
 use crate::services::ssh::SshConnectionOptions;
 use crate::services::{
-    MoshClient, MoshConnectionOptions, RloginClient, SerialClient, SshClient, TelnetClient,
+    MoshClient, MoshConnectionOptions, RloginClient, RloginConnectionOptions, SerialClient,
+    SerialConnectionOptions, SshClient, TelnetClient, TelnetConnectionOptions,
 };
-use crate::types::{ConnectionConfigNodeDto, ConnectionProtocol, SshAuthMode};
+use crate::types::{ConnectionConfigNodeDto, ConnectionProtocol, LegacyLoginMode, SshAuthMode};
 
 #[derive(Clone)]
 pub struct RuntimeSessionsApplicationService {
@@ -78,11 +79,33 @@ impl RuntimeSessionsApplicationService {
         self.registry.terminal(session_id)?.snapshot().await
     }
 
+    pub async fn terminal_write(&self, session_id: &str, data: &str) -> Result<()> {
+        self.registry.terminal(session_id)?.write(data).await
+    }
+
+    pub async fn terminal_resize(&self, session_id: &str, rows: u16, cols: u16) -> Result<()> {
+        self.registry.terminal(session_id)?.resize(rows, cols).await
+    }
+
     pub async fn close(&self, session_id: &str) -> Result<()> {
         self.monitoring.stop_session_monitoring(session_id).await?;
         let _ = delete_runtime_snapshot(session_id);
         self.registry.control(session_id)?.close().await?;
         self.registry.unregister(session_id)
+    }
+
+    pub async fn close_all(&self) -> Result<()> {
+        let session_ids = self.registry.session_ids();
+        for session_id in session_ids {
+            let _ = self.close(&session_id).await;
+        }
+
+        self.ssh.shutdown_all().await;
+        self.mosh.shutdown_all();
+        self.rlogin.shutdown_all();
+        self.serial.shutdown_all();
+        self.telnet.shutdown_all();
+        Ok(())
     }
 
     pub async fn reconnect(&self, session_id: &str) -> Result<RuntimeSessionDescriptor> {
@@ -114,6 +137,14 @@ impl RuntimeSessionsApplicationService {
     }
 
     pub async fn open_connection(&self, connection_id: &str) -> Result<RuntimeSessionDescriptor> {
+        self.open_connection_with_options(connection_id, true).await
+    }
+
+    pub async fn open_connection_with_options(
+        &self,
+        connection_id: &str,
+        record_history: bool,
+    ) -> Result<RuntimeSessionDescriptor> {
         let config = self.connections.get_runtime_config(connection_id)?;
         if !matches!(
             config.protocol,
@@ -132,24 +163,19 @@ impl RuntimeSessionsApplicationService {
         let descriptor = self
             .open_connection_config(Some(connection_id), &config)
             .await?;
-        if matches!(
+        if record_history
+            && matches!(
             config.protocol,
             ConnectionProtocol::Ssh
                 | ConnectionProtocol::Mosh
                 | ConnectionProtocol::Telnet
                 | ConnectionProtocol::Rlogin
                 | ConnectionProtocol::Serial
-        ) {
+        )
+        {
             let _ = self.connections.record_history(connection_id);
         }
         Ok(descriptor)
-    }
-
-    pub async fn open_terminal(
-        &self,
-        request: TerminalConnectRequest,
-    ) -> Result<RuntimeSessionDescriptor> {
-        self.open_session(request.into()).await
     }
 
     pub async fn open_session(
@@ -170,12 +196,14 @@ impl RuntimeSessionsApplicationService {
         let _launcher = super::protocol_launchers::launcher_name(request.kind, request.protocol);
         match (request.kind, request.protocol) {
             (OpenSessionKind::Terminal, ConnectionProtocol::Ssh) => {
+                let request_port = request.port;
+                let port = require_tcp_port(request_port, "port")?;
                 let proxy = build_proxy_from_open_request(&request);
                 let session_id = self
                     .ssh
                     .connect(SshConnectionOptions {
                         host: request.host.clone(),
-                        port: request.port,
+                        port,
                         username: request.username.unwrap_or_default(),
                         ssh_auth_mode: request.ssh_auth_mode.unwrap_or(SshAuthMode::Password),
                         password: request.password,
@@ -192,9 +220,12 @@ impl RuntimeSessionsApplicationService {
                         ssh_strict_host_key: request.ssh_strict_host_key.unwrap_or(false),
                     })
                     .await?;
-                self.register_ssh(None, "SSH Session", request.host, request.port, session_id)
+                self.register_ssh(None, "SSH Session", request.host, port, session_id)
             }
             (OpenSessionKind::Terminal, ConnectionProtocol::Mosh) => {
+                let request_port = request.port;
+                let port = require_tcp_port(request_port, "port")?;
+                let proxy = build_proxy_from_open_request(&request);
                 let session_id = self
                     .mosh
                     .connect(
@@ -219,61 +250,115 @@ impl RuntimeSessionsApplicationService {
                                 .unwrap_or_else(|| "xterm-256color".to_string()),
                             startup_command: request.startup_command.unwrap_or_default(),
                             keepalive_seconds: request.keepalive_seconds,
+                            proxy,
                             initial_rows: request.initial_rows.unwrap_or(32),
                             initial_cols: request.initial_cols.unwrap_or(120),
-                            udp_port: request.port,
+                            udp_port: port,
                         },
                     )
                     .await?
                     .session_id;
-                self.register_mosh(None, "MOSH Session", request.host, request.port, session_id)
+                self.register_mosh(None, "MOSH Session", request.host, port, session_id)
             }
             (OpenSessionKind::Terminal, ConnectionProtocol::Telnet) => {
+                let request_port = request.port;
+                let port = require_tcp_port(request_port, "port")?;
                 let proxy = build_proxy_from_open_request(&request);
                 let session_id = self
                     .telnet
-                    .connect(&request.host, request.port, proxy)
+                    .connect_with_options(TelnetConnectionOptions {
+                        host: request.host.clone(),
+                        port,
+                        proxy,
+                        terminal_encoding: request
+                            .terminal_encoding
+                            .unwrap_or_else(|| "utf-8".to_string()),
+                        terminal_type: request
+                            .terminal_type
+                            .unwrap_or_else(|| "xterm".to_string()),
+                        startup_command: request.startup_command.unwrap_or_default(),
+                        username: request.username.unwrap_or_default(),
+                        password: request.password.unwrap_or_default(),
+                        legacy_login_mode: request
+                            .legacy_login_mode
+                            .unwrap_or(LegacyLoginMode::Interactive),
+                        initial_rows: request.initial_rows.unwrap_or(32),
+                        initial_cols: request.initial_cols.unwrap_or(120),
+                    })
                     .await?
                     .session_id;
                 self.register_telnet(
                     None,
                     "Telnet Session",
                     request.host,
-                    request.port,
+                    port,
                     session_id,
                 )
             }
             (OpenSessionKind::Terminal, ConnectionProtocol::Rlogin) => {
+                let request_port = request.port;
+                let port = require_tcp_port(request_port, "port")?;
                 let proxy = build_proxy_from_open_request(&request);
                 let session_id = self
                     .rlogin
-                    .connect(
-                        &request.host,
-                        request.port,
-                        request.username.as_deref().unwrap_or_default(),
+                    .connect_with_options(RloginConnectionOptions {
+                        host: request.host.clone(),
+                        port,
+                        username: request.username.unwrap_or_default(),
+                        password: request.password.unwrap_or_default(),
                         proxy,
-                    )
+                        terminal_encoding: request
+                            .terminal_encoding
+                            .unwrap_or_else(|| "utf-8".to_string()),
+                        terminal_type: request
+                            .terminal_type
+                            .unwrap_or_else(|| "xterm".to_string()),
+                        startup_command: request.startup_command.unwrap_or_default(),
+                        legacy_login_mode: request
+                            .legacy_login_mode
+                            .unwrap_or(LegacyLoginMode::Interactive),
+                        initial_rows: request.initial_rows.unwrap_or(32),
+                        initial_cols: request.initial_cols.unwrap_or(120),
+                    })
                     .await?
                     .session_id;
                 self.register_rlogin(
                     None,
                     "Rlogin Session",
                     request.host,
-                    request.port,
+                    port,
                     session_id,
                 )
             }
             (OpenSessionKind::Terminal, ConnectionProtocol::Serial) => {
+                let request_port = request.port;
+                let baud_rate = request.serial_baud_rate.unwrap_or(request_port);
                 let session_id = self
                     .serial
-                    .connect(&request.host, u32::from(request.port))
+                    .connect_with_options(SerialConnectionOptions {
+                        port_name: request.host.clone(),
+                        baud_rate,
+                        data_bits: request.serial_data_bits.unwrap_or(8),
+                        stop_bits: request
+                            .serial_stop_bits
+                            .unwrap_or_else(|| "1".to_string()),
+                        parity: request.serial_parity.unwrap_or_else(|| "none".to_string()),
+                        flow_control: request
+                            .serial_flow_control
+                            .unwrap_or_else(|| "none".to_string()),
+                        local_echo: request.serial_local_echo.unwrap_or(false),
+                        rts_on_connect: request.serial_rts_on_connect.unwrap_or(true),
+                        dtr_on_connect: request.serial_dtr_on_connect.unwrap_or(true),
+                        terminal_encoding: request
+                            .terminal_encoding
+                            .unwrap_or_else(|| "utf-8".to_string()),
+                    })
                     .await?
                     .session_id;
                 self.register_serial(
                     None,
                     "Serial Session",
                     request.host,
-                    request.port,
                     session_id,
                 )
             }
@@ -290,73 +375,111 @@ impl RuntimeSessionsApplicationService {
     ) -> Result<RuntimeSessionDescriptor> {
         match config.protocol {
             ConnectionProtocol::Ssh => {
+                let port = require_tcp_port_i64(config.port, "config.port")?;
                 let session_id = self
                     .ssh
-                    .connect(ssh_options_from_connection(config))
+                    .connect(ssh_options_from_connection(config, port))
                     .await?;
                 self.register_ssh(
                     connection_id,
                     &config.name,
                     config.host.clone(),
-                    config.port as u16,
+                    port,
                     session_id,
                 )
             }
             ConnectionProtocol::Mosh => {
+                let port = require_tcp_port_i64(config.port, "config.port")?;
                 let session_id = self
                     .mosh
-                    .connect(&self.ssh, mosh_options_from_connection(config))
+                    .connect(&self.ssh, mosh_options_from_connection(config, port))
                     .await?
                     .session_id;
                 self.register_mosh(
                     connection_id,
                     &config.name,
                     config.host.clone(),
-                    config.port as u16,
+                    port,
                     session_id,
                 )
             }
             ConnectionProtocol::Telnet => {
+                let port = require_tcp_port_i64(config.port, "config.port")?;
                 let proxy = build_proxy_from_config(config);
                 let session_id = self
                     .telnet
-                    .connect(&config.host, config.port as u16, proxy)
+                    .connect_with_options(TelnetConnectionOptions {
+                        host: config.host.clone(),
+                        port,
+                        proxy,
+                        terminal_encoding: config.terminal_encoding.clone(),
+                        terminal_type: config.terminal_type.clone(),
+                        startup_command: config.startup_command.clone(),
+                        username: config.username.clone(),
+                        password: config.password.clone(),
+                        legacy_login_mode: config.legacy_login_mode,
+                        initial_rows: 32,
+                        initial_cols: 120,
+                    })
                     .await?
                     .session_id;
                 self.register_telnet(
                     connection_id,
                     &config.name,
                     config.host.clone(),
-                    config.port as u16,
+                    port,
                     session_id,
                 )
             }
             ConnectionProtocol::Rlogin => {
+                let port = require_tcp_port_i64(config.port, "config.port")?;
                 let proxy = build_proxy_from_config(config);
                 let session_id = self
                     .rlogin
-                    .connect(&config.host, config.port as u16, &config.username, proxy)
+                    .connect_with_options(RloginConnectionOptions {
+                        host: config.host.clone(),
+                        port,
+                        username: config.username.clone(),
+                        password: config.password.clone(),
+                        proxy,
+                        terminal_encoding: config.terminal_encoding.clone(),
+                        terminal_type: config.terminal_type.clone(),
+                        startup_command: config.startup_command.clone(),
+                        legacy_login_mode: config.legacy_login_mode,
+                        initial_rows: 32,
+                        initial_cols: 120,
+                    })
                     .await?
                     .session_id;
                 self.register_rlogin(
                     connection_id,
                     &config.name,
                     config.host.clone(),
-                    config.port as u16,
+                    port,
                     session_id,
                 )
             }
             ConnectionProtocol::Serial => {
                 let session_id = self
                     .serial
-                    .connect(&config.host, config.port as u32)
+                    .connect_with_options(SerialConnectionOptions {
+                        port_name: config.host.clone(),
+                        baud_rate: config.port as u32,
+                        data_bits: config.serial_data_bits as u8,
+                        stop_bits: config.serial_stop_bits.clone(),
+                        parity: config.serial_parity.clone(),
+                        flow_control: config.serial_flow_control.clone(),
+                        local_echo: config.serial_local_echo,
+                        rts_on_connect: config.serial_rts_on_connect,
+                        dtr_on_connect: config.serial_dtr_on_connect,
+                        terminal_encoding: config.terminal_encoding.clone(),
+                    })
                     .await?
                     .session_id;
                 self.register_serial(
                     connection_id,
                     &config.name,
                     config.host.clone(),
-                    config.port as u16,
                     session_id,
                 )
             }
@@ -365,5 +488,45 @@ impl RuntimeSessionsApplicationService {
                 config.protocol
             ))),
         }
+    }
+}
+
+fn require_tcp_port(port: u32, field: &str) -> Result<u16> {
+    u16::try_from(port)
+        .ok()
+        .filter(|value| *value > 0)
+        .ok_or_else(|| AppError::Other(format!("{field} out of range (expected 1..65535): {port}")))
+}
+
+fn require_tcp_port_i64(port: i64, field: &str) -> Result<u16> {
+    u32::try_from(port)
+        .ok()
+        .and_then(|value| require_tcp_port(value, field).ok())
+        .ok_or_else(|| AppError::Other(format!("{field} out of range (expected 1..65535): {port}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{require_tcp_port, require_tcp_port_i64};
+
+    #[test]
+    fn require_tcp_port_accepts_valid_range() {
+        assert_eq!(require_tcp_port(22, "port").expect("22 should be valid"), 22);
+        assert_eq!(
+            require_tcp_port(65535, "port").expect("65535 should be valid"),
+            65535
+        );
+    }
+
+    #[test]
+    fn require_tcp_port_rejects_out_of_range() {
+        assert!(require_tcp_port(0, "port").is_err());
+        assert!(require_tcp_port(65536, "port").is_err());
+    }
+
+    #[test]
+    fn require_tcp_port_i64_rejects_negative_and_large_values() {
+        assert!(require_tcp_port_i64(-1, "port").is_err());
+        assert!(require_tcp_port_i64(70_000, "port").is_err());
     }
 }

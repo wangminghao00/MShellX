@@ -1,11 +1,10 @@
-import { toast } from "sonner";
+import { toast } from "@components/ui/notify";
 import type { SftpFileInfo } from "@models/runtime/sftp";
 import { ensureApiSuccess, ensureApiValue } from "@services/client/tauri-client";
 import {
   createRemoteFile,
   listRemoteDir,
   readRemoteFile,
-  uploadRemoteEntries,
   writeRemoteFile,
 } from "@services/api/remote-fs";
 import {
@@ -64,7 +63,7 @@ export function createWorkspaceFilePanelHandlers(ctx: WorkspaceFilePanelHandlers
       defaultValue,
       placeholder: defaultValue || undefined,
       confirmText: ctx.labels.confirmText,
-      cancelText: ctx.labels.cancelText ?? "Cancel",
+      cancelText: ctx.labels.cancelText,
     });
     const nextPath = input?.trim() || "";
     return isUsableDownloadBasePath(nextPath, ctx.hostPlatform)
@@ -196,25 +195,11 @@ export function createWorkspaceFilePanelHandlers(ctx: WorkspaceFilePanelHandlers
     ctx.setSelectedPaths(ctx.filteredFiles.map((item) => normalizeRemotePath(item.path)));
   };
 
-  const startUploadFromLocalPath = async (localPath: string) => {
-    if (!ctx.connectionSessionId) return;
-    const name = localPath.split(/[\\/]/).filter(Boolean).pop() ?? "upload";
-    const remotePath = joinRemotePath(ctx.currentPath, name);
-    await ctx.upload(localPath, remotePath);
-    await ctx.refresh();
-  };
-
   const uploadEntriesAtPath = async (localPaths: string[], targetPath: string) => {
     if (!ctx.connectionSessionId || localPaths.length === 0) {
       return;
     }
-    ensureApiSuccess(
-      await uploadRemoteEntries(
-        ctx.connectionSessionId,
-        localPaths,
-        normalizeRemotePath(targetPath),
-      ),
-    );
+    await ctx.uploadEntries(localPaths, normalizeRemotePath(targetPath));
     await ctx.refresh();
   };
 
@@ -342,7 +327,7 @@ export function createWorkspaceFilePanelHandlers(ctx: WorkspaceFilePanelHandlers
       defaultValue: currentName,
       placeholder: currentName,
       confirmText: ctx.labels.confirmText,
-      cancelText: ctx.labels.cancelText ?? "Cancel",
+      cancelText: ctx.labels.cancelText,
     });
     if (!nextName) return;
     const basePath = normalizeRemotePath(path).split("/").slice(0, -1).join("/") || "/";
@@ -357,7 +342,7 @@ export function createWorkspaceFilePanelHandlers(ctx: WorkspaceFilePanelHandlers
       title: ctx.labels.deleteTitle,
       message: `${ctx.labels.deleteConfirm}\n${path}`,
       confirmText: ctx.labels.deleteConfirmText,
-      cancelText: ctx.labels.cancelText ?? "Cancel",
+      cancelText: ctx.labels.cancelText,
       destructive: true,
     });
     if (!confirmed) return;
@@ -375,7 +360,7 @@ export function createWorkspaceFilePanelHandlers(ctx: WorkspaceFilePanelHandlers
       title: ctx.labels.deleteTitle,
       message: `${ctx.labels.deleteConfirm}\n${ctx.selectedFiles.map((file) => file.path).join("\n")}`,
       confirmText: ctx.labels.deleteConfirmText,
-      cancelText: ctx.labels.cancelText ?? "Cancel",
+      cancelText: ctx.labels.cancelText,
       destructive: true,
     });
     if (!confirmed) return;
@@ -396,7 +381,7 @@ export function createWorkspaceFilePanelHandlers(ctx: WorkspaceFilePanelHandlers
       message: ctx.labels.createPrompt,
       placeholder: ctx.labels.folderNamePlaceholder,
       confirmText: ctx.labels.createText,
-      cancelText: ctx.labels.cancelText ?? "Cancel",
+      cancelText: ctx.labels.cancelText,
     });
     if (!input) return;
     await createDirAtPath(ctx.currentPath, input);
@@ -408,7 +393,7 @@ export function createWorkspaceFilePanelHandlers(ctx: WorkspaceFilePanelHandlers
       message: ctx.labels.createFilePrompt,
       placeholder: ctx.labels.fileNamePlaceholder,
       confirmText: ctx.labels.createText,
-      cancelText: ctx.labels.cancelText ?? "Cancel",
+      cancelText: ctx.labels.cancelText,
     });
     if (!input) return;
     await createFileAtPath(ctx.currentPath, input);
@@ -432,7 +417,7 @@ export function createWorkspaceFilePanelHandlers(ctx: WorkspaceFilePanelHandlers
       message: ctx.labels.createPrompt,
       placeholder: ctx.labels.folderNamePlaceholder,
       confirmText: ctx.labels.createText,
-      cancelText: ctx.labels.cancelText ?? "Cancel",
+      cancelText: ctx.labels.cancelText,
     });
     if (!input) return;
     await createDirAtPath(path, input);
@@ -512,14 +497,22 @@ export function createWorkspaceFilePanelHandlers(ctx: WorkspaceFilePanelHandlers
       toast.error(ctx.labels.dragUnsupported);
       return;
     }
-    await uploadEntriesAtPath(localPaths, targetPath);
+    try {
+      await uploadEntriesAtPath(localPaths, targetPath);
+    } catch (error) {
+      toast.error(formatErrorMessage(error));
+    }
   };
 
   const handleDropUploadPaths = async (
     localPaths: string[],
     targetPath = ctx.currentPath,
   ) => {
-    await uploadEntriesAtPath(localPaths, targetPath);
+    try {
+      await uploadEntriesAtPath(localPaths, targetPath);
+    } catch (error) {
+      toast.error(formatErrorMessage(error));
+    }
   };
 
   const handleDownload = async (file: SftpFileInfo) => {
@@ -583,7 +576,6 @@ export function createWorkspaceFilePanelHandlers(ctx: WorkspaceFilePanelHandlers
     handleRefreshDirectoryPath,
     deleteSelectedPaths,
     handleBatchDelete,
-    startUploadFromLocalPath,
     handleDropUpload,
     uploadEntriesAtCurrentPath,
     handleDropUploadPaths,

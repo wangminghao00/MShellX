@@ -1,18 +1,19 @@
-use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
-use crate::ai::models::{CodexConfigDto, CodexConfigInputDto, ProviderKind, ProviderProfileDto};
+use crate::ai::models::{
+    CodexConfigDto, CodexConfigFormPatchDto, CodexConfigInputDto, CodexConfigTomlPatchInputDto,
+    ProviderChatRequest, ProviderKind, ProviderProfileDto,
+};
 use crate::errors::{AppError, Result};
 
 const MSHELLX_TOML_SECTION: &str = "mshellx";
 const MSHELLX_PROVIDER_NAME_KEY: &str = "provider_name";
-const MSHELLX_MCP_SERVER: &str = "mshellx";
-const MSHELLX_MCP_APPROVAL_MODE: &str = "approve";
-const MSHELLX_MCP_TOOLS: [&str; 3] = ["mshellx_ssh", "mshellx_file", "mshellx_session_lookup"];
 const DEFAULT_CONFIG_TOML: &str = r#"model = "gpt-5.4"
 model_provider = "codex"
 model_reasoning_effort = "high"
@@ -38,18 +39,24 @@ pub struct CodexRuntimeSettings {
     pub default_profile: String,
     pub sandbox_mode: String,
     pub approval_policy: String,
-    pub mcp_bridge_registered: bool,
-    pub mcp_bridge_command: String,
-    pub mcp_tools_approved: bool,
-    pub mcp_tools_missing_approval: Vec<String>,
+    pub mcp_server_names: Vec<String>,
     pub auth_configured: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct CodexEffectiveRunConfig {
+    pub model: String,
+    pub reasoning_effort: String,
+    pub sandbox_mode: String,
+    pub approval_policy: String,
+    pub config_hash: String,
 }
 
 pub fn read_codex_config() -> Result<CodexConfigDto> {
     let codex_home = resolve_codex_home()?;
     let config_path = codex_home.join("config.toml");
     let auth_path = codex_home.join("auth.json");
-    let config_toml = load_config_toml_with_repair(&codex_home, &config_path)?;
+    let config_toml = read_text_file(&config_path).unwrap_or_else(default_config_toml);
     let auth_json = read_text_file(&auth_path).unwrap_or_else(default_auth_json);
     let load_result = parse_runtime_settings(&config_toml, &auth_json, &codex_home);
     let provider_name = load_result
@@ -95,18 +102,6 @@ pub fn read_codex_config() -> Result<CodexConfigDto> {
             .as_ref()
             .map(|item| item.approval_policy.clone())
             .unwrap_or_default(),
-        mcp_bridge_registered: load_result
-            .as_ref()
-            .map(|item| item.mcp_bridge_registered)
-            .unwrap_or(false),
-        mcp_bridge_command: load_result
-            .as_ref()
-            .map(|item| item.mcp_bridge_command.clone())
-            .unwrap_or_else(|_| expected_bridge_command()),
-        mcp_tools: MSHELLX_MCP_TOOLS
-            .iter()
-            .map(|item| (*item).to_string())
-            .collect(),
         auth_configured,
         load_error: load_result
             .err()
@@ -126,7 +121,6 @@ pub fn save_codex_config(input: CodexConfigInputDto) -> Result<CodexConfigDto> {
 
     let mut config_value = parse_config_value(&input.config_toml)?;
     write_provider_name(&mut config_value, &input.provider_name);
-    ensure_bridge_registration(&mut config_value)?;
     let auth_value = parse_auth_value(&input.auth_json)?;
 
     let normalized_config = toml::to_string_pretty(&config_value)
@@ -137,6 +131,13 @@ pub fn save_codex_config(input: CodexConfigInputDto) -> Result<CodexConfigDto> {
     write_text_file(&codex_home.join("config.toml"), &normalized_config)?;
     write_text_file(&codex_home.join("auth.json"), &normalized_auth)?;
     read_codex_config()
+}
+
+pub fn render_config_toml_from_form_patch(input: CodexConfigTomlPatchInputDto) -> Result<String> {
+    let mut config_value = parse_config_value(&input.config_toml)?;
+    apply_form_patch_to_config(&mut config_value, &input.form_patch);
+    toml::to_string_pretty(&config_value)
+        .map_err(|error| AppError::Other(format!("Format Codex config.toml failed: {error}")))
 }
 
 pub fn hydrate_profile(mut profile: ProviderProfileDto) -> Result<ProviderProfileDto> {
@@ -176,26 +177,8 @@ pub fn hydrate_profile(mut profile: ProviderProfileDto) -> Result<ProviderProfil
                 Value::String(codex.approval_policy),
             );
             config.insert(
-                "mcpBridgeRegistered".to_string(),
-                Value::Bool(codex.mcp_bridge_registered),
-            );
-            config.insert(
-                "mcpBridgeCommand".to_string(),
-                Value::String(codex.mcp_bridge_command),
-            );
-            config.insert(
                 "authConfigured".to_string(),
                 Value::Bool(codex.auth_configured),
-            );
-            config.insert(
-                "mcpTools".to_string(),
-                Value::Array(
-                    codex
-                        .mcp_tools
-                        .into_iter()
-                        .map(Value::String)
-                        .collect::<Vec<_>>(),
-                ),
             );
             if !codex.load_error.trim().is_empty() {
                 config.insert("loadError".to_string(), Value::String(codex.load_error));
@@ -221,7 +204,7 @@ pub fn resolve_runtime_settings() -> Result<CodexRuntimeSettings> {
     let codex_home = resolve_codex_home()?;
     let config_path = codex_home.join("config.toml");
     let auth_path = codex_home.join("auth.json");
-    let config_toml = load_config_toml_with_repair(&codex_home, &config_path)?;
+    let config_toml = read_text_file(&config_path).unwrap_or_else(default_config_toml);
     let auth_json = read_text_file(&auth_path).unwrap_or_else(default_auth_json);
     let mut runtime = parse_runtime_settings(&config_toml, &auth_json, &codex_home)?;
     let (cli_path, cli_version, cli_available) = detect_cli_status();
@@ -231,11 +214,56 @@ pub fn resolve_runtime_settings() -> Result<CodexRuntimeSettings> {
     Ok(runtime)
 }
 
-pub fn bridge_tools() -> Vec<String> {
-    MSHELLX_MCP_TOOLS
-        .iter()
-        .map(|item| (*item).to_string())
-        .collect()
+pub fn resolve_effective_run_config(
+    runtime: &CodexRuntimeSettings,
+    profile: &ProviderProfileDto,
+    request: &ProviderChatRequest,
+    workspace_root: &str,
+) -> CodexEffectiveRunConfig {
+    let model = first_non_empty(&[
+        request.model.as_str(),
+        profile.default_model.as_str(),
+        runtime.model.as_str(),
+    ])
+    .unwrap_or("gpt-5.4")
+    .to_string();
+    let reasoning_effort = first_non_empty(&[
+        request.reasoning_effort.as_str(),
+        profile_config_string(
+            &profile.config,
+            &["modelReasoningEffort", "reasoningEffort"],
+        )
+        .as_deref()
+        .unwrap_or_default(),
+        runtime.model_reasoning_effort.as_str(),
+    ])
+    .unwrap_or("high")
+    .to_string();
+    let sandbox_mode = normalize_sandbox_mode(
+        profile_config_string(&profile.config, &["sandboxMode"])
+            .as_deref()
+            .unwrap_or(runtime.sandbox_mode.as_str()),
+    );
+    let approval_policy = normalize_approval_policy(
+        profile_config_string(&profile.config, &["approvalPolicy"])
+            .as_deref()
+            .unwrap_or(runtime.approval_policy.as_str()),
+    );
+    let config_hash = compute_config_hash(
+        workspace_root,
+        &profile.id,
+        &model,
+        &reasoning_effort,
+        &sandbox_mode,
+        &approval_policy,
+    );
+    CodexEffectiveRunConfig {
+        model,
+        reasoning_effort,
+        sandbox_mode,
+        approval_policy,
+        config_hash,
+    }
 }
 
 fn parse_runtime_settings(
@@ -246,10 +274,6 @@ fn parse_runtime_settings(
     let config = parse_config_value(config_toml)?;
     let auth = parse_auth_value(auth_json)?;
     let provider_name = read_provider_name(&config);
-    let mcp_bridge_command = read_mcp_bridge_command(&config);
-    let mcp_tools_missing_approval = missing_mcp_tool_approvals(&config);
-    let mcp_tools_approved = mcp_tools_missing_approval.is_empty();
-    let mcp_bridge_registered = !mcp_bridge_command.trim().is_empty() && mcp_tools_approved;
 
     Ok(CodexRuntimeSettings {
         provider_name,
@@ -266,10 +290,7 @@ fn parse_runtime_settings(
         default_profile: config_string(&config, "profile").unwrap_or_default(),
         sandbox_mode: effective_config_string(&config, "sandbox_mode").unwrap_or_default(),
         approval_policy: effective_config_string(&config, "approval_policy").unwrap_or_default(),
-        mcp_bridge_registered,
-        mcp_bridge_command,
-        mcp_tools_approved,
-        mcp_tools_missing_approval,
+        mcp_server_names: read_mcp_server_names(&config),
         auth_configured: auth_object_is_configured(&auth),
     })
 }
@@ -318,6 +339,13 @@ fn resolve_codex_home() -> Result<PathBuf> {
 }
 
 fn detect_cli_status() -> (String, String, bool) {
+    static CLI_STATUS_CACHE: OnceLock<(String, String, bool)> = OnceLock::new();
+    CLI_STATUS_CACHE
+        .get_or_init(detect_cli_status_uncached)
+        .clone()
+}
+
+fn detect_cli_status_uncached() -> (String, String, bool) {
     let candidates = resolve_cli_candidates();
     if candidates.is_empty() {
         log::info!("[ai-codex] cli probe found no candidates");
@@ -389,8 +417,10 @@ fn resolve_cli_candidates() -> Vec<PathBuf> {
         &mut candidates,
         std::env::var_os("CODEX_CLI_PATH").map(PathBuf::from),
     );
+    #[cfg(not(windows))]
     push_cli_candidate(&mut candidates, find_executable_in_path("codex"));
     push_cli_candidate(&mut candidates, find_executable_in_path("codex.exe"));
+    push_cli_candidate(&mut candidates, find_executable_in_path("codex.cmd"));
 
     if let Some(home) = dirs::home_dir() {
         push_cli_candidate(
@@ -446,10 +476,26 @@ fn push_cli_candidate(target: &mut Vec<PathBuf>, path: Option<PathBuf>) {
     if !path.exists() {
         return;
     }
+    if !is_supported_cli_candidate(&path) {
+        return;
+    }
     if target.iter().any(|item| item == &path) {
         return;
     }
     target.push(path);
+}
+
+#[cfg(windows)]
+fn is_supported_cli_candidate(path: &Path) -> bool {
+    path.extension()
+        .and_then(|item| item.to_str())
+        .map(|item| item.to_ascii_lowercase())
+        .is_some_and(|ext| matches!(ext.as_str(), "exe" | "cmd" | "bat"))
+}
+
+#[cfg(not(windows))]
+fn is_supported_cli_candidate(_path: &Path) -> bool {
+    true
 }
 
 fn collect_extension_codex_candidates(target: &mut Vec<PathBuf>, root: &Path) {
@@ -488,114 +534,75 @@ fn truncate_log_detail(value: &str) -> String {
     }
 }
 
-fn load_config_toml_with_repair(codex_home: &Path, config_path: &Path) -> Result<String> {
-    let existing = read_text_file(config_path);
-    let mut config_toml = existing.clone().unwrap_or_else(default_config_toml);
-    let Ok(mut config_value) = parse_config_value(&config_toml) else {
-        return Ok(config_toml);
-    };
-
-    let needs_write = normalize_codex_config(&mut config_value)? || existing.is_none();
-    if !needs_write {
-        return Ok(config_toml);
+fn normalize_sandbox_mode(raw: &str) -> String {
+    let value = raw.trim().to_ascii_lowercase();
+    match value.as_str() {
+        "read-only" | "workspace-write" | "danger-full-access" => value,
+        _ => "workspace-write".to_string(),
     }
-
-    fs::create_dir_all(codex_home).map_err(|error| {
-        AppError::Other(format!(
-            "Create Codex config directory failed: {} ({error})",
-            codex_home.to_string_lossy()
-        ))
-    })?;
-
-    config_toml = toml::to_string_pretty(&config_value)
-        .map_err(|error| AppError::Other(format!("Format Codex config.toml failed: {error}")))?;
-    write_text_file(config_path, &config_toml)?;
-
-    let repaired_tools = missing_mcp_tool_approvals(&config_value);
-    log::info!(
-        "[ai-codex] normalized config path={} bridge={} missing_tool_approvals={}",
-        config_path.to_string_lossy(),
-        read_mcp_bridge_command(&config_value),
-        if repaired_tools.is_empty() {
-            "none".to_string()
-        } else {
-            repaired_tools.join(",")
-        }
-    );
-    Ok(config_toml)
 }
 
-fn normalize_codex_config(config: &mut toml::Value) -> Result<bool> {
-    let before = config.clone();
-    let provider_name = read_provider_name(config);
-    write_provider_name(config, &provider_name);
-    ensure_bridge_registration(config)?;
-    Ok(*config != before)
-}
-
-fn ensure_bridge_registration(config: &mut toml::Value) -> Result<()> {
-    let bridge_path = std::env::current_exe()
-        .map_err(|error| AppError::Other(format!("Resolve MShellX executable failed: {error}")))?;
-    let bridge_path = bridge_path.to_string_lossy().to_string();
-    let args = vec![toml::Value::String("ai-mcp-stdio".to_string())];
-    let server = ensure_table_mut(config, &["mcp_servers", MSHELLX_MCP_SERVER]);
-    server.insert("command".to_string(), toml::Value::String(bridge_path));
-    server.insert("args".to_string(), toml::Value::Array(args));
-    for tool_name in MSHELLX_MCP_TOOLS {
-        let tool = ensure_table_mut(
-            config,
-            &["mcp_servers", MSHELLX_MCP_SERVER, "tools", tool_name],
-        );
-        tool.insert(
-            "approval_mode".to_string(),
-            toml::Value::String(MSHELLX_MCP_APPROVAL_MODE.to_string()),
-        );
+fn normalize_approval_policy(raw: &str) -> String {
+    let value = raw.trim();
+    if value.is_empty() {
+        "never".to_string()
+    } else {
+        value.to_string()
     }
-    Ok(())
 }
 
-fn expected_bridge_command() -> String {
-    let command = std::env::current_exe()
-        .ok()
-        .map(|path| path.to_string_lossy().to_string())
-        .unwrap_or_else(|| "mshellx".to_string());
-    format!("{command} ai-mcp-stdio")
+fn first_non_empty<'a>(values: &[&'a str]) -> Option<&'a str> {
+    values
+        .iter()
+        .copied()
+        .map(str::trim)
+        .find(|value| !value.is_empty())
 }
 
-fn read_mcp_bridge_command(config: &toml::Value) -> String {
-    let server = config
+fn profile_config_string(config: &Value, keys: &[&str]) -> Option<String> {
+    let map = config.as_object()?;
+    keys.iter().find_map(|key| {
+        map.get(*key)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string)
+    })
+}
+
+fn compute_config_hash(
+    workspace_root: &str,
+    provider_id: &str,
+    model: &str,
+    reasoning_effort: &str,
+    sandbox_mode: &str,
+    approval_policy: &str,
+) -> String {
+    let mut hasher = Sha256::new();
+    for part in [
+        workspace_root,
+        provider_id,
+        model,
+        reasoning_effort,
+        sandbox_mode,
+        approval_policy,
+    ] {
+        hasher.update(part.trim().as_bytes());
+        hasher.update([0]);
+    }
+    format!("{:x}", hasher.finalize())
+}
+
+fn read_mcp_server_names(config: &toml::Value) -> Vec<String> {
+    config
         .get("mcp_servers")
         .and_then(toml::Value::as_table)
-        .and_then(|table| table.get(MSHELLX_MCP_SERVER))
-        .and_then(toml::Value::as_table);
-    let Some(server) = server else {
-        return String::new();
-    };
-    let command = server
-        .get("command")
-        .and_then(toml::Value::as_str)
-        .unwrap_or_default()
-        .trim()
-        .to_string();
-    if command.is_empty() {
-        return String::new();
-    }
-    let args = server
-        .get("args")
-        .and_then(toml::Value::as_array)
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(toml::Value::as_str)
-                .collect::<Vec<_>>()
-                .join(" ")
+        .map(|servers| {
+            let mut names = servers.keys().cloned().collect::<Vec<_>>();
+            names.sort();
+            names
         })
-        .unwrap_or_default();
-    if args.is_empty() {
-        command
-    } else {
-        format!("{command} {args}")
-    }
+        .unwrap_or_default()
 }
 
 fn read_provider_name(config: &toml::Value) -> String {
@@ -616,6 +623,58 @@ fn write_provider_name(config: &mut toml::Value, provider_name: &str) {
         MSHELLX_PROVIDER_NAME_KEY.to_string(),
         toml::Value::String(provider_name.trim().to_string()),
     );
+}
+
+fn apply_form_patch_to_config(config: &mut toml::Value, patch: &CodexConfigFormPatchDto) {
+    if !config.is_table() {
+        *config = toml::Value::Table(toml::map::Map::new());
+    }
+    let Some(table) = config.as_table_mut() else {
+        return;
+    };
+
+    let model = patch.model.trim();
+    if !model.is_empty() {
+        table.insert("model".to_string(), toml::Value::String(model.to_string()));
+    }
+
+    let reasoning = patch.model_reasoning_effort.trim();
+    if !reasoning.is_empty() {
+        table.insert(
+            "model_reasoning_effort".to_string(),
+            toml::Value::String(reasoning.to_string()),
+        );
+    }
+
+    let sandbox = patch.sandbox_mode.trim();
+    if !sandbox.is_empty() {
+        table.insert(
+            "sandbox_mode".to_string(),
+            toml::Value::String(sandbox.to_string()),
+        );
+    }
+
+    let approval = patch.approval_policy.trim();
+    if !approval.is_empty() {
+        table.insert(
+            "approval_policy".to_string(),
+            toml::Value::String(approval.to_string()),
+        );
+    }
+
+    let profile = patch.profile.trim();
+    if profile.is_empty() {
+        table.remove("profile");
+    } else {
+        table.insert("profile".to_string(), toml::Value::String(profile.to_string()));
+    }
+
+    let provider_name = patch.provider_name.trim();
+    if provider_name.is_empty() {
+        write_provider_name(config, &read_provider_name(config));
+    } else {
+        write_provider_name(config, provider_name);
+    }
 }
 
 fn ensure_table_mut<'a>(
@@ -669,33 +728,6 @@ fn effective_config_string(config: &toml::Value, key: &str) -> Option<String> {
         }
     }
     config_string(config, key)
-}
-
-fn missing_mcp_tool_approvals(config: &toml::Value) -> Vec<String> {
-    MSHELLX_MCP_TOOLS
-        .iter()
-        .filter(|tool_name| {
-            mcp_tool_approval_mode(config, tool_name).as_deref() != Some(MSHELLX_MCP_APPROVAL_MODE)
-        })
-        .map(|tool_name| (*tool_name).to_string())
-        .collect()
-}
-
-fn mcp_tool_approval_mode(config: &toml::Value, tool_name: &str) -> Option<String> {
-    config
-        .get("mcp_servers")
-        .and_then(toml::Value::as_table)
-        .and_then(|servers| servers.get(MSHELLX_MCP_SERVER))
-        .and_then(toml::Value::as_table)
-        .and_then(|server| server.get("tools"))
-        .and_then(toml::Value::as_table)
-        .and_then(|tools| tools.get(tool_name))
-        .and_then(toml::Value::as_table)
-        .and_then(|tool| tool.get("approval_mode"))
-        .and_then(toml::Value::as_str)
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(str::to_string)
 }
 
 fn auth_object_is_configured(value: &Value) -> bool {
@@ -759,10 +791,58 @@ fn default_auth_json() -> String {
     "{}".to_string()
 }
 
-pub fn app_server_args() -> Vec<OsString> {
-    vec![
-        OsString::from("app-server"),
-        OsString::from("--listen"),
-        OsString::from("stdio://"),
-    ]
+#[cfg(test)]
+mod tests {
+    use super::{
+        is_supported_cli_candidate, render_config_toml_from_form_patch, CodexConfigFormPatchDto,
+        CodexConfigTomlPatchInputDto,
+    };
+    use std::path::Path;
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_cli_candidate_requires_executable_extension() {
+        assert!(is_supported_cli_candidate(Path::new(r"C:\tools\codex.exe")));
+        assert!(is_supported_cli_candidate(Path::new(r"C:\tools\codex.cmd")));
+        assert!(is_supported_cli_candidate(Path::new(r"C:\tools\codex.bat")));
+        assert!(!is_supported_cli_candidate(Path::new(
+            r"C:\nvm4w\nodejs\codex"
+        )));
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn non_windows_cli_candidate_allows_existing_paths() {
+        assert!(is_supported_cli_candidate(Path::new(
+            "/usr/local/bin/codex"
+        )));
+    }
+
+    #[test]
+    fn render_config_toml_from_form_patch_updates_runtime_keys() {
+        let patched = render_config_toml_from_form_patch(CodexConfigTomlPatchInputDto {
+            config_toml: r#"
+model = "old-model"
+profile = "legacy"
+"#
+            .to_string(),
+            form_patch: CodexConfigFormPatchDto {
+                provider_name: "codex".to_string(),
+                model: "gpt-5.4".to_string(),
+                model_reasoning_effort: "high".to_string(),
+                sandbox_mode: "workspace-write".to_string(),
+                approval_policy: "never".to_string(),
+                profile: "".to_string(),
+            },
+        })
+        .expect("patch config toml");
+
+        assert!(patched.contains("model = \"gpt-5.4\""));
+        assert!(patched.contains("model_reasoning_effort = \"high\""));
+        assert!(patched.contains("sandbox_mode = \"workspace-write\""));
+        assert!(patched.contains("approval_policy = \"never\""));
+        assert!(!patched.contains("profile = \"legacy\""));
+        assert!(patched.contains("[mshellx]"));
+        assert!(patched.contains("provider_name = \"codex\""));
+    }
 }

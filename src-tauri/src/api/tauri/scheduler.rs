@@ -1,5 +1,5 @@
 use crate::api::response::ApiResponse;
-use crate::api::tauri::support::{ok_proxy, resolve_api_locale};
+use crate::api::tauri::support::ok_local;
 use crate::bootstrap::AppContext;
 use crate::errors::Result;
 use crate::services::scheduler::{SchedulerTaskDefinition, SchedulerTaskEvent};
@@ -11,11 +11,8 @@ pub async fn scheduler_upsert_task(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<()>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(
-        locale,
-        context.scheduler().upsert_task(api_locale, task, app).await,
-    )
+    let _app = app;
+    ok_local(locale, context.scheduler().upsert_task(task).await)
 }
 
 #[tauri::command]
@@ -24,11 +21,7 @@ pub async fn scheduler_remove_task(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<()>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(
-        locale,
-        context.scheduler().remove_task(api_locale, &task_id).await,
-    )
+    ok_local(locale, context.scheduler().remove_task(&task_id).await)
 }
 
 #[tauri::command]
@@ -38,11 +31,8 @@ pub async fn scheduler_run_now(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<()>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(
-        locale,
-        context.scheduler().run_now(api_locale, &task_id, app).await,
-    )
+    let _app = app;
+    ok_local(locale, context.scheduler().run_now(&task_id).await)
 }
 
 #[tauri::command]
@@ -50,8 +40,7 @@ pub async fn scheduler_list_tasks(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<Vec<SchedulerTaskDefinition>>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(locale, context.scheduler().list_tasks(api_locale))
+    ok_local(locale, Ok(context.scheduler().list_tasks()))
 }
 
 #[tauri::command]
@@ -60,11 +49,5 @@ pub async fn scheduler_list_runs(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<Vec<SchedulerTaskEvent>>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(
-        locale,
-        context
-            .scheduler()
-            .list_runs(api_locale, task_id.as_deref()),
-    )
+    ok_local(locale, context.scheduler().list_runs(task_id.as_deref()))
 }

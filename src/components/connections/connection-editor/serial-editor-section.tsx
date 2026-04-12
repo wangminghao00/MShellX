@@ -1,27 +1,68 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { cn } from "@utils/cn";
+import { Button } from "@components/ui/button";
 import { Input } from "@components/ui/input";
 import { defaultPortByProtocol } from "@models/connections/connection-tree";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@components/ui/select";
+import { ensureApiValue } from "@services/client/tauri-client";
+import { listSerialPorts, type SerialPortItem } from "@services/api/connections";
 import {
   connectionEditorTypography,
   RequiredMark,
   type ProtocolSectionProps,
   type SectionId,
 } from "./shared";
+import { TERMINAL_ENCODING_OPTIONS } from "./terminal-option-data";
 
 interface SerialEditorSectionProps extends ProtocolSectionProps {
   activeSection: SectionId;
 }
 
 export function SerialEditorSection({ draft, setDraft, labels, checkboxClassName }: SerialEditorSectionProps) {
+  const [ports, setPorts] = useState<SerialPortItem[]>([]);
+  const [loadingPorts, setLoadingPorts] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const run = async () => {
+      setLoadingPorts(true);
+      try {
+        const detected = ensureApiValue(await listSerialPorts());
+        if (active) {
+          setPorts(detected);
+        }
+      } catch {
+        if (active) {
+          setPorts([]);
+        }
+      } finally {
+        if (active) {
+          setLoadingPorts(false);
+        }
+      }
+    };
+    void run();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const selectedDetectedPort = ports.some((item) => item.path === draft.host)
+    ? draft.host
+    : "__manual__";
+
   return (
     <div className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="space-y-1.5 sm:col-span-2">
           <span className={connectionEditorTypography.label}>{labels.name}<RequiredMark /></span>
-          <Input value={draft.name} onChange={(e) => setDraft((prev) => ({ ...prev, name: e.target.value }))} placeholder="console-com3" />
+          <Input
+            value={draft.name}
+            onChange={(e) => setDraft((prev) => ({ ...prev, name: e.target.value }))}
+            placeholder={labels.serialNamePlaceholder}
+          />
         </label>
 
         <label className="space-y-1.5 sm:col-span-2">
@@ -29,12 +70,62 @@ export function SerialEditorSection({ draft, setDraft, labels, checkboxClassName
           <Input value={draft.host} onChange={(e) => setDraft((prev) => ({ ...prev, host: e.target.value }))} placeholder={labels.serialHostPlaceholder} />
         </label>
 
+        <label className="space-y-1.5 sm:col-span-2">
+          <span className={connectionEditorTypography.label}>{labels.serialDetectedPorts}</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              value={selectedDetectedPort}
+              onValueChange={(value) => {
+                if (value !== "__manual__") {
+                  setDraft((prev) => ({ ...prev, host: value }));
+                }
+              }}
+            >
+              <SelectTrigger className="h-10 min-w-[260px] flex-1">
+                <SelectValue placeholder={labels.serialSelectDetectedPort} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__manual__">{labels.serialSelectDetectedPort}</SelectItem>
+                {ports.map((item) => (
+                  <SelectItem key={item.path} value={item.path}>
+                    {item.displayName}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={loadingPorts}
+              onClick={async () => {
+                setLoadingPorts(true);
+                try {
+                  const detected = ensureApiValue(await listSerialPorts());
+                  setPorts(detected);
+                } catch {
+                  setPorts([]);
+                } finally {
+                  setLoadingPorts(false);
+                }
+              }}
+            >
+              {labels.serialRefreshPorts}
+            </Button>
+          </div>
+          {ports.length === 0 ? (
+            <p className="text-xs text-[var(--theme-text-secondary)]">
+              {labels.serialNoPortsDetected}
+            </p>
+          ) : null}
+        </label>
+
         <label className="space-y-1.5">
           <span className={connectionEditorTypography.label}>{labels.port}</span>
           <Input
             type="number"
             min={1}
-            max={65535}
+            max={4000000}
             value={draft.port}
             onChange={(e) => setDraft((prev) => ({ ...prev, port: Number(e.target.value) }))}
             placeholder={String(defaultPortByProtocol(draft.protocol))}
@@ -48,10 +139,11 @@ export function SerialEditorSection({ draft, setDraft, labels, checkboxClassName
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="utf-8">UTF-8</SelectItem>
-              <SelectItem value="gbk">GBK</SelectItem>
-              <SelectItem value="ascii">ASCII</SelectItem>
-              <SelectItem value="latin1">Latin-1</SelectItem>
+              {TERMINAL_ENCODING_OPTIONS.serial.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </label>

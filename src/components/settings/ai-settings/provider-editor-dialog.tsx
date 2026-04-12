@@ -11,10 +11,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@components/ui/select";
-import { Switch } from "@components/ui/switch";
 import { useI18n } from "@hooks/app/use-i18n";
 import {
   getAICodexConfig,
+  patchAICodexConfigToml,
   saveAICodexConfig,
   upsertAIProviderProfile,
   type CodexConfig,
@@ -40,6 +40,7 @@ import {
 import {
   ProviderEditorCodex,
   type CodexDraftState,
+  type CodexEditorMode,
   EMPTY_CODEX_CONFIG,
   EMPTY_CODEX_DRAFT,
 } from "./provider-editor-codex";
@@ -66,24 +67,41 @@ function buildProviderDialogTitle(
 }
 
 function createCodexDraft(provider: ProviderProfile | null): CodexDraftState {
+  const providerName =
+    provider && provider.kind === "codex" ? provider.name.trim() || "codex" : "codex";
+
   return {
-    providerName:
-      provider && provider.kind === "codex" ? provider.name.trim() || "codex" : "codex",
-    configToml: "",
-    authJson: "{}",
+    ...EMPTY_CODEX_DRAFT,
+    formDraft: {
+      ...EMPTY_CODEX_DRAFT.formDraft,
+      providerName,
+    },
   };
 }
 
-function seedCodexDraftFromLocal(
-  draft: CodexDraftState,
+function codexDraftFromStatus(
   codexStatus: CodexConfig,
   fallbackName: string,
+  mode: CodexEditorMode,
 ): CodexDraftState {
-  const authJson = draft.authJson.trim();
+  const providerName = fallbackName.trim() || codexStatus.providerName.trim() || "codex";
+
   return {
-    providerName: draft.providerName.trim() || codexStatus.providerName.trim() || fallbackName,
-    configToml: draft.configToml.trim() ? draft.configToml : codexStatus.configToml,
-    authJson: authJson && authJson !== "{}" ? draft.authJson : codexStatus.authJson,
+    mode,
+    source: "status",
+    dirty: false,
+    formDraft: {
+      providerName,
+      model: codexStatus.model,
+      modelReasoningEffort: codexStatus.modelReasoningEffort,
+      sandboxMode: codexStatus.sandboxMode,
+      approvalPolicy: codexStatus.approvalPolicy,
+      profile: codexStatus.defaultProfile,
+    },
+    fileDraft: {
+      configToml: codexStatus.configToml,
+      authJson: codexStatus.authJson,
+    },
   };
 }
 
@@ -101,11 +119,22 @@ function buildCodexProfileConfig(codexStatus: CodexConfig) {
     defaultProfile: codexStatus.defaultProfile,
     sandboxMode: codexStatus.sandboxMode,
     approvalPolicy: codexStatus.approvalPolicy,
-    mcpBridgeRegistered: codexStatus.mcpBridgeRegistered,
-    mcpBridgeCommand: codexStatus.mcpBridgeCommand,
-    mcpTools: codexStatus.mcpTools,
     authConfigured: codexStatus.authConfigured,
     loadError: codexStatus.loadError,
+  };
+}
+
+function toCodexTomlPatchInput(draft: CodexDraftState) {
+  return {
+    configToml: draft.fileDraft.configToml,
+    formPatch: {
+      providerName: draft.formDraft.providerName,
+      model: draft.formDraft.model,
+      modelReasoningEffort: draft.formDraft.modelReasoningEffort,
+      sandboxMode: draft.formDraft.sandboxMode,
+      approvalPolicy: draft.formDraft.approvalPolicy,
+      profile: draft.formDraft.profile,
+    },
   };
 }
 
@@ -122,6 +151,7 @@ export function AIProviderEditorDialog({
   const [codexStatus, setCodexStatus] = useState<CodexConfig>(EMPTY_CODEX_CONFIG);
   const [codexDraft, setCodexDraft] = useState<CodexDraftState>(EMPTY_CODEX_DRAFT);
   const [codexLoading, setCodexLoading] = useState(false);
+  const [codexPatching, setCodexPatching] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -148,7 +178,12 @@ export function AIProviderEditorDialog({
           return;
         }
         setCodexStatus(next);
-        setCodexDraft((current) => seedCodexDraftFromLocal(current, next, form.name));
+        setCodexDraft((current) => {
+          if (current.dirty) {
+            return current;
+          }
+          return codexDraftFromStatus(next, form.name, current.mode);
+        });
         setForm((current) => ({
           ...current,
           name: current.name.trim() || next.providerName.trim() || "codex",
@@ -172,7 +207,7 @@ export function AIProviderEditorDialog({
     return () => {
       cancelled = true;
     };
-  }, [form.kind, form.name, onNotice, open, t]);
+  }, [form.kind, onNotice, open, t]);
 
   const isCodex = form.kind === "codex";
 
@@ -183,7 +218,7 @@ export function AIProviderEditorDialog({
     try {
       const next = ensureApiValue(await getAICodexConfig());
       setCodexStatus(next);
-      setCodexDraft((current) => seedCodexDraftFromLocal(current, next, form.name));
+      setCodexDraft((current) => codexDraftFromStatus(next, form.name, current.mode));
       setForm((current) => ({
         ...current,
         name: current.name.trim() || next.providerName.trim() || "codex",
@@ -198,28 +233,87 @@ export function AIProviderEditorDialog({
     }
   }
 
+  async function renderCodexTomlFromFormDraft(nextDraft: CodexDraftState) {
+    return ensureApiValue(await patchAICodexConfigToml(toCodexTomlPatchInput(nextDraft)));
+  }
+
+  async function handleCodexModeChange(nextMode: CodexEditorMode) {
+    if (nextMode === codexDraft.mode) {
+      return;
+    }
+
+    if (nextMode === "form") {
+      setCodexDraft((current) => ({ ...current, mode: "form" }));
+      return;
+    }
+
+    setCodexPatching(true);
+    onNotice(null);
+    try {
+      const patchedToml = await renderCodexTomlFromFormDraft(codexDraft);
+      setCodexDraft((current) => ({
+        ...current,
+        mode: "file",
+        source: "form",
+        dirty: current.dirty || current.fileDraft.configToml !== patchedToml,
+        fileDraft: {
+          ...current.fileDraft,
+          configToml: patchedToml,
+        },
+      }));
+    } catch (error) {
+      onNotice({
+        tone: "error",
+        message: toErrorMessage(error, t("aiSettings.operationFailed")),
+      });
+    } finally {
+      setCodexPatching(false);
+    }
+  }
+
   async function handleSave() {
     setBusy(true);
     onNotice(null);
 
     try {
-      const providerName = requireNonEmpty(form.name, t("aiSettings.providerName"), t);
+      const providerName = requireNonEmpty(
+        isCodex ? codexDraft.formDraft.providerName : form.name,
+        t("aiSettings.providerName"),
+        t,
+      );
       let baseUrl = form.baseUrl.trim();
       let defaultModel = form.defaultModel.trim();
       let configPayload: Record<string, unknown>;
 
       if (isCodex) {
+        let finalConfigToml = codexDraft.fileDraft.configToml;
+        if (codexDraft.mode === "form") {
+          setCodexPatching(true);
+          finalConfigToml = await renderCodexTomlFromFormDraft(codexDraft);
+          setCodexDraft((current) => ({
+            ...current,
+            source: "form",
+            dirty: current.dirty || current.fileDraft.configToml !== finalConfigToml,
+            fileDraft: {
+              ...current.fileDraft,
+              configToml: finalConfigToml,
+            },
+          }));
+          setCodexPatching(false);
+        }
+
         const nextCodexStatus = ensureApiValue(
           await saveAICodexConfig({
             providerName,
-            configToml: codexDraft.configToml,
-            authJson: codexDraft.authJson,
+            configToml: finalConfigToml,
+            authJson: codexDraft.fileDraft.authJson,
           }),
         );
         setCodexStatus(nextCodexStatus);
-        setCodexDraft((current) => ({
+        setCodexDraft((current) => codexDraftFromStatus(nextCodexStatus, providerName, current.mode));
+        setForm((current) => ({
           ...current,
-          providerName,
+          name: providerName,
         }));
         if (form.enabled && nextCodexStatus.loadError.trim()) {
           throw new Error(nextCodexStatus.loadError.trim());
@@ -229,9 +323,6 @@ export function AIProviderEditorDialog({
         }
         if (form.enabled && !nextCodexStatus.authConfigured) {
           throw new Error("Codex auth is not configured in ~/.codex/auth.json");
-        }
-        if (form.enabled && !nextCodexStatus.mcpBridgeRegistered) {
-          throw new Error("Codex MCP bridge is not registered in ~/.codex/config.toml");
         }
         baseUrl = "";
         defaultModel = nextCodexStatus.model.trim();
@@ -264,6 +355,7 @@ export function AIProviderEditorDialog({
         message: toErrorMessage(error, t("aiSettings.operationFailed")),
       });
     } finally {
+      setCodexPatching(false);
       setBusy(false);
     }
   }
@@ -293,7 +385,13 @@ export function AIProviderEditorDialog({
     if (nextKind === "codex") {
       setCodexDraft((current) => ({
         ...current,
-        providerName: nextProviderName,
+        mode: "form",
+        source: "form",
+        dirty: true,
+        formDraft: {
+          ...current.formDraft,
+          providerName: nextProviderName,
+        },
       }));
     }
   }
@@ -319,7 +417,7 @@ export function AIProviderEditorDialog({
             type="button"
             size="sm"
             className="min-w-[7rem]"
-            disabled={busy || codexLoading}
+            disabled={busy || codexLoading || codexPatching}
             onClick={() => {
               void handleSave();
             }}
@@ -342,7 +440,12 @@ export function AIProviderEditorDialog({
                   if (isCodex) {
                     setCodexDraft((current) => ({
                       ...current,
-                      providerName: nextValue,
+                      source: "form",
+                      dirty: true,
+                      formDraft: {
+                        ...current.formDraft,
+                        providerName: nextValue,
+                      },
                     }));
                   }
                 }}
@@ -365,21 +468,7 @@ export function AIProviderEditorDialog({
             </AiSettingsFormField>
           </div>
 
-          <div className="grid gap-3 md:grid-cols-[180px_1fr_1fr]">
-            <AiSettingsFormField label={t("aiSettings.providerEnabled")}>
-              <div className="flex h-10 items-center justify-between rounded-xl border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_82%,transparent)] px-3">
-                <span className="text-sm text-[var(--theme-text-secondary)]">
-                  {form.enabled ? t("aiSettings.on") : t("aiSettings.off")}
-                </span>
-                <Switch
-                  checked={form.enabled}
-                  onCheckedChange={(checked) =>
-                    setForm((current) => ({ ...current, enabled: checked }))
-                  }
-                />
-              </div>
-            </AiSettingsFormField>
-
+          <div className="grid gap-3 md:grid-cols-2">
             <AiSettingsFormField label={t("aiSettings.providerTimeout")}>
               <Input
                 value={form.timeoutMs}
@@ -404,10 +493,17 @@ export function AIProviderEditorDialog({
           <ProviderEditorCodex
             busy={busy}
             codexLoading={codexLoading}
+            codexPatching={codexPatching}
             codexStatus={codexStatus}
             draft={codexDraft}
             t={t}
             onDraftChange={setCodexDraft}
+            onProviderNameChange={(providerName) => {
+              setForm((current) => ({ ...current, name: providerName }));
+            }}
+            onModeChange={(nextMode) => {
+              void handleCodexModeChange(nextMode);
+            }}
             onReload={() => {
               void handleReloadCodex();
             }}

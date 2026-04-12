@@ -5,6 +5,8 @@ export type RemoteFileInfo = {
   isDir: boolean;
   permissions: number;
   modified: number;
+  uid: number | null;
+  gid: number | null;
 };
 
 export type RemoteTextFile = {

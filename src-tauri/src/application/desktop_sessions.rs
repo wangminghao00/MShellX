@@ -1,8 +1,8 @@
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 use super::desktop_core::{
     DesktopBackendRegistry, DesktopCompanionFileSeed, DesktopCompanionStore,
-    DesktopSessionDirectory, DesktopSessionRecord,
+    DesktopSessionDirectory, DesktopSessionRecord, DesktopWindowOperationRegistry,
 };
 use crate::errors::{AppError, Result};
 use crate::infrastructure::desktop_realtime::DesktopRealtimeSender;
@@ -25,6 +25,7 @@ pub struct DesktopSessionsApplicationService {
     backends: DesktopBackendRegistry,
     sessions: DesktopSessionDirectory,
     companion: DesktopCompanionStore,
+    window_operations: DesktopWindowOperationRegistry,
 }
 
 impl DesktopSessionsApplicationService {
@@ -35,6 +36,7 @@ impl DesktopSessionsApplicationService {
             backends: DesktopBackendRegistry::new(rdp, vnc),
             sessions: DesktopSessionDirectory::new(),
             companion: DesktopCompanionStore::new(),
+            window_operations: DesktopWindowOperationRegistry::new(),
         }
     }
 
@@ -44,7 +46,10 @@ impl DesktopSessionsApplicationService {
         window_label: &str,
         request: DesktopSessionOpenConnectionRequest,
     ) -> Result<DesktopSessionDescriptorDto> {
-        self.close_window_sessions(app, window_label).await?;
+        let window_lock = self.window_operations.lock(window_label);
+        let _window_guard = window_lock.lock().await;
+
+        self.close_window_sessions_locked(app, window_label).await?;
 
         let mut config = self
             .connections
@@ -85,10 +90,25 @@ impl DesktopSessionsApplicationService {
             )
             .await?;
 
-        let _ = self.connections.record_history(&request.connection_id);
+        if app.get_webview_window(window_label).is_none() {
+            log::info!(
+                "Desktop window `{}` closed before session `{}` finished opening; closing backend session.",
+                window_label,
+                descriptor.session_id
+            );
+            self.backends
+                .backend(descriptor.protocol)?
+                .close_session(app, &descriptor.session_id)
+                .await?;
+            return Err(AppError::Other(format!(
+                "Desktop window `{window_label}` closed before the session finished opening"
+            )));
+        }
+
         self.sessions
             .insert(descriptor.clone(), window_label.to_string());
         self.companion.init_session(&descriptor.session_id);
+        let _ = self.connections.record_history(&request.connection_id);
 
         Ok(descriptor)
     }
@@ -106,6 +126,25 @@ impl DesktopSessionsApplicationService {
     }
 
     pub async fn close_window_sessions(&self, app: &AppHandle, window_label: &str) -> Result<()> {
+        let window_lock = self.window_operations.lock(window_label);
+        let _window_guard = window_lock.lock().await;
+        self.close_window_sessions_locked(app, window_label).await?;
+        Ok(())
+    }
+
+    pub async fn close_all(&self, app: &AppHandle) -> Result<()> {
+        let session_ids = self.sessions.session_ids();
+        for session_id in session_ids {
+            let _ = self.close(app, &session_id).await;
+        }
+        Ok(())
+    }
+
+    async fn close_window_sessions_locked(
+        &self,
+        app: &AppHandle,
+        window_label: &str,
+    ) -> Result<()> {
         let session_ids = self.sessions.session_ids_for_window(window_label);
 
         for session_id in session_ids {

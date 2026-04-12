@@ -17,6 +17,7 @@ use crate::types::{
     ConnectionExportPayloadDto, ConnectionFolderNodeDto, ConnectionNodeDto, ConnectionProfileDto,
     ConnectionProtocol, CreateConfigRequest, CreateFolderRequest, CreateProfileRequest,
     ImportConnectionsRequest, ProfileSecretPayloadDto, ProtocolExtension, RecentConnectionDto,
+    SerialPortItemDto,
     UpdateConfigRequest, UpdateFolderRequest, UpdateProfileRequest, WorkspaceConnectionTreeNode,
 };
 
@@ -40,6 +41,7 @@ SELECT
     ap.auth_mode, ap.password_secret_ref, ap.private_key_secret_ref, ap.private_key_passphrase_secret_ref,
     se.agent_forward, se.compression, se.x11_forward,
     me.ssh_port, me.predict_mode, me.server_command, me.udp_port_range,
+    COALESCE(te.legacy_login_mode, re.legacy_login_mode, 'interactive'),
     sre.data_bits, sre.stop_bits, sre.parity, sre.flow_control, sre.local_echo, sre.rts_on_connect, sre.dtr_on_connect,
     rde.domain, rde.admin_mode, rde.backup_targets,
     rds.security_mode, rds.legacy_rdp_security_enabled, rds.tls_validation,
@@ -57,6 +59,8 @@ LEFT JOIN profile_terminal_policy tm ON tm.profile_id = p.profile_id
 LEFT JOIN profile_auth_policy ap ON ap.profile_id = p.profile_id
 LEFT JOIN profile_ssh_ext se ON se.profile_id = p.profile_id
 LEFT JOIN profile_mosh_ext me ON me.profile_id = p.profile_id
+LEFT JOIN profile_telnet_ext te ON te.profile_id = p.profile_id
+LEFT JOIN profile_rlogin_ext re ON re.profile_id = p.profile_id
 LEFT JOIN profile_serial_ext sre ON sre.profile_id = p.profile_id
 LEFT JOIN profile_rdp_endpoint rde ON rde.profile_id = p.profile_id
 LEFT JOIN profile_rdp_security rds ON rds.profile_id = p.profile_id
@@ -141,6 +145,19 @@ impl ConnectionService {
 
     pub fn clear_history(&self) -> Result<()> {
         self.repo.clear_history()
+    }
+
+    pub fn list_serial_ports(&self) -> Result<Vec<SerialPortItemDto>> {
+        let ports = serialport::available_ports()
+            .map_err(|error| AppError::Other(format!("List serial ports failed: {error}")))?;
+        Ok(ports
+            .into_iter()
+            .map(|item| SerialPortItemDto {
+                path: item.port_name.clone(),
+                display_name: serial_display_name(&item),
+                port_type: serial_port_type_label(&item.port_type).to_string(),
+            })
+            .collect())
     }
 
     pub fn create_folder(&self, req: CreateFolderRequest) -> Result<ConnectionFolderNodeDto> {
@@ -354,6 +371,7 @@ impl ConnectionService {
             mosh_predict_mode: "adaptive".to_string(),
             mosh_server_command: String::new(),
             mosh_udp_port_range: String::new(),
+            legacy_login_mode: crate::types::LegacyLoginMode::Interactive,
             serial_data_bits: 8,
             serial_stop_bits: "1".to_string(),
             serial_parity: "none".to_string(),
@@ -400,7 +418,10 @@ impl ConnectionService {
                 draft.mosh_server_command = ext.server_command.clone();
                 draft.mosh_udp_port_range = ext.udp_port_range.clone();
             }
-            Some(ProtocolExtension::Telnet | ProtocolExtension::Rlogin) | None => {}
+            Some(ProtocolExtension::Telnet(ext)) | Some(ProtocolExtension::Rlogin(ext)) => {
+                draft.legacy_login_mode = ext.legacy_login_mode;
+            }
+            None => {}
             Some(ProtocolExtension::Serial(ext)) => {
                 draft.serial_data_bits = ext.data_bits;
                 draft.serial_stop_bits = ext.stop_bits.clone();
@@ -445,6 +466,47 @@ impl ConnectionService {
         }
 
         Ok(draft)
+    }
+}
+
+fn serial_display_name(port: &serialport::SerialPortInfo) -> String {
+    match &port.port_type {
+        serialport::SerialPortType::UsbPort(info) => {
+            let mut parts = Vec::new();
+            if let Some(manufacturer) = info.manufacturer.as_deref() {
+                let value = manufacturer.trim();
+                if !value.is_empty() {
+                    parts.push(value.to_string());
+                }
+            }
+            if let Some(product) = info.product.as_deref() {
+                let value = product.trim();
+                if !value.is_empty() {
+                    parts.push(value.to_string());
+                }
+            }
+            if let Some(serial) = info.serial_number.as_deref() {
+                let value = serial.trim();
+                if !value.is_empty() {
+                    parts.push(value.to_string());
+                }
+            }
+            if parts.is_empty() {
+                port.port_name.clone()
+            } else {
+                format!("{} ({})", parts.join(" "), port.port_name)
+            }
+        }
+        _ => port.port_name.clone(),
+    }
+}
+
+fn serial_port_type_label(port_type: &serialport::SerialPortType) -> &'static str {
+    match port_type {
+        serialport::SerialPortType::UsbPort(_) => "usb",
+        serialport::SerialPortType::BluetoothPort => "bluetooth",
+        serialport::SerialPortType::PciPort => "pci",
+        serialport::SerialPortType::Unknown => "unknown",
     }
 }
 

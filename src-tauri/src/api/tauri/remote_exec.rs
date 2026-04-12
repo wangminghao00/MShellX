@@ -1,5 +1,5 @@
 use crate::api::response::ApiResponse;
-use crate::api::tauri::support::{ok_proxy, resolve_api_locale};
+use crate::api::tauri::support::ok_local;
 use crate::bootstrap::AppContext;
 use crate::core::runtime_session::RemoteExecResult;
 use crate::errors::Result;
@@ -11,12 +11,8 @@ pub async fn remote_exec_run(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<RemoteExecResult>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(
+    ok_local(
         locale,
-        context
-            .remote_exec()
-            .run(api_locale, &session_id, &command)
-            .await,
+        context.remote_exec().run(&session_id, &command).await,
     )
 }

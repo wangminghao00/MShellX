@@ -1,5 +1,10 @@
-import HelpSettingsScreen from "@views/settings/help-settings-screen";
+import { HelpSettingsPanel } from "@components/settings/help-settings-panel";
+import { SettingsSectionScreen } from "@views/settings/settings-section-screen";
 
 export default function HelpSettingsPage() {
-  return <HelpSettingsScreen />;
+  return (
+    <SettingsSectionScreen section="help">
+      <HelpSettingsPanel />
+    </SettingsSectionScreen>
+  );
 }

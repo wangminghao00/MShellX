@@ -2,8 +2,6 @@
 
 import { useEffect, useMemo, useRef, type ComponentType } from "react";
 import { Edit3, Play, Power, Trash2 } from "lucide-react";
-import { AnimatePresence, motion } from "framer-motion";
-import { useTransition } from "@hooks/app/use-animation-config";
 import { cn } from "@utils/cn";
 import type { TaskRecord } from "@models/tasks/task-model";
 
@@ -55,7 +53,6 @@ export function TaskContextMenu({
   onDeleteTask,
 }: TaskContextMenuProps) {
   const menuRef = useRef<HTMLDivElement | null>(null);
-  const transition = useTransition();
 
   useEffect(() => {
     if (!open) {
@@ -136,60 +133,52 @@ export function TaskContextMenu({
   const top = Math.max(8, Math.min(y, viewportHeight - estimatedHeight - 8));
 
   return (
-    <AnimatePresence>
-      {open && task ? (
-        <motion.div
-          ref={menuRef}
-          initial={{ opacity: 0, scale: 0.95, y: -8 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: -8 }}
-          transition={transition}
-          className="fixed z-[90] w-[220px] overflow-hidden rounded-xl border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_92%,var(--theme-bg-secondary)_8%)] p-1.5 shadow-[var(--app-panel-shadow)]"
-          style={{ left, top }}
-          onContextMenu={(event) => event.preventDefault()}
-        >
-          {items.map((item, index) => {
-            const Icon = item.icon;
-            return (
-              <motion.button
-                key={item.id}
-                initial={{ opacity: 0, x: -8 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ ...transition, delay: index * 0.03 }}
-                type="button"
-                disabled={item.disabled}
-                title={item.title}
-                onClick={() => {
-                  if (item.disabled) {
-                    return;
-                  }
-                  if (item.id === "runNow") {
-                    onRunTask(task);
-                  } else if (item.id === "edit") {
-                    onEditTask(task);
-                  } else if (item.id === "toggleEnabled") {
-                    onToggleTaskEnabled(task);
-                  } else if (item.id === "delete") {
-                    onDeleteTask(task);
-                  }
-                  onClose();
-                }}
-                className={cn(
-                  "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors",
-                  "text-[color:var(--theme-text-primary)] hover:bg-[color:var(--theme-bg-hover)]",
-                  item.danger
-                    ? "text-[color:var(--theme-error)] hover:bg-[color:color-mix(in_srgb,var(--theme-error)_12%,transparent)]"
-                    : "",
-                  item.disabled ? "cursor-not-allowed opacity-45 hover:bg-transparent" : "",
-                )}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{item.label}</span>
-              </motion.button>
-            );
-          })}
-        </motion.div>
-      ) : null}
-    </AnimatePresence>
+    open && task ? (
+      <div
+        ref={menuRef}
+        className="fixed z-[90] w-[220px] overflow-hidden rounded-xl border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_92%,var(--theme-bg-secondary)_8%)] p-1.5 shadow-[var(--app-panel-shadow)] transition-[opacity,transform] duration-150"
+        style={{ left, top }}
+        onContextMenu={(event) => event.preventDefault()}
+      >
+        {items.map((item, index) => {
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              disabled={item.disabled}
+              title={item.title}
+              onClick={() => {
+                if (item.disabled) {
+                  return;
+                }
+                if (item.id === "runNow") {
+                  onRunTask(task);
+                } else if (item.id === "edit") {
+                  onEditTask(task);
+                } else if (item.id === "toggleEnabled") {
+                  onToggleTaskEnabled(task);
+                } else if (item.id === "delete") {
+                  onDeleteTask(task);
+                }
+                onClose();
+              }}
+              className={cn(
+                "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors",
+                "text-[color:var(--theme-text-primary)] hover:bg-[color:var(--theme-bg-hover)]",
+                item.danger
+                  ? "text-[color:var(--theme-error)] hover:bg-[color:color-mix(in_srgb,var(--theme-error)_12%,transparent)]"
+                  : "",
+                item.disabled ? "cursor-not-allowed opacity-45 hover:bg-transparent" : "",
+              )}
+              style={{ transitionDelay: `${Math.min(index, 10) * 12}ms` }}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </div>
+    ) : null
   );
 }

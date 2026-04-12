@@ -478,6 +478,7 @@ fn sample_config(rdp_resolution: &str) -> ConnectionConfigNodeDto {
         mosh_predict_mode: "adaptive".to_string(),
         mosh_server_command: String::new(),
         mosh_udp_port_range: String::new(),
+        legacy_login_mode: crate::types::LegacyLoginMode::Interactive,
         serial_data_bits: 8,
         serial_stop_bits: "1".to_string(),
         serial_parity: "none".to_string(),

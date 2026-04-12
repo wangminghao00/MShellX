@@ -51,4 +51,11 @@ impl DesktopSessionDirectory {
             })
             .collect()
     }
+
+    pub fn session_ids(&self) -> Vec<String> {
+        self.sessions
+            .iter()
+            .map(|entry| entry.key().clone())
+            .collect()
+    }
 }

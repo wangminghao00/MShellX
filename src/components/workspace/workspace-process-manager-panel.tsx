@@ -46,7 +46,6 @@ type DetailPage = {
 
 type ProcessManagerPanelProps = {
   t: TranslateFn;
-  isEnglish: boolean;
   processes: ProcessInfo[];
   detailPage: DetailPage;
   query: string;
@@ -98,7 +97,7 @@ function compactMetric(label: string, value: string) {
   );
 }
 
-function resolvePrimaryProcessName(process: ProcessInfo, isEnglish: boolean) {
+function resolvePrimaryProcessName(process: ProcessInfo, t: TranslateFn) {
   const name = process.name.trim();
   if (name) return name;
 
@@ -107,12 +106,25 @@ function resolvePrimaryProcessName(process: ProcessInfo, isEnglish: boolean) {
     return command.split(/\s+/)[0] ?? command;
   }
 
-  return isEnglish ? `Process ${process.pid}` : `进程 ${process.pid}`;
+  return t("workspace.processWithPid", { pid: process.pid });
+}
+
+function resolveProcessStatusLabel(status: string, t: TranslateFn) {
+  const normalized = status.trim().toLowerCase();
+  if (normalized === "running") {
+    return t("workspace.statusRunning");
+  }
+  if (normalized === "sleeping") {
+    return t("workspace.statusSleeping");
+  }
+  if (normalized === "zombie") {
+    return t("workspace.statusZombie");
+  }
+  return status.trim() || t("workspace.statusUnknown");
 }
 
 export function WorkspaceProcessManagerPanel({
   t,
-  isEnglish,
   processes,
   detailPage,
   query,
@@ -266,9 +278,9 @@ export function WorkspaceProcessManagerPanel({
     () =>
       processes.map((process) => ({
         ...process,
-        displayName: resolvePrimaryProcessName(process, isEnglish),
+        displayName: resolvePrimaryProcessName(process, t),
       })),
-    [isEnglish, processes],
+    [processes, t],
   );
 
   useEffect(() => {
@@ -335,9 +347,9 @@ export function WorkspaceProcessManagerPanel({
         </div>
 
         <div className="mt-3 flex flex-wrap gap-2">
-          {compactMetric(isEnglish ? "Total" : "总数", `${detailPage?.total ?? 0}`)}
-          {compactMetric(isEnglish ? "Running" : "运行中", `${detailPage?.stats?.running ?? 0}`)}
-          {compactMetric(isEnglish ? "Sleeping" : "休眠", `${detailPage?.stats?.sleeping ?? 0}`)}
+          {compactMetric(t("workspace.totalLabel"), `${detailPage?.total ?? 0}`)}
+          {compactMetric(t("workspace.statusRunning"), `${detailPage?.stats?.running ?? 0}`)}
+          {compactMetric(t("workspace.statusSleeping"), `${detailPage?.stats?.sleeping ?? 0}`)}
           {compactMetric(t("workspace.avgCpu"), `${(detailPage?.stats?.avgCpu ?? 0).toFixed(1)}%`)}
           {compactMetric(t("workspace.memoryUsageTotal"), formatBytes(detailPage?.stats?.totalMemory ?? 0))}
         </div>
@@ -349,18 +361,18 @@ export function WorkspaceProcessManagerPanel({
       >
         <div className="grid grid-cols-[minmax(0,3.3fr)_88px_92px_110px_38px] items-center gap-3 border-b border-[color:var(--theme-border-primary)] px-4 py-2 text-[11px] font-medium uppercase tracking-[0.12em] text-[color:var(--theme-text-secondary)]">
           <button type="button" onClick={() => handleSort("name")} className="text-left">
-            {isEnglish ? "Process" : "进程"}{renderSortHint("name")}
+            {t("workspace.processColumn")}{renderSortHint("name")}
           </button>
           <button type="button" onClick={() => handleSort("pid")} className="text-left">
-            PID{renderSortHint("pid")}
+            {t("workspace.pidColumn")}{renderSortHint("pid")}
           </button>
           <button type="button" onClick={() => handleSort("cpu")} className="text-left">
-            CPU{renderSortHint("cpu")}
+            {t("workspace.cpuShort")}{renderSortHint("cpu")}
           </button>
           <button type="button" onClick={() => handleSort("memory")} className="text-left">
-            {isEnglish ? "Memory" : "内存"}{renderSortHint("memory")}
+            {t("workspace.memory")}{renderSortHint("memory")}
           </button>
-          <span className="w-full text-center">{isEnglish ? "Ports" : "端口"}</span>
+          <span className="w-full text-center">{t("workspace.portsColumn")}</span>
         </div>
 
         <div className="min-h-0 overflow-auto">
@@ -398,12 +410,12 @@ export function WorkspaceProcessManagerPanel({
                       type="button"
                       onClick={() => applyQuickFilter(process.displayName)}
                       className="truncate text-left font-medium text-[color:var(--theme-text-primary)] hover:text-[color:var(--theme-accent-primary)]"
-                      title={isEnglish ? "Filter by process name" : "按进程名过滤"}
+                      title={t("workspace.filterByProcessName")}
                     >
                       {process.displayName}
                     </button>
                     <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium", statusBadgeClass(process.status))}>
-                      {process.status || t("workspace.statusUnknown")}
+                      {resolveProcessStatusLabel(process.status, t)}
                     </span>
                   </div>
                   <div className="truncate text-[11px] text-[color:var(--theme-text-secondary)]">
@@ -433,7 +445,7 @@ export function WorkspaceProcessManagerPanel({
                           key={`${process.pid}-${port}`}
                           onClick={() => applyQuickFilter(String(port))}
                           className="rounded-full border border-[color:color-mix(in_srgb,var(--theme-info)_32%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-info)_10%,transparent)] px-2 py-0.5 text-[10px] font-medium text-[color:var(--theme-info)]"
-                          title={isEnglish ? "Filter by port" : "按端口过滤"}
+                          title={t("workspace.filterByPort")}
                         >
                           {port}
                         </button>
@@ -465,7 +477,7 @@ export function WorkspaceProcessManagerPanel({
             disabled={page <= 1}
             className="h-8 rounded-lg border border-[color:var(--theme-border-primary)] px-3"
           >
-            {isEnglish ? "Previous" : "上一页"}
+            {t("workspace.previousPage")}
           </Button>
           <span>{t("workspace.pageIndicator", { current: page, total: totalPages })}</span>
           <Button
@@ -475,7 +487,7 @@ export function WorkspaceProcessManagerPanel({
             disabled={page >= totalPages}
             className="h-8 rounded-lg border border-[color:var(--theme-border-primary)] px-3"
           >
-            {isEnglish ? "Next" : "下一页"}
+            {t("workspace.nextPage")}
           </Button>
         </div>
 
@@ -505,7 +517,7 @@ export function WorkspaceProcessManagerPanel({
                 }}
               >
                 <Copy className="h-3.5 w-3.5 text-[color:var(--theme-text-secondary)]" />
-                <span>{isEnglish ? "Copy PID" : "复制 PID"}</span>
+                <span>{t("workspace.copyPid")}</span>
               </button>
               <button
                 type="button"

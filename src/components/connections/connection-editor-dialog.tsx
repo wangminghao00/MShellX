@@ -2,10 +2,9 @@
 
 import { useEffect, useMemo, useState, type ReactElement } from "react";
 import { RotateCcw } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@components/ui/notify";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@components/ui/dialog";
 import { Button } from "@components/ui/button";
-import { AnimatedFadeIn } from "@components/ui/animated";
 import { useI18n } from "@hooks/app/use-i18n";
 import { defaultPortByProtocol, isConfigNode } from "@models/connections/connection-tree";
 import { cn } from "@utils/cn";
@@ -24,7 +23,7 @@ import { SerialEditorSection } from "./connection-editor/serial-editor-section";
 import { SshEditorSection } from "./connection-editor/ssh-editor-section";
 import { ProxyEditorSection } from "./connection-editor/proxy-editor-section";
 import {
-  clampPort,
+  clampConnectionPort,
   connectionEditorSaveIcon as SaveIcon,
   createConnectionEditorLabels,
   createDraftFromNode,
@@ -151,7 +150,11 @@ function ConnectionEditorDialogBody({
 
       const previousDefaultPort = defaultPortByProtocol(prev.protocol);
       const nextDefaultPort = defaultPortByProtocol(protocol);
-      const normalizedCurrentPort = clampPort(prev.port, previousDefaultPort);
+      const normalizedCurrentPort = clampConnectionPort(
+        prev.port,
+        previousDefaultPort,
+        prev.protocol,
+      );
       const shouldUseNextDefaultPort =
         !editingConfig || normalizedCurrentPort === previousDefaultPort;
 
@@ -160,7 +163,7 @@ function ConnectionEditorDialogBody({
         protocol,
         port: shouldUseNextDefaultPort
           ? nextDefaultPort
-          : clampPort(prev.port, nextDefaultPort),
+          : clampConnectionPort(prev.port, nextDefaultPort, protocol),
       };
     });
     setActiveSection(defaultSectionByProtocol(protocol));
@@ -212,7 +215,7 @@ function ConnectionEditorDialogBody({
       <DialogDescription className="sr-only">{labels.protocolHint}</DialogDescription>
 
       <div className="min-h-0 flex-1 overflow-hidden p-3 sm:p-4">
-        <AnimatedFadeIn className="grid h-full min-h-0 gap-4 lg:grid-cols-[minmax(150px,168px)_minmax(0,1fr)]">
+        <div className="grid h-full min-h-0 gap-4 transition-[opacity,transform] duration-150 lg:grid-cols-[minmax(150px,168px)_minmax(0,1fr)]">
           <aside className="min-h-[13rem] max-h-[28vh] overflow-hidden rounded-[22px] border border-[color:color-mix(in_srgb,var(--theme-border-primary)_68%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_68%,transparent)] shadow-[0_8px_18px_color-mix(in_srgb,var(--theme-shadow-color)_6%,transparent)] backdrop-blur-[8px] lg:min-h-0 lg:max-h-none">
             <div className="min-h-0 h-full overflow-y-auto p-3 overscroll-contain">
               <div className="space-y-2">
@@ -325,7 +328,7 @@ function ConnectionEditorDialogBody({
               )}
             </div>
           </section>
-        </AnimatedFadeIn>
+        </div>
       </div>
 
       <div className="flex items-center justify-end gap-2 px-3 pb-3 pt-0 sm:px-4 sm:pb-4">

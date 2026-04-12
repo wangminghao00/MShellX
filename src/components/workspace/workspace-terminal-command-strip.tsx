@@ -21,6 +21,8 @@ export type WorkspaceTerminalCommandStripProps = {
   connectionStatus?:
     | "idle"
     | "connecting"
+    | "closing"
+    | "close_failed"
     | "connected"
     | "reconnecting"
     | "degraded"
@@ -83,9 +85,14 @@ export function WorkspaceTerminalCommandStrip({
     connectionStatus === "connecting" ||
     connectionStatus === "reconnecting" ||
     connectionStatus === "degraded";
+  const terminalClosing = connectionStatus === "closing";
   const connectionButtonTitle = connectedLike ? labels.disconnect : labels.reconnect;
   const connectionAction = connectedLike ? onDisconnect : onReconnect;
-  const connectionDisabled = connectedLike ? (!sessionId || !onDisconnect) : !onReconnect;
+  const connectionDisabled = terminalClosing
+    ? true
+    : connectedLike
+      ? (!sessionId || !onDisconnect)
+      : !onReconnect;
 
   return (
     <div

@@ -3,6 +3,8 @@
 更新时间：2026-03-24  
 适用范围：前端构建、daemon RPC、realtime websocket、scheduler、desktop viewer、Windows 打包
 
+> 说明（2026-04-06）：当前主干已下线 daemon/proxy，历史文档中的 “daemon RPC / daemon viewer” 对应的是现有直连命令链路与 desktop realtime/viewer 链路，日志前缀会逐步统一迁移。
+
 ## 1. 目标
 
 这份文档不是 benchmark 报告，而是“当前仓库建议怎么做性能验收”的基线。
@@ -55,7 +57,7 @@ pnpm perf:sample
 ### 2.3 Windows 预检
 
 ```powershell
-pnpm smoke:windows:preflight
+pnpm build:windows:preflight
 ```
 
 重点观察：
@@ -66,7 +68,7 @@ pnpm smoke:windows:preflight
 ### 2.4 Windows 打包
 
 ```powershell
-pnpm smoke:windows:release
+pnpm build:windows:release
 ```
 
 或手动分开跑：
@@ -215,9 +217,9 @@ pnpm bundle:windows:msi
 
 - 前后端质量门禁统一入口：
   - `pnpm check:quality`
-- Windows 预检与打包 smoke：
-  - `pnpm smoke:windows:preflight`
-  - `pnpm smoke:windows:release`
+- Windows 预检与打包入口：
+  - `pnpm build:windows:preflight`
+  - `pnpm build:windows:release`
 - 关键链路结构化日志：
   - daemon RPC
   - desktop viewer

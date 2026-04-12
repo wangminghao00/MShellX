@@ -47,13 +47,13 @@
 
 | 平台 | 打包状态 | 运行状态 | 说明 |
 | --- | --- | --- | --- |
-| Windows | 已就绪 | 已本地验证 | 已本地跑过 debug smoke、release smoke、bundle smoke |
-| macOS | 已具备 CI 基线 | 仅 CI smoke | 代码签名、公证仍需正式发布凭据 |
-| Linux | 已具备 CI 基线 | 仅 CI smoke | AppImage / deb 流程已接通，仍需发行版实机验证 |
+| Windows | 已就绪 | 已本地验证 | 已本地跑过 debug/release 构建与 Windows 打包命令 |
+| macOS | 已具备 CI 基线 | CI 基线可用 | CI 已接通构建与打包校验 |
+| Linux | 已具备 CI 基线 | CI 基线可用 | AppImage / deb 流程已接通，仍需发行版实机验证 |
 
 边界说明：
 
-- 当前仓库已经具备跨平台桌面构建和启动 smoke 能力。
+- 当前仓库已经具备跨平台桌面构建与打包校验能力。
 - 这不等于“所有远程协议在所有宿主平台上完全等价”。
 - 例如 RDP 的 CredSSP / NLA 仍与宿主能力有关，macOS / Linux 的正式分发签名流程也尚未收口。
 
@@ -74,31 +74,31 @@
 常用本地命令：
 
 ```bash
-pnpm smoke:desktop:build
-pnpm smoke:desktop:release
-pnpm smoke:desktop:bundle
+pnpm build:web
+pnpm build:desktop:debug
+pnpm build:desktop
 ```
 
 Windows 专项命令：
 
 ```powershell
-pnpm smoke:windows:preflight
-pnpm smoke:windows:release
+pnpm build:windows:preflight
+pnpm build:windows:release
 ```
 
 这些命令的含义：
 
-- `smoke:desktop:build`：构建 debug 桌面程序并真实启动一次
-- `smoke:desktop:release`：构建 release 桌面程序并真实启动一次
-- `smoke:desktop:bundle`：检查 bundle 产物是否生成，并做一次 bundle 级启动 smoke
-- `smoke:windows:*`：持续验证 Windows 的 NSIS / MSI 路径
+- `build:web`：编译 Next.js 前端
+- `build:desktop:debug`：构建 debug 桌面二进制（不打包，CI 风格）
+- `build:desktop`：构建当前宿主平台的 release 桌面产物
+- `build:windows:*`：执行 Windows 预检和 NSIS / MSI 打包链路
 
 当前仓库内相关工作流：
 
-- `Desktop Build Smoke`
-- `Desktop Release Smoke`
+- `Desktop Build`
+- `Desktop Release`
 - `Desktop Bundles`
-- `Windows Release Smoke`
+- `Windows Release`
 
 ## 快速开始
 
@@ -135,7 +135,7 @@ pnpm dev:web
 
 ```bash
 pnpm check:quality
-pnpm smoke:desktop:build
+pnpm build:desktop:debug
 ```
 
 常用命令：
@@ -146,9 +146,10 @@ pnpm check:i18n
 pnpm check:arch
 pnpm check:lines
 pnpm build:web
+pnpm build:desktop:debug
 pnpm build:desktop
-pnpm smoke:desktop:release
-pnpm smoke:desktop:bundle
+pnpm build:windows:preflight
+pnpm build:windows:release
 ```
 
 ## 文档导航

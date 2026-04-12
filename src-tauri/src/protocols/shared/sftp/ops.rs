@@ -39,6 +39,8 @@ where
                         is_dir: metadata.is_dir(),
                         permissions: metadata.permissions.unwrap_or(0),
                         modified: metadata.mtime.unwrap_or(0).into(),
+                        uid: metadata.uid,
+                        gid: metadata.gid,
                     }
                 })
                 .collect::<Vec<_>>();
@@ -75,6 +77,8 @@ where
                 is_dir: metadata.is_dir(),
                 permissions: metadata.permissions.unwrap_or(0),
                 modified: metadata.mtime.unwrap_or(0).into(),
+                uid: metadata.uid,
+                gid: metadata.gid,
             })
         }
     })

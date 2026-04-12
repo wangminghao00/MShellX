@@ -9,6 +9,7 @@ use portable_pty::{native_pty_system, CommandBuilder, PtySize};
 
 use crate::errors::{AppError, Result};
 use crate::infrastructure::realtime::WebSocketService;
+use crate::protocols::shared::desktop::DesktopProxyOptions;
 use crate::protocols::shared::terminal::{
     publish_terminal_closed, publish_terminal_connected, publish_terminal_error,
     publish_terminal_output,
@@ -35,6 +36,7 @@ pub struct MoshConnectionOptions {
     pub terminal_type: String,
     pub startup_command: String,
     pub keepalive_seconds: Option<u64>,
+    pub proxy: Option<DesktopProxyOptions>,
     pub initial_rows: u16,
     pub initial_cols: u16,
     pub udp_port: u16,
@@ -390,7 +392,7 @@ fn build_ssh_bootstrap_options(options: &MoshConnectionOptions) -> SshConnection
         keepalive_seconds: options.keepalive_seconds,
         initial_rows: None,
         initial_cols: None,
-        proxy: None,
+        proxy: options.proxy.clone(),
         terminal_encoding: Some("utf-8".to_string()),
         terminal_type: Some(options.terminal_type.clone()),
         startup_command: None,
@@ -510,4 +512,54 @@ fn resolve_platform_mosh_candidates() -> Vec<PathBuf> {
     }
 
     paths
+}
+
+#[cfg(test)]
+mod tests {
+    use super::build_ssh_bootstrap_options;
+    use crate::protocols::shared::desktop::{DesktopProxyOptions, DesktopProxyType};
+    use crate::services::MoshConnectionOptions;
+    use crate::types::SshAuthMode;
+
+    #[test]
+    fn mosh_bootstrap_options_forward_proxy_settings() {
+        let options = MoshConnectionOptions {
+            host: "example.test".to_string(),
+            username: "demo".to_string(),
+            ssh_auth_mode: SshAuthMode::Password,
+            password: Some("secret".to_string()),
+            key_path: None,
+            private_key: None,
+            private_key_passphrase: None,
+            ssh_strict_host_key: true,
+            ssh_port: 2222,
+            predict_mode: "adaptive".to_string(),
+            server_command: String::new(),
+            udp_port_range: String::new(),
+            terminal_type: "xterm-256color".to_string(),
+            startup_command: String::new(),
+            keepalive_seconds: Some(30),
+            proxy: Some(DesktopProxyOptions {
+                proxy_type: DesktopProxyType::Socks5,
+                host: "127.0.0.1".to_string(),
+                port: 1080,
+                username: Some("svc".to_string()),
+                password: Some("pwd".to_string()),
+            }),
+            initial_rows: 32,
+            initial_cols: 120,
+            udp_port: 60001,
+        };
+
+        let ssh = build_ssh_bootstrap_options(&options);
+        assert_eq!(ssh.port, 2222);
+        assert_eq!(
+            ssh.proxy.as_ref().map(|proxy| proxy.host.as_str()),
+            Some("127.0.0.1")
+        );
+        assert_eq!(
+            ssh.proxy.as_ref().and_then(|proxy| proxy.username.as_deref()),
+            Some("svc")
+        );
+    }
 }

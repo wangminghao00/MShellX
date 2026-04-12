@@ -16,6 +16,8 @@ export function getWorkspaceScriptPanelLabels(t: TranslateFn) {
     reset: t("workspaceScripts.reset"),
     save: t("workspaceScripts.save"),
     saveDone: t("workspaceScripts.saveDone"),
+    samplesFolder: t("workspaceScripts.samplesFolder"),
+    healthCheckSample: t("workspaceScripts.healthCheckSample"),
     sendScript: t("workspaceScripts.sendScript"),
     sendNoTarget: t("workspaceScripts.sendNoCurrent"),
     sendOnlyScript: t("workspaceScripts.sendOnlyScript"),

@@ -2,11 +2,9 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { toast } from "sonner";
+import { toast } from "@components/ui/notify";
 import { useI18n } from "@hooks/app/use-i18n";
 import { useSystemMonitor } from "@hooks/runtime/use-system-monitor";
-import { useConfigStore } from "@stores/config/use-config-store";
-import { normalizeTerminalFontSize } from "@models/config";
 import type { WorkspaceTerminalTab } from "@models/workspace/workspace-model";
 import { WorkspacePageContentLayout } from "@components/workspace/workspace-page-content-layout";
 import { useWorkspaceConnectionBrowser } from "@hooks/workspace/use-workspace-connection-browser";
@@ -17,7 +15,9 @@ import { useWorkspaceTerminals } from "@hooks/workspace/use-workspace-terminals"
 import { useWorkspaceRecentHistoryActions } from "@hooks/workspace/use-workspace-recent-history-actions";
 import { useWorkspaceTerminalActions } from "@hooks/workspace/use-workspace-terminal-actions";
 import { useWorkspaceMonitorActions } from "@hooks/workspace/use-workspace-monitor-actions";
-import { getWorkspaceRuntimeSessionId } from "@models/workspace/workspace-session";
+import {
+  getWorkspaceSessionId,
+} from "@models/workspace/workspace-session";
 import {
   formatBytes,
   formatRate,
@@ -35,9 +35,6 @@ export function WorkspacePageContent({
 }: WorkspacePageContentProps) {
   const searchParams = useSearchParams();
   const { t, isEnglish, locale } = useI18n();
-  const fontSize = useConfigStore((state) =>
-    normalizeTerminalFontSize(state.config.terminalFontSize),
-  );
   const {
     innerContainerRef,
     innerLeftWidth,
@@ -52,17 +49,14 @@ export function WorkspacePageContent({
     activeTerminalId,
     connectToTerminal,
     createLauncherTab,
-    disconnectWorkspaceSession,
+    closeWorkspaceSession,
+    disconnectTerminalSession,
     reconnectWorkspaceSession,
     refreshTerminalWorkingDirectory,
     setActiveTerminalId,
-    setTerminals,
     terminals,
   } = useWorkspaceTerminals({
-    fontSize,
     isEnglish,
-    outerContainerRef,
-    outerLeftWidth,
     t,
   });
 
@@ -123,7 +117,7 @@ export function WorkspacePageContent({
     return {
       id: activeTerminal?.nodeId ?? "workspace-empty",
       name: hasActiveRemoteSession
-        ? (activeTerminal?.nodeName ?? "Remote Node")
+        ? (activeTerminal?.nodeName ?? t("workspace.remoteNode"))
         : t("workspace.noActiveSession"),
       ip: hasActiveRemoteSession ? (activeTerminal?.nodeIp ?? "--") : "--",
       os: hasActiveRemoteSession ? (effectiveSummary?.osName ?? "--") : "--",
@@ -161,6 +155,9 @@ export function WorkspacePageContent({
     t,
   ]);
   const selectedNodeIp = hasActiveRemoteSession ? selectedNode.ip : "";
+  const connectionBrowserEnabled =
+    active &&
+    (terminals.length === 0 || activeTerminal?.kind === "launcher");
 
   const {
     connectionManagementLayer,
@@ -176,7 +173,7 @@ export function WorkspacePageContent({
     setRecentConnections,
     setRecentSearch,
   } = useWorkspaceConnectionBrowser({
-    enabled: active,
+    enabled: connectionBrowserEnabled,
     locale,
     selectedNodeIp,
     t,
@@ -185,8 +182,6 @@ export function WorkspacePageContent({
 
   useWorkspaceWindowIntentBootstrap({
     active,
-    setTerminals,
-    setActiveTerminalId,
     connectToTerminal,
   });
 
@@ -199,7 +194,6 @@ export function WorkspacePageContent({
     refreshTerminalWorkingDirectory,
     searchParams,
     selectedNodeIp,
-    setTerminals,
     terminals,
   });
 
@@ -246,27 +240,37 @@ export function WorkspacePageContent({
   } = useWorkspaceTerminalActions({
     terminals: terminals as TerminalTab[],
     activeTerminalId,
-    setTerminals,
-    setActiveTerminalId,
     createLauncherTab: () => createLauncherTab(true),
-    disconnect: async (sessionId: string) => {
+    closeWorkspace: async (workspaceSessionId: string) => {
       const terminal = terminals.find(
-        (item) => getWorkspaceRuntimeSessionId(item) === sessionId,
+        (item) => getWorkspaceSessionId(item) === workspaceSessionId,
       );
       if (!terminal) {
         return;
       }
-      await disconnectWorkspaceSession(terminal);
+      await closeWorkspaceSession(terminal);
     },
-    reconnect: async (sessionId: string) => {
+    disconnectTerminal: async (workspaceSessionId: string) => {
       const terminal = terminals.find(
-        (item) => getWorkspaceRuntimeSessionId(item) === sessionId,
+        (item) => getWorkspaceSessionId(item) === workspaceSessionId,
+      );
+      if (!terminal) {
+        return;
+      }
+      await disconnectTerminalSession(terminal);
+    },
+    reconnect: async (workspaceSessionId: string) => {
+      const terminal = terminals.find(
+        (item) => getWorkspaceSessionId(item) === workspaceSessionId,
       );
       if (!terminal) {
         throw new Error(t("workspace.sessionNotFound"));
       }
       const nextSession = await reconnectWorkspaceSession(terminal);
-      return typeof nextSession === "string" ? nextSession : sessionId;
+      if (!nextSession.terminalSessionId) {
+        throw new Error(t("workspaceTerminals.shellSessionNotReady"));
+      }
+      return nextSession.terminalSessionId;
     },
     connectToTerminal,
     refreshTerminalWorkingDirectory,
@@ -287,7 +291,7 @@ export function WorkspacePageContent({
         setTimeout(() => setCopiedIp(false), 2000);
       })
       .catch(() => {
-        toast.error(isEnglish ? "Failed to copy IP address." : "复制 IP 地址失败。");
+        toast.error(t("workspace.ipCopyFailed"));
       });
   };
 
@@ -335,7 +339,6 @@ export function WorkspacePageContent({
         handleKillProcess={handleKillProcess}
         startResize={startResize}
         terminals={terminals}
-        setTerminals={setTerminals}
         activeTerminalId={activeTerminalId}
         setActiveTerminalId={setActiveTerminalId}
         openHomeCard={openHomeCard}
@@ -364,7 +367,7 @@ export function WorkspacePageContent({
         disconnectActiveTerminal={disconnectActiveTerminal}
         connectionOs={selectedNode.os}
       />
-      {connectionManagementLayer}
+      {connectionBrowserEnabled ? connectionManagementLayer : null}
     </>
   );
 }

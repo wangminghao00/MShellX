@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@components/ui/notify";
 import type { DesktopSocketClientMessage } from "@services/api/desktop-realtime";
 import {
   type DesktopSessionSnapshot,

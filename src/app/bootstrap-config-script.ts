@@ -173,12 +173,6 @@ export function getConfigBootstrapScript() {
         ? resolvedConfig.hoverEffectPreset
         : defaultConfig.hoverEffectPreset,
     );
-    root.setAttribute(
-      "data-app-terminal-color",
-      typeof resolvedConfig.terminalColorPreset === "string"
-        ? resolvedConfig.terminalColorPreset
-        : defaultConfig.terminalColorPreset,
-    );
     root.setAttribute("data-app-low-perf", resolvedConfig.lowPerfMode ? "on" : "off");
     root.setAttribute(
       "data-app-shell-bg",

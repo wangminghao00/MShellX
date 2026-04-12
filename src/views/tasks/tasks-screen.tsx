@@ -1,9 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
-import { TaskContextMenu } from "@components/tasks/task-context-menu";
-import { TaskEditorDialog } from "@components/tasks/task-editor-dialog";
+import dynamic from "next/dynamic";
+import { toast } from "@components/ui/notify";
 import {
   TaskDetailsPanel,
   type TaskDetailsTab,
@@ -22,6 +21,7 @@ import {
   createStep,
   getTaskSchedulePreview,
   normalizeTaskDraft,
+  type TaskScheduleValidationErrorCode,
 } from "@models/tasks/task-helpers";
 import type { TaskEventFilter } from "@models/tasks/task-event-diagnostics";
 import type {
@@ -42,10 +42,15 @@ import {
   syncTaskRecordToScheduler,
 } from "@services/tasks/task-page-api";
 
-type TasksScreenProps = {
-  active?: boolean;
-  preloaded?: boolean;
-};
+const TaskContextMenu = dynamic(
+  () => import("@components/tasks/task-context-menu").then((mod) => mod.TaskContextMenu),
+  { ssr: false, loading: () => null },
+);
+
+const TaskEditorDialog = dynamic(
+  () => import("@components/tasks/task-editor-dialog").then((mod) => mod.TaskEditorDialog),
+  { ssr: false, loading: () => null },
+);
 
 const PAGE_SIZE = 50;
 const MAX_RUNTIME_EVENTS = 200;
@@ -78,10 +83,10 @@ function sortTasks(items: TaskRecord[]) {
   return [...items].sort((left, right) => right.updatedAt - left.updatedAt);
 }
 
-export default function TasksPage({ active = true }: TasksScreenProps) {
-  const { t, locale, isEnglish } = useI18n();
+export default function TasksPage() {
+  const { t, locale } = useI18n();
   const { confirm } = useAppDialog();
-  const { events, upsertTask, removeTask, runNow, listRuns, listTasks } = useScheduler(active);
+  const { events, upsertTask, removeTask, runNow, listRuns, listTasks } = useScheduler();
 
   const [connections, setConnections] = useState<ConnectionOption[]>([]);
   const [scripts, setScripts] = useState<ScriptOption[]>([]);
@@ -196,10 +201,6 @@ export default function TasksPage({ active = true }: TasksScreenProps) {
   }, [events, selectedTaskId]);
 
   useEffect(() => {
-    if (!active) {
-      return;
-    }
-
     let disposed = false;
 
     const bootstrap = async () => {
@@ -239,7 +240,7 @@ export default function TasksPage({ active = true }: TasksScreenProps) {
       disposed = true;
       window.removeEventListener(SCRIPTS_CHANGED_EVENT, handleScriptsChanged);
     };
-  }, [active, listRuns, listTasks, reloadScriptsData]);
+  }, [listRuns, listTasks, reloadScriptsData]);
 
   useEffect(() => {
     const taskIdSet = new Set(tasks.map((task) => task.id));
@@ -567,9 +568,9 @@ export default function TasksPage({ active = true }: TasksScreenProps) {
   );
 
   const saveTask = useCallback(async () => {
-    const scheduleValidation = getTaskSchedulePreview(draft.schedule, isEnglish);
+    const scheduleValidation = getTaskSchedulePreview(draft.schedule);
     if (!scheduleValidation.valid) {
-      toast.error(scheduleValidation.error ?? labels.validateSchedule);
+      toast.error(getTaskSchedulePreviewErrorMessage(scheduleValidation.errorCode, labels));
       return;
     }
 
@@ -662,14 +663,9 @@ export default function TasksPage({ active = true }: TasksScreenProps) {
     connectionMap,
     draft,
     editingId,
-    isEnglish,
+    labels,
     labels.created,
     labels.updated,
-    labels.validateConnection,
-    labels.validateName,
-    labels.validateSchedulableConnection,
-    labels.validateSchedule,
-    labels.validateScripts,
     rawScriptMap,
     reloadTasksFromBackend,
     selectedTaskId,
@@ -776,11 +772,11 @@ export default function TasksPage({ active = true }: TasksScreenProps) {
   }, [draft.steps, scriptOptionMap, scripts, t]);
 
   const schedulePreview = useMemo(() => {
-    const preview = getTaskSchedulePreview(draft.schedule, isEnglish);
+    const preview = getTaskSchedulePreview(draft.schedule);
     if (!preview.valid) {
       return {
         tone: "error" as const,
-        message: preview.error ?? labels.validateSchedule,
+        message: getTaskSchedulePreviewErrorMessage(preview.errorCode, labels),
       };
     }
 
@@ -794,9 +790,9 @@ export default function TasksPage({ active = true }: TasksScreenProps) {
 
     return {
       tone: "info" as const,
-      message: isEnglish ? `Next run: ${nextRunLabel}` : `下一次触发：${nextRunLabel}`,
+      message: labels.schedulePreviewNextRun(nextRunLabel),
     };
-  }, [draft.schedule, isEnglish, labels.validateSchedule, locale]);
+  }, [draft.schedule, labels, locale]);
 
   const taskRows = useMemo<TaskWorkbenchRow[]>(
     () =>
@@ -897,54 +893,80 @@ export default function TasksPage({ active = true }: TasksScreenProps) {
         </section>
       </div>
 
-      <TaskContextMenu
-        open={contextMenu.open}
-        x={contextMenu.x}
-        y={contextMenu.y}
-        task={contextMenuTask}
-        schedulable={contextMenuSchedulable}
-        labels={{
-          runNow: labels.runNow,
-          editTask: labels.editTask,
-          enableAction: labels.enableAction,
-          disableAction: labels.disableAction,
-          deleteTask: labels.deleteDialogTitle,
-          validateSchedulableConnection: labels.validateSchedulableConnection,
-        }}
-        onClose={closeContextMenu}
-        onRunTask={(task) => void runTaskNow(task)}
-        onEditTask={openEditDialog}
-        onToggleTaskEnabled={(task) =>
-          void toggleTaskEnabled(task).catch((error) =>
-            toast.error(error instanceof Error ? error.message : String(error)),
-          )
-        }
-        onDeleteTask={(task) => void deleteTask(task)}
-      />
-
-      <TaskEditorDialog
-        open={dialogOpen}
-        editing={editing}
-        labels={labels}
-        draft={draft}
-        scheduleFeedback={schedulePreview}
-        connections={editorConnections}
-        scripts={editorScripts}
-        onOpenChange={(open) => {
-          setDialogOpen(open);
-          if (!open) {
-            resetDraft();
+      {contextMenu.open ? (
+        <TaskContextMenu
+          open
+          x={contextMenu.x}
+          y={contextMenu.y}
+          task={contextMenuTask}
+          schedulable={contextMenuSchedulable}
+          labels={{
+            runNow: labels.runNow,
+            editTask: labels.editTask,
+            enableAction: labels.enableAction,
+            disableAction: labels.disableAction,
+            deleteTask: labels.deleteDialogTitle,
+            validateSchedulableConnection: labels.validateSchedulableConnection,
+          }}
+          onClose={closeContextMenu}
+          onRunTask={(task) => void runTaskNow(task)}
+          onEditTask={openEditDialog}
+          onToggleTaskEnabled={(task) =>
+            void toggleTaskEnabled(task).catch((error) =>
+              toast.error(error instanceof Error ? error.message : String(error)),
+            )
           }
-        }}
-        onDraftChange={(updater) => setDraft((prev) => updater(prev))}
-        onAddStep={addStep}
-        onMoveStep={moveStep}
-        onRemoveStep={removeStep}
-        onUpdateStep={updateStep}
-        onSave={saveTask}
-      />
+          onDeleteTask={(task) => void deleteTask(task)}
+        />
+      ) : null}
+
+      {dialogOpen ? (
+        <TaskEditorDialog
+          open
+          editing={editing}
+          labels={labels}
+          draft={draft}
+          scheduleFeedback={schedulePreview}
+          connections={editorConnections}
+          scripts={editorScripts}
+          onOpenChange={(open) => {
+            setDialogOpen(open);
+            if (!open) {
+              resetDraft();
+            }
+          }}
+          onDraftChange={(updater) => setDraft((prev) => updater(prev))}
+          onAddStep={addStep}
+          onMoveStep={moveStep}
+          onRemoveStep={removeStep}
+          onUpdateStep={updateStep}
+          onSave={saveTask}
+        />
+      ) : null}
     </div>
   );
+}
+
+function getTaskSchedulePreviewErrorMessage(
+  errorCode: TaskScheduleValidationErrorCode | null,
+  labels: ReturnType<typeof getTaskPageLabels>,
+) {
+  switch (errorCode) {
+    case "minutesRange":
+      return labels.validateScheduleMinutesRange;
+    case "hoursRange":
+      return labels.validateScheduleHoursRange;
+    case "minuteOfHourRange":
+      return labels.validateScheduleMinuteOfHourRange;
+    case "dailyHourRange":
+      return labels.validateScheduleDailyHourRange;
+    case "dailyMinuteRange":
+      return labels.validateScheduleDailyMinuteRange;
+    case "resolveNextRun":
+      return labels.validateScheduleResolveNextRun;
+    default:
+      return labels.validateSchedule;
+  }
 }
 
 function filteredTasksLength(

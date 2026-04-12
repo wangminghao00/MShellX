@@ -3,13 +3,15 @@
 更新时间：2026-03-23  
 仓库快照：`d:\Code\r_code\msell-x`
 
+> 说明（2026-04-10）：本文是历史评审文档。当前主干已切换到 direct-connect 模型（`tauriInvoke -> Tauri Command -> AppContext -> ApplicationService`），并采用单进程多窗口与进程内窗口标识注册。下文若出现 daemon/proxy 叙述，均仅表示历史设计背景，不代表当前实现。
+
 ## 1. 结论摘要
 
-MShellX 已经不是一个“前端套壳 Tauri”的简单桌面项目，而是一个带有本地 daemon、运行时会话注册中心、原生 WebSocket 实时通道、SQLite 持久化、RDP/VNC/SSH 多协议接入能力的桌面远程工作台。整体方向是对的，分层也有明确意图：
+MShellX 已经不是一个“前端套壳 Tauri”的简单桌面项目，而是一个具备运行时会话注册中心、原生 WebSocket 实时通道、SQLite 持久化、RDP/VNC/SSH 多协议接入能力的桌面远程工作台。整体方向是对的，分层也有明确意图：
 
 - 前端负责页面、交互、状态与视图编排。
 - Tauri 命令层负责参数校验、本地窗口能力、错误本地化与桥接。
-- 后端 daemon 负责长生命周期会话、协议客户端、监控采样、调度与数据库。
+- 后端 ApplicationService 层负责长生命周期会话、协议客户端、监控采样、调度与数据库。
 
 但当前项目已经进入“功能比边界更快增长”的阶段，几个关键风险已经出现：
 
@@ -569,7 +571,7 @@ pnpm check:lines
 
 - `scheduler` / `realtime` / `daemon RPC` 的契约测试继续补齐。
 - 可观测性继续从 daemon RPC 扩展到 viewer stream、monitor supervisor、scheduler runtime 全链路。
-- Windows 首发链路的打包验收脚本与 smoke 场景仍待补齐。
+- Windows 首发链路的打包验收脚本与最小验证场景仍待补齐。
 
 ---
 
@@ -610,7 +612,7 @@ pnpm check:lines
 任务：
 
 - 梳理所有高频命令 DTO。
-- 建立 JS/Rust DTO roundtrip 或 smoke test。
+- 建立 JS/Rust DTO roundtrip 或最小端到端测试。
 - 抽出统一请求上下文，移除 services 层直接访问 store。
 - 为调度器、脚本、AI 工具增加能力边界模型。
 - 重设计前端 i18n 契约：
@@ -733,7 +735,7 @@ pnpm check:lines
 
 - 将 `lint`、`check:arch`、`check:lines`、关键集成测试纳入 CI。
 - 增加 Windows 首发链路的打包验收脚本。
-- 对连接、任务、传输、桌面会话做最小 smoke 场景。
+- 对连接、任务、传输、桌面会话做最小验证场景。
 
 交付物：
 
@@ -769,7 +771,7 @@ pnpm check:lines
 | IPC 契约测试 | 进行中 | 已覆盖 daemon protocol、realtime、connections、profiles、scripts、AI domain、workspace window、sftp、desktop、runtime session requests 等主干 DTO，`contract_` 测试已达到 29 个 |
 | CI 质量门禁 | 已完成 | `lint` / `check:arch` / `check:i18n` / `check:lines` / Rust check / scheduler tests 已接入 CI |
 | 可观测性收口 | 进行中 | daemon RPC / realtime / scheduler / viewer / monitor 已补统一日志，`docs/tracing-guidelines.md` 与 `docs/performance-baseline.md` 已落地，仍待后续积累 profiling 实测数据 |
-| 打包与 smoke 验收 | 已完成（Windows 首轮） | Windows 预检脚本、NSIS bundling、MSI bundling、release smoke workflow、release checklist 已落地 |
+| 打包与验收 | 已完成（Windows 首轮） | Windows 预检脚本、NSIS bundling、MSI bundling、release workflow、release checklist 已落地 |
 
 ---
 

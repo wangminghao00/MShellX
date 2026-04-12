@@ -1,10 +1,5 @@
 import { useCallback } from "react";
-import { toast } from "sonner";
-import {
-  clearConnectionHistory,
-  deleteConnectionHistory,
-  listRecentConnections,
-} from "@services/api/connections";
+import { toast } from "@components/ui/notify";
 import { ensureApiArray, ensureApiSuccess } from "@services/client/tauri-client";
 import {
   buildRecentConnections,
@@ -23,9 +18,16 @@ export function useWorkspaceRecentHistoryActions({
   t,
   setRecentConnections,
 }: UseWorkspaceRecentHistoryActionsArgs) {
+  const loadConnectionsApi = useCallback(
+    () => import("@services/api/connections"),
+    [],
+  );
+
   const removeRecentConnection = useCallback(
     async (connection: RecentConnection) => {
       try {
+        const { deleteConnectionHistory, listRecentConnections } =
+          await loadConnectionsApi();
         ensureApiSuccess(await deleteConnectionHistory(connection.id));
         const recent = ensureApiArray(await listRecentConnections());
         setRecentConnections(buildRecentConnections(recent, locale));
@@ -35,11 +37,12 @@ export function useWorkspaceRecentHistoryActions({
         );
       }
     },
-    [locale, setRecentConnections, t],
+    [loadConnectionsApi, locale, setRecentConnections, t],
   );
 
   const clearRecentConnections = useCallback(async () => {
     try {
+      const { clearConnectionHistory } = await loadConnectionsApi();
       ensureApiSuccess(await clearConnectionHistory());
       setRecentConnections([]);
       toast.success(t("workspace.historyCleared"));
@@ -48,7 +51,7 @@ export function useWorkspaceRecentHistoryActions({
         error instanceof Error ? error.message : t("workspace.historyClearFailed"),
       );
     }
-  }, [setRecentConnections, t]);
+  }, [loadConnectionsApi, setRecentConnections, t]);
 
   return {
     removeRecentConnection,

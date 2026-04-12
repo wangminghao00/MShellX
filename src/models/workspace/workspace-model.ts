@@ -27,10 +27,14 @@ export type WorkspaceTerminalTab = {
   nodeIp: string;
   protocol?: WorkspaceRuntimeProtocol;
   kind?: WorkspaceTabKind;
+  workspaceSessionId?: string;
   terminalSessionId?: string;
+  transferSessionId?: string;
   status?:
     | "idle"
     | "connecting"
+    | "closing"
+    | "close_failed"
     | "connected"
     | "reconnecting"
     | "degraded"

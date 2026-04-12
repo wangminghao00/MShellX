@@ -1,15 +1,20 @@
 use std::future::Future;
 use std::sync::Arc;
 
+use rand::Rng;
 use russh_sftp::client::SftpSession;
 use tokio::time::{sleep, Duration};
 
 use crate::errors::{AppError, Result};
+use crate::infrastructure::events::{publish_system_topic, SystemTopic};
 
 use super::provider::SftpProvider;
+use super::types::TransferRetryPayload;
 
 const SFTP_OPERATION_RETRY_ATTEMPTS: usize = 3;
-const SFTP_TRANSFER_RETRY_ATTEMPTS: usize = 4;
+const SFTP_TRANSFER_RETRY_ATTEMPTS: usize = 8;
+const SFTP_RETRY_BACKOFF_BASE_MS: u64 = 400;
+const SFTP_RETRY_BACKOFF_MAX_MS: u64 = 30_000;
 
 pub(super) async fn with_sftp_retry<P, T, F, Fut>(
     provider: &P,
@@ -44,6 +49,7 @@ where
 pub(super) async fn with_transfer_retry<P, T, F, Fut>(
     provider: &P,
     session_id: &str,
+    task_id: &str,
     operation: F,
 ) -> Result<T>
 where
@@ -61,8 +67,20 @@ where
             Err(error)
                 if attempt + 1 < SFTP_TRANSFER_RETRY_ATTEMPTS && should_retry_sftp(&error) =>
             {
+                let delay = retry_backoff(attempt);
+                publish_system_topic(
+                    SystemTopic::TransferRetry,
+                    TransferRetryPayload {
+                        task_id: task_id.to_string(),
+                        session_id: session_id.to_string(),
+                        attempt: attempt + 1,
+                        max_attempts: SFTP_TRANSFER_RETRY_ATTEMPTS,
+                        delay_ms: delay.as_millis() as u64,
+                        reason: error.to_string(),
+                    },
+                );
                 provider.invalidate_sftp(session_id).await;
-                sleep(retry_backoff(attempt)).await;
+                sleep(delay).await;
             }
             Err(error) => return Err(error),
         }
@@ -90,7 +108,15 @@ fn should_retry_sftp(error: &AppError) -> bool {
 }
 
 fn retry_backoff(attempt: usize) -> Duration {
-    Duration::from_millis(400 * (attempt as u64 + 1))
+    let exponent = u32::try_from(attempt).unwrap_or(0).min(12);
+    let unclamped = SFTP_RETRY_BACKOFF_BASE_MS.saturating_mul(2_u64.saturating_pow(exponent));
+    let capped = unclamped.min(SFTP_RETRY_BACKOFF_MAX_MS);
+    let jitter = if capped <= 1 {
+        0
+    } else {
+        rand::thread_rng().gen_range(0..(capped / 2).max(1))
+    };
+    Duration::from_millis(capped.saturating_add(jitter).min(SFTP_RETRY_BACKOFF_MAX_MS))
 }
 
 #[cfg(test)]

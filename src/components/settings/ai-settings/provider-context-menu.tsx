@@ -2,8 +2,6 @@
 
 import { useEffect, useMemo, useRef } from "react";
 import { Edit3, Eye, Power, Trash2, type LucideIcon } from "lucide-react";
-import { AnimatePresence, motion } from "framer-motion";
-import { useTransition } from "@hooks/app/use-animation-config";
 import { cn } from "@utils/cn";
 import type { ProviderProfile } from "@services/api/ai";
 
@@ -42,7 +40,6 @@ export function AIProviderContextMenu({
   onAction,
 }: ProviderContextMenuProps) {
   const menuRef = useRef<HTMLDivElement | null>(null);
-  const transition = useTransition();
 
   useEffect(() => {
     if (!open) {
@@ -103,46 +100,38 @@ export function AIProviderContextMenu({
   const top = Math.max(8, Math.min(y, viewportHeight - estimatedHeight - 8));
 
   return (
-    <AnimatePresence>
-      {open && provider ? (
-        <motion.div
-          ref={menuRef}
-          initial={{ opacity: 0, scale: 0.95, y: -8 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: -8 }}
-          transition={transition}
-          className="fixed z-[90] w-[180px] overflow-hidden rounded-xl border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_92%,var(--theme-bg-secondary)_8%)] p-1.5 shadow-[var(--app-panel-shadow)]"
-          style={{ left, top }}
-          onContextMenu={(event) => event.preventDefault()}
-        >
-          {items.map((item, index) => {
-            const Icon = item.icon;
-            return (
-              <motion.button
-                key={item.id}
-                initial={{ opacity: 0, x: -8 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ ...transition, delay: index * 0.03 }}
-                type="button"
-                onClick={() => {
-                  onAction(item.id, provider);
-                  onClose();
-                }}
-                className={cn(
-                  "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors",
-                  "text-[color:var(--theme-text-primary)] hover:bg-[color:var(--theme-bg-hover)]",
-                  item.danger
-                    ? "text-[color:var(--theme-error)] hover:bg-[color:color-mix(in_srgb,var(--theme-error)_12%,transparent)]"
-                    : "",
-                )}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{item.label}</span>
-              </motion.button>
-            );
-          })}
-        </motion.div>
-      ) : null}
-    </AnimatePresence>
+    open && provider ? (
+      <div
+        ref={menuRef}
+        className="fixed z-[90] w-[180px] overflow-hidden rounded-xl border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_92%,var(--theme-bg-secondary)_8%)] p-1.5 shadow-[var(--app-panel-shadow)] transition-[opacity,transform] duration-150"
+        style={{ left, top }}
+        onContextMenu={(event) => event.preventDefault()}
+      >
+        {items.map((item, index) => {
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                onAction(item.id, provider);
+                onClose();
+              }}
+              className={cn(
+                "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors",
+                "text-[color:var(--theme-text-primary)] hover:bg-[color:var(--theme-bg-hover)]",
+                item.danger
+                  ? "text-[color:var(--theme-error)] hover:bg-[color:color-mix(in_srgb,var(--theme-error)_12%,transparent)]"
+                  : "",
+              )}
+              style={{ transitionDelay: `${Math.min(index, 8) * 12}ms` }}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </div>
+    ) : null
   );
 }

@@ -13,7 +13,7 @@ export const zhCNSettingsMessages = {
     "sectionAi": "AI 助手",
     "sectionAiDesc": "模型、Agent 与技能配置",
     "sectionHelp": "帮助",
-    "sectionHelpDesc": "文档与支持信息",
+    "sectionHelpDesc": "文档与项目链接",
     "inDev": "{name}功能开发中"
   }
 } as const;

@@ -4,25 +4,14 @@ import {
   useEffect,
   useMemo,
   useRef,
-  type MutableRefObject,
 } from "react";
-import { toast } from "sonner";
+import { toast } from "@components/ui/notify";
 import { useSSH } from "@hooks/runtime/use-ssh";
-import {
-  buildWorkspaceLegacyTerminalRequest,
-  buildWorkspaceSshConnectOptions,
-} from "@hooks/workspace/workspace-terminal-connect";
 import { humanizeConnectionError } from "@models/runtime/runtime-connect-errors";
-import { getConnection, recordConnectionHistory } from "@services/api/connections";
 import { ensureApiSuccess, ensureApiValue } from "@services/client/tauri-client";
-import { approveSshKnownHost } from "@services/api/ssh-known-hosts";
-import { openTerminalSession } from "@services/api/terminal-sessions";
 import { parseUnknownSshHostKeyError } from "@models/runtime/ssh-host-key-errors";
 import type { WorkspaceTerminalTab } from "@models/workspace/workspace-model";
-import {
-  estimateInitialTerminalSize,
-  normalizeWorkspaceRemotePath,
-} from "@models/workspace/workspace-page-model";
+import { normalizeWorkspaceRemotePath } from "@models/workspace/workspace-page-model";
 import {
   hasWorkspaceProtocolCapability,
   isTerminalProtocol,
@@ -30,9 +19,15 @@ import {
 import { useTerminal } from "@hooks/terminal/use-terminal";
 import { useWorkspaceStore } from "@stores/workspace/use-workspace-store";
 import { useWorkspaceLaunchStore } from "@stores/workspace/use-workspace-launch-store";
-import { getWorkspaceTerminalSessionId } from "@models/workspace/workspace-session";
+import {
+  getWorkspaceSessionId,
+  getWorkspaceTerminalSessionId,
+} from "@models/workspace/workspace-session";
 import { useAppDialog } from "@hooks/app/use-app-dialog";
-import { openDesktopProcess } from "@services/desktop/open-desktop-process";
+import {
+  type WorkspaceSessionDescriptor,
+  openWorkspaceSession,
+} from "@services/api/workspace-sessions";
 import {
   createLauncherTabState,
   ensureTerminalState,
@@ -41,36 +36,98 @@ import {
 type TerminalTab = WorkspaceTerminalTab;
 
 type UseWorkspaceTerminalsArgs = {
-  fontSize: number;
   isEnglish: boolean;
-  outerContainerRef: MutableRefObject<HTMLDivElement | null>;
-  outerLeftWidth: number;
   t: (key: string, params?: Record<string, string | number>) => string;
 };
 
 export function useWorkspaceTerminals({
-  fontSize,
   isEnglish,
-  outerContainerRef,
-  outerLeftWidth,
   t,
 }: UseWorkspaceTerminalsArgs) {
-  const { connect, exec } = useSSH();
-  const { disconnect, reconnect } = useTerminal();
+  const { exec } = useSSH();
+  const { closeWorkspace, disconnectTerminal, reconnect } = useTerminal();
   const { confirm } = useAppDialog();
   const terminals = useWorkspaceStore(
     (state) => state.terminals as TerminalTab[],
   );
-  const setTerminals = useWorkspaceStore((state) => state.setTerminals);
   const activeTerminalId = useWorkspaceStore((state) => state.activeTerminalId);
-  const setActiveTerminalId = useWorkspaceStore(
-    (state) => state.setActiveTerminalId,
+  const setWorkspaceState = useWorkspaceStore(
+    (state) => state.setWorkspaceState,
+  );
+  const patchWorkspaceTerminal = useWorkspaceStore(
+    (state) => state.patchWorkspaceTerminal,
+  );
+  const setActiveTerminalId = useCallback(
+    (nextActiveTerminalId: number | null) => {
+      setWorkspaceState((state) => ({
+        terminals: state.terminals,
+        activeTerminalId: nextActiveTerminalId,
+      }));
+    },
+    [setWorkspaceState],
   );
   const connectingNodeIdsRef = useRef<Set<string>>(new Set());
   const launchReady = useWorkspaceLaunchStore((state) => state.ready);
   const pendingLaunchContext = useWorkspaceLaunchStore(
     (state) => state.ready && !state.consumed && state.context !== null,
   );
+  const connectionErrorLabels = useMemo(() => {
+    const endpointPart = (endpoint: string) => {
+      if (!endpoint) {
+        return "";
+      }
+      return isEnglish ? `: ${endpoint}` : `：${endpoint}`;
+    };
+
+    const hintPart = (hint: string) => {
+      if (!hint) {
+        return "";
+      }
+      return isEnglish ? ` ${hint}` : hint;
+    };
+
+    return {
+      remoteProtocol: t("workspaceTerminals.remoteProtocol"),
+      portHintRdp: t("workspaceTerminals.portHintRdp"),
+      portHintVnc: t("workspaceTerminals.portHintVnc"),
+      connectionRefused: ({
+        protocol,
+        endpoint,
+        hint,
+      }: {
+        protocol: string;
+        endpoint: string;
+        hint: string;
+      }) =>
+        t("workspaceTerminals.connectionRefused", {
+          protocol,
+          endpointPart: endpointPart(endpoint),
+          hintPart: hintPart(hint),
+        }),
+      connectionTimedOut: ({
+        protocol,
+        endpoint,
+      }: {
+        protocol: string;
+        endpoint: string;
+      }) =>
+        t("workspaceTerminals.connectionTimedOut", {
+          protocol,
+          endpointPart: endpointPart(endpoint),
+        }),
+      hostUnreachable: ({
+        protocol,
+        endpoint,
+      }: {
+        protocol: string;
+        endpoint: string;
+      }) =>
+        t("workspaceTerminals.hostUnreachable", {
+          protocol,
+          endpointPart: endpointPart(endpoint),
+        }),
+    };
+  }, [isEnglish, t]);
 
   const activeTerminal = useMemo(() => {
     if (activeTerminalId !== null) {
@@ -96,24 +153,27 @@ export function useWorkspaceTerminals({
   const createLauncherTab = useCallback(
     (activate = true) => {
       let nextTabId = 1;
-      setTerminals((prev) => {
+      setWorkspaceState((state) => {
         const existingLauncher =
-          prev.find((terminal) => terminal.kind === "launcher") ?? null;
+          state.terminals.find((terminal) => terminal.kind === "launcher") ?? null;
         if (existingLauncher) {
           nextTabId = existingLauncher.id;
-          return prev;
+          return {
+            terminals: state.terminals,
+            activeTerminalId: activate ? existingLauncher.id : state.activeTerminalId,
+          };
         }
 
-        const next = createLauncherTabState(prev, launcherTitle);
+        const next = createLauncherTabState(state.terminals, launcherTitle);
         nextTabId = next.nextTabId;
-        return next.nextTabs;
+        return {
+          terminals: next.nextTabs,
+          activeTerminalId: activate ? next.nextTabId : state.activeTerminalId,
+        };
       });
-      if (activate) {
-        setActiveTerminalId(nextTabId);
-      }
       return nextTabId;
     },
-    [launcherTitle, setActiveTerminalId, setTerminals],
+    [launcherTitle, setWorkspaceState],
   );
 
   useEffect(() => {
@@ -128,14 +188,17 @@ export function useWorkspaceTerminals({
       activeTerminalId === null ||
       !terminals.some((terminal) => terminal.id === activeTerminalId)
     ) {
-      setActiveTerminalId(terminals[0]!.id);
+      setWorkspaceState((state) => ({
+        terminals: state.terminals,
+        activeTerminalId: terminals[0]!.id,
+      }));
     }
   }, [
     activeTerminalId,
     createLauncherTab,
     launchReady,
     pendingLaunchContext,
-    setActiveTerminalId,
+    setWorkspaceState,
     terminals,
   ]);
 
@@ -150,15 +213,23 @@ export function useWorkspaceTerminals({
       } = {},
     ) => {
       let nextTabId = 1;
-      setTerminals((prev) => {
-        const next = ensureTerminalState(prev, nodeId, nodeName, nodeIp, options);
+      setWorkspaceState((state) => {
+        const next = ensureTerminalState(
+          state.terminals,
+          nodeId,
+          nodeName,
+          nodeIp,
+          options,
+        );
         nextTabId = next.nextTabId;
-        return next.nextTabs;
+        return {
+          terminals: next.nextTabs,
+          activeTerminalId: next.nextTabId,
+        };
       });
-      setActiveTerminalId(nextTabId);
       return nextTabId;
     },
-    [setActiveTerminalId, setTerminals],
+    [setWorkspaceState],
   );
 
   const refreshTerminalWorkingDirectory = useCallback(
@@ -178,20 +249,14 @@ export function useWorkspaceTerminals({
       if (!sessionId) return;
       const output = await exec(sessionId, "pwd");
       const cwd = normalizeWorkspaceRemotePath(output.stdout.split(/\r?\n/)[0] ?? "/");
-      setTerminals((prev) =>
-        prev.map((terminal) =>
-          terminal.id === terminalId
-            ? {
-                ...terminal,
-                cwdPath: cwd,
-                cwdSyncVersion: Date.now(),
-                homePath: terminal.homePath ?? cwd,
-              }
-            : terminal,
-        ),
-      );
+      patchWorkspaceTerminal(terminalId, (terminal) => ({
+        ...terminal,
+        cwdPath: cwd,
+        cwdSyncVersion: Date.now(),
+        homePath: terminal.homePath ?? cwd,
+      }));
     },
-    [exec, setTerminals, terminals],
+    [exec, patchWorkspaceTerminal, terminals],
   );
 
   const connectToTerminal = useCallback(
@@ -227,7 +292,10 @@ export function useWorkspaceTerminals({
       ) {
         const existing = terminals.find((item) => item.nodeId === nodeId);
         if (existing) {
-          setActiveTerminalId(existing.id);
+          setWorkspaceState((state) => ({
+            terminals: state.terminals,
+            activeTerminalId: existing.id,
+          }));
         }
         return;
       }
@@ -237,6 +305,7 @@ export function useWorkspaceTerminals({
       }
 
       try {
+        const { getConnection } = await import("@services/api/connections");
         const connection = ensureApiValue(await getConnection(nodeId));
         if (connection.kind !== "config") {
           toast.info(t("workspace.connectionManager"));
@@ -249,15 +318,16 @@ export function useWorkspaceTerminals({
         };
 
         if (connection.protocol === "rdp" || connection.protocol === "vnc") {
+          const { openDesktopProcess } = await import(
+            "@services/desktop/open-desktop-process"
+          );
           await openDesktopProcess({
             connectionId: nodeId,
             protocol: connection.protocol,
             preferredTitle: connection.name,
           });
           toast.success(
-            isEnglish
-              ? `${connection.name} opened in a desktop window.`
-              : `${connection.name} 已在独立桌面窗口中打开。`,
+            t("workspaceTerminals.desktopWindowOpened", { name: connection.name }),
           );
           return;
         }
@@ -267,46 +337,97 @@ export function useWorkspaceTerminals({
           return;
         }
 
+        if (!duplicate && replaceLauncherId === null) {
+          const existingConnected = terminals.find(
+            (item) =>
+              item.kind !== "launcher" &&
+              item.nodeId === nodeId &&
+              item.status === "connected" &&
+              Boolean(getWorkspaceTerminalSessionId(item)) &&
+              Boolean(getWorkspaceSessionId(item)),
+          );
+          if (existingConnected) {
+            setWorkspaceState((state) => ({
+              terminals: state.terminals,
+              activeTerminalId: existingConnected.id,
+            }));
+            return;
+          }
+
+          const existingDisconnected = terminals.find(
+            (item) =>
+              item.kind !== "launcher" &&
+              item.nodeId === nodeId &&
+              item.status === "disconnected" &&
+              Boolean(getWorkspaceSessionId(item)),
+          );
+          if (existingDisconnected) {
+            const workspaceSessionId = getWorkspaceSessionId(existingDisconnected);
+            if (workspaceSessionId) {
+              terminalId = existingDisconnected.id;
+              setWorkspaceState((state) => ({
+                terminals: state.terminals.map((item) =>
+                  item.id === existingDisconnected.id
+                    ? {
+                        ...item,
+                        status: "connecting",
+                        errorMessage: null,
+                      }
+                    : item,
+                ),
+                activeTerminalId: existingDisconnected.id,
+              }));
+              try {
+                const nextSession = await reconnect(workspaceSessionId);
+                patchWorkspaceTerminal(existingDisconnected.id, (item) => ({
+                  ...item,
+                  kind: "terminal",
+                  protocol: connection.protocol,
+                  workspaceSessionId: nextSession.workspaceSessionId,
+                  terminalSessionId:
+                    nextSession.terminalSessionId ?? item.terminalSessionId,
+                  transferSessionId:
+                    nextSession.transferSessionId ?? item.transferSessionId,
+                  status: "connected",
+                  errorMessage: null,
+                  recoveryAttempts: 0,
+                  lastConnectedAt: Date.now(),
+                  lastHealthCheckAt: Date.now(),
+                  uiPaused: false,
+                }));
+                if (nextSession.terminalSessionId) {
+                  void refreshTerminalWorkingDirectory(
+                    existingDisconnected.id,
+                    nextSession.terminalSessionId,
+                  ).catch(() => undefined);
+                }
+                return;
+              } catch {
+                // Fall through and open a new workspace session when reconnect fails.
+              }
+            }
+          }
+        }
+
         terminalId = ensureTerminal(nodeId, nodeName, nodeIp, {
           reuseExisting: !duplicate && replaceLauncherId === null,
           replaceTabId: replaceLauncherId,
         });
 
-        setTerminals((prev) =>
-          prev.map((item) =>
-            item.id === terminalId
-              ? {
-                  ...item,
-                  status: "connecting",
-                  errorMessage: null,
-                  recoveryAttempts: duplicate ? (item.recoveryAttempts ?? 0) : 0,
-                  uiPaused: false,
-                }
-              : item,
-          ),
-        );
+        patchWorkspaceTerminal(terminalId, (item) => ({
+          ...item,
+          status: "connecting",
+          errorMessage: null,
+          recoveryAttempts: duplicate ? (item.recoveryAttempts ?? 0) : 0,
+          uiPaused: false,
+        }));
 
         const protocol = connection.protocol;
-        const openWorkspaceTerminal = () =>
-          hasWorkspaceProtocolCapability(protocol, "sshConnect")
-            ? connect(
-                buildWorkspaceSshConnectOptions(
-                  connection,
-                  estimateInitialTerminalSize(
-                    (outerContainerRef.current?.clientWidth ?? window.innerWidth) -
-                      outerLeftWidth,
-                    window.innerHeight,
-                    fontSize,
-                  ),
-                ),
-              )
-            : openTerminalSession(
-                buildWorkspaceLegacyTerminalRequest(connection),
-              ).then((response) => ensureApiValue(response).sessionId);
-
-        let terminalSessionId: string;
+        const openWorkspace = async () =>
+          ensureApiValue(await openWorkspaceSession(nodeId));
+        let workspaceSession: WorkspaceSessionDescriptor;
         try {
-          terminalSessionId = await openWorkspaceTerminal();
+          workspaceSession = await openWorkspace();
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
           const unknownHostKey = parseUnknownSshHostKeyError(message);
@@ -329,61 +450,69 @@ export function useWorkspaceTerminals({
             throw new Error(t("workspaceTerminals.trustCanceled"));
           }
 
+          const { approveSshKnownHost } = await import(
+            "@services/api/ssh-known-hosts"
+          );
           ensureApiSuccess(await approveSshKnownHost(unknownHostKey));
           toast.success(t("workspaceTerminals.trustedReconnect"));
-          terminalSessionId = await openWorkspaceTerminal();
+          workspaceSession = await openWorkspace();
         }
 
-        setTerminals((prev) =>
-          prev.map((item) =>
-            item.id === terminalId
-              ? {
-                  ...item,
-                  protocol,
-                  kind: "terminal",
-                  terminalSessionId,
-                  status: "connected",
-                  errorMessage: null,
-                  lastConnectedAt: Date.now(),
-                  lastHealthCheckAt: Date.now(),
-                  recoveryAttempts: 0,
-                  uiPaused: false,
-                }
-              : item,
-          ),
+        const transferRequired = hasWorkspaceProtocolCapability(
+          protocol,
+          "fileTransfer",
         );
+        if (
+          !workspaceSession.terminalSessionId ||
+          (transferRequired && !workspaceSession.transferSessionId)
+        ) {
+          throw new Error(t("workspaceTerminals.shellSessionNotReady"));
+        }
+
+        patchWorkspaceTerminal(terminalId, (item) => ({
+          ...item,
+          protocol,
+          kind: "terminal",
+          workspaceSessionId: workspaceSession.workspaceSessionId,
+          terminalSessionId: workspaceSession.terminalSessionId,
+          transferSessionId: workspaceSession.transferSessionId ?? undefined,
+          status: "connected",
+          errorMessage: null,
+          lastConnectedAt: Date.now(),
+          lastHealthCheckAt: Date.now(),
+          recoveryAttempts: 0,
+          uiPaused: false,
+        }));
 
         if (hasWorkspaceProtocolCapability(protocol, "workingDirectory")) {
-          void refreshTerminalWorkingDirectory(terminalId, terminalSessionId).catch(
+          void refreshTerminalWorkingDirectory(
+            terminalId,
+            workspaceSession.terminalSessionId,
+          ).catch(
             () => undefined,
           );
         }
-        void recordConnectionHistory(nodeId).then(ensureApiSuccess).catch(() => undefined);
       } catch (error) {
         const rawMessage =
           error instanceof Error
             ? error.message
             : t("workspaceTerminals.terminalConnectFailed");
         const message = humanizeConnectionError(rawMessage, {
-          isEnglish,
+          labels: connectionErrorLabels,
           protocol: errorContext?.protocol,
           host: errorContext?.host,
           port: errorContext?.port,
         });
         if (terminalId !== null) {
-          setTerminals((prev) =>
-            prev.map((item) =>
-              item.id === terminalId
-                ? {
-                    ...item,
-                    terminalSessionId: undefined,
-                    status: "error",
-                    errorMessage: message,
-                    recoveryAttempts: (item.recoveryAttempts ?? 0) + 1,
-                  }
-                : item,
-            ),
-          );
+          patchWorkspaceTerminal(terminalId, (item) => ({
+            ...item,
+            workspaceSessionId: undefined,
+            terminalSessionId: undefined,
+            transferSessionId: undefined,
+            status: "error",
+            errorMessage: message,
+            recoveryAttempts: (item.recoveryAttempts ?? 0) + 1,
+          }));
         }
         toast.error(message);
       } finally {
@@ -394,38 +523,44 @@ export function useWorkspaceTerminals({
     },
     [
       activeTerminal,
-      connect,
       confirm,
       ensureTerminal,
-      fontSize,
-      isEnglish,
-      outerContainerRef,
-      outerLeftWidth,
+      reconnect,
       refreshTerminalWorkingDirectory,
-      setActiveTerminalId,
-      setTerminals,
+      connectionErrorLabels,
+      setWorkspaceState,
       t,
       terminals,
     ],
   );
 
-  const disconnectWorkspaceSession = useCallback(
+  const closeWorkspaceSession = useCallback(
     async (terminal: TerminalTab) => {
-      const terminalSessionId = getWorkspaceTerminalSessionId(terminal);
-      if (terminalSessionId && isTerminalProtocol(terminal.protocol)) {
-        await disconnect(terminalSessionId);
+      const workspaceSessionId = getWorkspaceSessionId(terminal);
+      if (workspaceSessionId && isTerminalProtocol(terminal.protocol)) {
+        await closeWorkspace(workspaceSessionId);
       }
     },
-    [disconnect],
+    [closeWorkspace],
+  );
+
+  const disconnectTerminalSession = useCallback(
+    async (terminal: TerminalTab) => {
+      const workspaceSessionId = getWorkspaceSessionId(terminal);
+      if (workspaceSessionId && isTerminalProtocol(terminal.protocol)) {
+        await disconnectTerminal(workspaceSessionId);
+      }
+    },
+    [disconnectTerminal],
   );
 
   const reconnectWorkspaceSession = useCallback(
     async (terminal: TerminalTab) => {
-      const terminalSessionId = getWorkspaceTerminalSessionId(terminal);
-      if (!terminalSessionId) {
+      const workspaceSessionId = getWorkspaceSessionId(terminal);
+      if (!workspaceSessionId) {
         throw new Error(t("workspaceTerminals.shellSessionNotReady"));
       }
-      return reconnect(terminalSessionId);
+      return reconnect(workspaceSessionId);
     },
     [reconnect, t],
   );
@@ -436,12 +571,12 @@ export function useWorkspaceTerminals({
     activeTerminalId,
     connectToTerminal,
     createLauncherTab,
-    disconnectWorkspaceSession,
+    closeWorkspaceSession,
+    disconnectTerminalSession,
     ensureTerminal,
     reconnectWorkspaceSession,
     refreshTerminalWorkingDirectory,
     setActiveTerminalId,
-    setTerminals,
     terminals,
   };
 }

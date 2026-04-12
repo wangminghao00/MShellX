@@ -1,4 +1,5 @@
 import type { WorkspaceTerminalTab } from "@models/workspace/workspace-model";
+import { z } from "zod";
 
 export type WorkspaceWindowIntentKind = "transferTerminalTab";
 
@@ -65,8 +66,52 @@ export type WorkspaceWindowSpawnProcessRequest = {
 };
 
 export type WorkspaceWindowSpawnProcessResult = {
-  pid?: number | null;
+  windowLabel: string;
 };
+
+const workspaceTerminalTabSchema = z
+  .object({
+    id: z.number().finite(),
+    nodeId: z.string().min(1),
+    nodeName: z.string().min(1),
+    nodeIp: z.string(),
+    protocol: z
+      .enum(["ssh", "mosh", "telnet", "rlogin", "serial"])
+      .optional()
+      .nullable(),
+    kind: z.literal("terminal").optional().nullable(),
+    workspaceSessionId: z.string().optional().nullable(),
+    terminalSessionId: z.string().optional().nullable(),
+    transferSessionId: z.string().optional().nullable(),
+    status: z
+      .enum([
+        "idle",
+        "connecting",
+        "closing",
+        "close_failed",
+        "connected",
+        "reconnecting",
+        "degraded",
+        "disconnected",
+        "error",
+      ])
+      .optional()
+      .nullable(),
+    errorMessage: z.string().nullable().optional(),
+    transferState: z
+      .enum(["idle", "transferring", "failedRecovering"])
+      .optional()
+      .nullable(),
+    transferIntentId: z.string().nullable().optional(),
+  })
+  .passthrough();
+
+export const transferTerminalTabIntentSchema = z
+  .object({
+    tab: workspaceTerminalTabSchema,
+    wasActive: z.boolean(),
+  })
+  .passthrough();
 
 export function isTransferTerminalTabIntent(
   intent: WorkspaceWindowIntentRecord,
@@ -74,7 +119,10 @@ export function isTransferTerminalTabIntent(
   kind: "transferTerminalTab";
   payload: TransferTerminalTabIntentPayload;
 } {
-  return intent.kind === "transferTerminalTab";
+  if (intent.kind !== "transferTerminalTab") {
+    return false;
+  }
+  return transferTerminalTabIntentSchema.safeParse(intent.payload).success;
 }
 
 export function isTransferExistingTerminalLaunchContext(

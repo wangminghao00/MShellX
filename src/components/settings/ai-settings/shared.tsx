@@ -305,7 +305,8 @@ export function AiSettingsListPane({
       </div>
 
       <div className={cn("mt-3 grid gap-1.5 text-xs", bodyClassName)}>
-        {empty ? <AiSettingsEmptyState label={emptyLabel} /> : children}
+        {children}
+        {empty ? <AiSettingsEmptyState label={emptyLabel} /> : null}
       </div>
     </section>
   );

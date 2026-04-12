@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
   ArrowRightLeft,
@@ -15,9 +15,13 @@ import {
   StopCircle,
   Trash2,
 } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "@components/ui/button";
+import { toast } from "@components/ui/notify";
 import { useSftpTransferController } from "@hooks/runtime/use-sftp-transfer-controller";
+import { useSftpSessionTransfers } from "@hooks/runtime/use-sftp-transfer-state";
+import { transferList } from "@services/api/transfer";
+import { ensureApiValue } from "@services/client/tauri-client";
+import { useSftpTransferStore } from "@stores/transfer/use-sftp-transfer-store";
 import type { SftpTransfer } from "@models/runtime/sftp";
 import { cn } from "@utils/cn";
 import { formatFileSize } from "@utils/file-format";
@@ -29,7 +33,8 @@ import {
 import { useI18n } from "@hooks/app/use-i18n";
 
 type WorkspaceSessionToolsPanelProps = {
-  sessionId?: string;
+  terminalSessionId?: string;
+  transferSessionId?: string;
   connectionName?: string;
   connectionIp?: string;
   connectionOs?: string;
@@ -51,7 +56,8 @@ function buildTracerouteCommand(target: string, remoteOs?: string) {
 }
 
 export function WorkspaceSessionToolsPanel({
-  sessionId,
+  terminalSessionId,
+  transferSessionId,
   connectionName,
   connectionIp,
   connectionOs,
@@ -65,11 +71,14 @@ export function WorkspaceSessionToolsPanel({
   const { t } = useI18n();
   const router = useRouter();
   const [runningAction, setRunningAction] = useState<"traceroute" | null>(null);
+  const transfers = useSftpSessionTransfers(transferSessionId);
+  const upsertFromTaskSnapshots = useSftpTransferStore(
+    (state) => state.upsertFromTaskSnapshots,
+  );
   const {
-    transfers,
     clearCompletedTransfers,
     cancelTransfer,
-  } = useSftpTransferController(sessionId);
+  } = useSftpTransferController(transferSessionId);
   const actionButtonClass =
     "h-8 justify-start rounded-lg border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] px-2.5 text-[11px] text-[color:var(--theme-text-primary)] hover:bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_86%,transparent)]";
 
@@ -112,7 +121,7 @@ export function WorkspaceSessionToolsPanel({
     action: "traceroute",
     command: string,
   ) => {
-    if (!sessionId) {
+    if (!terminalSessionId) {
       toast.info(labels.noSession);
       return;
     }
@@ -155,6 +164,24 @@ export function WorkspaceSessionToolsPanel({
   };
   const hasFinishedTransfers = transfers.some((transfer) => transfer.status !== "running");
 
+  useEffect(() => {
+    if (!transferSessionId) {
+      return;
+    }
+    let cancelled = false;
+    void transferList(transferSessionId)
+      .then((response) => {
+        if (cancelled) {
+          return;
+        }
+        upsertFromTaskSnapshots(ensureApiValue(response));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [transferSessionId, upsertFromTaskSnapshots]);
+
   return (
     <section className="px-2.5 py-2.5">
       <div className="flex flex-col gap-2.5">
@@ -184,7 +211,7 @@ export function WorkspaceSessionToolsPanel({
                 buildTracerouteCommand(routeTraceTarget, connectionOs),
               )
             }
-            disabled={!sessionId || runningAction === "traceroute"}
+            disabled={!terminalSessionId || runningAction === "traceroute"}
           >
             {runningAction === "traceroute" ? (
               <LoaderCircle className="mr-1 h-4 w-4 animate-spin" />
@@ -202,7 +229,7 @@ export function WorkspaceSessionToolsPanel({
             size="sm"
             className={actionButtonClass}
             onClick={onOpenProcessManager}
-            disabled={!sessionId}
+            disabled={!terminalSessionId}
           >
             <Activity className="mr-1.5 h-4 w-4" />
             {labels.processManager}
@@ -213,7 +240,7 @@ export function WorkspaceSessionToolsPanel({
             size="sm"
             className={actionButtonClass}
             onClick={onOpenSystemInfo}
-            disabled={!sessionId}
+            disabled={!terminalSessionId}
           >
             <Network className="mr-1.5 h-4 w-4" />
             {labels.networkMonitor}
@@ -224,7 +251,7 @@ export function WorkspaceSessionToolsPanel({
             size="sm"
             className={actionButtonClass}
             onClick={onOpenSpeedTestDialog}
-            disabled={!sessionId}
+            disabled={!terminalSessionId}
           >
             <Rocket className="mr-1.5 h-4 w-4" />
             {labels.speedTest}
@@ -235,7 +262,7 @@ export function WorkspaceSessionToolsPanel({
             size="sm"
             className={actionButtonClass}
             onClick={onOpenPortForwardDialog}
-            disabled={!sessionId}
+            disabled={!terminalSessionId}
           >
             <ArrowRightLeft className="mr-1.5 h-4 w-4" />
             {labels.portForward}
@@ -291,7 +318,7 @@ export function WorkspaceSessionToolsPanel({
               size="icon-sm"
               className="h-7 w-7"
               onClick={() => void handleClearCompleted()}
-              disabled={!sessionId || !hasFinishedTransfers}
+              disabled={!transferSessionId || !hasFinishedTransfers}
               title={labels.clearCompleted}
             >
               <Trash2 className="h-3.5 w-3.5" />
@@ -300,62 +327,62 @@ export function WorkspaceSessionToolsPanel({
           {transfers.length > 0 ? (
             <div className="h-[132px] overflow-y-auto pr-1 [scrollbar-gutter:stable]">
               <div className="divide-y divide-[color:color-mix(in_srgb,var(--theme-border-primary)_72%,transparent)]">
-              {transfers.map((transfer) => (
-                <div
-                  key={transfer.id}
-                  className="py-2 first:pt-0 last:pb-0"
-                >
-                  <div className="mb-1 flex items-start justify-between gap-2">
-                    <div className="flex min-w-0 flex-1 items-center gap-2">
-                      <div className="truncate text-xs font-medium text-[color:var(--theme-text-primary)]">
-                        {transfer.path}
+                {transfers.map((transfer) => (
+                  <div
+                    key={transfer.id}
+                    className="py-2 first:pt-0 last:pb-0"
+                  >
+                    <div className="mb-1 flex items-start justify-between gap-2">
+                      <div className="flex min-w-0 flex-1 items-center gap-2">
+                        <div className="truncate text-xs font-medium text-[color:var(--theme-text-primary)]">
+                          {transfer.path}
+                        </div>
+                        <div className="h-1.5 w-28 shrink-0 overflow-hidden rounded-full bg-[color:color-mix(in_srgb,var(--theme-border-primary)_72%,transparent)]">
+                          <div
+                            className={cn(
+                              "h-full rounded-full transition-[width] duration-300",
+                              transfer.status === "failed"
+                                ? "bg-[color:var(--theme-error)]"
+                                : "bg-gradient-to-r from-[var(--theme-accent-primary)] to-[var(--theme-accent-secondary)]",
+                            )}
+                            style={{ width: `${transfer.progress}%` }}
+                          />
+                        </div>
                       </div>
-                      <div className="h-1.5 w-28 shrink-0 overflow-hidden rounded-full bg-[color:color-mix(in_srgb,var(--theme-border-primary)_72%,transparent)]">
-                        <div
-                          className={cn(
-                            "h-full rounded-full transition-[width] duration-300",
-                            transfer.status === "failed"
-                              ? "bg-[color:var(--theme-error)]"
-                              : "bg-gradient-to-r from-[var(--theme-accent-primary)] to-[var(--theme-accent-secondary)]",
-                          )}
-                          style={{ width: `${transfer.progress}%` }}
-                        />
+                      <div className="flex items-center gap-1">
+                        {transfer.status === "running" ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            className="h-6 w-6"
+                            onClick={() => void handleCancelTransfer(transfer.id)}
+                            title={labels.cancel}
+                          >
+                            <StopCircle className="h-3.5 w-3.5" />
+                          </Button>
+                        ) : null}
                       </div>
                     </div>
-                    <div className="flex items-center gap-1">
-                      {transfer.status === "running" ? (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          className="h-6 w-6"
-                          onClick={() => void handleCancelTransfer(transfer.id)}
-                          title={labels.cancel}
-                        >
-                          <StopCircle className="h-3.5 w-3.5" />
-                        </Button>
-                      ) : null}
+                    <div className="mb-1 flex items-center justify-between text-[10px] text-[color:var(--theme-text-secondary)]">
+                      <span>{transferStatusLabel(transfer)}</span>
+                      <span>
+                        {formatFileSize(transfer.transferred)} /{" "}
+                        {formatFileSize(transfer.total)}
+                      </span>
                     </div>
+                    {transfer.error ? (
+                      <div className="mt-1 text-[10px] text-[color:var(--theme-error)]">
+                        {transfer.error}
+                      </div>
+                    ) : null}
                   </div>
-                  <div className="mb-1 flex items-center justify-between text-[10px] text-[color:var(--theme-text-secondary)]">
-                    <span>{transferStatusLabel(transfer)}</span>
-                    <span>
-                      {formatFileSize(transfer.transferred)} /{" "}
-                      {formatFileSize(transfer.total)}
-                    </span>
-                  </div>
-                  {transfer.error ? (
-                    <div className="mt-1 text-[10px] text-[color:var(--theme-error)]">
-                      {transfer.error}
-                    </div>
-                  ) : null}
-                </div>
-              ))}
+                ))}
               </div>
             </div>
           ) : (
             <div className="flex h-[132px] items-center justify-center text-xs text-[color:var(--theme-text-secondary)]">
-              {sessionId ? labels.noTransfers : labels.noSession}
+              {transferSessionId ? labels.noTransfers : labels.noSession}
             </div>
           )}
         </div>

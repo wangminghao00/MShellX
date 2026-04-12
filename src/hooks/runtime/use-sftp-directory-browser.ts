@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@components/ui/notify";
 import { ensureApiSuccess, ensureApiValue } from "@services/client/tauri-client";
 import {
   createRemoteDir,

@@ -1,5 +1,10 @@
-import SystemSettingsScreen from "@views/settings/system-settings-screen";
+import { SystemSettingsPanel } from "@components/settings/system-settings-panel";
+import { SettingsSectionScreen } from "@views/settings/settings-section-screen";
 
 export default function SystemSettingsPage() {
-  return <SystemSettingsScreen />;
+  return (
+    <SettingsSectionScreen section="system">
+      <SystemSettingsPanel />
+    </SettingsSectionScreen>
+  );
 }

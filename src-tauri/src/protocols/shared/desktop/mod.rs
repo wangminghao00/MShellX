@@ -22,6 +22,7 @@ pub use self::models::{
     DesktopViewerPressureState, DesktopWorkerState,
 };
 pub use self::options::{
+    parse_proxy_auto_config, proxy_options_from_connection, proxy_options_from_fields,
     DesktopDisplaySize, DesktopProxyOptions, DesktopProxyType, RdpConnectOptions, VncAuthMode,
     VncColorLevel, VncConnectOptions, VncCursorMode, VncEncryptionPolicy, VncLaunchWindowMode,
     VncPreferredEncoding, VncScalingMode, VncTlsMode, DEFAULT_DESKTOP_HEIGHT,

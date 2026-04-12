@@ -10,31 +10,65 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 
 use crate::db;
 use crate::errors::{AppError, Result};
+use crate::infrastructure::events::{publish_system_topic, SystemTopic};
 use crate::utils;
 
 use super::progress::{clear_progress_checkpoint, emit_sftp_progress};
 use super::provider::SftpProvider;
 use super::retry::with_transfer_retry;
+use super::types::TransferStatePayload;
 
 const TRANSFER_BUFFER_SIZE: usize = 64 * 1024;
-static CANCEL_FLAGS: OnceLock<DashMap<String, Arc<AtomicBool>>> = OnceLock::new();
+static CANCEL_FLAGS: OnceLock<DashMap<String, TransferCancelState>> = OnceLock::new();
 
-fn cancel_flags() -> &'static DashMap<String, Arc<AtomicBool>> {
+#[derive(Clone)]
+struct TransferCancelState {
+    session_id: String,
+    flag: Arc<AtomicBool>,
+}
+
+struct TransferGuard {
+    task_id: String,
+}
+
+impl TransferGuard {
+    fn new(task_id: String) -> Self {
+        Self { task_id }
+    }
+}
+
+impl Drop for TransferGuard {
+    fn drop(&mut self) {
+        end_transfer(&self.task_id);
+    }
+}
+
+fn cancel_flags() -> &'static DashMap<String, TransferCancelState> {
     CANCEL_FLAGS.get_or_init(DashMap::new)
 }
 
-pub fn cancel_transfer(task_id: &str) -> bool {
-    if let Some(flag) = cancel_flags().get(task_id) {
-        flag.value().store(true, Ordering::SeqCst);
-        mark_transfer_status(task_id, "canceled", "Transfer cancelled");
-        return true;
+pub fn cancel_transfer(session_id: &str, task_id: &str) -> Result<bool> {
+    let Some(state) = cancel_flags().get(task_id) else {
+        return Ok(false);
+    };
+    if state.session_id != session_id {
+        return Err(AppError::Transfer(
+            "Transfer task does not belong to the current session".to_string(),
+        ));
     }
-    false
+    state.flag.store(true, Ordering::SeqCst);
+    Ok(true)
 }
 
-fn begin_transfer(task_id: &str) -> Arc<AtomicBool> {
+fn begin_transfer(task_id: &str, session_id: &str) -> Arc<AtomicBool> {
     let flag = Arc::new(AtomicBool::new(false));
-    cancel_flags().insert(task_id.to_string(), flag.clone());
+    cancel_flags().insert(
+        task_id.to_string(),
+        TransferCancelState {
+            session_id: session_id.to_string(),
+            flag: flag.clone(),
+        },
+    );
     flag
 }
 
@@ -54,6 +88,27 @@ fn build_default_task_id(direction: &str, session_id: &str, path: &str) -> Strin
     format!("{direction}:{session_id}:{path}:{}", utils::generate_id())
 }
 
+fn emit_transfer_state(
+    task_id: &str,
+    session_id: &str,
+    direction: &'static str,
+    path: &str,
+    state: &'static str,
+    reason: Option<String>,
+) {
+    publish_system_topic(
+        SystemTopic::TransferState,
+        TransferStatePayload {
+            task_id: task_id.to_string(),
+            session_id: session_id.to_string(),
+            direction,
+            path: path.to_string(),
+            state,
+            reason,
+        },
+    );
+}
+
 pub(super) async fn upload<P>(
     provider: &P,
     session_id: &str,
@@ -67,24 +122,34 @@ where
     let task_id = task_id
         .map(ToString::to_string)
         .unwrap_or_else(|| build_default_task_id("upload", session_id, remote_path));
-    let cancel_flag = begin_transfer(&task_id);
+    let cancel_flag = begin_transfer(&task_id, session_id);
+    let _guard = TransferGuard::new(task_id.clone());
     persist_transfer_bootstrap(&task_id, session_id, "upload", remote_path);
+    emit_transfer_state(&task_id, session_id, "upload", remote_path, "running", None);
     let session_id = session_id.to_string();
     let retry_session_id = session_id.clone();
+    let retry_upload_session_id = session_id.clone();
     let local_path = local_path.to_string();
     let remote_path = remote_path.to_string();
+    let retry_remote_path = remote_path.clone();
     let retry_task_id = task_id.clone();
+    let retry_event_task_id = task_id.clone();
 
-    let result = with_transfer_retry(provider, &retry_session_id, move |sftp| {
-        upload_once(
-            sftp,
-            retry_task_id.clone(),
-            session_id.clone(),
-            local_path.clone(),
-            remote_path.clone(),
-            cancel_flag.clone(),
-        )
-    })
+    let result = with_transfer_retry(
+        provider,
+        &retry_session_id,
+        &retry_event_task_id,
+        move |sftp| {
+            upload_once(
+                sftp,
+                retry_task_id.clone(),
+                retry_upload_session_id.clone(),
+                local_path.clone(),
+                retry_remote_path.clone(),
+                cancel_flag.clone(),
+            )
+        },
+    )
     .await;
 
     match &result {
@@ -92,12 +157,51 @@ where
         Err(error) => {
             if is_cancelled_error(error) {
                 mark_transfer_status(&task_id, "canceled", "Transfer cancelled");
+                emit_transfer_state(
+                    &task_id,
+                    &session_id,
+                    "upload",
+                    &remote_path,
+                    "canceled",
+                    Some("Transfer cancelled".to_string()),
+                );
+                emit_sftp_progress(
+                    &task_id,
+                    &session_id,
+                    "upload",
+                    &remote_path,
+                    "canceled",
+                    Some("Transfer cancelled"),
+                    0,
+                    0,
+                );
             } else {
-                mark_transfer_status(&task_id, "failed", &error.to_string());
+                let message = error.to_string();
+                mark_transfer_status(&task_id, "failed", &message);
+                emit_transfer_state(
+                    &task_id,
+                    &session_id,
+                    "upload",
+                    &remote_path,
+                    "failed",
+                    Some(message.clone()),
+                );
+                emit_sftp_progress(
+                    &task_id,
+                    &session_id,
+                    "upload",
+                    &remote_path,
+                    "failed",
+                    Some(message.as_str()),
+                    0,
+                    0,
+                );
             }
         }
     }
-    end_transfer(&task_id);
+    if result.is_ok() {
+        emit_transfer_state(&task_id, &session_id, "upload", &remote_path, "completed", None);
+    }
     result
 }
 
@@ -114,24 +218,34 @@ where
     let task_id = task_id
         .map(ToString::to_string)
         .unwrap_or_else(|| build_default_task_id("download", session_id, remote_path));
-    let cancel_flag = begin_transfer(&task_id);
+    let cancel_flag = begin_transfer(&task_id, session_id);
+    let _guard = TransferGuard::new(task_id.clone());
     persist_transfer_bootstrap(&task_id, session_id, "download", remote_path);
+    emit_transfer_state(&task_id, session_id, "download", remote_path, "running", None);
     let session_id = session_id.to_string();
     let retry_session_id = session_id.clone();
+    let retry_download_session_id = session_id.clone();
     let remote_path = remote_path.to_string();
+    let retry_remote_path = remote_path.clone();
     let local_path = local_path.to_string();
     let retry_task_id = task_id.clone();
+    let retry_event_task_id = task_id.clone();
 
-    let result = with_transfer_retry(provider, &retry_session_id, move |sftp| {
-        download_once(
-            sftp,
-            retry_task_id.clone(),
-            session_id.clone(),
-            remote_path.clone(),
-            local_path.clone(),
-            cancel_flag.clone(),
-        )
-    })
+    let result = with_transfer_retry(
+        provider,
+        &retry_session_id,
+        &retry_event_task_id,
+        move |sftp| {
+            download_once(
+                sftp,
+                retry_task_id.clone(),
+                retry_download_session_id.clone(),
+                retry_remote_path.clone(),
+                local_path.clone(),
+                cancel_flag.clone(),
+            )
+        },
+    )
     .await;
 
     match &result {
@@ -139,12 +253,58 @@ where
         Err(error) => {
             if is_cancelled_error(error) {
                 mark_transfer_status(&task_id, "canceled", "Transfer cancelled");
+                emit_transfer_state(
+                    &task_id,
+                    &session_id,
+                    "download",
+                    &remote_path,
+                    "canceled",
+                    Some("Transfer cancelled".to_string()),
+                );
+                emit_sftp_progress(
+                    &task_id,
+                    &session_id,
+                    "download",
+                    &remote_path,
+                    "canceled",
+                    Some("Transfer cancelled"),
+                    0,
+                    0,
+                );
             } else {
-                mark_transfer_status(&task_id, "failed", &error.to_string());
+                let message = error.to_string();
+                mark_transfer_status(&task_id, "failed", &message);
+                emit_transfer_state(
+                    &task_id,
+                    &session_id,
+                    "download",
+                    &remote_path,
+                    "failed",
+                    Some(message.clone()),
+                );
+                emit_sftp_progress(
+                    &task_id,
+                    &session_id,
+                    "download",
+                    &remote_path,
+                    "failed",
+                    Some(message.as_str()),
+                    0,
+                    0,
+                );
             }
         }
     }
-    end_transfer(&task_id);
+    if result.is_ok() {
+        emit_transfer_state(
+            &task_id,
+            &session_id,
+            "download",
+            &remote_path,
+            "completed",
+            None,
+        );
+    }
     result
 }
 
@@ -181,6 +341,8 @@ async fn upload_once(
             &session_id,
             "upload",
             &remote_path,
+            "completed",
+            None,
             total_size,
             total_size,
         );
@@ -214,14 +376,18 @@ async fn upload_once(
 
     let mut transferred = start_offset;
     let mut buffer = vec![0_u8; TRANSFER_BUFFER_SIZE];
-    emit_sftp_progress(
-        &task_id,
-        &session_id,
-        "upload",
-        &remote_path,
-        transferred,
-        total_size,
-    );
+    if total_size > 0 {
+        emit_sftp_progress(
+            &task_id,
+            &session_id,
+            "upload",
+            &remote_path,
+            "running",
+            None,
+            transferred,
+            total_size,
+        );
+    }
 
     loop {
         ensure_not_cancelled(cancel_flag.as_ref())?;
@@ -246,6 +412,8 @@ async fn upload_once(
             &session_id,
             "upload",
             &remote_path,
+            "running",
+            None,
             transferred,
             total_size,
         );
@@ -255,6 +423,17 @@ async fn upload_once(
         .shutdown()
         .await
         .map_err(|error| AppError::Ssh(format!("Finalize remote upload file failed - {error}")))?;
+
+    emit_sftp_progress(
+        &task_id,
+        &session_id,
+        "upload",
+        &remote_path,
+        "completed",
+        None,
+        transferred,
+        total_size,
+    );
 
     Ok(())
 }
@@ -314,6 +493,8 @@ async fn download_once(
             &session_id,
             "download",
             &remote_path,
+            "completed",
+            None,
             total_size,
             total_size,
         );
@@ -337,14 +518,18 @@ async fn download_once(
 
     let mut transferred = start_offset;
     let mut buffer = vec![0_u8; TRANSFER_BUFFER_SIZE];
-    emit_sftp_progress(
-        &task_id,
-        &session_id,
-        "download",
-        &remote_path,
-        transferred,
-        total_size,
-    );
+    if total_size > 0 {
+        emit_sftp_progress(
+            &task_id,
+            &session_id,
+            "download",
+            &remote_path,
+            "running",
+            None,
+            transferred,
+            total_size,
+        );
+    }
 
     loop {
         ensure_not_cancelled(cancel_flag.as_ref())?;
@@ -369,6 +554,8 @@ async fn download_once(
             &session_id,
             "download",
             &remote_path,
+            "running",
+            None,
             transferred,
             total_size,
         );
@@ -377,6 +564,17 @@ async fn download_once(
     local_file.flush().await.map_err(|error| {
         AppError::Transfer(format!("Finalize local download file failed - {error}"))
     })?;
+
+    emit_sftp_progress(
+        &task_id,
+        &session_id,
+        "download",
+        &remote_path,
+        "completed",
+        None,
+        transferred,
+        total_size,
+    );
 
     Ok(())
 }
@@ -418,4 +616,44 @@ fn is_cancelled_error(error: &AppError) -> bool {
     error
         .to_string()
         .eq_ignore_ascii_case("SSH error: Transfer cancelled")
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::Ordering;
+
+    use super::{begin_transfer, cancel_transfer, end_transfer};
+
+    #[test]
+    fn cancel_transfer_enforces_session_ownership() {
+        let task_id = "cancel-ownership-test";
+        let flag = begin_transfer(task_id, "session-a");
+
+        let error = cancel_transfer("session-b", task_id)
+            .expect_err("different session should not be allowed to cancel transfer");
+        assert!(
+            error.to_string().contains("does not belong to the current session"),
+            "unexpected error: {error}"
+        );
+        assert!(
+            !flag.load(Ordering::SeqCst),
+            "cancel flag should remain false for mismatched session"
+        );
+
+        assert!(
+            cancel_transfer("session-a", task_id).expect("same session should cancel transfer"),
+            "cancel should succeed when session matches"
+        );
+        assert!(flag.load(Ordering::SeqCst));
+
+        end_transfer(task_id);
+    }
+
+    #[test]
+    fn cancel_transfer_returns_false_for_unknown_task() {
+        assert!(
+            !cancel_transfer("session-a", "missing-task")
+                .expect("missing transfer should return false")
+        );
+    }
 }

@@ -115,27 +115,27 @@ pnpm check:lines
 pnpm check:quality
 ```
 
-### 桌面 smoke
+### 桌面构建与打包
 
 ```bash
-pnpm smoke:desktop:build
-pnpm smoke:desktop:release
-pnpm smoke:desktop:bundle
+pnpm build:web
+pnpm build:desktop:debug
+pnpm build:desktop
 ```
 
 ### Windows 专项
 
 ```powershell
-pnpm smoke:windows:preflight
-pnpm smoke:windows:release
+pnpm build:windows:preflight
+pnpm build:windows:release
 ```
 
 ## 当前边界
 
 截至当前仓库状态，可以这样理解：
 
-- Windows 已本地验证到 debug / release / bundle 启动 smoke
-- macOS / Linux 已建立 CI build / release / bundle smoke 基线
+- Windows 已本地验证到 debug/release 构建与 NSIS/MSI 打包
+- macOS / Linux 已建立 CI 构建与打包校验基线
 - macOS 的签名、公证仍未接入正式发布凭据
 - Linux 的发行版级兼容性仍需实机验证
-- “支持多平台桌面打包与运行 smoke” 不等于 “所有远程协议在所有平台完全等价”
+- “支持多平台桌面构建与打包” 不等于 “所有远程协议在所有平台完全等价”

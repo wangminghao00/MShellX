@@ -7,9 +7,7 @@ use crate::core::runtime_session::{
 use crate::core::terminal::TerminalEventSnapshot;
 use crate::errors::Result;
 use crate::infrastructure::realtime::WebSocketService;
-use crate::services::ssh::{
-    PortForwardInfo, SftpFileInfo, SftpTextFile, SshClient, TransferTaskStatus,
-};
+use crate::services::ssh::{PortForwardInfo, SftpFileInfo, SftpTextFile, SshClient};
 
 #[derive(Clone)]
 pub struct SshSessionAdapter {
@@ -130,10 +128,6 @@ impl RemoteFileSystemPort for SshSessionAdapter {
         self.client
             .sftp_download(&self.session_id, remote_path, local_path, task_id)
             .await
-    }
-
-    fn list_transfer_tasks(&self) -> Result<Vec<TransferTaskStatus>> {
-        Ok(self.client.list_transfer_tasks())
     }
 
     fn clear_finished_transfers(&self) -> Result<usize> {

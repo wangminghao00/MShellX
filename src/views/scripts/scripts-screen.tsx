@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { FileCode2, Plus, Save, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@components/ui/notify";
 import { Button } from "@components/ui/button";
 import { Input, Textarea } from "@components/ui/input";
 import { useI18n } from "@hooks/app/use-i18n";
@@ -20,11 +20,6 @@ import {
   type ScriptRecord,
   type ScriptType,
 } from "@models/scripts/script-model";
-
-type ScriptsScreenProps = {
-  active?: boolean;
-  preloaded?: boolean;
-};
 
 type ScriptEditorDraft = {
   name: string;
@@ -91,10 +86,8 @@ function sortVisibleScripts(
   );
 }
 
-export default function ScriptsPage({
-  active = true,
-}: ScriptsScreenProps) {
-  const { t, isEnglish } = useI18n();
+export default function ScriptsPage() {
+  const { t } = useI18n();
   const { confirm } = useAppDialog();
   const [persistedScripts, setPersistedScripts] = useState<ScriptRecord[]>([]);
   const [draftRecord, setDraftRecord] = useState<ScriptRecord | null>(null);
@@ -122,6 +115,11 @@ export default function ScriptsPage({
       commandCount: t("scriptsPage.commandCount"),
       saved: t("scriptsPage.saved"),
       deleted: t("scriptsPage.deleted"),
+      localDraft: t("scriptsPage.localDraft"),
+      unsavedBanner: t("scriptsPage.unsavedBanner"),
+      unsavedChangesTitle: t("scriptsPage.unsavedChangesTitle"),
+      unsavedChangesMessage: t("scriptsPage.unsavedChangesMessage"),
+      discardChanges: t("scriptsPage.discardChanges"),
       deleteDialogTitle: t("scriptsPage.deleteDialogTitle"),
       deleteConfirm: t("scriptsPage.deleteConfirm"),
       missingName: t("scriptsPage.missingName"),
@@ -198,15 +196,13 @@ export default function ScriptsPage({
     }
 
     return confirm({
-      title: isEnglish ? "Unsaved changes" : "未保存的修改",
-      message: isEnglish
-        ? "You have unsaved script changes. Discard them and continue?"
-        : "当前脚本还有未保存的修改，确定放弃并继续吗？",
-      confirmText: isEnglish ? "Discard" : "放弃修改",
+      title: labels.unsavedChangesTitle,
+      message: labels.unsavedChangesMessage,
+      confirmText: labels.discardChanges,
       cancelText: t("common.cancel"),
       destructive: true,
     });
-  }, [confirm, hasUnsavedChanges, isEnglish, t]);
+  }, [confirm, hasUnsavedChanges, labels.discardChanges, labels.unsavedChangesMessage, labels.unsavedChangesTitle, t]);
 
   const reconcilePersistedScripts = useCallback(
     (
@@ -228,9 +224,6 @@ export default function ScriptsPage({
   );
 
   useEffect(() => {
-    if (!active) {
-      return;
-    }
     let disposed = false;
 
     const reload = async () => {
@@ -257,7 +250,7 @@ export default function ScriptsPage({
       disposed = true;
       window.removeEventListener(SCRIPTS_CHANGED_EVENT, handleChanged);
     };
-  }, [active, draftRecord, reconcilePersistedScripts]);
+  }, [draftRecord, reconcilePersistedScripts]);
 
   useEffect(() => {
     if (!hasUnsavedChanges) {
@@ -462,9 +455,7 @@ export default function ScriptsPage({
                         </div>
                         <div className="mt-1 text-xs text-[color:var(--theme-text-secondary)]">
                           {isLocalDraft
-                            ? isEnglish
-                              ? "Local draft"
-                              : "本地草稿"
+                            ? labels.localDraft
                             : labels.scriptListMeta(
                                 scriptTypeLabel,
                                 script.commands.length,
@@ -511,9 +502,7 @@ export default function ScriptsPage({
               <div className="space-y-4">
                 {hasUnsavedChanges ? (
                   <div className="rounded-xl border border-[color:color-mix(in_srgb,var(--theme-warning)_36%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-warning)_14%,var(--theme-bg-secondary)_86%)] px-3 py-2 text-xs text-[color:var(--theme-text-primary)]">
-                    {isEnglish
-                      ? "You have unsaved changes in the current script."
-                      : "当前脚本有未保存的修改。"}
+                    {labels.unsavedBanner}
                   </div>
                 ) : null}
 

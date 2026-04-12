@@ -51,6 +51,44 @@ type RemoteFileListProps = {
   onInlineDraftCancel: () => void;
 };
 
+const FILE_LIST_GRID_TEMPLATE =
+  "32px minmax(280px, 2.4fr) 96px 88px 156px 132px 116px";
+const FILE_LIST_MIN_WIDTH_PX = 940;
+
+function inferFileTypeLabel(file: SftpFileInfo, labels: FilePanelLabels) {
+  if (file.isDir) {
+    return labels.dirType;
+  }
+  const ext = file.name.split(".").pop()?.trim();
+  if (ext && ext.length > 0 && ext !== file.name) {
+    return ext.toUpperCase();
+  }
+  return labels.fileType;
+}
+
+function formatPermissionBits(permissions: number) {
+  if (!Number.isFinite(permissions) || permissions <= 0) {
+    return "-";
+  }
+  const mode = permissions & 0o777;
+  const symbols = ["r", "w", "x"];
+  const rwx = [6, 3, 0]
+    .map((shift) =>
+      symbols
+        .map((symbol, index) => (((mode >> (2 - index + shift)) & 1) === 1 ? symbol : "-"))
+        .join(""),
+    )
+    .join("");
+  return `${mode.toString(8).padStart(3, "0")} ${rwx}`;
+}
+
+function formatOwnerGroup(file: SftpFileInfo) {
+  if (file.uid == null && file.gid == null) {
+    return "-";
+  }
+  return `${file.uid ?? "-"}:${file.gid ?? "-"}`;
+}
+
 export function RemoteFileList({
   labels,
   currentPath,
@@ -92,8 +130,9 @@ export function RemoteFileList({
           onOpenContextMenu({ x: event.clientX, y: event.clientY, file });
         }}
         onDoubleClick={() => void onOpenFile(file)}
+        style={{ gridTemplateColumns: FILE_LIST_GRID_TEMPLATE }}
         className={cn(
-          "group relative grid h-[42px] grid-cols-[32px_minmax(220px,2fr)_120px_160px] items-center gap-2 border-b border-[color:var(--theme-border-primary)] px-3 py-2 text-xs transition-all duration-200 hover:bg-[color:var(--theme-bg-hover)]",
+          "group relative grid h-[42px] items-center gap-2 border-b border-[color:var(--theme-border-primary)] px-3 py-2 text-xs transition-all duration-200 hover:bg-[color:var(--theme-bg-hover)]",
           isSelected
             ? "bg-[color:color-mix(in_srgb,var(--theme-accent-primary)_10%,var(--theme-bg-secondary))]"
             : "",
@@ -127,11 +166,26 @@ export function RemoteFileList({
             {file.name}
           </span>
         </div>
-        <span className="text-[color:var(--theme-text-secondary)]">
+        <span className="truncate whitespace-nowrap text-[color:var(--theme-text-secondary)]">
           {file.isDir ? "-" : formatFileSize(file.size)}
         </span>
-        <span className="text-[color:var(--theme-text-secondary)]">
+        <span className="truncate whitespace-nowrap text-[color:var(--theme-text-secondary)]">
+          {inferFileTypeLabel(file, labels)}
+        </span>
+        <span className="truncate whitespace-nowrap text-[color:var(--theme-text-secondary)]">
           {formatModified(file.modified)}
+        </span>
+        <span
+          className="truncate whitespace-nowrap font-mono text-[11px] text-[color:var(--theme-text-secondary)]"
+          title={formatPermissionBits(file.permissions)}
+        >
+          {formatPermissionBits(file.permissions)}
+        </span>
+        <span
+          className="truncate whitespace-nowrap font-mono text-[11px] text-[color:var(--theme-text-secondary)]"
+          title={formatOwnerGroup(file)}
+        >
+          {formatOwnerGroup(file)}
         </span>
       </div>
     );
@@ -140,7 +194,7 @@ export function RemoteFileList({
   return (
     <div className="relative flex min-h-0 flex-col bg-transparent">
       <div className="shrink-0 rounded-none border-b border-[color:color-mix(in_srgb,var(--theme-border-primary)_62%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_14%,transparent)]">
-        <div className="flex items-center justify-between px-3 py-1.5">
+        <div className="flex items-center justify-between px-3 py-1">
           <div className="flex min-w-0 items-center gap-1.5">
             <div className="shrink-0 whitespace-nowrap text-[12px] font-medium text-[color:var(--theme-text-secondary)]">
               {labels.fileList}
@@ -152,14 +206,16 @@ export function RemoteFileList({
                 if (event.key === "Enter") void onNavigatePath();
               }}
               placeholder={labels.path}
-              className="h-6 w-[18rem] min-w-[9.25rem] rounded-md px-2 text-xs"
+              style={{ height: 24 }}
+              className="w-[18rem] min-w-[9.25rem] rounded-md !px-2 !py-0 text-xs"
             />
             <Input
               ref={nameQueryInputRef}
               value={nameQuery}
               onChange={(event) => onNameQueryChange(event.target.value)}
               placeholder={labels.filter}
-              className="h-6 w-[6.75rem] min-w-[6.75rem] rounded-md px-2 text-xs"
+              style={{ height: 24 }}
+              className="w-[6.75rem] min-w-[6.75rem] rounded-md !px-2 !py-0 text-xs"
             />
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
@@ -208,18 +264,41 @@ export function RemoteFileList({
           </div>
         </div>
       </div>
+      <div className="min-h-0 flex-1 overflow-x-auto">
+        <div
+          className="flex min-h-full flex-col"
+          style={{ minWidth: FILE_LIST_MIN_WIDTH_PX }}
+        >
+          <div className="shrink-0 border-b border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_86%,transparent)] px-3 py-1">
+            <div
+              style={{ gridTemplateColumns: FILE_LIST_GRID_TEMPLATE }}
+              className="grid items-center gap-2 text-[11px] font-medium uppercase tracking-wide text-[color:var(--theme-text-secondary)]"
+            >
+              <span aria-hidden="true" />
+              <span className="truncate whitespace-nowrap">{labels.nameCol}</span>
+              <span className="truncate whitespace-nowrap">{labels.sizeCol}</span>
+              <span className="truncate whitespace-nowrap">{labels.typeCol}</span>
+              <span className="truncate whitespace-nowrap">{labels.modifiedCol}</span>
+              <span className="truncate whitespace-nowrap">{labels.permissionsCol}</span>
+              <span className="truncate whitespace-nowrap">{labels.ownerGroupCol}</span>
+            </div>
+          </div>
 
       {loading ? (
         <div className="space-y-2 px-3 py-3">
           {Array.from({ length: 6 }).map((_, index) => (
             <div
               key={`file-skeleton-${index}`}
-              className="app-surface-dense grid grid-cols-[32px_minmax(220px,2fr)_120px_160px] items-center gap-2 rounded-xl px-3 py-3 animate-pulse"
+              style={{ gridTemplateColumns: FILE_LIST_GRID_TEMPLATE }}
+              className="app-surface-dense grid items-center gap-2 rounded-xl px-3 py-3 animate-pulse"
             >
               <div className="mx-auto h-4 w-4 rounded bg-[color:color-mix(in_srgb,var(--theme-border-primary)_82%,transparent)]" />
               <div className="h-3.5 w-2/5 rounded bg-[color:color-mix(in_srgb,var(--theme-border-primary)_82%,transparent)]" />
+              <div className="h-3.5 w-4/5 rounded bg-[color:color-mix(in_srgb,var(--theme-border-primary)_82%,transparent)]" />
               <div className="h-3.5 w-3/5 rounded bg-[color:color-mix(in_srgb,var(--theme-border-primary)_82%,transparent)]" />
               <div className="h-3.5 w-4/5 rounded bg-[color:color-mix(in_srgb,var(--theme-border-primary)_82%,transparent)]" />
+              <div className="h-3.5 w-3/5 rounded bg-[color:color-mix(in_srgb,var(--theme-border-primary)_82%,transparent)]" />
+              <div className="h-3.5 w-2/5 rounded bg-[color:color-mix(in_srgb,var(--theme-border-primary)_82%,transparent)]" />
             </div>
           ))}
         </div>
@@ -287,6 +366,7 @@ export function RemoteFileList({
             </div>
           ) : null}
           <FixedSizeVirtualList
+            className="overflow-y-auto overflow-x-hidden"
             items={filteredFiles}
             rowHeight={44}
             keyExtractor={(file) => file.path}
@@ -294,7 +374,7 @@ export function RemoteFileList({
           />
         </div>
       ) : (
-        <div className="min-h-0 flex-1 overflow-auto bg-transparent">
+        <div className="min-h-0 flex-1 overflow-y-auto bg-transparent">
           {inlineDraft ? (
             <div className="app-surface-dense mx-3 mt-3 rounded-xl border border-[color:var(--theme-border-primary)] px-3 py-2">
               <div className="mb-1 text-[10px] text-[color:var(--theme-text-secondary)]">
@@ -323,6 +403,8 @@ export function RemoteFileList({
           {filteredFiles.map((file) => renderRow(file))}
         </div>
       )}
+        </div>
+      </div>
       {showCurrentDirectoryDropHint ? (
         <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden rounded-none border border-[color:color-mix(in_srgb,var(--theme-accent-primary)_24%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-accent-primary)_8%,var(--theme-bg-secondary)_92%)] backdrop-blur-sm">
           <div className="flex h-full items-center justify-center px-6 text-center">

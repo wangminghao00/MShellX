@@ -1,68 +1,110 @@
-﻿"use client";
+"use client";
 
 import type { CSSProperties } from "react";
-import type { AppConfig } from "@models/config";
-import { getTerminalFrameClasses, getTerminalPreviewTextStyle } from "./terminal-appearance";
+import { useI18n } from "@hooks/app/use-i18n";
+import { DEFAULT_CONFIG, type AppConfig } from "@models/config";
+import {
+  getTerminalChromePalette,
+  getTerminalFrameClasses,
+  getTerminalFrameStyles,
+  getTerminalPreviewTextStyle,
+} from "./terminal-appearance";
+import { useTerminalBackgroundImageUrl } from "./use-terminal-background-image-url";
+import type { TerminalTheme } from "@models/theme/terminal-theme";
 
 interface TerminalPreviewProps {
-  backgroundStyle: CSSProperties;
-  fontFamily: AppConfig["terminalFontFamily"];
+  config: AppConfig;
   fontPreviewStyle: CSSProperties;
-  fontSize: number;
-  accentColor: string;
+  themePalette: TerminalTheme;
 }
 
 export function TerminalPreview({
-  backgroundStyle,
+  config,
   fontPreviewStyle,
-  fontSize,
-  accentColor,
+  themePalette,
 }: TerminalPreviewProps) {
-  const frame = getTerminalFrameClasses();
+  const { t } = useI18n();
+  const frame = getTerminalFrameClasses(config.lowPerfMode);
+  const chromePalette = getTerminalChromePalette(config);
+  const customBackgroundUrl = useTerminalBackgroundImageUrl({
+    mode: config.terminalBackgroundMode,
+    imagePath: config.terminalBackgroundImagePath,
+  });
+  const frameStyle = getTerminalFrameStyles(config, customBackgroundUrl);
 
   return (
     <div className="rounded-[18px] bg-transparent p-0">
-      <div className="relative overflow-hidden rounded-[18px] border border-[color:var(--ws-card-border)] bg-[image:var(--ws-terminal-bg)] shadow-[var(--ws-card-soft-shadow)]">
+      <div
+        className="relative overflow-hidden rounded-[18px] border shadow-[0_20px_40px_rgba(3,8,16,0.42)]"
+        style={{
+          borderColor: chromePalette.shellBorder,
+          backgroundColor: chromePalette.shellBackground,
+        }}
+      >
         <div className="relative flex min-h-11 items-center gap-1.5 bg-transparent px-0 py-1">
           <div
             className="pointer-events-none absolute inset-y-0 left-24 right-24 top-0 rounded-t-[18px] opacity-50"
-            style={{ background: "linear-gradient(180deg, color-mix(in srgb, var(--theme-text-primary) 6%, transparent), transparent 72%)" }}
+            style={{ background: frameStyle.overlayRadial }}
           />
-          <div className="app-surface-card flex h-8 items-center rounded-[10px] px-3 text-xs font-medium text-[color:var(--theme-text-secondary)]">
-            <span>zsh</span>
+          <div
+            className="flex h-8 items-center rounded-[10px] border px-3 text-xs font-medium"
+            style={{
+              borderColor: chromePalette.shellBorder,
+              backgroundColor: "rgba(15, 23, 38, 0.52)",
+              color: chromePalette.shellText,
+            }}
+          >
+            <span>{t("terminalSettings.previewShell")}</span>
           </div>
         </div>
 
-        <div className={`${frame.body} min-h-[11rem]`}>
+        <div className={`${frame.body} min-h-[11rem]`} style={frameStyle.body}>
           <div
             className="pointer-events-none absolute inset-0"
-            style={{
-              background:
-                "radial-gradient(circle at top, color-mix(in srgb, var(--theme-text-primary) 10%, transparent), transparent 24%), linear-gradient(180deg, color-mix(in srgb, var(--theme-text-primary) 3%, transparent), transparent 26%)",
-            }}
+            style={{ background: frameStyle.overlayRadial }}
           />
           <div
             className="pointer-events-none absolute inset-0 opacity-[0.055] mix-blend-soft-light"
             style={{
-              backgroundImage:
-                "radial-gradient(color-mix(in srgb, var(--theme-text-primary) 78%, transparent) 0.55px, transparent 0.55px)",
+              backgroundImage: frameStyle.overlayNoise,
               backgroundSize: "8px 8px",
             }}
           />
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-[color:color-mix(in_srgb,var(--theme-text-primary)_10%,transparent)]" />
+          <div
+            className="pointer-events-none absolute inset-x-0 top-0 h-px"
+            style={{ background: frameStyle.topLine }}
+          />
           <div
             className="pointer-events-none absolute inset-x-0 bottom-0 h-16"
-            style={{ background: "linear-gradient(180deg, transparent, color-mix(in srgb, var(--theme-shadow-color) 16%, transparent))" }}
+            style={{ background: frameStyle.bottomShade }}
           />
 
-          <div className="px-1.5 py-1.5" style={backgroundStyle}>
-            <div className="font-mono text-[color:var(--theme-text-primary)]" style={getTerminalPreviewTextStyle(fontPreviewStyle, fontSize)}>
-              <p style={{ color: accentColor }}>Last login: Sun Mar 8 11:21:07 2026</p>
-              <p className="mt-2 text-[color:color-mix(in_srgb,var(--theme-text-primary)_92%,transparent)]">root@prod-node-01:~$ ssh root@prod-node-01</p>
-              <p className="text-[color:var(--theme-text-secondary)]">Connecting to remote host...</p>
-              <p className="mt-2 text-[color:color-mix(in_srgb,var(--theme-text-primary)_92%,transparent)]">root@prod-node-01:~$ tail -f /var/log/nginx/access.log</p>
-              <p className="text-[color:var(--theme-text-secondary)]">200 GET /healthz 0.002</p>
-              <p className="text-[color:var(--theme-text-secondary)]">200 GET /metrics 0.003</p>
+          <div className="px-1.5 py-1.5">
+            <div
+              className="font-mono"
+              style={{
+                ...getTerminalPreviewTextStyle(fontPreviewStyle, DEFAULT_CONFIG.terminalFontSize),
+                color: themePalette.foreground,
+              }}
+            >
+              <p style={{ color: themePalette.foreground }}>
+                {t("terminalSettings.previewSshCommand")}
+              </p>
+              <p style={{ color: themePalette.foreground, opacity: 0.62 }}>
+                {t("terminalSettings.previewLastLogin")}
+              </p>
+              <p className="mt-2" style={{ color: themePalette.foreground }}>
+                {t("terminalSettings.previewTailCommand")}
+              </p>
+              <p style={{ color: themePalette.foreground, opacity: 0.62 }}>
+                {t("terminalSettings.previewConnecting")}
+              </p>
+              <p className="mt-2" style={{ color: themePalette.foreground }}>
+                {t("terminalSettings.previewAccessLineOne")}
+              </p>
+              <p style={{ color: themePalette.foreground, opacity: 0.62 }}>
+                {t("terminalSettings.previewAccessLineTwo")}
+              </p>
             </div>
           </div>
         </div>

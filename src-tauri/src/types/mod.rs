@@ -3,11 +3,13 @@
 mod connections;
 mod desktop;
 mod monitor;
+mod workspace_session;
 mod workspace_window;
 
 pub use connections::*;
 pub use desktop::*;
 pub use monitor::*;
+pub use workspace_session::*;
 pub use workspace_window::*;
 
 /// Application configuration (runtime, env + toml merged).

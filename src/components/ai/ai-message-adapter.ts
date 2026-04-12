@@ -1,5 +1,4 @@
 import type { Dispatch, SetStateAction } from "react";
-import type { TranslateFn } from "@i18n/messages";
 import type {
   AIRunSnapshot,
   AgentRun,
@@ -8,96 +7,65 @@ import type {
 } from "@services/api/ai";
 import type { AIAssistantMessage } from "@stores/assistant/use-ai-assistant-store";
 
-export function translateKnownAIMessage(text: string, t: TranslateFn): string | null {
-  if (text === "No enabled AI provider is configured") {
-    return t("aiAssistant.errorNoChatProvider");
-  }
-  if (text === "No enabled embedding provider is configured") {
-    return t("aiAssistant.errorNoEmbeddingProvider");
-  }
-  if (text === "Apply Changes needs a concrete local action") {
-    return t("aiAssistant.errorApplyChangesTarget");
-  }
-  if (text === "All AI providers failed") {
-    return t("aiAssistant.errorAllChatProvidersFailed", {
-      message: t("aiAssistant.statusUnknown"),
-    });
-  }
-  if (text.startsWith("Unknown AI provider `")) {
-    return t("aiAssistant.errorProviderProfileMissing");
-  }
+const STREAM_ASSISTANT_ID_PREFIX = "ai-stream-assistant-";
 
-  const disabledProviderMatch = text.match(/^AI provider `(.+?)` is disabled$/);
-  if (disabledProviderMatch) {
-    return t("aiAssistant.errorProviderDisabled", {
-      name: disabledProviderMatch[1],
-    });
+function messageRolePriority(role: ChatMessage["role"]) {
+  switch (role) {
+    case "system":
+      return 0;
+    case "user":
+      return 1;
+    case "tool":
+      return 2;
+    case "assistant":
+      return 3;
+    default:
+      return 4;
   }
-
-  if (
-    text.startsWith("Parse Codex config.toml failed:") ||
-    text.startsWith("Codex config.toml is missing ")
-  ) {
-    return t("aiAssistant.errorCodexConfigInvalid", {
-      message: text,
-    });
-  }
-  if (
-    text.startsWith("Parse Codex auth.json failed:") ||
-    text === "Codex auth.json must be a JSON object"
-  ) {
-    return t("aiAssistant.errorCodexAuthInvalid", {
-      message: text,
-    });
-  }
-  if (text === "Codex auth is not configured in ~/.codex/auth.json") {
-    return t("aiAssistant.errorCodexAuthMissing");
-  }
-  if (text === "Codex CLI is unavailable. Please verify `codex --version`.") {
-    return t("aiAssistant.errorCodexCliUnavailable");
-  }
-  if (text === "Codex MCP bridge is not registered in ~/.codex/config.toml") {
-    return t("aiAssistant.errorCodexMcpBridgeMissing");
-  }
-  if (text.startsWith("Spawn Codex app-server process failed:")) {
-    return t("aiAssistant.errorCodexSpawnFailed", {
-      message: text,
-    });
-  }
-  if (text.startsWith("Codex app-server")) {
-    return t("aiAssistant.errorCodexExecutionFailed", {
-      message: text,
-    });
-  }
-  if (text.startsWith("Spawn Codex CLI process failed:")) {
-    return t("aiAssistant.errorCodexSpawnFailed", {
-      message: text,
-    });
-  }
-  if (text.startsWith("Codex execution failed")) {
-    return t("aiAssistant.errorCodexExecutionFailed", {
-      message: text,
-    });
-  }
-  if (text.startsWith("Codex session resume failed")) {
-    return t("aiAssistant.errorCodexResumeFailed", {
-      message: text,
-    });
-  }
-
-  return null;
 }
 
-export function localizeAIMessageText(text: string, t: TranslateFn) {
-  const normalized = text.trim();
-  return translateKnownAIMessage(normalized, t) ?? text;
+function compareChatMessages(left: ChatMessage, right: ChatMessage) {
+  if (left.createdAt !== right.createdAt) {
+    return left.createdAt - right.createdAt;
+  }
+  const leftRunId = typeof left.runId === "string" ? left.runId : "";
+  const rightRunId = typeof right.runId === "string" ? right.runId : "";
+  if (leftRunId && rightRunId && leftRunId === rightRunId) {
+    const byRole = messageRolePriority(left.role) - messageRolePriority(right.role);
+    if (byRole !== 0) {
+      return byRole;
+    }
+  }
+  const byId = left.id.localeCompare(right.id);
+  if (byId !== 0) {
+    return byId;
+  }
+  return messageRolePriority(left.role) - messageRolePriority(right.role);
 }
 
-export function toUiMessage(message: ChatMessage, t: TranslateFn): AIAssistantMessage {
+function compareRuns(left: AgentRun, right: AgentRun) {
+  if (left.updatedAt !== right.updatedAt) {
+    return right.updatedAt - left.updatedAt;
+  }
+  if (left.createdAt !== right.createdAt) {
+    return right.createdAt - left.createdAt;
+  }
+  return left.id.localeCompare(right.id);
+}
+
+export function sortChatMessages(list: ChatMessage[]) {
+  return [...list].sort(compareChatMessages);
+}
+
+export function sortRuns(list: AgentRun[]) {
+  return [...list].sort(compareRuns);
+}
+
+export function toUiMessage(message: ChatMessage): AIAssistantMessage {
   return {
     id: message.id,
     role: message.role,
-    content: localizeAIMessageText(message.content, t),
+    content: message.content,
     createdAt: message.createdAt,
     status:
       message.status === "pending" ||
@@ -112,17 +80,19 @@ export function toUiMessage(message: ChatMessage, t: TranslateFn): AIAssistantMe
 export function upsertMessage(list: ChatMessage[], message: ChatMessage) {
   const index = list.findIndex((item) => item.id === message.id);
   if (index === -1) {
-    return [...list, message].sort((left, right) => left.createdAt - right.createdAt);
+    return sortChatMessages([...list, message]);
   }
-  return list.map((item, itemIndex) => (itemIndex === index ? message : item));
+  return sortChatMessages(
+    list.map((item, itemIndex) => (itemIndex === index ? message : item)),
+  );
 }
 
 export function upsertRun(list: AgentRun[], run: AgentRun) {
   const index = list.findIndex((item) => item.id === run.id);
   if (index === -1) {
-    return [run, ...list].sort((left, right) => right.createdAt - left.createdAt);
+    return sortRuns([run, ...list]);
   }
-  return list.map((item, itemIndex) => (itemIndex === index ? run : item));
+  return sortRuns(list.map((item, itemIndex) => (itemIndex === index ? run : item)));
 }
 
 export function createClientMessage(
@@ -152,14 +122,71 @@ export function applyRunSnapshot(
   setMessages: Dispatch<SetStateAction<ChatMessage[]>>,
 ) {
   setRuns((items) => upsertRun(items, snapshot.run));
-  setMessages((items) => upsertMessage(items, snapshot.assistantMessage));
+  setMessages((items) => {
+    const streamingId = `${STREAM_ASSISTANT_ID_PREFIX}${snapshot.run.id}`;
+    const withoutStreaming =
+      snapshot.assistantMessage.id === streamingId
+        ? items
+        : items.filter((item) => item.id !== streamingId);
+    const existing = items.find((item) => item.id === snapshot.assistantMessage.id);
+    if (!existing) {
+      return upsertMessage(withoutStreaming, snapshot.assistantMessage);
+    }
+
+    const mergedAssistant =
+      existing.content.length > snapshot.assistantMessage.content.length &&
+      (snapshot.run.status === "pending" || snapshot.run.status === "running") &&
+      snapshot.assistantMessage.status === "running"
+        ? {
+            ...snapshot.assistantMessage,
+            content: existing.content,
+          }
+        : snapshot.assistantMessage;
+
+    return upsertMessage(withoutStreaming, mergedAssistant);
+  });
+}
+
+export function upsertStreamingAssistantDelta(
+  list: ChatMessage[],
+  runId: string,
+  delta: string,
+) {
+  const updated = list.map((message) =>
+    message.runId === runId && message.role === "assistant"
+      ? {
+          ...message,
+          content: `${message.content}${delta}`,
+          status: "running",
+        }
+      : message,
+  );
+
+  if (updated.some((message) => message.runId === runId && message.role === "assistant")) {
+    return sortChatMessages(updated);
+  }
+
+  return sortChatMessages([
+    ...updated,
+    {
+      id: `${STREAM_ASSISTANT_ID_PREFIX}${runId}`,
+      threadId: "local",
+      runId,
+      role: "assistant",
+      content: delta,
+      status: "running",
+      context: {},
+      createdAt: Date.now(),
+    },
+  ]);
 }
 
 export type ProviderSessionState = {
   sessionId: string;
   resumed: boolean;
   workspaceRoot: string;
-  mcpBridgeState: string;
+  threadSessionBound: boolean;
+  bindingMode: string;
 };
 
 export function deriveProviderSessionState(run: AgentRun | null): ProviderSessionState | null {
@@ -174,7 +201,8 @@ export function deriveProviderSessionState(run: AgentRun | null): ProviderSessio
     sessionId,
     resumed: readRuntimeBool(run.runtimeMetadata, "sessionResumed"),
     workspaceRoot: readRuntimeString(run.runtimeMetadata, "workspaceRoot"),
-    mcpBridgeState: readRuntimeString(run.runtimeMetadata, "mcpBridgeState"),
+    threadSessionBound: readRuntimeBool(run.runtimeMetadata, "threadSessionBound"),
+    bindingMode: readRuntimeString(run.runtimeMetadata, "threadSessionBindingMode"),
   };
 }
 

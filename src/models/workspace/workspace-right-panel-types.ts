@@ -20,9 +20,6 @@ export type WorkspaceRightPanelProps = {
   t: TranslateFn;
   isEnglish: boolean;
   terminals: TerminalTab[];
-  setTerminals: (
-    updater: TerminalTab[] | ((prev: TerminalTab[]) => TerminalTab[]),
-  ) => void;
   activeTerminalId: number | null;
   setActiveTerminalId: (id: number | null) => void;
   openHomeCard: () => void;

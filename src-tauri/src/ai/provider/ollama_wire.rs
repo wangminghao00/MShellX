@@ -18,7 +18,7 @@ pub async fn stream_chat(
     let url = format!("{}/api/chat", base_url.trim_end_matches('/'));
     let payload = json!({
         "model": request.model,
-        "messages": ollama_messages(&request.messages),
+        "messages": ollama_messages(&request.prompt, &request.messages),
         "tools": if request.tool_schema.is_empty() {
             Value::Null
         } else {
@@ -139,47 +139,64 @@ pub async fn embed(
     }
 }
 
-fn ollama_messages(messages: &[LlmMessage]) -> Vec<Value> {
-    messages
-        .iter()
-        .filter_map(|message| {
-            if message.role == "assistant" && !message.tool_calls.is_empty() {
-                let mut value = json!({
-                    "role": "assistant",
-                    "tool_calls": message
-                        .tool_calls
-                        .iter()
-                        .enumerate()
-                        .map(|(index, call)| ollama_tool_call_message(index, call))
-                        .collect::<Vec<_>>(),
-                });
-                if !message.content.trim().is_empty() {
-                    value["content"] = json!(message.content);
-                }
-                return Some(value);
-            }
+fn ollama_messages(prompt: &str, messages: &[LlmMessage]) -> Vec<Value> {
+    let mut result = Vec::new();
+    if !prompt.trim().is_empty() {
+        result.push(json!({
+            "role": "system",
+            "content": prompt.trim(),
+        }));
+    }
 
-            if message.role == "tool" {
-                let mut value = json!({
-                    "role": "tool",
-                    "content": normalize_tool_message_content(message),
-                });
-                if let Some(tool_name) = &message.tool_name {
-                    value["tool_name"] = json!(tool_name);
-                }
-                return Some(value);
-            }
-
+    result.extend(messages.iter().filter_map(|message| {
+        if message.role == "system" {
             if message.content.trim().is_empty() {
                 return None;
             }
-
-            Some(json!({
-                "role": message.role,
+            return Some(json!({
+                "role": "system",
                 "content": message.content,
-            }))
-        })
-        .collect()
+            }));
+        }
+
+        if message.role == "assistant" && !message.tool_calls.is_empty() {
+            let mut value = json!({
+                "role": "assistant",
+                "tool_calls": message
+                    .tool_calls
+                    .iter()
+                    .enumerate()
+                    .map(|(index, call)| ollama_tool_call_message(index, call))
+                    .collect::<Vec<_>>(),
+            });
+            if !message.content.trim().is_empty() {
+                value["content"] = json!(message.content);
+            }
+            return Some(value);
+        }
+
+        if message.role == "tool" {
+            let mut value = json!({
+                "role": "tool",
+                "content": normalize_tool_message_content(message),
+            });
+            if let Some(tool_name) = &message.tool_name {
+                value["tool_name"] = json!(tool_name);
+            }
+            return Some(value);
+        }
+
+        if message.content.trim().is_empty() {
+            return None;
+        }
+
+        Some(json!({
+            "role": message.role,
+            "content": message.content,
+        }))
+    }));
+
+    result
 }
 
 fn openai_tools(tools: &[ToolSchema]) -> Vec<Value> {
@@ -401,5 +418,32 @@ fn truncate(value: &str) -> String {
         format!("{shortened}...")
     } else {
         shortened
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::ollama_messages;
+    use crate::ai::models::LlmMessage;
+
+    #[test]
+    fn prepends_system_prompt_to_ollama_messages() {
+        let messages = ollama_messages(
+            "Respond in Chinese.",
+            &[LlmMessage {
+                role: "user".to_string(),
+                content: "你好".to_string(),
+                tool_calls: Vec::new(),
+                tool_call_id: None,
+                tool_name: None,
+                is_error: false,
+            }],
+        );
+
+        assert_eq!(messages[0]["role"], json!("system"));
+        assert_eq!(messages[0]["content"], json!("Respond in Chinese."));
+        assert_eq!(messages[1]["role"], json!("user"));
     }
 }

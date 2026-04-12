@@ -9,3 +9,15 @@ export function getHostEnvironment() {
   return tauriInvoke<HostEnvironment>("system_get_host_environment");
 }
 
+export function exitApplication() {
+  return tauriInvoke<void>("system_exit_application");
+}
+
+export function cancelApplicationExit() {
+  return tauriInvoke<void>("system_cancel_application_exit");
+}
+
+export function openExternalUrl(url: string) {
+  return tauriInvoke<void>("system_open_external_url", { url });
+}
+

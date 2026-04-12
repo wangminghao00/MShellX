@@ -1,7 +1,11 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { closeRuntimeSession, reconnectRuntimeSession } from "@services/api/runtime-sessions";
+import {
+  closeWorkspaceSession,
+  reopenWorkspaceTerminal,
+  type WorkspaceSessionDescriptor,
+} from "@services/api/workspace-sessions";
 import { ensureApiSuccess, ensureApiValue } from "@services/client/tauri-client";
 
 export function useTerminal() {
@@ -19,16 +23,26 @@ export function useTerminal() {
     }
   }, []);
 
-  const disconnect = useCallback(async (sessionId: string) => {
-    ensureApiSuccess(await closeRuntimeSession(sessionId));
+  const closeWorkspace = useCallback(async (workspaceSessionId: string) => {
+    ensureApiSuccess(
+      await closeWorkspaceSession(workspaceSessionId, "all"),
+    );
+  }, []);
+
+  const disconnectTerminal = useCallback(async (workspaceSessionId: string) => {
+    ensureApiSuccess(
+      await closeWorkspaceSession(workspaceSessionId, "terminal"),
+    );
   }, []);
 
   const reconnect = useCallback(
-    async (sessionId: string) => {
+    async (workspaceSessionId: string) => {
       setConnecting(true);
       try {
-        const nextSession = await withError(() => reconnectRuntimeSession(sessionId));
-        return ensureApiValue(nextSession).sessionId;
+        const nextSession = await withError(() =>
+          reopenWorkspaceTerminal(workspaceSessionId),
+        );
+        return ensureApiValue(nextSession) as WorkspaceSessionDescriptor;
       } finally {
         setConnecting(false);
       }
@@ -37,7 +51,8 @@ export function useTerminal() {
   );
 
   return {
-    disconnect,
+    closeWorkspace,
+    disconnectTerminal,
     reconnect,
     connecting,
     error,

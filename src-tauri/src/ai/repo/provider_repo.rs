@@ -66,39 +66,52 @@ pub fn upsert_provider_profile(input: ProviderProfileInputDto) -> Result<Provide
 
     store_optional_secret(&secret_ref, input.api_key.as_deref())?;
 
-    db::execute(
-        "INSERT INTO ai_provider_profiles (
-           profile_id, name, kind, base_url, default_model, default_embedding_model,
-           enabled, timeout_ms, max_retries, secret_ref, config_json, created_at, updated_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
-         ON CONFLICT(profile_id) DO UPDATE SET
-           name = excluded.name,
-           kind = excluded.kind,
-           base_url = excluded.base_url,
-           default_model = excluded.default_model,
-           default_embedding_model = excluded.default_embedding_model,
-           enabled = excluded.enabled,
-           timeout_ms = excluded.timeout_ms,
-           max_retries = excluded.max_retries,
-           secret_ref = excluded.secret_ref,
-           config_json = excluded.config_json,
-           updated_at = excluded.updated_at",
-        params![
-            profile_id,
-            input.name.trim(),
-            provider_kind_to_db(input.kind),
-            input.base_url.trim(),
-            input.default_model.trim(),
-            input.default_embedding_model.trim(),
-            bool_to_int(input.enabled),
-            input.timeout_ms as i64,
-            input.max_retries as i64,
-            secret_ref,
-            value_to_string(&input.config, "provider_profile.config")?,
-            existing.as_ref().map(|item| item.created_at).unwrap_or(now),
-            now,
-        ],
-    )?;
+    db::with_tx(|tx| {
+        tx.execute(
+            "INSERT INTO ai_provider_profiles (
+               profile_id, name, kind, base_url, default_model, default_embedding_model,
+               enabled, timeout_ms, max_retries, secret_ref, config_json, created_at, updated_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+             ON CONFLICT(profile_id) DO UPDATE SET
+               name = excluded.name,
+               kind = excluded.kind,
+               base_url = excluded.base_url,
+               default_model = excluded.default_model,
+               default_embedding_model = excluded.default_embedding_model,
+               enabled = excluded.enabled,
+               timeout_ms = excluded.timeout_ms,
+               max_retries = excluded.max_retries,
+               secret_ref = excluded.secret_ref,
+               config_json = excluded.config_json,
+               updated_at = excluded.updated_at",
+            params![
+                profile_id,
+                input.name.trim(),
+                provider_kind_to_db(input.kind),
+                input.base_url.trim(),
+                input.default_model.trim(),
+                input.default_embedding_model.trim(),
+                bool_to_int(input.enabled),
+                input.timeout_ms as i64,
+                input.max_retries as i64,
+                secret_ref,
+                value_to_string(&input.config, "provider_profile.config")?,
+                existing.as_ref().map(|item| item.created_at).unwrap_or(now),
+                now,
+            ],
+        )?;
+
+        if input.enabled {
+            tx.execute(
+                "UPDATE ai_provider_profiles
+                 SET enabled = 0, updated_at = ?1
+                 WHERE profile_id <> ?2 AND enabled = 1",
+                params![now, profile_id],
+            )?;
+        }
+
+        Ok(())
+    })?;
 
     upsert_provider_health(ProviderHealthDto {
         profile_id: profile_id.clone(),
@@ -253,26 +266,39 @@ pub fn get_provider_health(profile_id: &str) -> Result<Option<ProviderHealthDto>
 }
 
 pub fn upsert_provider_health(health: ProviderHealthDto) -> Result<()> {
-    db::execute(
-        "INSERT INTO ai_provider_health (
-           profile_id, status, last_error, consecutive_failures, circuit_open_until, updated_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-         ON CONFLICT(profile_id) DO UPDATE SET
-           status = excluded.status,
-           last_error = excluded.last_error,
-           consecutive_failures = excluded.consecutive_failures,
-           circuit_open_until = excluded.circuit_open_until,
-           updated_at = excluded.updated_at",
-        params![
-            health.profile_id,
-            provider_health_to_db(health.status),
-            health.last_error,
-            health.consecutive_failures as i64,
-            health.circuit_open_until,
-            health.updated_at,
-        ],
-    )?;
-    Ok(())
+    db::with_tx(|tx| {
+        let exists = tx
+            .query_optional(
+                "SELECT 1 FROM ai_provider_profiles WHERE profile_id = ?1 LIMIT 1",
+                params![health.profile_id.as_str()],
+                |row| row.get::<_, i64>(0),
+            )?
+            .is_some();
+        if !exists {
+            return Ok(());
+        }
+
+        tx.execute(
+            "INSERT INTO ai_provider_health (
+               profile_id, status, last_error, consecutive_failures, circuit_open_until, updated_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(profile_id) DO UPDATE SET
+               status = excluded.status,
+               last_error = excluded.last_error,
+               consecutive_failures = excluded.consecutive_failures,
+               circuit_open_until = excluded.circuit_open_until,
+               updated_at = excluded.updated_at",
+            params![
+                health.profile_id,
+                provider_health_to_db(health.status),
+                health.last_error,
+                health.consecutive_failures as i64,
+                health.circuit_open_until,
+                health.updated_at,
+            ],
+        )?;
+        Ok(())
+    })
 }
 
 pub fn mark_provider_success(profile_id: &str) -> Result<()> {

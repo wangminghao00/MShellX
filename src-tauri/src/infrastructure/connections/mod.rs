@@ -324,6 +324,7 @@ fn config_node_from_draft(
         mosh_predict_mode: draft.mosh_predict_mode,
         mosh_server_command: draft.mosh_server_command,
         mosh_udp_port_range: draft.mosh_udp_port_range,
+        legacy_login_mode: draft.legacy_login_mode,
         serial_data_bits: draft.serial_data_bits,
         serial_stop_bits: draft.serial_stop_bits,
         serial_parity: draft.serial_parity,

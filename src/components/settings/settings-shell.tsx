@@ -4,9 +4,7 @@ import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Bot, HelpCircle, Palette, Settings2, TerminalSquare } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { motion } from "framer-motion";
 import { cn } from "@utils/cn";
-import { useTransition } from "@hooks/app/use-animation-config";
 import { useI18n } from "@hooks/app/use-i18n";
 export type SettingsSection =
   | "system"
@@ -38,8 +36,6 @@ export function SettingsShell({
 }) {
   const router = useRouter();
   const { t } = useI18n();
-  const sidebarTransition = useTransition();
-  const contentTransition = useTransition({ delay: 0.04 });
 
   const getSectionText = (section: SettingsSection) => {
     switch (section) {
@@ -74,12 +70,7 @@ export function SettingsShell({
   return (
     <div className="h-full overflow-hidden bg-transparent px-4 py-3 md:px-5 md:py-4">
       <div className="mx-auto flex h-full max-w-[1560px] flex-col gap-4 xl:flex-row">
-        <motion.aside
-          initial={{ opacity: 0, x: -12 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={sidebarTransition}
-          className="hidden h-full w-[248px] shrink-0 xl:block"
-        >
+        <aside className="hidden h-full w-[248px] shrink-0 xl:block transition-[opacity,transform] duration-150">
           <div className="app-surface-card-strong flex h-full flex-col rounded-[22px] p-3">
             <div className="flex items-center gap-3 px-2 py-2">
               <div className="app-surface-dense flex h-9 w-9 items-center justify-center rounded-xl border-[color:var(--theme-border-primary)] text-[color:var(--theme-accent-primary)]">
@@ -126,19 +117,14 @@ export function SettingsShell({
               })}
             </nav>
           </div>
-        </motion.aside>
+        </aside>
 
-        <motion.section
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={contentTransition}
-          className="min-h-0 min-w-0 flex-1 overflow-hidden"
-        >
+        <section className="min-h-0 min-w-0 flex-1 overflow-hidden transition-[opacity,transform] duration-150">
           <div className="app-surface-card-strong relative flex h-full min-h-0 flex-col overflow-hidden rounded-[24px] p-3 md:p-4">
             <div className="absolute inset-0 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--theme-bg-hover)_42%,transparent),transparent_18%,transparent_84%,color-mix(in_srgb,var(--theme-bg-hover)_24%,transparent))]" />
-            <div className="relative z-10 min-h-0 flex-1 overflow-y-auto xl:overflow-hidden">{children}</div>
+            <div className="relative z-10 min-h-0 flex-1 overflow-y-auto">{children}</div>
           </div>
-        </motion.section>
+        </section>
       </div>
     </div>
   );

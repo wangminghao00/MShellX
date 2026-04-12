@@ -15,6 +15,7 @@ import {
   appWebSocketClient,
   type SocketConnectionState,
 } from "@services/client/app-websocket-client";
+import { useDocumentVisibility } from "@hooks/app/use-document-visibility";
 
 export type { SchedulerTaskDefinition, SchedulerTaskEvent };
 
@@ -42,14 +43,21 @@ function normalizeSchedulerEvents(events: SchedulerTaskEvent[]) {
   return next.slice(0, MAX_SCHEDULER_EVENTS);
 }
 
-export function useScheduler(enabled = true) {
+type UseSchedulerOptions = {
+  suspendWhenHidden?: boolean;
+};
+
+export function useScheduler(enabled = true, options: UseSchedulerOptions = {}) {
+  const { suspendWhenHidden = true } = options;
+  const isDocumentVisible = useDocumentVisibility(suspendWhenHidden);
+  const schedulerActive = enabled && (!suspendWhenHidden || isDocumentVisible);
   const [events, setEvents] = useState<SchedulerTaskEvent[]>([]);
   const [socketState, setSocketState] = useState<SocketConnectionState>(() =>
     appWebSocketClient.getState(),
   );
 
   useEffect(() => {
-    if (!enabled) {
+    if (!schedulerActive) {
       return;
     }
     let disposed = false;
@@ -62,10 +70,10 @@ export function useScheduler(enabled = true) {
       disposed = true;
       unsubscribe();
     };
-  }, [enabled]);
+  }, [schedulerActive]);
 
   useEffect(() => {
-    if (!enabled) {
+    if (!schedulerActive) {
       return;
     }
 
@@ -73,10 +81,10 @@ export function useScheduler(enabled = true) {
     return () => {
       unsubscribe();
     };
-  }, [enabled]);
+  }, [schedulerActive]);
 
   useEffect(() => {
-    if (!enabled) {
+    if (!schedulerActive) {
       return;
     }
     if (socketState === "open") {
@@ -104,7 +112,7 @@ export function useScheduler(enabled = true) {
       disposed = true;
       window.clearInterval(timer);
     };
-  }, [enabled, socketState]);
+  }, [schedulerActive, socketState]);
 
   return useMemo(
     () => ({

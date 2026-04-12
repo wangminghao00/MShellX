@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import type { DragEvent, MutableRefObject, ReactNode } from "react";
-import { motion, type Transition } from "framer-motion";
 import {
   FolderTree,
   History,
@@ -22,7 +21,6 @@ import type {
 
 type WorkspaceHomeCardProps = {
   t: (key: string, params?: Record<string, string | number>) => string;
-  transition: Transition;
   innerContainerRef: MutableRefObject<HTMLDivElement | null>;
   innerLeftWidth: number;
   startInnerResize: (event: React.MouseEvent<HTMLDivElement>) => void;
@@ -52,7 +50,6 @@ type WorkspaceHomeCardProps = {
 
 export function WorkspaceHomeCard({
   t,
-  transition,
   innerContainerRef,
   innerLeftWidth,
   startInnerResize,
@@ -91,14 +88,7 @@ export function WorkspaceHomeCard({
   };
 
   return (
-    <motion.div
-      key="workspace-empty"
-      initial={{ opacity: 0, y: 8, scale: 0.995 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: -8, scale: 0.995 }}
-      transition={transition}
-      className="flex h-full overflow-hidden"
-    >
+    <div className="flex h-full overflow-hidden transition-[opacity,transform] duration-150">
       <div
         ref={innerContainerRef}
         className="flex h-full w-full overflow-hidden"
@@ -284,6 +274,6 @@ export function WorkspaceHomeCard({
           </div>
         </div>
       </div>
-    </motion.div>
+    </div>
   );
 }

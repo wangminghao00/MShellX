@@ -7,7 +7,7 @@ use crate::types::ConnectionConfigNodeDto;
 use super::common::{
     non_empty_secret, normalize_nat_mode, parse_endpoint_list, DesktopDisplaySize,
 };
-use super::proxy::{DesktopProxyOptions, DesktopProxyType};
+use super::proxy::{parse_proxy_auto_config, proxy_options_from_connection, DesktopProxyOptions};
 use crate::protocols::shared::desktop::{DesktopBandwidthMode, DesktopPerformanceProfile};
 
 const DEFAULT_VNC_DESKTOP_WIDTH: u16 = 1440;
@@ -619,18 +619,7 @@ fn proxy_from_connection(
 }
 
 fn explicit_proxy_from_connection(config: &ConnectionConfigNodeDto) -> Option<DesktopProxyOptions> {
-    let proxy_type = DesktopProxyType::from_config(&config.proxy_type)?;
-    let host = config.proxy_host.trim();
-    if host.is_empty() {
-        return None;
-    }
-    Some(DesktopProxyOptions {
-        proxy_type,
-        host: host.to_string(),
-        port: config.proxy_port as u16,
-        username: non_empty_secret(&config.proxy_username),
-        password: non_empty_secret(&config.proxy_password),
-    })
+    proxy_options_from_connection(config)
 }
 
 fn username_for_vnc_auth_mode(
@@ -663,91 +652,6 @@ fn normalize_auth_certificate_path(value: &str) -> Option<String> {
         return None;
     }
     Some(trimmed.to_string())
-}
-
-fn parse_proxy_auto_config(value: &str) -> Option<DesktopProxyOptions> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-
-    let (scheme, authority) = if let Some((raw_scheme, raw_rest)) = trimmed.split_once("://") {
-        (raw_scheme.trim(), raw_rest.trim())
-    } else {
-        ("http", trimmed)
-    };
-    let proxy_type = DesktopProxyType::from_config(scheme)?;
-    let authority = authority
-        .split(['/', ';', ' '])
-        .find(|segment| !segment.trim().is_empty())
-        .unwrap_or(authority)
-        .trim();
-    let (credentials, host_port) = authority
-        .rsplit_once('@')
-        .map_or((None, authority), |(creds, host)| {
-            (Some(creds.trim()), host.trim())
-        });
-    let (host, port) = parse_proxy_host_port(host_port, proxy_type)?;
-    let (username, password) = credentials
-        .and_then(parse_proxy_credentials)
-        .unwrap_or((None, None));
-
-    Some(DesktopProxyOptions {
-        proxy_type,
-        host,
-        port,
-        username,
-        password,
-    })
-}
-
-fn parse_proxy_host_port(value: &str, proxy_type: DesktopProxyType) -> Option<(String, u16)> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-
-    if let Some(rest) = trimmed.strip_prefix('[') {
-        let (host, port) = rest.split_once(']')?;
-        let parsed_port = port
-            .strip_prefix(':')
-            .and_then(|current| current.parse::<u16>().ok())
-            .unwrap_or_else(|| default_proxy_port(proxy_type));
-        return Some((host.to_string(), parsed_port));
-    }
-
-    if let Some((host, port)) = trimmed.rsplit_once(':') {
-        if !host.is_empty() {
-            if let Ok(parsed_port) = port.parse::<u16>() {
-                return Some((host.to_string(), parsed_port));
-            }
-        }
-    }
-
-    Some((trimmed.to_string(), default_proxy_port(proxy_type)))
-}
-
-fn parse_proxy_credentials(value: &str) -> Option<(Option<String>, Option<String>)> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-
-    let (username, password) = trimmed
-        .split_once(':')
-        .map_or((trimmed, ""), |(user, pass)| (user.trim(), pass.trim()));
-
-    Some((
-        (!username.is_empty()).then(|| username.to_string()),
-        (!password.is_empty()).then(|| password.to_string()),
-    ))
-}
-
-fn default_proxy_port(proxy_type: DesktopProxyType) -> u16 {
-    match proxy_type {
-        DesktopProxyType::Http => 8080,
-        DesktopProxyType::Socks5 => 1080,
-    }
 }
 
 fn vnc_param_str<'a>(params: &'a BTreeMap<String, Value>, key: &str) -> &'a str {

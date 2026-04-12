@@ -15,6 +15,7 @@ const TCP_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 #[derive(Debug)]
 pub enum TcpTerminalInputEvent {
     Write(Vec<u8>),
+    WriteRaw(Vec<u8>),
     Close,
 }
 
@@ -55,24 +56,28 @@ pub fn normalize_terminal_outbound(data: &[u8]) -> Vec<u8> {
 }
 
 pub fn publish_terminal_connected(websocket: &WebSocketService, session_id: &str) {
-    websocket.broadcast_terminal_event(session_id, "status", "connected");
+    websocket.broadcast_terminal_event(session_id, "lifecycle", "connected");
 }
 
 pub fn publish_terminal_output(websocket: &WebSocketService, session_id: &str, output: &str) {
     if !output.is_empty() {
-        websocket.broadcast_terminal_event(session_id, "output", output);
+        websocket.broadcast_terminal_event(session_id, "stdout", output);
     }
 }
 
 pub fn publish_terminal_error(websocket: &WebSocketService, session_id: &str, detail: &str) {
-    websocket.broadcast_terminal_event(session_id, "error", detail);
+    websocket.broadcast_terminal_event(session_id, "stderr", detail);
 }
 
 pub fn publish_terminal_closed(websocket: &WebSocketService, session_id: &str, user_closed: bool) {
     websocket.broadcast_terminal_event(
         session_id,
-        "status",
-        if user_closed { "closed:user" } else { "closed" },
+        "lifecycle",
+        if user_closed {
+            "closed:user"
+        } else {
+            "disconnected"
+        },
     );
 }
 
@@ -134,6 +139,17 @@ pub async fn run_tcp_terminal_loop<ReadFn, CleanupFn>(
                         let mut locked = writer.lock().await;
                         let normalized = normalize_terminal_outbound(&data);
                         if let Err(error) = locked.write_all(&normalized).await {
+                            publish_terminal_error(
+                                &websocket,
+                                &session_id,
+                                &classify_network_terminal_error(protocol, &error.to_string()),
+                            );
+                            break;
+                        }
+                    }
+                    TcpTerminalInputEvent::WriteRaw(data) => {
+                        let mut locked = writer.lock().await;
+                        if let Err(error) = locked.write_all(&data).await {
                             publish_terminal_error(
                                 &websocket,
                                 &session_id,

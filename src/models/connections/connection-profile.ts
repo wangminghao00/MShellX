@@ -1,4 +1,4 @@
-import type { ConnectionProtocol, SshAuthMode } from "./connection-types";
+import type { ConnectionProtocol, LegacyLoginMode, SshAuthMode } from "./connection-types";
 import type { VncConfig } from "./vnc-params";
 
 export type EndpointProfile = {
@@ -80,6 +80,10 @@ export type SerialProtocolExtension = {
   dtrOnConnect: boolean;
 };
 
+export type LegacyProtocolExtension = {
+  legacyLoginMode: LegacyLoginMode;
+};
+
 export type RdpEndpointSettings = {
   domain: string;
   adminMode: boolean;
@@ -129,8 +133,8 @@ export type RdpSettings = {
 export type ProtocolExtension =
   | ({ protocol: "ssh" } & SshProtocolExtension)
   | ({ protocol: "mosh" } & MoshProtocolExtension)
-  | { protocol: "telnet" }
-  | { protocol: "rlogin" }
+  | ({ protocol: "telnet" } & LegacyProtocolExtension)
+  | ({ protocol: "rlogin" } & LegacyProtocolExtension)
   | ({ protocol: "serial" } & SerialProtocolExtension);
 
 export type ConnectionProfile = {

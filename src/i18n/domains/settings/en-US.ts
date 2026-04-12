@@ -13,7 +13,7 @@ export const enUSSettingsMessages = {
     "sectionAi": "AI Assistant",
     "sectionAiDesc": "Model, agent and skills configuration",
     "sectionHelp": "Help",
-    "sectionHelpDesc": "Documentation and support",
+    "sectionHelpDesc": "Documentation and project links",
     "inDev": "{name} is under development"
   }
 } as const;

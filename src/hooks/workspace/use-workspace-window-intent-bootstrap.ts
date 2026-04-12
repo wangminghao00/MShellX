@@ -1,33 +1,22 @@
 "use client";
 
 import { useEffect } from "react";
-import { toast } from "sonner";
+import { toast } from "@components/ui/notify";
+import { useI18n } from "@hooks/app/use-i18n";
 import { ensureApiValue } from "@services/client/tauri-client";
-import {
-  abortWorkspaceWindowIntent,
-  claimWorkspaceWindowIntent,
-  commitWorkspaceWindowIntent,
-} from "@services/api/workspace-windows";
 import {
   isTransferExistingTerminalLaunchContext,
   isTransferTerminalTabIntent,
 } from "@models/workspace/workspace-window-intents";
 import type { WorkspaceTerminalTab } from "@models/workspace/workspace-model";
 import { useWorkspaceLaunchStore } from "@stores/workspace/use-workspace-launch-store";
+import { useWorkspaceStore } from "@stores/workspace/use-workspace-store";
 
 export function useWorkspaceWindowIntentBootstrap({
   active,
-  setTerminals,
-  setActiveTerminalId,
   connectToTerminal,
 }: {
   active: boolean;
-  setTerminals: (
-    updater:
-      | WorkspaceTerminalTab[]
-      | ((prev: WorkspaceTerminalTab[]) => WorkspaceTerminalTab[]),
-  ) => void;
-  setActiveTerminalId: (id: number | null) => void;
   connectToTerminal: (
     nodeId: string,
     nodeName: string,
@@ -35,6 +24,7 @@ export function useWorkspaceWindowIntentBootstrap({
     options?: { duplicate?: boolean },
   ) => Promise<void>;
 }) {
+  const { t } = useI18n();
   const ready = useWorkspaceLaunchStore((state) => state.ready);
   const consumed = useWorkspaceLaunchStore((state) => state.consumed);
   const launchContext = useWorkspaceLaunchStore((state) => state.context);
@@ -43,6 +33,9 @@ export function useWorkspaceWindowIntentBootstrap({
   );
   const clearLaunchContext = useWorkspaceLaunchStore(
     (state) => state.clearLaunchContext,
+  );
+  const replaceWorkspaceState = useWorkspaceStore(
+    (state) => state.replaceWorkspaceState,
   );
 
   useEffect(() => {
@@ -59,22 +52,27 @@ export function useWorkspaceWindowIntentBootstrap({
           return;
         }
 
+        let abortWorkspaceWindowIntent:
+          | ((params: { intentId: string; reason: string }) => Promise<unknown>)
+          | null = null;
         try {
+          const workspaceWindowsApi = await import("@services/api/workspace-windows");
+          abortWorkspaceWindowIntent = workspaceWindowsApi.abortWorkspaceWindowIntent;
           const intent = ensureApiValue(
-            await claimWorkspaceWindowIntent({ intentId: transferId }),
+            await workspaceWindowsApi.claimWorkspaceWindowIntent({ intentId: transferId }),
           );
           if (cancelled) {
             return;
           }
           if (intent.status === "aborted") {
             toast.error(
-              intent.reason ?? "Workspace transfer is no longer available.",
+              intent.reason ?? t("workspace.transferUnavailable"),
             );
             clearLaunchContext();
             return;
           }
           if (!isTransferTerminalTabIntent(intent)) {
-            throw new Error("Workspace transfer payload is invalid.");
+            throw new Error(t("workspaceTransfer.invalidPayload"));
           }
 
           const restoredTab: WorkspaceTerminalTab = {
@@ -83,9 +81,8 @@ export function useWorkspaceWindowIntentBootstrap({
             transferIntentId: null,
             uiPaused: false,
           };
-          setTerminals([restoredTab]);
-          setActiveTerminalId(restoredTab.id);
-          ensureApiValue(await commitWorkspaceWindowIntent({ intentId: transferId }));
+          replaceWorkspaceState([restoredTab], restoredTab.id);
+          ensureApiValue(await workspaceWindowsApi.commitWorkspaceWindowIntent({ intentId: transferId }));
           consumeLaunchContext();
           return;
         } catch (error) {
@@ -93,10 +90,12 @@ export function useWorkspaceWindowIntentBootstrap({
           if (!cancelled) {
             toast.error(message);
           }
-          void abortWorkspaceWindowIntent({
-            intentId: transferId,
-            reason: message,
-          }).catch(() => undefined);
+          if (abortWorkspaceWindowIntent) {
+            void abortWorkspaceWindowIntent({
+              intentId: transferId,
+              reason: message,
+            }).catch(() => undefined);
+          }
           clearLaunchContext();
           return;
         }
@@ -138,8 +137,8 @@ export function useWorkspaceWindowIntentBootstrap({
     consumed,
     launchContext,
     ready,
-    setActiveTerminalId,
-    setTerminals,
+    replaceWorkspaceState,
+    t,
   ]);
 }
 

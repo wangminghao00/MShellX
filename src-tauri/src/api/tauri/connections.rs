@@ -1,11 +1,11 @@
 use crate::api::response::ApiResponse;
-use crate::api::tauri::support::{normalize_required_string, ok_proxy, resolve_api_locale};
+use crate::api::tauri::support::{normalize_required_string, ok_local};
 use crate::bootstrap::AppContext;
 use crate::errors::Result;
 use crate::types::{
     ConnectionExportPayloadDto, ConnectionFolderNodeDto, ConnectionNodeDto, ConnectionProfileDto,
     CreateFolderRequest, CreateProfileRequest, ImportConnectionsRequest, RecentConnectionDto,
-    UpdateFolderRequest, UpdateProfileRequest, WorkspaceConnectionTreeNode,
+    SerialPortItemDto, UpdateFolderRequest, UpdateProfileRequest, WorkspaceConnectionTreeNode,
 };
 
 #[tauri::command]
@@ -13,8 +13,7 @@ pub async fn connections_list(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<Vec<ConnectionNodeDto>>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(locale, context.connections().list(api_locale))
+    ok_local(locale, context.connections().list())
 }
 
 #[tauri::command]
@@ -23,12 +22,11 @@ pub async fn connections_get(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<ConnectionNodeDto>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(
+    ok_local(
         locale.clone(),
         (|| {
             let id = normalize_required_string(id, "id")?;
-            context.connections().get(api_locale, &id)
+            context.connections().get(&id)
         })(),
     )
 }
@@ -38,8 +36,7 @@ pub async fn connections_list_profiles(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<Vec<ConnectionProfileDto>>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(locale, context.connections().list_profiles(api_locale))
+    ok_local(locale, context.connections().list_profiles())
 }
 
 #[tauri::command]
@@ -48,12 +45,11 @@ pub async fn connections_get_profile(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<ConnectionProfileDto>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(
+    ok_local(
         locale.clone(),
         (|| {
             let id = normalize_required_string(id, "id")?;
-            context.connections().get_profile(api_locale, &id)
+            context.connections().get_profile(&id)
         })(),
     )
 }
@@ -63,8 +59,7 @@ pub async fn connections_tree(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<Vec<WorkspaceConnectionTreeNode>>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(locale, context.connections().tree(api_locale))
+    ok_local(locale, context.connections().tree())
 }
 
 #[tauri::command]
@@ -72,8 +67,23 @@ pub async fn connections_list_recent(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<Vec<RecentConnectionDto>>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(locale, context.connections().recent(api_locale, 8))
+    ok_local(locale, context.connections().recent(8))
+}
+
+#[tauri::command]
+pub async fn connections_list_serial_ports(
+    locale: Option<String>,
+    context: tauri::State<'_, AppContext>,
+) -> Result<ApiResponse<Vec<SerialPortItemDto>>> {
+    ok_local(locale, context.connections().list_serial_ports())
+}
+
+#[tauri::command]
+pub async fn serial_list_ports(
+    locale: Option<String>,
+    context: tauri::State<'_, AppContext>,
+) -> Result<ApiResponse<Vec<SerialPortItemDto>>> {
+    connections_list_serial_ports(locale, context).await
 }
 
 #[tauri::command]
@@ -82,14 +92,11 @@ pub async fn connections_record_history(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<RecentConnectionDto>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(
+    ok_local(
         locale.clone(),
         (|| {
             let connection_id = normalize_required_string(connection_id, "connection_id")?;
-            context
-                .connections()
-                .record_history(api_locale, &connection_id)
+            context.connections().record_history(&connection_id)
         })(),
     )
 }
@@ -100,14 +107,11 @@ pub async fn connections_delete_history(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<()>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(
+    ok_local(
         locale.clone(),
         (|| {
             let connection_id = normalize_required_string(connection_id, "connection_id")?;
-            context
-                .connections()
-                .delete_history_item(api_locale, &connection_id)
+            context.connections().delete_history_item(&connection_id)
         })(),
     )
 }
@@ -117,8 +121,7 @@ pub async fn connections_clear_history(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<()>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(locale, context.connections().clear_history(api_locale))
+    ok_local(locale, context.connections().clear_history())
 }
 
 #[tauri::command]
@@ -126,8 +129,7 @@ pub async fn connections_export(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<ConnectionExportPayloadDto>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(locale, context.connections().export(api_locale))
+    ok_local(locale, context.connections().export())
 }
 
 #[tauri::command]
@@ -136,11 +138,7 @@ pub async fn connections_create_folder(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<ConnectionFolderNodeDto>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(
-        locale,
-        context.connections().create_folder(api_locale, request),
-    )
+    ok_local(locale, context.connections().create_folder(request))
 }
 
 #[tauri::command]
@@ -150,14 +148,11 @@ pub async fn connections_update_folder(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<ConnectionFolderNodeDto>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(
+    ok_local(
         locale.clone(),
         (|| {
             let id = normalize_required_string(id, "id")?;
-            context
-                .connections()
-                .update_folder(api_locale, &id, request)
+            context.connections().update_folder(&id, request)
         })(),
     )
 }
@@ -168,11 +163,7 @@ pub async fn connections_create_profile(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<ConnectionProfileDto>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(
-        locale,
-        context.connections().create_profile(api_locale, request),
-    )
+    ok_local(locale, context.connections().create_profile(request))
 }
 
 #[tauri::command]
@@ -182,14 +173,11 @@ pub async fn connections_update_profile(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<ConnectionProfileDto>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(
+    ok_local(
         locale.clone(),
         (|| {
             let id = normalize_required_string(id, "id")?;
-            context
-                .connections()
-                .update_profile(api_locale, &id, request)
+            context.connections().update_profile(&id, request)
         })(),
     )
 }
@@ -200,12 +188,11 @@ pub async fn connections_delete(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<()>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(
+    ok_local(
         locale.clone(),
         (|| {
             let id = normalize_required_string(id, "id")?;
-            context.connections().delete(api_locale, &id)
+            context.connections().delete(&id)
         })(),
     )
 }
@@ -216,6 +203,5 @@ pub async fn connections_import(
     locale: Option<String>,
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<Vec<ConnectionNodeDto>>> {
-    let api_locale = resolve_api_locale(locale.clone());
-    ok_proxy(locale, context.connections().import(api_locale, request))
+    ok_local(locale, context.connections().import(request))
 }

@@ -8,10 +8,8 @@ use crate::utils::{generate_id, unix_timestamp_ms};
 #[derive(Debug, Clone)]
 pub struct OrchestrationPlan {
     pub analyze_step: AgentStepDto,
-    pub context_step: Option<AgentStepDto>,
     pub rag_step: Option<AgentStepDto>,
     pub execute_step: AgentStepDto,
-    pub response_step: AgentStepDto,
 }
 
 impl OrchestrationPlan {
@@ -28,22 +26,6 @@ impl OrchestrationPlan {
                 "taskHint": task_hint_label(req.task_hint),
             }),
         );
-        let context_step = has_page_context(req).then(|| {
-            build_step(
-                req,
-                &mut step_order,
-                "context",
-                "整理当前页面与会话上下文",
-                json!({
-                    "phase": "context",
-                    "pagePath": req.page_context.page_path,
-                    "pageTitle": req.page_context.page_title,
-                    "hasSummary": !req.page_context.summary.trim().is_empty(),
-                    "hasSelectedEntity": req.page_context.selected_entity != serde_json::Value::Null,
-                    "hasData": req.page_context.data != serde_json::Value::Null,
-                }),
-            )
-        });
         let rag_step = rag_enabled().map(|enabled| {
             enabled.then(|| {
                 build_step(
@@ -68,35 +50,19 @@ impl OrchestrationPlan {
                 "message": req.message,
             }),
         );
-        let response_step = build_step(
-            req,
-            &mut step_order,
-            "respond",
-            "整理结果并流式输出答复",
-            json!({
-                "phase": "respond",
-            }),
-        );
-
         Ok(Self {
             analyze_step,
-            context_step,
             rag_step,
             execute_step,
-            response_step,
         })
     }
 
     pub fn steps(&self) -> Vec<AgentStepDto> {
         let mut steps = vec![self.analyze_step.clone()];
-        if let Some(step) = &self.context_step {
-            steps.push(step.clone());
-        }
         if let Some(step) = &self.rag_step {
             steps.push(step.clone());
         }
         steps.push(self.execute_step.clone());
-        steps.push(self.response_step.clone());
         steps
     }
 
@@ -115,10 +81,8 @@ impl OrchestrationPlan {
         let mut updates = Vec::new();
         for step in [
             Some(&mut self.analyze_step),
-            self.context_step.as_mut(),
             self.rag_step.as_mut(),
             Some(&mut self.execute_step),
-            Some(&mut self.response_step),
         ]
         .into_iter()
         .flatten()
@@ -197,23 +161,6 @@ fn rag_enabled() -> Result<bool> {
         return Ok(false);
     }
     Ok(provider_repo::enabled_vector_store_profile()?.is_some())
-}
-
-fn has_page_context(req: &ChatRequest) -> bool {
-    !req.page_context.page_title.trim().is_empty()
-        || !req.page_context.page_path.trim().is_empty()
-        || !req.page_context.summary.trim().is_empty()
-        || req
-            .page_context
-            .active_session_id
-            .as_deref()
-            .is_some_and(|value| !value.trim().is_empty())
-        || req.page_context.selected_entity != serde_json::Value::Null
-        || req.page_context.data != serde_json::Value::Null
-        || req
-            .thread_id
-            .as_deref()
-            .is_some_and(|value| !value.trim().is_empty())
 }
 
 fn primary_objective_title(message: &str, task_hint: ChatTaskHint) -> String {

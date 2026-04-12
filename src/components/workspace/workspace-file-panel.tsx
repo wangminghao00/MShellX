@@ -1,15 +1,16 @@
 ﻿"use client";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
-import { useSFTP } from "@hooks/runtime/use-sftp";
+import { toast } from "@components/ui/notify";
+import { useSftpDirectoryBrowser } from "@hooks/runtime/use-sftp-directory-browser";
+import { useSftpTransferController } from "@hooks/runtime/use-sftp-transfer-controller";
 import type { SftpFileInfo } from "@models/runtime/sftp";
 import { useConfigStore } from "@stores/config/use-config-store";
 import { useHostEnvironmentStore } from "@stores/system/use-host-environment-store";
 import { cn } from "@utils/cn";
 import { RemoteFileList } from "./remote-file-list";
 import { RemoteFileTree } from "./remote-file-tree";
-import { WorkspaceScriptPanel } from "./workspace-script-panel";
 import type { DirectoryNode, SortKey } from "@models/workspace/remote-files-shared";
 import {
   buildAncestorPaths,
@@ -19,7 +20,6 @@ import {
   sortDirectoryPaths,
 } from "@utils/workspace-path";
 import { createWorkspaceFilePanelHandlers } from "@hooks/workspace/use-workspace-file-panel-ops";
-import { FileContextMenu, RemoteEditorOverlay, TreeContextMenu } from "./workspace-file-overlays";
 import { buildWorkspaceFilePanelLabels } from "@models/workspace/workspace-file-panel-labels";
 import { WorkspaceFilePanelToolbar } from "./workspace-file-panel-toolbar";
 import { useWorkspaceNativeFileDrop } from "@hooks/workspace/use-workspace-native-file-drop";
@@ -28,8 +28,28 @@ import { useAppDialog } from "@hooks/app/use-app-dialog";
 import { useI18n } from "@hooks/app/use-i18n";
 import type { WorkspaceFilePanelProps } from "./workspace-file-panel-types";
 import { clampWorkspaceTreePanelWidth, DEFAULT_TREE_PANEL_WIDTH, MAX_EDITABLE_FILE_SIZE, type PanelMode, type RemoteFileEditorState, TREE_RESIZE_HANDLE_WIDTH } from "@models/workspace/workspace-file-panel-shared";
+
+const WorkspaceScriptPanel = dynamic(
+  () => import("./workspace-script-panel").then((mod) => mod.WorkspaceScriptPanel),
+  { ssr: false, loading: () => null },
+);
+
+const FileContextMenu = dynamic(
+  () => import("./workspace-file-overlays").then((mod) => mod.FileContextMenu),
+  { ssr: false, loading: () => null },
+);
+
+const RemoteEditorOverlay = dynamic(
+  () => import("./workspace-file-overlays").then((mod) => mod.RemoteEditorOverlay),
+  { ssr: false, loading: () => null },
+);
+
+const TreeContextMenu = dynamic(
+  () => import("./workspace-file-overlays").then((mod) => mod.TreeContextMenu),
+  { ssr: false, loading: () => null },
+);
+
 export function WorkspaceFilePanel({
-  isEnglish,
   collapsed,
   onToggleCollapsed: _onToggleCollapsed,
   connection,
@@ -111,7 +131,10 @@ export function WorkspaceFilePanel({
       window.removeEventListener("pointercancel", handlePointerUp);
     };
   }, [clampTreePanelWidth, isResizingTreePanel]);
-  const { browser, transfer } = useSFTP(connection?.sessionId);
+  const sftpSessionId =
+    !collapsed && panelMode === "files"
+      ? connection?.transferSessionId
+      : undefined;
   const {
     files,
     currentPath,
@@ -123,12 +146,12 @@ export function WorkspaceFilePanel({
     deleteFile,
     rename,
     stat,
-  } = browser;
+  } = useSftpDirectoryBrowser(sftpSessionId);
   const {
-    upload,
+    uploadEntries,
     download,
     downloadEntries,
-  } = transfer;
+  } = useSftpTransferController(sftpSessionId);
   useEffect(() => {
     const panel = splitPanelRef.current;
     if (!panel) return;
@@ -137,13 +160,13 @@ export function WorkspaceFilePanel({
     });
     observer.observe(panel);
     return () => observer.disconnect();
-  }, [clampTreePanelWidth, connection?.sessionId, error]);
+  }, [clampTreePanelWidth, sftpSessionId, error]);
   useEffect(() => {
     setPathInput(currentPath);
   }, [currentPath]);
   useEffect(() => {
     const targetCwd = connection?.cwdPath ? normalizeRemotePath(connection.cwdPath) : null;
-    if (!connection?.sessionId || !targetCwd || panelMode !== "files") {
+    if (!sftpSessionId || !targetCwd || panelMode !== "files") {
       return;
     }
     void listDir(targetCwd, { silent: true }).then((success) => {
@@ -154,7 +177,7 @@ export function WorkspaceFilePanel({
   }, [
     connection?.cwdPath,
     connection?.cwdSyncVersion,
-    connection?.sessionId,
+    sftpSessionId,
     listDir,
     panelMode,
   ]);
@@ -163,7 +186,7 @@ export function WorkspaceFilePanel({
     setContextMenu(null);
   }, [files]);
   useEffect(() => {
-    if (!connection?.sessionId) return;
+    if (!sftpSessionId) return;
     const folderPaths = files
       .filter((file) => file.isDir)
       .map((file) => normalizeRemotePath(file.path))
@@ -188,7 +211,7 @@ export function WorkspaceFilePanel({
       };
       return next;
     });
-  }, [connection?.sessionId, currentPath, files]);
+  }, [sftpSessionId, currentPath, files]);
   const filteredFiles = useMemo(() => {
     const normalized = nameQuery.trim().toLowerCase();
     const next = normalized ? files.filter((file) => file.name.toLowerCase().includes(normalized)) : files.slice();
@@ -226,7 +249,7 @@ export function WorkspaceFilePanel({
         prompt,
         labels,
         panelMode,
-        connectionSessionId: connection?.sessionId,
+        connectionSessionId: sftpSessionId,
         currentPath,
         files,
         selectedPaths,
@@ -253,13 +276,13 @@ export function WorkspaceFilePanel({
         deleteFile,
         rename,
         stat,
-        upload,
+        uploadEntries,
         download,
         downloadEntries,
       }),
     [
       allVisibleSelected,
-      connection?.sessionId,
+      sftpSessionId,
       createDir,
       currentPath,
       defaultDownloadPath,
@@ -283,7 +306,7 @@ export function WorkspaceFilePanel({
       selectedPaths,
       sortKey,
       stat,
-      upload,
+      uploadEntries,
       downloadEntries,
       isTauriRuntime,
       hostPlatform,
@@ -300,7 +323,7 @@ export function WorkspaceFilePanel({
   }, [handlers]);
   useEffect(() => {
     const targetCwd = connection?.cwdPath ? normalizeRemotePath(connection.cwdPath) : null;
-    if (!connection?.sessionId || !targetCwd || panelMode !== "files") {
+    if (!sftpSessionId || !targetCwd || panelMode !== "files") {
       return;
     }
     const ancestors = buildAncestorPaths(targetCwd);
@@ -314,7 +337,7 @@ export function WorkspaceFilePanel({
   }, [
     connection?.cwdPath,
     connection?.cwdSyncVersion,
-    connection?.sessionId,
+    sftpSessionId,
     directoryTree,
     panelMode,
   ]);
@@ -324,7 +347,7 @@ export function WorkspaceFilePanel({
     });
     setExpandedDirectories(["/"]);
     setRemoteFileEditor(null);
-  }, [connection?.sessionId]);
+  }, [sftpSessionId]);
   useEffect(() => {
     if (panelMode !== "scripts") return;
     setContextMenu(null);
@@ -338,11 +361,11 @@ export function WorkspaceFilePanel({
     }
   }, [panelMode]);
   useEffect(() => {
-    if (!connection?.sessionId) return;
+    if (!sftpSessionId) return;
     void handlersRef.current.fetchDirectoryTree("/");
-  }, [connection?.sessionId]);
+  }, [sftpSessionId]);
   useEffect(() => {
-    if (!connection?.sessionId) return;
+    if (!sftpSessionId) return;
     const ancestors = buildAncestorPaths(currentPath);
     setExpandedDirectories((prev) => Array.from(new Set([...prev, ...ancestors])));
     ancestors.forEach((path) => {
@@ -350,7 +373,7 @@ export function WorkspaceFilePanel({
         void handlersRef.current.fetchDirectoryTree(path);
       }
     });
-  }, [connection?.sessionId, currentPath, directoryTree]);
+  }, [sftpSessionId, currentPath, directoryTree]);
   useEffect(() => {
     if (!remoteFileEditor) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -368,7 +391,7 @@ export function WorkspaceFilePanel({
     enabled:
       !collapsed &&
       panelMode === "files" &&
-      Boolean(connection?.sessionId) &&
+      Boolean(sftpSessionId) &&
       nativeDropSupported,
     onHover: ({ position }) => {
       const target = document.elementFromPoint(position.x, position.y) as HTMLElement | null;
@@ -432,7 +455,7 @@ export function WorkspaceFilePanel({
       onDragOver={(event) => {
         event.preventDefault();
         if (panelMode !== "files") return;
-        if (!connection?.sessionId) return;
+        if (!sftpSessionId) return;
         if (!Array.from(event.dataTransfer.types).includes("Files")) return;
         setIsDragOver(true);
       }}
@@ -460,13 +483,12 @@ export function WorkspaceFilePanel({
       <div className="relative min-h-0 flex-1 overflow-hidden">
         {panelMode === "scripts" ? (
           <WorkspaceScriptPanel
-            isEnglish={isEnglish}
-            currentSessionId={connection?.sessionId}
+            currentSessionId={connection?.terminalSessionId}
             sessionTargets={sessionTargets}
           />
         ) : (
           <>
-            {!connection?.sessionId ? (
+            {!sftpSessionId ? (
               <WorkspaceFilePanelStateCard
                 mode="empty-session"
                 onPrimaryAction={onReconnect}
@@ -538,7 +560,7 @@ export function WorkspaceFilePanel({
                   onNameQueryChange={setNameQuery}
                   onNavigatePath={() => handleNavigate(pathInput)}
                   onNavigateParent={() => handleNavigate(getParentRemotePath(currentPath))}
-                  actionsDisabled={!connection?.sessionId || loading}
+                  actionsDisabled={!sftpSessionId || loading}
                   onRefresh={refresh}
                   onCreateDir={() => startInlineCreate("folder", currentPath)}
                   onCreateFile={() => startInlineCreate("file", currentPath)}

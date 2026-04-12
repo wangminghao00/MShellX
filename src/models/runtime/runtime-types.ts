@@ -1,5 +1,6 @@
 import type { ConnectionProtocol } from "@models/connections/connection-types";
 import type { SshAuthMode } from "@models/connections/connection-types";
+import type { LegacyLoginMode } from "@models/connections/connection-types";
 
 export type RuntimeSessionType =
   | "ssh"
@@ -60,6 +61,15 @@ export type TerminalConnectRequest = {
   moshPredictMode?: "adaptive" | "always" | "never" | null;
   moshServerCommand?: string | null;
   moshUdpPortRange?: string | null;
+  legacyLoginMode?: LegacyLoginMode | null;
+  serialDataBits?: 5 | 6 | 7 | 8 | null;
+  serialBaudRate?: number | null;
+  serialStopBits?: "1" | "1.5" | "2" | null;
+  serialParity?: "none" | "odd" | "even" | "mark" | "space" | null;
+  serialFlowControl?: "none" | "xon-xoff" | "rts-cts" | "dsr-dtr" | null;
+  serialLocalEcho?: boolean | null;
+  serialRtsOnConnect?: boolean | null;
+  serialDtrOnConnect?: boolean | null;
 };
 
 export type OpenSessionRequest = { kind: "terminal" } & TerminalConnectRequest;

@@ -50,7 +50,7 @@ pub(super) struct TerminalHistoryBuffer {
 impl TerminalHistoryBuffer {
     pub fn push(&self, payload: &TerminalEventPayload) {
         match payload.kind.as_str() {
-            "output" | "error" => self.push_stream(payload),
+            "stdout" | "stderr" => self.push_stream(payload),
             _ => {}
         }
     }

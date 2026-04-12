@@ -1,21 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  ArrowDown,
-  ArrowUp,
-  Gauge,
-  RefreshCw,
-  Square,
-} from "lucide-react";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@components/ui/dialog";
-import { Button } from "@components/ui/button";
-import { ensureApiValue } from "@services/client/tauri-client";
-import { runRemoteCommand } from "@services/api/remote-exec";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Dialog, DialogContent, DialogTitle } from "@components/ui/dialog";
+import { useI18n } from "@hooks/app/use-i18n";
 import { formatRate } from "@models/workspace/workspace-page-model";
+import { runRemoteCommand } from "@services/api/remote-exec";
+import { ensureApiValue } from "@services/client/tauri-client";
 import { isWindowsTargetOs } from "@utils/shell-command";
 import { WorkspaceTrendChart } from "./workspace-trend-chart";
-import { useI18n } from "@hooks/app/use-i18n";
 
 type WorkspaceSpeedTestDialogProps = {
   open: boolean;
@@ -39,12 +31,12 @@ type ParsedSpeedSample = {
 
 const SAMPLE_LIMIT = 8;
 const SAMPLE_DELAY_MS = 900;
-const isWindowsRemoteOs = isWindowsTargetOs;
 
 function buildSpeedTestCommand(remoteOs?: string) {
-  if (isWindowsRemoteOs(remoteOs)) {
+  if (isWindowsTargetOs(remoteOs)) {
     return `powershell -NoProfile -Command "$ProgressPreference='SilentlyContinue'; $ErrorActionPreference='SilentlyContinue'; $down=0; $up=0; if (Get-Command curl.exe -ErrorAction SilentlyContinue) { try { $down = [double](curl.exe -L --max-time 20 -o NUL -s -w '%{speed_download}' 'https://speed.cloudflare.com/__down?bytes=4000000') } catch {}; try { $uploadFile = Join-Path $env:TEMP 'mshellx-speed-upload.bin'; $upPayload = [byte[]]::new(1048576); (New-Object System.Random).NextBytes($upPayload); [System.IO.File]::WriteAllBytes($uploadFile, $upPayload); $up = [double](curl.exe --max-time 20 -o NUL -s -w '%{speed_upload}' -X POST --data-binary ('@' + $uploadFile) 'https://speed.cloudflare.com/__up'); Remove-Item $uploadFile -Force -ErrorAction SilentlyContinue } catch {} } else { try { $downloadFile = Join-Path $env:TEMP 'mshellx-speed-download.tmp'; $downloadWatch = [System.Diagnostics.Stopwatch]::StartNew(); Invoke-WebRequest -UseBasicParsing -Uri 'https://speed.cloudflare.com/__down?bytes=4000000' -OutFile $downloadFile | Out-Null; $downloadWatch.Stop(); if (Test-Path $downloadFile) { $downloadSize = (Get-Item $downloadFile).Length; if ($downloadWatch.Elapsed.TotalSeconds -gt 0) { $down = $downloadSize / $downloadWatch.Elapsed.TotalSeconds }; Remove-Item $downloadFile -Force -ErrorAction SilentlyContinue } } catch {}; try { $uploadPayload = [byte[]]::new(1048576); (New-Object System.Random).NextBytes($uploadPayload); $uploadWatch = [System.Diagnostics.Stopwatch]::StartNew(); Invoke-WebRequest -UseBasicParsing -Method Post -Uri 'https://speed.cloudflare.com/__up' -Body $uploadPayload | Out-Null; $uploadWatch.Stop(); if ($uploadWatch.Elapsed.TotalSeconds -gt 0) { $up = $uploadPayload.Length / $uploadWatch.Elapsed.TotalSeconds } } catch {} }; Write-Output ('down=' + $down + ' up=' + $up)"`;
   }
+
   return `sh -lc 'if ! command -v curl >/dev/null 2>&1; then echo "__MSHELLX_SPEED_ERROR__ curl unavailable"; exit 0; fi; down=$(curl -L --max-time 20 -o /dev/null -s -w "%{speed_download}" "https://speed.cloudflare.com/__down?bytes=4000000" || true); up=$(dd if=/dev/zero bs=262144 count=4 2>/dev/null | curl --max-time 20 -o /dev/null -s -w "%{speed_upload}" -X POST --data-binary @- "https://speed.cloudflare.com/__up" || true); echo "down=\${down:-0} up=\${up:-0}"'`;
 }
 
@@ -56,8 +48,7 @@ function parseMetric(output: string, key: string) {
 function parseSpeedSample(output: string): ParsedSpeedSample {
   if (output.includes("__MSHELLX_SPEED_ERROR__")) {
     throw new Error(
-      output.replace("__MSHELLX_SPEED_ERROR__", "").trim() ||
-        "Speed test unavailable",
+      output.replace("__MSHELLX_SPEED_ERROR__", "").trim() || "Speed test unavailable",
     );
   }
 
@@ -65,9 +56,7 @@ function parseSpeedSample(output: string): ParsedSpeedSample {
   const uploadBytes = parseMetric(output, "up");
 
   return {
-    downloadMbps: Number.isFinite(downloadBytes)
-      ? downloadBytes / 1024 / 1024
-      : 0,
+    downloadMbps: Number.isFinite(downloadBytes) ? downloadBytes / 1024 / 1024 : 0,
     uploadMbps: Number.isFinite(uploadBytes) ? uploadBytes / 1024 / 1024 : 0,
   };
 }
@@ -76,85 +65,76 @@ export function WorkspaceSpeedTestDialog({
   open,
   onOpenChange,
   sessionId,
-  connectionName,
-  connectionIp,
   connectionOs,
 }: WorkspaceSpeedTestDialogProps) {
   const { t } = useI18n();
   const [running, setRunning] = useState(false);
   const [trend, setTrend] = useState<SpeedTrendPoint[]>([]);
-  const [statusText, setStatusText] = useState("");
   const [sampleCount, setSampleCount] = useState(0);
   const runTokenRef = useRef(0);
 
   const labels = useMemo(
     () => ({
-      title: t("workspaceSpeedTest.title"),
-      subtitle: t("workspaceSpeedTest.subtitle"),
-      rerun: t("workspaceSpeedTest.rerun"),
-      stop: t("workspaceSpeedTest.stop"),
-      noSession: t("workspaceSpeedTest.noSession"),
-      empty: t("workspaceSpeedTest.empty"),
       download: t("workspaceSpeedTest.download"),
       upload: t("workspaceSpeedTest.upload"),
-      peak: t("workspaceSpeedTest.peak"),
       average: t("workspaceSpeedTest.average"),
       samples: t("workspaceSpeedTest.samples"),
-      testing: t("workspaceSpeedTest.testing"),
-      complete: t("workspaceSpeedTest.complete"),
       chartTitle: t("workspaceSpeedTest.chartTitle"),
+      horizon: t("workspaceSpeedTest.horizon"),
     }),
     [t],
   );
 
-  const sessionLabel =
-    connectionName && connectionIp
-      ? `${connectionName} / ${connectionIp}`
-      : connectionName || connectionIp || "-";
-
-  const latestPoint = trend.at(-1) ?? null;
-  const peakDown = useMemo(
-    () => Math.max(0, ...trend.map((point) => point.rx)),
-    [trend],
+  const trendData = trend;
+  const downloadTrendData = useMemo(
+    () => trendData.map((point) => ({ time: point.time, rx: point.rx, tx: 0 })),
+    [trendData],
   );
-  const peakUp = useMemo(
-    () => Math.max(0, ...trend.map((point) => point.tx)),
-    [trend],
+  const uploadTrendData = useMemo(
+    () => trendData.map((point) => ({ time: point.time, rx: 0, tx: point.tx })),
+    [trendData],
   );
   const avgDown = useMemo(
-    () =>
-      trend.length > 0
-        ? trend.reduce((sum, point) => sum + point.rx, 0) / trend.length
-        : 0,
+    () => (trend.length > 0 ? trend.reduce((sum, point) => sum + point.rx, 0) / trend.length : 0),
     [trend],
   );
   const avgUp = useMemo(
-    () =>
-      trend.length > 0
-        ? trend.reduce((sum, point) => sum + point.tx, 0) / trend.length
-        : 0,
+    () => (trend.length > 0 ? trend.reduce((sum, point) => sum + point.tx, 0) / trend.length : 0),
     [trend],
   );
-  const chartMax = useMemo(
-    () => Math.max(0.1, ...trend.map((point) => Math.max(point.rx, point.tx))),
+  const downChartMax = useMemo(
+    () => Math.max(0.1, ...trend.map((point) => point.rx)),
     [trend],
   );
-
-  const stopTest = useCallback(() => {
-    runTokenRef.current += 1;
-    setRunning(false);
-  }, []);
+  const upChartMax = useMemo(
+    () => Math.max(0.1, ...trend.map((point) => point.tx)),
+    [trend],
+  );
+  const speedChartThemeVars = {
+    "--ws-chart-grid": "var(--theme-border-secondary)",
+    "--ws-chart-grid-soft": "var(--theme-border-primary)",
+    "--ws-chart-rx": "var(--theme-success)",
+    "--ws-chart-rx-fill": "var(--theme-success)",
+    "--ws-chart-tx": "var(--theme-info)",
+    "--ws-chart-tx-fill": "var(--theme-info)",
+    "--ws-chart-focus": "var(--theme-accent-primary)",
+    "--ws-chart-axis-label": "var(--theme-text-secondary)",
+    "--ws-chart-tooltip-bg": "var(--app-panel-bg)",
+    "--ws-chart-tooltip-border": "var(--theme-border-primary)",
+    "--ws-chart-tooltip-shadow": "0 14px 34px var(--theme-shadow-color)",
+    "--ws-chart-tooltip-text": "var(--theme-text-primary)",
+  } as CSSProperties;
 
   const runTest = useCallback(async () => {
     if (!sessionId || running) {
       return;
     }
+
     const runToken = runTokenRef.current + 1;
     runTokenRef.current = runToken;
     setRunning(true);
     setTrend([]);
     setSampleCount(0);
-    setStatusText(labels.testing);
 
     try {
       for (let index = 0; index < SAMPLE_LIMIT; index += 1) {
@@ -165,9 +145,7 @@ export function WorkspaceSpeedTestDialog({
         const result = ensureApiValue(
           await runRemoteCommand(sessionId, buildSpeedTestCommand(connectionOs)),
         );
-        const sample = parseSpeedSample(
-          result.combined || result.stdout || result.stderr || "",
-        );
+        const sample = parseSpeedSample(result.combined || result.stdout || result.stderr || "");
 
         if (runTokenRef.current !== runToken) {
           return;
@@ -184,26 +162,17 @@ export function WorkspaceSpeedTestDialog({
         setSampleCount(index + 1);
 
         if (index < SAMPLE_LIMIT - 1) {
-          await new Promise((resolve) =>
-            window.setTimeout(resolve, SAMPLE_DELAY_MS),
-          );
+          await new Promise((resolve) => window.setTimeout(resolve, SAMPLE_DELAY_MS));
         }
       }
-
-      if (runTokenRef.current === runToken) {
-        setStatusText(labels.complete);
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      if (runTokenRef.current === runToken) {
-        setStatusText(message);
-      }
+    } catch {
+      // Ignore sample errors in UI: keep chart area stable and avoid extra description churn.
     } finally {
       if (runTokenRef.current === runToken) {
         setRunning(false);
       }
     }
-  }, [connectionOs, labels.complete, labels.testing, running, sessionId]);
+  }, [connectionOs, running, sessionId]);
 
   useEffect(() => {
     if (!open || !sessionId || trend.length > 0 || running) {
@@ -217,98 +186,78 @@ export function WorkspaceSpeedTestDialog({
       runTokenRef.current += 1;
       setRunning(false);
       setTrend([]);
-      setStatusText("");
       setSampleCount(0);
     }
   }, [open]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="app-surface-overlay flex h-[33vh] w-[20vw] min-h-[18rem] min-w-0 max-w-[20vw] flex-col rounded-[18px] p-0 text-[color:var(--theme-text-primary)] sm:w-[20vw]">
-        <div className="border-b border-[color:var(--theme-border-primary)] px-3 py-2.5">
-          <DialogTitle className="flex items-center gap-2 text-sm font-semibold">
-            <Gauge className="h-4 w-4 text-[var(--theme-accent-primary)]" />
-            {labels.title}
-          </DialogTitle>
-          <DialogDescription className="mt-1 text-xs text-[color:var(--theme-text-secondary)]">
-            {labels.subtitle}: {sessionLabel}
-          </DialogDescription>
-        </div>
-
-        <div className="flex min-h-0 flex-1 flex-col space-y-3 overflow-hidden p-3">
-          <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-lg border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] px-3 py-2.5">
-              <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.08em] text-[color:var(--theme-text-secondary)]">
-                <ArrowDown className="h-3.5 w-3.5 text-[var(--ws-chart-rx)]" />
-                {labels.download}
+      <DialogContent
+        showClose={false}
+        className="app-surface-dense w-[min(94vw,860px)] max-w-[860px] rounded-2xl border border-[color:var(--theme-border-primary)] p-4 shadow-none sm:p-5"
+      >
+        <DialogTitle className="sr-only">{t("workspaceSpeedTest.title")}</DialogTitle>
+        <section className="min-w-0" style={speedChartThemeVars}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-[11px] font-medium uppercase tracking-[0.18em] text-[color:var(--theme-text-secondary)]">
+                {labels.chartTitle}
               </div>
-              <div className="mt-1 text-[15px] font-semibold text-[color:var(--theme-text-primary)]">
-                {formatRate(latestPoint?.rx ?? 0)}
-              </div>
-              <div className="mt-1 text-[10px] text-[color:var(--theme-text-secondary)]">
-                {labels.peak}: {formatRate(peakDown)}
+              <div className="mt-1 text-xs text-[color:var(--theme-text-secondary)]">
+                {labels.samples}: {sampleCount} · {labels.horizon}
               </div>
             </div>
-            <div className="rounded-lg border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] px-3 py-2.5">
-              <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.08em] text-[color:var(--theme-text-secondary)]">
-                <ArrowUp className="h-3.5 w-3.5 text-[var(--ws-chart-tx)]" />
-                {labels.upload}
-              </div>
-              <div className="mt-1 text-[15px] font-semibold text-[color:var(--theme-text-primary)]">
-                {formatRate(latestPoint?.tx ?? 0)}
-              </div>
-              <div className="mt-1 text-[10px] text-[color:var(--theme-text-secondary)]">
-                {labels.peak}: {formatRate(peakUp)}
-              </div>
+            <div className="text-xs text-[color:var(--theme-text-secondary)]">
+              <span className="mr-2">{labels.average}</span>
+              <span className="font-medium text-[color:var(--theme-text-primary)]">
+                {formatRate(avgDown)} / {formatRate(avgUp)}
+              </span>
             </div>
           </div>
 
-          <div className="flex min-h-0 flex-1 flex-col rounded-lg border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)]">
-            <div className="flex items-center justify-between border-b border-[color:var(--theme-border-primary)] px-3 py-2">
-              <div>
-                <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-[color:var(--theme-text-secondary)]">
-                  {labels.chartTitle}
-                </div>
-                <div className="mt-0.5 text-[10px] text-[color:var(--theme-text-secondary)]">
-                  {labels.samples}: {sampleCount} · {labels.average}: {formatRate(avgDown)} / {formatRate(avgUp)}
-                </div>
-              </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={running ? stopTest : () => void runTest()}
-                disabled={!sessionId}
-                className="h-8 border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] px-3 text-xs"
-              >
-                {running ? (
-                  <Square className="mr-1.5 h-3.5 w-3.5" />
-                ) : (
-                  <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-                )}
-                {running ? labels.stop : labels.rerun}
-              </Button>
-            </div>
-            <div className="min-h-0 flex-1 px-2 py-2">
-              {sessionId && trend.length > 0 ? (
+          <div className="mt-4 space-y-3">
+            <div>
+              <div className="mb-1 text-xs text-[color:var(--theme-text-secondary)]">{labels.download}</div>
+              <div className="h-[148px]">
                 <WorkspaceTrendChart
-                  data={trend}
-                  yMax={chartMax}
+                  data={downloadTrendData}
+                  yMax={downChartMax}
                   rxLabel={labels.download}
-                  txLabel={labels.upload}
+                  showTx={false}
                 />
-              ) : (
-                <div className="flex h-full items-center justify-center px-3 text-center text-[11px] text-[color:var(--theme-text-secondary)]">
-                  {sessionId ? statusText || labels.empty : labels.noSession}
-                </div>
-              )}
+              </div>
             </div>
+            <div>
+              <div className="mb-1 text-xs text-[color:var(--theme-text-secondary)]">{labels.upload}</div>
+              <div className="h-[148px]">
+                <WorkspaceTrendChart
+                  data={uploadTrendData}
+                  yMax={upChartMax}
+                  txLabel={labels.upload}
+                  showRx={false}
+                />
+              </div>
+            </div>
+            {trendData.length === 0 ? (
+              <div className="py-2 text-xs text-[color:var(--theme-text-secondary)]">0 / {SAMPLE_LIMIT}</div>
+            ) : null}
           </div>
 
-          <div className="rounded-lg border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_72%,transparent)] px-3 py-2 text-[11px] text-[color:var(--theme-text-secondary)]">
-            {statusText || (running ? labels.testing : labels.complete)}
+          <div className="mt-3 grid gap-2 border-t border-[color:color-mix(in_srgb,var(--theme-border-primary)_70%,transparent)] pt-3 text-xs sm:grid-cols-2">
+            <div className="px-1 py-1 text-[color:var(--theme-text-secondary)]">
+              <span>{labels.download} {labels.average}</span>
+              <span className="ml-2 font-medium text-[color:var(--theme-text-primary)]">
+                {formatRate(avgDown)}
+              </span>
+            </div>
+            <div className="px-1 py-1 text-[color:var(--theme-text-secondary)]">
+              <span>{labels.upload} {labels.average}</span>
+              <span className="ml-2 font-medium text-[color:var(--theme-text-primary)]">
+                {formatRate(avgUp)}
+              </span>
+            </div>
           </div>
-        </div>
+        </section>
       </DialogContent>
     </Dialog>
   );

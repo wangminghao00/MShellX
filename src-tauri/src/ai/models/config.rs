@@ -129,10 +129,6 @@ pub struct CodexConfigDto {
     pub default_profile: String,
     pub sandbox_mode: String,
     pub approval_policy: String,
-    pub mcp_bridge_registered: bool,
-    pub mcp_bridge_command: String,
-    #[serde(default)]
-    pub mcp_tools: Vec<String>,
     pub auth_configured: bool,
     pub load_error: String,
 }
@@ -143,4 +139,22 @@ pub struct CodexConfigInputDto {
     pub provider_name: String,
     pub config_toml: String,
     pub auth_json: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CodexConfigFormPatchDto {
+    pub provider_name: String,
+    pub model: String,
+    pub model_reasoning_effort: String,
+    pub sandbox_mode: String,
+    pub approval_policy: String,
+    pub profile: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CodexConfigTomlPatchInputDto {
+    pub config_toml: String,
+    pub form_patch: CodexConfigFormPatchDto,
 }

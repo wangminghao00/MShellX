@@ -8,12 +8,10 @@ use russh_sftp::client::SftpSession;
 use crate::core::runtime_session::RemoteExecResult;
 use crate::errors::{AppError, Result};
 use crate::infrastructure::realtime::WebSocketService;
-use crate::protocols::shared::sftp::{
-    SftpFileInfo, SftpTextFile, TransferQueue, TransferTaskStatus,
-};
+use crate::protocols::shared::sftp::{SftpFileInfo, SftpTextFile, TransferQueue};
 use crate::utils;
 
-use super::encoding::decode_bytes;
+use super::encoding::{decode_bytes, encode_text};
 use super::forwarding;
 use super::runtime::{ConnectionRuntime, ManagedSession, PortForwardHandle, RemoteForwardRegistry};
 use super::sftp_ops;
@@ -36,7 +34,7 @@ impl SshClient {
             realtime,
             sessions: Arc::new(DashMap::new()),
             forwards: Arc::new(DashMap::new()),
-            transfer_queue: TransferQueue::new(3),
+            transfer_queue: TransferQueue::new(6),
         }
     }
 
@@ -80,6 +78,18 @@ impl SshClient {
         Ok(())
     }
 
+    pub async fn shutdown_all(&self) {
+        let session_ids = self
+            .sessions
+            .iter()
+            .map(|entry| entry.key().clone())
+            .collect::<Vec<_>>();
+
+        for session_id in session_ids {
+            let _ = self.disconnect(&session_id).await;
+        }
+    }
+
     pub async fn reconnect(&self, session_id: &str) -> Result<String> {
         let session = self.get_session(session_id)?;
         let remote_forwards = self
@@ -115,6 +125,7 @@ impl SshClient {
         let session = self.get_session(session_id)?;
         let encoding = session.state.terminal_encoding.clone();
         let runtime = self.get_runtime(session_id).await?;
+        let encoded_command = encode_text(command, Some(encoding.as_str()));
         let mut channel = {
             let handle = runtime.handle.lock().await;
             handle
@@ -124,7 +135,7 @@ impl SshClient {
         };
 
         channel
-            .exec(true, command.as_bytes().to_vec())
+            .exec(true, encoded_command)
             .await
             .map_err(|error| AppError::Ssh(format!("Execute remote command failed - {error}")))?;
 
@@ -168,6 +179,7 @@ impl SshClient {
         let encoding = state.terminal_encoding.clone();
         let handle =
             super::connect::connect_handle(&state, RemoteForwardRegistry::default()).await?;
+        let encoded_command = encode_text(command, Some(encoding.as_str()));
 
         let mut channel = handle
             .channel_open_session()
@@ -175,7 +187,7 @@ impl SshClient {
             .map_err(|error| AppError::Ssh(format!("Open exec channel failed - {error}")))?;
 
         channel
-            .exec(true, command.as_bytes().to_vec())
+            .exec(true, encoded_command)
             .await
             .map_err(|error| AppError::Ssh(format!("Execute remote command failed - {error}")))?;
 
@@ -345,14 +357,6 @@ impl SshClient {
         task_id: Option<&str>,
     ) -> Result<()> {
         sftp_ops::sftp_download(self, session_id, remote_path, local_path, task_id).await
-    }
-
-    pub fn cancel_transfer(&self, task_id: &str) -> bool {
-        crate::protocols::shared::sftp::cancel_transfer(task_id)
-    }
-
-    pub fn list_transfer_tasks(&self) -> Vec<TransferTaskStatus> {
-        self.transfer_queue.list_tasks()
     }
 
     pub fn clear_finished_transfers(&self) -> usize {

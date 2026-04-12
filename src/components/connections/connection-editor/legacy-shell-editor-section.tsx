@@ -10,6 +10,7 @@ import {
   type ProtocolSectionProps,
   type SectionId,
 } from "./shared";
+import { TERMINAL_ENCODING_OPTIONS, TERMINAL_TYPE_OPTIONS } from "./terminal-option-data";
 
 interface LegacyShellEditorSectionProps extends ProtocolSectionProps {
   activeSection: SectionId;
@@ -17,18 +18,31 @@ interface LegacyShellEditorSectionProps extends ProtocolSectionProps {
 
 export function LegacyShellEditorSection({ draft, setDraft, labels }: LegacyShellEditorSectionProps) {
   const title = draft.protocol === "rlogin" ? labels.rlogin : labels.telnet;
+  const terminalTypeListId = `legacy-shell-terminal-type-options-${draft.protocol}`;
 
   return (
     <div className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="space-y-1.5 sm:col-span-2">
           <span className={connectionEditorTypography.label}>{labels.name}<RequiredMark /></span>
-          <Input value={draft.name} onChange={(e) => setDraft((prev) => ({ ...prev, name: e.target.value }))} placeholder={draft.protocol === "rlogin" ? "legacy-unix-01" : "telnet-console-01"} />
+          <Input
+            value={draft.name}
+            onChange={(e) => setDraft((prev) => ({ ...prev, name: e.target.value }))}
+            placeholder={
+              draft.protocol === "rlogin"
+                ? labels.legacyRloginNamePlaceholder
+                : labels.legacyTelnetNamePlaceholder
+            }
+          />
         </label>
 
         <label className="space-y-1.5">
           <span className={connectionEditorTypography.label}>{labels.host}<RequiredMark /></span>
-          <Input value={draft.host} onChange={(e) => setDraft((prev) => ({ ...prev, host: e.target.value }))} placeholder="192.168.1.20" />
+          <Input
+            value={draft.host}
+            onChange={(e) => setDraft((prev) => ({ ...prev, host: e.target.value }))}
+            placeholder={labels.legacyHostPlaceholder}
+          />
         </label>
 
         <label className="space-y-1.5">
@@ -45,7 +59,15 @@ export function LegacyShellEditorSection({ draft, setDraft, labels }: LegacyShel
 
         <label className="space-y-1.5">
           <span className={connectionEditorTypography.label}>{labels.username}<RequiredMark /></span>
-          <Input value={draft.username} onChange={(e) => setDraft((prev) => ({ ...prev, username: e.target.value }))} placeholder={draft.protocol === "rlogin" ? "oracle" : "admin"} />
+          <Input
+            value={draft.username}
+            onChange={(e) => setDraft((prev) => ({ ...prev, username: e.target.value }))}
+            placeholder={
+              draft.protocol === "rlogin"
+                ? labels.legacyRloginUsernamePlaceholder
+                : labels.legacyTelnetUsernamePlaceholder
+            }
+          />
         </label>
 
         <label className="space-y-1.5">
@@ -64,22 +86,58 @@ export function LegacyShellEditorSection({ draft, setDraft, labels }: LegacyShel
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="utf-8">UTF-8</SelectItem>
-                <SelectItem value="gbk">GBK</SelectItem>
-                <SelectItem value="latin1">Latin-1</SelectItem>
-                <SelectItem value="cp437">CP437</SelectItem>
+                {TERMINAL_ENCODING_OPTIONS.legacyShell.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </label>
 
           <label className="space-y-1.5">
             <span className={connectionEditorTypography.label}>{labels.terminalType}</span>
-            <Input value={draft.terminalType} onChange={(e) => setDraft((prev) => ({ ...prev, terminalType: e.target.value }))} placeholder="xterm" />
+            <Input
+              value={draft.terminalType}
+              onChange={(e) => setDraft((prev) => ({ ...prev, terminalType: e.target.value }))}
+              list={terminalTypeListId}
+              placeholder={labels.legacyTerminalTypePlaceholder}
+            />
+            <datalist id={terminalTypeListId}>
+              {TERMINAL_TYPE_OPTIONS.map((item) => (
+                <option key={item.value} value={item.value} />
+              ))}
+            </datalist>
           </label>
 
           <label className="space-y-1.5 sm:col-span-2">
             <span className={connectionEditorTypography.label}>{labels.startupCommand}</span>
             <Input value={draft.startupCommand} onChange={(e) => setDraft((prev) => ({ ...prev, startupCommand: e.target.value }))} placeholder={labels.legacyStartupCommandPlaceholder} />
+          </label>
+
+          <label className="space-y-1.5 sm:col-span-2">
+            <span className={connectionEditorTypography.label}>{labels.legacyLoginMode}</span>
+            <Select
+              value={draft.legacyLoginMode}
+              onValueChange={(value) =>
+                setDraft((prev) => ({
+                  ...prev,
+                  legacyLoginMode: value as typeof prev.legacyLoginMode,
+                }))
+              }
+            >
+              <SelectTrigger className="h-10">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="interactive">
+                  {labels.legacyLoginModeInteractive}
+                </SelectItem>
+                <SelectItem value="autoPrompt">
+                  {labels.legacyLoginModeAutoPrompt}
+                </SelectItem>
+              </SelectContent>
+            </Select>
           </label>
 
           <label className="space-y-1.5 sm:col-span-2">

@@ -11,6 +11,7 @@ export type ConnectionProtocol =
   | "vnc";
 
 export type SshAuthMode = "password" | "privateKey" | "keyboardInteractive";
+export type LegacyLoginMode = "interactive" | "autoPrompt";
 export type VncScalingMode = "fit" | "fill" | "actual" | "custom";
 export type VncLaunchWindowMode = "normal" | "maximized";
 export type VncCursorMode = "remote" | "local" | "dot";
@@ -66,6 +67,7 @@ export interface ConnectionConfigNode extends ConnectionNodeBase {
   moshPredictMode: "adaptive" | "always" | "never";
   moshServerCommand: string;
   moshUdpPortRange: string;
+  legacyLoginMode: LegacyLoginMode;
   serialDataBits: 5 | 6 | 7 | 8;
   serialStopBits: "1" | "1.5" | "2";
   serialParity: "none" | "odd" | "even" | "mark" | "space";
@@ -113,6 +115,7 @@ export interface ConnectionConfigDraft {
   moshPredictMode: "adaptive" | "always" | "never";
   moshServerCommand: string;
   moshUdpPortRange: string;
+  legacyLoginMode: LegacyLoginMode;
   serialDataBits: 5 | 6 | 7 | 8;
   serialStopBits: "1" | "1.5" | "2";
   serialParity: "none" | "odd" | "even" | "mark" | "space";

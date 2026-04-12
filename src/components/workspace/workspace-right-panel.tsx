@@ -7,23 +7,21 @@ import {
   useRef,
   useState,
 } from "react";
+import dynamic from "next/dynamic";
 import type { TerminalHandle } from "@components/terminal/terminal-view";
-import { WorkspaceCommandHistoryDialog } from "./workspace-command-history-dialog";
-import { WorkspacePortForwardDialog } from "./workspace-port-forward-dialog";
-import { WorkspaceSessionToolsPanel } from "./workspace-session-tools-panel";
-import { WorkspaceSpeedTestDialog } from "./workspace-speed-test-dialog";
 import {
   isTerminalProtocol,
 } from "@models/workspace/workspace-protocols";
 import {
   getWorkspaceTerminalSessionId,
+  getWorkspaceTransferSessionId,
 } from "@models/workspace/workspace-session";
-import { useTransition } from "@hooks/app/use-animation-config";
 import { useConfigStore } from "@stores/config/use-config-store";
 import { useWorkspaceTabWindowTransfer } from "@hooks/workspace/use-workspace-tab-window-transfer";
 import { WorkspaceRightPanelContent } from "./workspace-right-panel-content";
 import { WorkspaceRightPanelTabbar } from "./workspace-right-panel-tabbar";
 import { useWorkspaceRightPanelSession } from "@hooks/workspace/use-workspace-right-panel-session";
+import { useSftpTransferEventBridge } from "@hooks/runtime/use-sftp-transfer-event-bridge";
 import {
   FILE_PANEL_HEIGHT_DEFAULT,
   FILE_PANEL_HEIGHT_MIN,
@@ -39,9 +37,29 @@ type WorkspaceOverlay =
   | "command-history"
   | "port-forward";
 
-function getSessionToolsPanelWidth(viewportWidth: number) {
+const WorkspaceSessionToolsPanel = dynamic(
+  () => import("./workspace-session-tools-panel").then((mod) => mod.WorkspaceSessionToolsPanel),
+  { ssr: false, loading: () => null },
+);
+
+const WorkspaceSpeedTestDialog = dynamic(
+  () => import("./workspace-speed-test-dialog").then((mod) => mod.WorkspaceSpeedTestDialog),
+  { ssr: false, loading: () => null },
+);
+
+const WorkspaceCommandHistoryDialog = dynamic(
+  () => import("./workspace-command-history-dialog").then((mod) => mod.WorkspaceCommandHistoryDialog),
+  { ssr: false, loading: () => null },
+);
+
+const WorkspacePortForwardDialog = dynamic(
+  () => import("./workspace-port-forward-dialog").then((mod) => mod.WorkspacePortForwardDialog),
+  { ssr: false, loading: () => null },
+);
+
+function getSessionToolsPanelWidth(containerWidth: number) {
   const margin = 12;
-  const availableWidth = Math.max(240, viewportWidth - margin * 2);
+  const availableWidth = Math.max(0, containerWidth - margin * 2);
   const desiredWidth = Math.max(320, Math.floor(availableWidth / 3));
   return Math.min(540, desiredWidth, availableWidth);
 }
@@ -51,7 +69,6 @@ export function WorkspaceRightPanel({
   t,
   isEnglish,
   terminals,
-  setTerminals,
   activeTerminalId,
   setActiveTerminalId,
   openHomeCard,
@@ -82,7 +99,8 @@ export function WorkspaceRightPanel({
   onOpenProcessManager,
   connectionOs,
 }: WorkspaceRightPanelProps) {
-  const transition = useTransition();
+  useSftpTransferEventBridge();
+
   const defaultDownloadPath = useConfigStore(
     (state) => state.config.defaultDownloadPath,
   );
@@ -106,6 +124,7 @@ export function WorkspaceRightPanel({
     startY: number;
     startHeight: number;
   } | null>(null);
+  const rightPanelRef = useRef<HTMLDivElement | null>(null);
   const sessionToolsLayerRef = useRef<HTMLDivElement | null>(null);
   const sessionToolsButtonRef = useRef<HTMLButtonElement | null>(null);
   const terminalHandlesRef = useRef<Map<number, TerminalHandle | null>>(new Map());
@@ -260,8 +279,6 @@ export function WorkspaceRightPanel({
   const { handleTabDragStart, handleTabDragEnd } = useWorkspaceTabWindowTransfer({
     activeTerminalId,
     t,
-    setTerminals,
-    setActiveTerminalId,
     suppressTabClickRef,
   });
   const {
@@ -288,30 +305,35 @@ export function WorkspaceRightPanel({
   } = useWorkspaceRightPanelSession({
     terminals,
     activeTerminalId,
-    setTerminals,
     t,
     getTerminalHandle,
   });
   const updateSessionToolsAnchor = useCallback(() => {
-    const rect = sessionToolsButtonRef.current?.getBoundingClientRect();
-    if (!rect) {
+    const buttonRect = sessionToolsButtonRef.current?.getBoundingClientRect();
+    const panelRect = rightPanelRef.current?.getBoundingClientRect();
+    if (!buttonRect || !panelRect) {
       setSessionToolsAnchor(null);
       return;
     }
-    const panelWidth = getSessionToolsPanelWidth(window.innerWidth);
+    const panelWidth = getSessionToolsPanelWidth(panelRect.width);
+    const panelHeight =
+      sessionToolsLayerRef.current?.getBoundingClientRect().height ?? 420;
     const gap = 8;
     const margin = 12;
-    const left = Math.max(
-      margin,
-      Math.min(
-        rect.right - panelWidth,
-        window.innerWidth - panelWidth - margin,
-      ),
-    );
-    const top = Math.max(
-      margin,
-      Math.min(rect.bottom + gap, window.innerHeight - margin),
-    );
+    const maxLeft = Math.max(margin, panelRect.width - panelWidth - margin);
+    const buttonRight = buttonRect.right - panelRect.left;
+    const buttonBottom = buttonRect.bottom - panelRect.top;
+    const buttonTop = buttonRect.top - panelRect.top;
+    const left = clamp(buttonRight - panelWidth, margin, maxLeft);
+    const belowTop = buttonBottom + gap;
+    const aboveTop = buttonTop - panelHeight - gap;
+    const maxTop = Math.max(margin, panelRect.height - panelHeight - margin);
+    const top =
+      belowTop + panelHeight <= panelRect.height - margin
+        ? clamp(belowTop, margin, maxTop)
+        : aboveTop >= margin
+          ? clamp(aboveTop, margin, maxTop)
+          : clamp(maxTop, margin, maxTop);
     setSessionToolsAnchor({ left, top, width: panelWidth });
   }, []);
   useEffect(() => {
@@ -328,6 +350,32 @@ export function WorkspaceRightPanel({
       window.removeEventListener("scroll", handleReposition, true);
     };
   }, [overlay, updateSessionToolsAnchor]);
+  useEffect(() => {
+    if (overlay !== "session-tools") return;
+    const target = sessionToolsButtonRef.current;
+    const panel = rightPanelRef.current;
+    if (!target || !panel || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      updateSessionToolsAnchor();
+    });
+    observer.observe(target);
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, [overlay, updateSessionToolsAnchor]);
+  useEffect(() => {
+    if (overlay !== "session-tools") return;
+    const layer = sessionToolsLayerRef.current;
+    if (!layer || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      updateSessionToolsAnchor();
+    });
+    observer.observe(layer);
+    return () => observer.disconnect();
+  }, [overlay, updateSessionToolsAnchor]);
+  useEffect(() => {
+    if (overlay !== "session-tools") return;
+    updateSessionToolsAnchor();
+  }, [overlay, activeTerminalId, terminals.length, updateSessionToolsAnchor]);
   useEffect(() => {
     if (overlay !== "session-tools") return;
 
@@ -354,13 +402,18 @@ export function WorkspaceRightPanel({
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [overlay]);
-  const sessionToolsSessionId =
+  const sessionToolsTerminalSessionId =
     activeTerminal?.transferState !== "transferring" &&
     isTerminalProtocol(activeTerminal?.protocol)
       ? (getWorkspaceTerminalSessionId(activeTerminal) ?? undefined)
       : undefined;
-  const sessionToolsAvailable = Boolean(sessionToolsSessionId);
-  const commandHistoryAvailable = Boolean(sessionToolsSessionId);
+  const sessionToolsTransferSessionId =
+    activeTerminal?.transferState !== "transferring" &&
+    isTerminalProtocol(activeTerminal?.protocol)
+      ? (getWorkspaceTransferSessionId(activeTerminal) ?? undefined)
+      : undefined;
+  const sessionToolsAvailable = Boolean(sessionToolsTerminalSessionId);
+  const commandHistoryAvailable = Boolean(sessionToolsTerminalSessionId);
   const effectiveOverlay =
     overlay === "session-tools" && !sessionToolsAvailable
       ? "none"
@@ -411,7 +464,7 @@ export function WorkspaceRightPanel({
     : null;
 
   return (
-    <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-transparent">
+    <div ref={rightPanelRef} className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-transparent">
       <WorkspaceRightPanelTabbar
         t={t}
         isEnglish={isEnglish}
@@ -449,7 +502,7 @@ export function WorkspaceRightPanel({
       {effectiveSessionToolsOpen && sessionToolsAnchor ? (
         <div
           ref={sessionToolsLayerRef}
-          className="fixed z-40 max-w-[calc(100vw-0.75rem)]"
+          className="absolute z-40 max-w-[calc(100%-0.75rem)]"
           style={{
             left: sessionToolsAnchor.left,
             top: sessionToolsAnchor.top,
@@ -458,7 +511,8 @@ export function WorkspaceRightPanel({
         >
           <div className="app-surface-floating overflow-hidden rounded-xl border border-[color:var(--theme-border-primary)] shadow-[0_18px_48px_color-mix(in_srgb,var(--theme-shadow)_22%,transparent)]">
             <WorkspaceSessionToolsPanel
-              sessionId={sessionToolsSessionId}
+              terminalSessionId={sessionToolsTerminalSessionId}
+              transferSessionId={sessionToolsTransferSessionId}
               connectionName={activeTerminal?.nodeName}
               connectionIp={activeTerminal?.nodeIp}
               connectionOs={connectionOs}
@@ -473,40 +527,44 @@ export function WorkspaceRightPanel({
         </div>
       ) : null}
 
-      <WorkspaceSpeedTestDialog
-        open={effectiveOverlay === "speed-test"}
-        onOpenChange={(open) => setOverlay(open ? "speed-test" : "none")}
-        sessionId={sessionToolsSessionId}
-        connectionName={activeTerminal?.nodeName}
-        connectionIp={activeTerminal?.nodeIp}
-        connectionOs={connectionOs}
-      />
-      <WorkspaceCommandHistoryDialog
-        open={effectiveOverlay === "command-history"}
-        onOpenChange={(open) => setOverlay(open ? "command-history" : "none")}
-        t={t}
-        commandHistory={activeCommandHistory}
-        onApplyHistoryCommand={applyHistoryCommand}
-        onDeleteHistoryEntry={deleteHistoryEntry}
-        onClearCommandHistory={clearCommandHistory}
-        onCopyHistoryCommand={copyHistoryCommand}
-        connectionName={activeTerminal?.nodeName}
-        connectionIp={activeTerminal?.nodeIp}
-      />
-      <WorkspacePortForwardDialog
-        open={effectiveOverlay === "port-forward"}
-        onOpenChange={(open) => setOverlay(open ? "port-forward" : "none")}
-        isEnglish={isEnglish}
-        sessionId={sessionToolsSessionId}
-        connectionName={activeTerminal?.nodeName}
-        connectionIp={activeTerminal?.nodeIp}
-      />
+      {effectiveOverlay === "speed-test" ? (
+        <WorkspaceSpeedTestDialog
+          open
+          onOpenChange={(open) => setOverlay(open ? "speed-test" : "none")}
+          sessionId={sessionToolsTerminalSessionId}
+          connectionName={activeTerminal?.nodeName}
+          connectionIp={activeTerminal?.nodeIp}
+          connectionOs={connectionOs}
+        />
+      ) : null}
+      {effectiveOverlay === "command-history" ? (
+        <WorkspaceCommandHistoryDialog
+          open
+          onOpenChange={(open) => setOverlay(open ? "command-history" : "none")}
+          t={t}
+          commandHistory={activeCommandHistory}
+          onApplyHistoryCommand={applyHistoryCommand}
+          onDeleteHistoryEntry={deleteHistoryEntry}
+          onClearCommandHistory={clearCommandHistory}
+          onCopyHistoryCommand={copyHistoryCommand}
+          connectionName={activeTerminal?.nodeName}
+          connectionIp={activeTerminal?.nodeIp}
+        />
+      ) : null}
+      {effectiveOverlay === "port-forward" ? (
+        <WorkspacePortForwardDialog
+          open
+          onOpenChange={(open) => setOverlay(open ? "port-forward" : "none")}
+          isEnglish={isEnglish}
+          sessionId={sessionToolsTerminalSessionId}
+          connectionName={activeTerminal?.nodeName}
+          connectionIp={activeTerminal?.nodeIp}
+        />
+      ) : null}
 
       <WorkspaceRightPanelContent
         active={active}
         t={t}
-        isEnglish={isEnglish}
-        transition={transition}
         showHomeCard={showHomeCard}
         innerContainerRef={innerContainerRef}
         innerLeftWidth={innerLeftWidth}

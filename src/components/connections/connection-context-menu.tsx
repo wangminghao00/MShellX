@@ -9,10 +9,8 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
 import { useI18n } from "@hooks/app/use-i18n";
 import { cn } from "@utils/cn";
-import { useTransition } from "@hooks/app/use-animation-config";
 import { isConfigNode, isFolderNode } from "@models/connections/connection-tree";
 import type { ConnectionContextAction, ConnectionNode } from "@models/connections/connection-types";
 
@@ -45,7 +43,6 @@ export function ConnectionContextMenu({
 }: ConnectionContextMenuProps) {
   const menuRef = useRef<HTMLDivElement | null>(null);
   const { t } = useI18n();
-  const transition = useTransition();
 
   useEffect(() => {
     if (!open) return;
@@ -128,49 +125,41 @@ export function ConnectionContextMenu({
   const top = Math.max(8, Math.min(y, viewportHeight - estimatedHeight - 8));
 
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          ref={menuRef}
-          initial={{ opacity: 0, scale: 0.95, y: -8 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: -8 }}
-          transition={transition}
-          className="app-surface-floating fixed z-[90] w-[220px] overflow-hidden rounded-xl border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_92%,var(--theme-bg-secondary)_8%)] p-1.5 shadow-[var(--app-panel-shadow)]"
-          style={{ left, top }}
-        >
-          {items.length === 0 && (
-            <div className="px-3 py-2 text-xs text-[color:var(--theme-text-tertiary)]">{labels.noTarget}</div>
-          )}
-          {items.map((item, index) => {
-            const Icon = item.icon;
-            return (
-              <motion.button
-                key={item.id}
-                initial={{ opacity: 0, x: -8 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ ...transition, delay: index * 0.03 }}
-                type="button"
-                disabled={item.disabled}
-                onClick={() => {
-                  if (item.disabled) return;
-                  onAction(item.id);
-                  onClose();
-                }}
-                className={cn(
-                  "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors",
-                  "text-[color:var(--theme-text-primary)] hover:bg-[color:var(--theme-bg-hover)]",
-                  item.danger ? "text-[var(--theme-error)] hover:bg-[var(--theme-error)]/10" : "",
-                  item.disabled ? "cursor-not-allowed opacity-45 hover:bg-transparent" : ""
-                )}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{item.label}</span>
-              </motion.button>
-            );
-          })}
-        </motion.div>
-      )}
-    </AnimatePresence>
+    open ? (
+      <div
+        ref={menuRef}
+        className="app-surface-floating fixed z-[90] w-[220px] overflow-hidden rounded-xl border border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_92%,var(--theme-bg-secondary)_8%)] p-1.5 shadow-[var(--app-panel-shadow)] transition-[opacity,transform] duration-150"
+        style={{ left, top }}
+      >
+        {items.length === 0 ? (
+          <div className="px-3 py-2 text-xs text-[color:var(--theme-text-tertiary)]">{labels.noTarget}</div>
+        ) : null}
+        {items.map((item, index) => {
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              disabled={item.disabled}
+              onClick={() => {
+                if (item.disabled) return;
+                onAction(item.id);
+                onClose();
+              }}
+              className={cn(
+                "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors",
+                "text-[color:var(--theme-text-primary)] hover:bg-[color:var(--theme-bg-hover)]",
+                item.danger ? "text-[var(--theme-error)] hover:bg-[var(--theme-error)]/10" : "",
+                item.disabled ? "cursor-not-allowed opacity-45 hover:bg-transparent" : ""
+              )}
+              style={{ transitionDelay: `${Math.min(index, 10) * 12}ms` }}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </div>
+    ) : null
   );
 }

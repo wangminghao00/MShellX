@@ -1,5 +1,10 @@
-import TerminalSettingsScreen from "@views/settings/terminal-settings-screen";
+import { TerminalSettingsPanel } from "@components/settings/terminal-settings-panel";
+import { SettingsSectionScreen } from "@views/settings/settings-section-screen";
 
 export default function TerminalPage() {
-  return <TerminalSettingsScreen />;
+  return (
+    <SettingsSectionScreen section="terminal">
+      <TerminalSettingsPanel />
+    </SettingsSectionScreen>
+  );
 }

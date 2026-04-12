@@ -1,13 +1,17 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
-import { toast } from "sonner";
+import { toast } from "@components/ui/notify";
 import { hasWorkspaceProtocolCapability } from "@models/workspace/workspace-protocols";
-import { getWorkspaceTerminalSessionId } from "@models/workspace/workspace-session";
-import { useSftpTransferStore } from "@stores/transfer/use-sftp-transfer-store";
+import {
+  getWorkspaceTerminalSessionId,
+  getWorkspaceTransferSessionId,
+} from "@models/workspace/workspace-session";
+import { useHasRunningSftpTransfers } from "@hooks/runtime/use-sftp-transfer-state";
 import type { TerminalHandle } from "@components/terminal/terminal-view";
 import type { TerminalTab } from "@models/workspace/workspace-right-panel-types";
 import type { TranslateFn } from "@i18n/messages";
+import { useWorkspaceStore } from "@stores/workspace/use-workspace-store";
 
 function searchStatesEqual(
   left: NonNullable<TerminalTab["search"]>,
@@ -24,7 +28,6 @@ function searchStatesEqual(
 type Args = {
   terminals: TerminalTab[];
   activeTerminalId: number | null;
-  setTerminals: React.Dispatch<React.SetStateAction<TerminalTab[]>>;
   t: TranslateFn;
   getTerminalHandle: (terminalId: number | null | undefined) => TerminalHandle | null;
 };
@@ -32,12 +35,12 @@ type Args = {
 export function useWorkspaceRightPanelSession({
   terminals,
   activeTerminalId,
-  setTerminals,
   t,
   getTerminalHandle,
 }: Args) {
-  const allTransfers = useSftpTransferStore((state) => state.transfers);
-
+  const patchWorkspaceTerminal = useWorkspaceStore(
+    (state) => state.patchWorkspaceTerminal,
+  );
   const activeTerminal =
     activeTerminalId !== null
       ? (terminals.find((terminal) => terminal.id === activeTerminalId) ?? terminals[0] ?? null)
@@ -57,35 +60,25 @@ export function useWorkspaceRightPanelSession({
         search: NonNullable<TerminalTab["search"]>,
       ) => NonNullable<TerminalTab["search"]>,
     ) => {
-      setTerminals((prev) => {
-        let changed = false;
-        const next = prev.map((terminal) => {
-          if (terminal.id !== terminalId) {
-            return terminal;
-          }
+      patchWorkspaceTerminal(terminalId, (terminal) => {
+        const currentSearch = terminal.search ?? {
+          query: "",
+          activeMatchIndex: 0,
+          matchCount: 0,
+          isOpen: false,
+        };
+        const nextSearch = updater(currentSearch);
+        if (searchStatesEqual(currentSearch, nextSearch)) {
+          return terminal;
+        }
 
-          const currentSearch = terminal.search ?? {
-            query: "",
-            activeMatchIndex: 0,
-            matchCount: 0,
-            isOpen: false,
-          };
-          const nextSearch = updater(currentSearch);
-          if (searchStatesEqual(currentSearch, nextSearch)) {
-            return terminal;
-          }
-
-          changed = true;
-          return {
-            ...terminal,
-            search: nextSearch,
-          };
-        });
-
-        return changed ? next : prev;
+        return {
+          ...terminal,
+          search: nextSearch,
+        };
       });
     },
-    [setTerminals],
+    [patchWorkspaceTerminal],
   );
 
   const updateActiveSearch = useCallback(
@@ -133,34 +126,34 @@ export function useWorkspaceRightPanelSession({
         ? t("workspace.shellSessionExpired")
         : message;
 
-      setTerminals((prev) => {
-        let changed = false;
-        const next = prev.map((terminal) => {
-          if (getWorkspaceTerminalSessionId(terminal) !== sessionId) {
-            return terminal;
-          }
-
-          changed = true;
-          return {
-            ...terminal,
-            status: "error" as const,
-            errorMessage: fallbackMessage,
-            search: terminal.search
-              ? {
-                  ...terminal.search,
-                  isOpen: false,
-                  query: "",
-                  activeMatchIndex: 0,
-                  matchCount: 0,
-                }
-              : terminal.search,
-          };
-        });
-
-        return changed ? next : prev;
-      });
+      const target = terminals.find(
+        (terminal) => getWorkspaceTerminalSessionId(terminal) === sessionId,
+      );
+      if (!target) {
+        return;
+      }
+      patchWorkspaceTerminal(target.id, (terminal) => ({
+        ...terminal,
+        status:
+          terminal.status === "closing" || terminal.status === "close_failed"
+            ? terminal.status
+            : ("error" as const),
+        errorMessage:
+          terminal.status === "closing" || terminal.status === "close_failed"
+            ? (terminal.errorMessage ?? fallbackMessage)
+            : fallbackMessage,
+        search: terminal.search
+          ? {
+              ...terminal.search,
+              isOpen: false,
+              query: "",
+              activeMatchIndex: 0,
+              matchCount: 0,
+            }
+          : terminal.search,
+      }));
     },
-    [setTerminals, t],
+    [patchWorkspaceTerminal, terminals, t],
   );
 
   const activeConnection =
@@ -172,7 +165,10 @@ export function useWorkspaceRightPanelSession({
           id: activeTerminal.nodeId,
           name: activeTerminal.nodeName,
           ip: activeTerminal.nodeIp,
-          sessionId: getWorkspaceTerminalSessionId(activeTerminal) ?? undefined,
+          terminalSessionId:
+            getWorkspaceTerminalSessionId(activeTerminal) ?? undefined,
+          transferSessionId:
+            getWorkspaceTransferSessionId(activeTerminal) ?? undefined,
           cwdPath: activeTerminal.cwdPath,
           cwdSyncVersion: activeTerminal.cwdSyncVersion,
           status: activeTerminal.status,
@@ -194,14 +190,13 @@ export function useWorkspaceRightPanelSession({
     [terminals],
   );
 
-  const hasActiveTransfers = useMemo(() => {
-    if (!hasWorkspaceProtocolCapability(activeTerminal?.protocol, "fileTransfer")) {
-      return false;
-    }
-    const sessionId = getWorkspaceTerminalSessionId(activeTerminal);
-    if (!sessionId) return false;
-    return allTransfers.some((item) => item.sessionId === sessionId && item.status === "running");
-  }, [activeTerminal, allTransfers]);
+  const activeTransferSessionId =
+    hasWorkspaceProtocolCapability(activeTerminal?.protocol, "fileTransfer")
+      ? (getWorkspaceTransferSessionId(activeTerminal) ?? null)
+      : null;
+  const hasActiveTransfers = useHasRunningSftpTransfers(
+    activeTransferSessionId ?? undefined,
+  );
 
   const activeCommandHistory = activeTerminal?.commandHistory ?? [];
 
@@ -212,27 +207,21 @@ export function useWorkspaceRightPanelSession({
         return;
       }
 
-      setTerminals((prev) =>
-        prev.map((terminal) => {
-          if (terminal.id !== activeTerminal.id) {
-            return terminal;
-          }
-
-          const nextEntry = {
-            id: `cmd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
-            command: trimmed,
-            recordedAt: Date.now(),
-          };
-          const history = terminal.commandHistory ?? [];
-          const deduped = history.filter((item) => item.command !== trimmed);
-          return {
-            ...terminal,
-            commandHistory: [nextEntry, ...deduped].slice(0, 50),
-          };
-        }),
-      );
+      patchWorkspaceTerminal(activeTerminal.id, (terminal) => {
+        const nextEntry = {
+          id: `cmd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+          command: trimmed,
+          recordedAt: Date.now(),
+        };
+        const history = terminal.commandHistory ?? [];
+        const deduped = history.filter((item) => item.command !== trimmed);
+        return {
+          ...terminal,
+          commandHistory: [nextEntry, ...deduped].slice(0, 50),
+        };
+      });
     },
-    [activeTerminal, setTerminals],
+    [activeTerminal, patchWorkspaceTerminal],
   );
 
   const handleActiveTerminalPwdCommand = useCallback(
@@ -246,23 +235,17 @@ export function useWorkspaceRightPanelSession({
         return;
       }
 
-      setTerminals((prev) =>
-        prev.map((terminal) =>
-          terminal.id === activeTerminal.id
-            ? {
-                ...terminal,
-                cwdPath: normalizedPath,
-                cwdSyncVersion: Date.now(),
-                homePath: terminal.homePath ?? normalizedPath,
-              }
-            : terminal,
-        ),
-      );
+      patchWorkspaceTerminal(activeTerminal.id, (terminal) => ({
+        ...terminal,
+        cwdPath: normalizedPath,
+        cwdSyncVersion: Date.now(),
+        homePath: terminal.homePath ?? normalizedPath,
+      }));
       window.setTimeout(() => {
         getTerminalHandle(activeTerminal.id)?.focusTerminal();
       }, 0);
     },
-    [activeTerminal, getTerminalHandle, setTerminals],
+    [activeTerminal, getTerminalHandle, patchWorkspaceTerminal],
   );
 
   const handleActiveTerminalCdCommand = useCallback(
@@ -271,23 +254,17 @@ export function useWorkspaceRightPanelSession({
         return;
       }
 
-      setTerminals((prev) =>
-        prev.map((terminal) =>
-          terminal.id === activeTerminal.id
-            ? {
-                ...terminal,
-                cwdPath: targetPath,
-                cwdSyncVersion: Date.now(),
-                homePath: terminal.homePath ?? targetPath,
-              }
-            : terminal,
-        ),
-      );
+      patchWorkspaceTerminal(activeTerminal.id, (terminal) => ({
+        ...terminal,
+        cwdPath: targetPath,
+        cwdSyncVersion: Date.now(),
+        homePath: terminal.homePath ?? targetPath,
+      }));
       window.setTimeout(() => {
         getTerminalHandle(activeTerminal.id)?.focusTerminal();
       }, 0);
     },
-    [activeTerminal, getTerminalHandle, setTerminals],
+    [activeTerminal, getTerminalHandle, patchWorkspaceTerminal],
   );
 
   const copyActiveTerminalSelection = useCallback(() => {
@@ -314,20 +291,14 @@ export function useWorkspaceRightPanelSession({
         return;
       }
 
-      setTerminals((prev) =>
-        prev.map((terminal) =>
-          terminal.id === activeTerminal.id
-            ? {
-                ...terminal,
-                commandHistory: (terminal.commandHistory ?? []).filter(
-                  (entry) => entry.id !== entryId,
-                ),
-              }
-            : terminal,
+      patchWorkspaceTerminal(activeTerminal.id, (terminal) => ({
+        ...terminal,
+        commandHistory: (terminal.commandHistory ?? []).filter(
+          (entry) => entry.id !== entryId,
         ),
-      );
+      }));
     },
-    [activeTerminal, setTerminals],
+    [activeTerminal, patchWorkspaceTerminal],
   );
 
   const clearCommandHistory = useCallback(() => {
@@ -335,18 +306,12 @@ export function useWorkspaceRightPanelSession({
       return;
     }
 
-    setTerminals((prev) =>
-      prev.map((terminal) =>
-        terminal.id === activeTerminal.id
-          ? {
-              ...terminal,
-              commandHistory: [],
-            }
-          : terminal,
-      ),
-    );
+    patchWorkspaceTerminal(activeTerminal.id, (terminal) => ({
+      ...terminal,
+      commandHistory: [],
+    }));
     toast.success(t("workspace.historyCleared"));
-  }, [activeTerminal, setTerminals, t]);
+  }, [activeTerminal, patchWorkspaceTerminal, t]);
 
   const copyHistoryCommand = useCallback(
     async (command: string) => {

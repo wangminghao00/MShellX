@@ -24,6 +24,7 @@ type UseTerminalInputSyncArgs = {
   onCdCommand?: (path: string | null) => void;
   onPwdCommand?: (path: string) => void;
   onCommandSubmit?: (command: string) => void;
+  normalizeInputData?: (data: string) => string;
   sessionId: string;
   terminalEpoch: number;
 };
@@ -40,6 +41,7 @@ export function useTerminalInputSync({
   onCdCommand: _onCdCommand,
   onPwdCommand: _onPwdCommand,
   onCommandSubmit,
+  normalizeInputData,
   sessionId,
   terminalEpoch,
 }: UseTerminalInputSyncArgs) {
@@ -121,7 +123,8 @@ export function useTerminalInputSync({
       if (connectionStatusRef.current !== "connected") {
         return;
       }
-      const outbound = stripTerminalReportSequences(data);
+      const normalizedInput = normalizeInputData ? normalizeInputData(data) : data;
+      const outbound = stripTerminalReportSequences(normalizedInput);
       if (!outbound) {
         return;
       }
@@ -132,5 +135,5 @@ export function useTerminalInputSync({
     });
 
     return () => inputDisposable.dispose();
-  }, [sessionId, terminalEpoch, terminalRef, connectionStatusRef]);
+  }, [sessionId, terminalEpoch, terminalRef, connectionStatusRef, normalizeInputData]);
 }

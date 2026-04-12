@@ -7,7 +7,7 @@ import {
   type SetStateAction,
   useCallback,
 } from "react";
-import { toast } from "sonner";
+import { toast } from "@components/ui/notify";
 import type { ConnectionPageText } from "@models/connections/connection-page-text";
 import type { ConnectionProfile } from "@models/connections/connection-profile";
 import type { ConnectionConfigDraft, ConnectionNode } from "@models/connections/connection-types";

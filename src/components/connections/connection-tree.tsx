@@ -9,10 +9,8 @@ import {
   FolderOpen,
   Server,
 } from "lucide-react";
-import { motion } from "framer-motion";
 import { useI18n } from "@hooks/app/use-i18n";
 import { cn } from "@utils/cn";
-import { useTransition } from "@hooks/app/use-animation-config";
 import { createLocaleDateTimeFormatter } from "@i18n/format";
 import {
   buildVisibleTreeRows,
@@ -60,9 +58,7 @@ export function ConnectionTree({
     [expandedIds, nodes, query],
   );
   const { t, locale } = useI18n();
-  const transition = useTransition();
   const enableVirtualization = rows.length > 100;
-  const enableRowAnimation = !enableVirtualization;
 
   const dateFormatter = useMemo(
     () =>
@@ -174,35 +170,11 @@ export function ConnectionTree({
       </>
     );
 
-    if (enableRowAnimation) {
-      return (
-        <motion.div
-          key={node.id}
-          initial={{ opacity: 0, x: -8 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ ...transition, delay: index * 0.02 }}
-          className={rowClassName}
-          onClick={() => onSelect(node.id)}
-          onDoubleClick={() => {
-            if (config) {
-              onConfigDoubleClick(node);
-            }
-          }}
-          onContextMenu={(event) => {
-            event.stopPropagation();
-            onContextMenu(event, node);
-          }}
-          title={config ? labels.connectHint : undefined}
-        >
-          {content}
-        </motion.div>
-      );
-    }
-
     return (
       <div
         key={node.id}
-        className={rowClassName}
+        className={cn(rowClassName, "transition-[opacity,transform,background-color] duration-150")}
+        style={{ transitionDelay: `${Math.min(index, 12) * 16}ms` }}
         onClick={() => onSelect(node.id)}
         onDoubleClick={() => {
           if (config) {

@@ -9,12 +9,15 @@ export type WorkspaceRuntimeProtocol = WorkspaceTerminalProtocol;
 
 export type WorkspaceSessionTerminalLike = {
   protocol?: WorkspaceRuntimeProtocol;
+  workspaceSessionId?: string;
   terminalSessionId?: string;
+  transferSessionId?: string;
 };
 
 export type WorkspaceSessionDescriptor = {
-  sessionId: string;
-  sessionType: "terminal";
+  workspaceSessionId: string;
+  terminalSessionId: string;
+  transferSessionId?: string | null;
   protocol: WorkspaceTerminalProtocol;
 };
 
@@ -39,6 +42,24 @@ export function getWorkspaceTerminalSessionId(
   return terminal.terminalSessionId ?? null;
 }
 
+export function getWorkspaceTransferSessionId(
+  terminal?: WorkspaceSessionTerminalLike | null,
+): string | null {
+  if (!terminal || !isTerminalProtocol(terminal.protocol)) {
+    return null;
+  }
+  return terminal.transferSessionId ?? null;
+}
+
+export function getWorkspaceSessionId(
+  terminal?: WorkspaceSessionTerminalLike | null,
+): string | null {
+  if (!terminal || !isTerminalProtocol(terminal.protocol)) {
+    return null;
+  }
+  return terminal.workspaceSessionId ?? null;
+}
+
 export function getWorkspaceRuntimeSessionId(
   terminal?: WorkspaceSessionTerminalLike | null,
 ): string | null {
@@ -51,10 +72,11 @@ export function getWorkspaceSessionDescriptor(
   if (!terminal || !terminal.protocol || !isTerminalProtocol(terminal.protocol)) {
     return null;
   }
-  return terminal.terminalSessionId
+  return terminal.workspaceSessionId && terminal.terminalSessionId
     ? {
-        sessionId: terminal.terminalSessionId,
-        sessionType: "terminal",
+        workspaceSessionId: terminal.workspaceSessionId,
+        terminalSessionId: terminal.terminalSessionId,
+        transferSessionId: terminal.transferSessionId ?? null,
         protocol: terminal.protocol,
       }
     : null;

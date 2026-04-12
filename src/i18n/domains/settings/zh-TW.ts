@@ -13,7 +13,7 @@ export const zhTWSettingsMessages = {
     "sectionAi": "AI 助手",
     "sectionAiDesc": "模型、Agent 與技能配置",
     "sectionHelp": "幫助",
-    "sectionHelpDesc": "文件與支援資訊",
+    "sectionHelpDesc": "文件與專案連結",
     "inDev": "{name} 功能開發中"
   }
 } as const;

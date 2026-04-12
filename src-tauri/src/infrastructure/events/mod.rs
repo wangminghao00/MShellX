@@ -5,6 +5,9 @@ use tauri::{AppHandle, Emitter};
 
 pub const TOPIC_SYSTEM_SSH: &str = "system-ssh";
 pub const TOPIC_SYSTEM_SFTP: &str = "system-sftp";
+pub const TOPIC_TRANSFER_PROGRESS: &str = "transfer:progress";
+pub const TOPIC_TRANSFER_RETRY: &str = "transfer:retry";
+pub const TOPIC_TRANSFER_STATE: &str = "transfer:state";
 
 static EVENT_APP: OnceLock<AppHandle> = OnceLock::new();
 
@@ -12,6 +15,9 @@ static EVENT_APP: OnceLock<AppHandle> = OnceLock::new();
 pub enum SystemTopic {
     Ssh,
     Sftp,
+    TransferProgress,
+    TransferRetry,
+    TransferState,
 }
 
 impl SystemTopic {
@@ -20,6 +26,9 @@ impl SystemTopic {
         match self {
             Self::Ssh => TOPIC_SYSTEM_SSH,
             Self::Sftp => TOPIC_SYSTEM_SFTP,
+            Self::TransferProgress => TOPIC_TRANSFER_PROGRESS,
+            Self::TransferRetry => TOPIC_TRANSFER_RETRY,
+            Self::TransferState => TOPIC_TRANSFER_STATE,
         }
     }
 }

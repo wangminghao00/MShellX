@@ -15,6 +15,8 @@ pub(super) fn initialize_connection(connection: &Connection) -> Result<()> {
         .map_err(|error| AppError::Database(format!("Enable foreign_keys failed: {error}")))?;
 
     migrate_scheduler_schema(connection)?;
+    migrate_connection_schema(connection)?;
+    migrate_serial_port_range_schema(connection)?;
     connection
         .execute_batch(SCHEMA_SQL)
         .map_err(|error| AppError::Database(format!("Initialize sqlite schema failed: {error}")))?;
@@ -26,6 +28,171 @@ pub(super) fn initialize_connection(connection: &Connection) -> Result<()> {
     migrate_ssh_known_hosts_schema(connection)?;
     ensure_supported_secrets_store_algorithms(connection)?;
     Ok(())
+}
+
+fn migrate_connection_schema(connection: &Connection) -> Result<()> {
+    let columns = table_columns(connection, "connection_nodes")?;
+    if columns.is_empty() {
+        return Ok(());
+    }
+
+    let required = [
+        "id",
+        "kind",
+        "parent_id",
+        "name",
+        "sort_order",
+        "created_at",
+        "updated_at",
+    ];
+    if required
+        .iter()
+        .all(|column| columns.iter().any(|item| item == column))
+    {
+        return Ok(());
+    }
+
+    log::info!(
+        "Resetting legacy connection schema because connection_nodes columns are incompatible"
+    );
+    connection
+        .execute_batch(
+            "PRAGMA foreign_keys = OFF;
+             DROP TABLE IF EXISTS connection_history;
+             DROP TABLE IF EXISTS profile_vnc_config;
+             DROP TABLE IF EXISTS profile_rdp_ha;
+             DROP TABLE IF EXISTS profile_rdp_channels;
+             DROP TABLE IF EXISTS profile_rdp_graphics;
+             DROP TABLE IF EXISTS profile_rdp_display;
+             DROP TABLE IF EXISTS profile_rdp_security;
+             DROP TABLE IF EXISTS profile_rdp_endpoint;
+             DROP TABLE IF EXISTS profile_serial_ext;
+             DROP TABLE IF EXISTS profile_rlogin_ext;
+             DROP TABLE IF EXISTS profile_telnet_ext;
+             DROP TABLE IF EXISTS profile_mosh_ext;
+             DROP TABLE IF EXISTS profile_ssh_ext;
+             DROP TABLE IF EXISTS profile_auth_policy;
+             DROP TABLE IF EXISTS profile_terminal_policy;
+             DROP TABLE IF EXISTS profile_security_policy;
+             DROP TABLE IF EXISTS profile_transport_policy;
+             DROP TABLE IF EXISTS profile_common;
+             DROP TABLE IF EXISTS connection_profiles;
+             DROP TABLE IF EXISTS runtime_session_snapshots;
+             DROP TABLE IF EXISTS connection_nodes;
+             PRAGMA foreign_keys = ON;",
+        )
+        .map_err(|error| {
+            AppError::Database(format!("Reset legacy connection schema failed: {error}"))
+        })?;
+
+    Ok(())
+}
+
+fn migrate_serial_port_range_schema(connection: &Connection) -> Result<()> {
+    migrate_connection_history_port_range_schema(connection)?;
+    migrate_profile_common_port_range_schema(connection)?;
+    Ok(())
+}
+
+fn migrate_connection_history_port_range_schema(connection: &Connection) -> Result<()> {
+    if !table_port_check_uses_legacy_range(connection, "connection_history")? {
+        return Ok(());
+    }
+
+    log::info!("Migrating connection_history port range to support serial baud rates");
+    connection
+        .execute_batch(
+            r#"
+            ALTER TABLE connection_history RENAME TO connection_history_legacy;
+
+            CREATE TABLE connection_history (
+              history_id INTEGER PRIMARY KEY AUTOINCREMENT,
+              connection_id TEXT NOT NULL REFERENCES connection_nodes(id) ON DELETE CASCADE,
+              connection_name TEXT NOT NULL,
+              protocol TEXT NOT NULL CHECK (protocol IN ('ssh', 'mosh', 'telnet', 'rlogin', 'serial', 'rdp', 'vnc')),
+              host TEXT NOT NULL,
+              port INTEGER NOT NULL CHECK (port BETWEEN 1 AND 4000000),
+              username TEXT NOT NULL DEFAULT '',
+              connected_at INTEGER NOT NULL
+            );
+
+            INSERT INTO connection_history (
+              history_id, connection_id, connection_name, protocol, host, port, username, connected_at
+            )
+            SELECT history_id, connection_id, connection_name, protocol, host, port, username, connected_at
+            FROM connection_history_legacy;
+
+            DROP TABLE connection_history_legacy;
+            "#,
+        )
+        .map_err(|error| {
+            AppError::Database(format!(
+                "Migrate connection_history port range schema failed: {error}"
+            ))
+        })?;
+
+    Ok(())
+}
+
+fn migrate_profile_common_port_range_schema(connection: &Connection) -> Result<()> {
+    if !table_port_check_uses_legacy_range(connection, "profile_common")? {
+        return Ok(());
+    }
+
+    log::info!("Migrating profile_common port range to support serial baud rates");
+    connection
+        .execute_batch(
+            r#"
+            ALTER TABLE profile_common RENAME TO profile_common_legacy;
+
+            CREATE TABLE profile_common (
+              profile_id TEXT PRIMARY KEY REFERENCES connection_profiles(profile_id) ON DELETE CASCADE,
+              host TEXT NOT NULL DEFAULT '',
+              port INTEGER NOT NULL CHECK (port BETWEEN 1 AND 4000000),
+              username TEXT NOT NULL DEFAULT '',
+              remark TEXT NOT NULL DEFAULT ''
+            );
+
+            INSERT INTO profile_common (profile_id, host, port, username, remark)
+            SELECT profile_id, host, port, username, remark
+            FROM profile_common_legacy;
+
+            DROP TABLE profile_common_legacy;
+            "#,
+        )
+        .map_err(|error| {
+            AppError::Database(format!(
+                "Migrate profile_common port range schema failed: {error}"
+            ))
+        })?;
+
+    Ok(())
+}
+
+fn table_port_check_uses_legacy_range(connection: &Connection, table_name: &str) -> Result<bool> {
+    let table_sql = connection
+        .query_row(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?1",
+            [table_name],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()
+        .map_err(|error| {
+            AppError::Database(format!(
+                "Read sqlite table schema for `{table_name}` failed: {error}"
+            ))
+        })?;
+
+    let Some(table_sql) = table_sql else {
+        return Ok(false);
+    };
+
+    let normalized = table_sql
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_ascii_lowercase();
+    Ok(normalized.contains("port between 1 and 65535"))
 }
 
 fn migrate_scheduler_schema(connection: &Connection) -> Result<()> {
@@ -422,5 +589,105 @@ mod tests {
                 ("step-1", "task-2", "script-b", "always", 0_i64),
             )
             .expect("insert second task step with same step id");
+    }
+
+    #[test]
+    fn existing_database_migrates_serial_port_range_constraints() {
+        let connection = Connection::open_in_memory().expect("open in-memory sqlite");
+        connection
+            .execute_batch(
+                r#"
+                CREATE TABLE connection_nodes (
+                  id TEXT PRIMARY KEY,
+                  kind TEXT NOT NULL,
+                  parent_id TEXT NULL,
+                  name TEXT NOT NULL,
+                  sort_order INTEGER NOT NULL DEFAULT 0,
+                  created_at INTEGER NOT NULL,
+                  updated_at INTEGER NOT NULL
+                );
+
+                CREATE TABLE connection_profiles (
+                  profile_id TEXT PRIMARY KEY,
+                  node_id TEXT UNIQUE NOT NULL REFERENCES connection_nodes(id) ON DELETE CASCADE,
+                  protocol TEXT NOT NULL,
+                  created_at INTEGER NOT NULL,
+                  updated_at INTEGER NOT NULL
+                );
+
+                CREATE TABLE profile_common (
+                  profile_id TEXT PRIMARY KEY REFERENCES connection_profiles(profile_id) ON DELETE CASCADE,
+                  host TEXT NOT NULL DEFAULT '',
+                  port INTEGER NOT NULL CHECK (port BETWEEN 1 AND 65535),
+                  username TEXT NOT NULL DEFAULT '',
+                  remark TEXT NOT NULL DEFAULT ''
+                );
+
+                CREATE TABLE connection_history (
+                  history_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                  connection_id TEXT NOT NULL REFERENCES connection_nodes(id) ON DELETE CASCADE,
+                  connection_name TEXT NOT NULL,
+                  protocol TEXT NOT NULL CHECK (protocol IN ('ssh', 'mosh', 'telnet', 'rlogin', 'serial', 'rdp', 'vnc')),
+                  host TEXT NOT NULL,
+                  port INTEGER NOT NULL CHECK (port BETWEEN 1 AND 65535),
+                  username TEXT NOT NULL DEFAULT '',
+                  connected_at INTEGER NOT NULL
+                );
+                "#,
+            )
+            .expect("seed legacy schema with old port range");
+
+        connection
+            .execute(
+                "INSERT INTO connection_nodes (id, kind, parent_id, name, sort_order, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                (
+                    "conn-1",
+                    "config",
+                    Option::<String>::None,
+                    "Serial",
+                    0_i64,
+                    1_i64,
+                    1_i64,
+                ),
+            )
+            .expect("insert connection node");
+        connection
+            .execute(
+                "INSERT INTO connection_profiles (profile_id, node_id, protocol, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                ("profile-1", "conn-1", "serial", 1_i64, 1_i64),
+            )
+            .expect("insert connection profile");
+        connection
+            .execute(
+                "INSERT INTO profile_common (profile_id, host, port, username, remark)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                ("profile-1", "COM3", 9600_i64, "", ""),
+            )
+            .expect("insert legacy profile_common row");
+        connection
+            .execute(
+                "INSERT INTO connection_history (connection_id, connection_name, protocol, host, port, username, connected_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                ("conn-1", "Serial", "serial", "COM3", 9600_i64, "", 1_i64),
+            )
+            .expect("insert legacy connection_history row");
+
+        initialize_connection(&connection).expect("migrate schema");
+
+        connection
+            .execute(
+                "UPDATE profile_common SET port = ?1 WHERE profile_id = ?2",
+                (115200_i64, "profile-1"),
+            )
+            .expect("profile_common should accept serial baud rate over 65535");
+        connection
+            .execute(
+                "INSERT INTO connection_history (connection_id, connection_name, protocol, host, port, username, connected_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                ("conn-1", "Serial", "serial", "COM3", 115200_i64, "", 2_i64),
+            )
+            .expect("connection_history should accept serial baud rate over 65535");
     }
 }

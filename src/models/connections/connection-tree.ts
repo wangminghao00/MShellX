@@ -48,6 +48,7 @@ export function configDraftFromNode(node: Extract<ConnectionNode, { kind: "confi
     moshPredictMode: node.moshPredictMode,
     moshServerCommand: node.moshServerCommand,
     moshUdpPortRange: node.moshUdpPortRange,
+    legacyLoginMode: node.legacyLoginMode,
     serialDataBits: node.serialDataBits,
     serialStopBits: node.serialStopBits,
     serialParity: node.serialParity,

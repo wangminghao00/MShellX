@@ -12,7 +12,7 @@ import {
   Send,
   Trash2,
 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@components/ui/notify";
 import { Button } from "@components/ui/button";
 import { Input } from "@components/ui/input";
 import {
@@ -47,13 +47,11 @@ import {
 } from "./workspace-script-panel-helpers";
 
 type WorkspaceScriptPanelProps = {
-  isEnglish: boolean;
   currentSessionId?: string;
   sessionTargets: WorkspaceScriptSessionTarget[];
 };
 
 export function WorkspaceScriptPanel({
-  isEnglish,
   currentSessionId,
   sessionTargets: _sessionTargets,
 }: WorkspaceScriptPanelProps) {
@@ -96,7 +94,10 @@ export function WorkspaceScriptPanel({
 
         if (disposed) return;
 
-        const nextNodes = buildWorkspaceNodes(storedNodes, sharedScripts, isEnglish);
+        const nextNodes = buildWorkspaceNodes(storedNodes, sharedScripts, {
+          samplesFolder: labels.samplesFolder,
+          healthCheckSample: labels.healthCheckSample,
+        });
         const nextSnapshot = serializeSharedScripts(nextNodes);
         sharedScriptsSnapshotRef.current = nextSnapshot;
 
@@ -139,7 +140,7 @@ export function WorkspaceScriptPanel({
       disposed = true;
       window.removeEventListener(SCRIPTS_CHANGED_EVENT, handleScriptsChanged);
     };
-  }, [isEnglish]);
+  }, [labels.healthCheckSample, labels.samplesFolder]);
 
   useEffect(() => {
     if (!ready || typeof window === "undefined") return;

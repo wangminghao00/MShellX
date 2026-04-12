@@ -1,6 +1,7 @@
-use super::helpers::{
-    emit_step_update, provider_kind_label, stringify_compact, stringify_tool_output,
-    task_hint_label,
+use super::helpers::{emit_step_update, provider_kind_label, stringify_tool_output};
+use super::execution_support::{
+    bind_assistant_to_terminal_output, build_page_action_request, extract_latest_terminal_output,
+    maybe_emit_live_assistant_text,
 };
 use super::*;
 
@@ -22,12 +23,15 @@ impl AiGateway {
         plan: &mut OrchestrationPlan,
         messages: &mut Vec<LlmMessage>,
         tool_turns: &mut usize,
+        mutating_confirmation_used: &mut bool,
     ) -> Result<ProviderAttempt> {
         let mut assistant_text = String::new();
         let mut tool_calls = Vec::new();
         let mut emitted = false;
-        let mut response_started = false;
+        let mut emitted_substantive = false;
         let mut last_provider_detail: Option<String> = None;
+        let live_text_mode = profile.kind == ProviderKind::Codex;
+        let mut forwarded_text_bytes = 0_usize;
 
         while let Some(event) = stream.next().await {
             if self.runs.is_canceled(&req.run_id) {
@@ -44,16 +48,14 @@ impl AiGateway {
                     session_id,
                     resumed,
                     workspace_root,
-                    mcp_bridge_state,
                 } => {
                     log::info!(
-                        "[ai-gateway] provider chunk run_id={} provider_id={} kind=providerSession session_id={} resumed={} workspace_root={} mcp_bridge_state={}",
+                        "[ai-gateway] provider chunk run_id={} provider_id={} kind=providerSession session_id={} resumed={} workspace_root={}",
                         req.run_id,
                         profile.id,
                         session_id,
                         resumed,
-                        workspace_root,
-                        mcp_bridge_state
+                        workspace_root
                     );
                     *seq += 1;
                     emitted = true;
@@ -64,7 +66,8 @@ impl AiGateway {
                             session_id,
                             resumed,
                             workspace_root,
-                            mcp_bridge_state,
+                            thread_session_bound: false,
+                            binding_mode: String::new(),
                         },
                     });
                 }
@@ -101,6 +104,67 @@ impl AiGateway {
                         },
                     });
                 }
+                crate::ai::models::ProviderChunk::PageSwitched { event } => {
+                    log::info!(
+                        "[ai-gateway] provider chunk run_id={} provider_id={} kind=pageSwitched from={} to={}",
+                        req.run_id,
+                        profile.id,
+                        event.from_page_path,
+                        event.to_page_path
+                    );
+                    *seq += 1;
+                    emitted = true;
+                    emitted_substantive = true;
+                    let _ = tx.send(ChatChunk::Chunk {
+                        run_id: req.run_id.clone(),
+                        seq: *seq,
+                        payload: ChatChunkPayload::PageSwitched { event },
+                    });
+                }
+                crate::ai::models::ProviderChunk::ActionRequest { request } => {
+                    log::info!(
+                        "[ai-gateway] provider chunk run_id={} provider_id={} kind=actionRequest action_id={} action_key={}",
+                        req.run_id,
+                        profile.id,
+                        request.action_id,
+                        request.action_key
+                    );
+                    *seq += 1;
+                    emitted = true;
+                    emitted_substantive = true;
+                    let _ = tx.send(ChatChunk::Chunk {
+                        run_id: req.run_id.clone(),
+                        seq: *seq,
+                        payload: ChatChunkPayload::ActionRequest { request },
+                    });
+                }
+                crate::ai::models::ProviderChunk::ActionStatus {
+                    action_id,
+                    status,
+                    output,
+                    error,
+                } => {
+                    log::info!(
+                        "[ai-gateway] provider chunk run_id={} provider_id={} kind=actionStatus action_id={} status={}",
+                        req.run_id,
+                        profile.id,
+                        action_id,
+                        status
+                    );
+                    *seq += 1;
+                    emitted = true;
+                    emitted_substantive = true;
+                    let _ = tx.send(ChatChunk::Chunk {
+                        run_id: req.run_id.clone(),
+                        seq: *seq,
+                        payload: ChatChunkPayload::ActionStatus {
+                            action_id,
+                            status,
+                            output,
+                            error,
+                        },
+                    });
+                }
                 crate::ai::models::ProviderChunk::TextDelta(delta) => {
                     if delta.is_empty() {
                         continue;
@@ -111,31 +175,20 @@ impl AiGateway {
                         profile.id,
                         delta.len()
                     );
-                    if !response_started {
-                        emit_step_update(
+                    assistant_text.push_str(&delta);
+                    if live_text_mode
+                        && maybe_emit_live_assistant_text(
                             tx,
                             &req.run_id,
                             seq,
-                            update_step(
-                                &mut plan.response_step,
-                                AgentStepStatus::Running,
-                                format!(
-                                    "正在通过 {} 生成流式答复",
-                                    provider_kind_label(profile.kind)
-                                ),
-                                None,
-                            ),
-                        );
-                        response_started = true;
+                            &req.message,
+                            &assistant_text,
+                            &mut forwarded_text_bytes,
+                        )
+                    {
+                        emitted = true;
                     }
-                    assistant_text.push_str(&delta);
-                    *seq += 1;
-                    emitted = true;
-                    let _ = tx.send(ChatChunk::Chunk {
-                        run_id: req.run_id.clone(),
-                        seq: *seq,
-                        payload: ChatChunkPayload::TextDelta { delta },
-                    });
+                    emitted_substantive = true;
                 }
                 crate::ai::models::ProviderChunk::ToolCall(call) => {
                     log::info!(
@@ -162,6 +215,7 @@ impl AiGateway {
                     tool_calls.push(call.clone());
                     *seq += 1;
                     emitted = true;
+                    emitted_substantive = true;
                     let _ = tx.send(ChatChunk::Chunk {
                         run_id: req.run_id.clone(),
                         seq: *seq,
@@ -188,13 +242,14 @@ impl AiGateway {
                 }
                 crate::ai::models::ProviderChunk::Error(message) => {
                     log::info!(
-                        "[ai-gateway] provider chunk run_id={} provider_id={} kind=error emitted={} message={}",
+                        "[ai-gateway] provider chunk run_id={} provider_id={} kind=error emitted={} emitted_substantive={} message={}",
                         req.run_id,
                         profile.id,
                         emitted,
+                        emitted_substantive,
                         message
                     );
-                    if emitted {
+                    if emitted_substantive {
                         return Err(AppError::Other(message));
                     }
                     return Ok(ProviderAttempt::RetryNextProvider(message));
@@ -203,6 +258,14 @@ impl AiGateway {
         }
 
         if tool_calls.is_empty() {
+            let terminal_evidence = if *tool_turns > 0 {
+                extract_latest_terminal_output(messages.as_slice())
+            } else {
+                None
+            };
+            if let Some(evidence) = terminal_evidence.as_ref() {
+                assistant_text = bind_assistant_to_terminal_output(assistant_text, evidence);
+            }
             if assistant_text.trim().is_empty() {
                 let message = if let Some(detail) = last_provider_detail {
                     format!(
@@ -226,6 +289,24 @@ impl AiGateway {
                 profile.id,
                 assistant_text.len()
             );
+            if !assistant_text.is_empty() {
+                let final_delta = if forwarded_text_bytes == 0 {
+                    Some(assistant_text.clone())
+                } else {
+                    assistant_text
+                        .get(forwarded_text_bytes..)
+                        .map(str::to_string)
+                        .filter(|value| !value.is_empty())
+                };
+                if let Some(delta) = final_delta {
+                    *seq += 1;
+                    let _ = tx.send(ChatChunk::Chunk {
+                        run_id: req.run_id.clone(),
+                        seq: *seq,
+                        payload: ChatChunkPayload::TextDelta { delta },
+                    });
+                }
+            }
             let text_length = assistant_text.chars().count();
             emit_step_update(
                 tx,
@@ -241,19 +322,6 @@ impl AiGateway {
                     Some(json!({
                         "providerId": profile.id,
                         "providerKind": provider_kind_label(profile.kind),
-                        "textLength": text_length,
-                    })),
-                ),
-            );
-            emit_step_update(
-                tx,
-                &req.run_id,
-                seq,
-                update_step(
-                    &mut plan.response_step,
-                    AgentStepStatus::Succeeded,
-                    format!("已流式输出 {} 个字符", text_length),
-                    Some(json!({
                         "textLength": text_length,
                     })),
                 ),
@@ -290,19 +358,55 @@ impl AiGateway {
                 call.id,
                 call.name
             );
-            let result = self
-                .tools
-                .execute(
-                    &req.run_id,
-                    &req.page_context,
-                    &call.name,
-                    call.arguments.clone(),
+            let mut action_request: Option<crate::ai::models::PageActionRequestDto> = None;
+            let (output, is_error, status_label, error_text) = if call.name == "page_action" {
+                let request = build_page_action_request(req, &call, !*mutating_confirmation_used)?;
+                action_request = Some(request.clone());
+                *seq += 1;
+                let _ = tx.send(ChatChunk::Chunk {
+                    run_id: req.run_id.clone(),
+                    seq: *seq,
+                    payload: ChatChunkPayload::ActionRequest {
+                        request: request.clone(),
+                    },
+                });
+                let receiver = self
+                    .runs
+                    .register_action_waiter(&req.run_id, &request.action_id);
+                match wait_page_action_result(&self.runs, &req.run_id, receiver).await {
+                    Ok(result) => {
+                        if request.mutating && result.status != "rejected" {
+                            *mutating_confirmation_used = true;
+                        }
+                        let mut output = result.output;
+                        if !result.error.trim().is_empty() && output == Value::Null {
+                            output = json!({ "message": result.error });
+                        }
+                        (
+                            output,
+                            result.status == "failed" || result.status == "rejected",
+                            result.status,
+                            result.error,
+                        )
+                    }
+                    Err(error) => (
+                        json!({ "message": error.to_string() }),
+                        true,
+                        "failed".to_string(),
+                        error.to_string(),
+                    ),
+                }
+            } else {
+                (
+                    json!({ "message": format!("Unsupported AI tool `{}`", call.name) }),
+                    true,
+                    "failed".to_string(),
+                    format!("Unsupported AI tool `{}`", call.name),
                 )
-                .await;
-            let (output, is_error) = match result {
-                Ok(value) => (value, false),
-                Err(error) => (json!({ "message": error.to_string() }), true),
             };
+            if self.runs.is_canceled(&req.run_id) {
+                return Ok(ProviderAttempt::Canceled);
+            }
             log::info!(
                 "[ai-gateway] tool result run_id={} provider_id={} call_id={} tool_name={} is_error={}",
                 req.run_id,
@@ -311,6 +415,17 @@ impl AiGateway {
                 call.name,
                 is_error
             );
+            *seq += 1;
+            let _ = tx.send(ChatChunk::Chunk {
+                run_id: req.run_id.clone(),
+                seq: *seq,
+                payload: ChatChunkPayload::ActionStatus {
+                    action_id: call.id.clone(),
+                    status: status_label.clone(),
+                    output: output.clone(),
+                    error: error_text.clone(),
+                },
+            });
             *seq += 1;
             let _ = tx.send(ChatChunk::Chunk {
                 run_id: req.run_id.clone(),
@@ -338,6 +453,7 @@ impl AiGateway {
                         "toolCallId": call.id,
                         "toolName": call.name,
                         "isError": is_error,
+                        "actionRequested": action_request.is_some(),
                     })),
                 ),
             );
@@ -414,7 +530,7 @@ impl AiGateway {
         profile: crate::ai::models::ProviderProfileDto,
     ) -> Result<crate::ai::models::ProviderProfileDto> {
         if profile.kind == ProviderKind::Codex {
-            codex::hydrate_profile(profile)
+            crate::ai::provider::codex_cli::hydrate_profile(profile)
         } else {
             Ok(profile)
         }
@@ -470,66 +586,31 @@ impl AiGateway {
         Ok(messages)
     }
 
-    pub(super) fn build_prompt(
-        &self,
-        req: &ChatRequest,
-        rag_context: Option<&str>,
-        plan_titles: &[String],
-    ) -> String {
-        let mut parts = vec![
-            "You are the AI assistant for MShellX.".to_string(),
-            format!("Task hint: {}", task_hint_label(req.task_hint)),
-            "Answer the user's most recent request directly.".to_string(),
-            "Respond in the same language as the user's most recent message unless the user explicitly asks for another language.".to_string(),
-            "If the user asks to re-answer, translate, or revise a previous reply, do that instead of restarting with a generic page introduction.".to_string(),
-            "Use current page context only when it materially helps the latest request.".to_string(),
-            "Use the available tools when they materially help answer the user.".to_string(),
-            "Follow the execution plan internally, but do not dump the plan unless the user asks for it or it materially helps the answer.".to_string(),
-        ];
+}
 
-        if !plan_titles.is_empty() {
-            parts.push("Execution plan:".to_string());
-            parts.extend(
-                plan_titles
-                    .iter()
-                    .enumerate()
-                    .map(|(index, title)| format!("{}. {}", index + 1, title)),
-            );
-        }
+const ACTION_WAIT_TIMEOUT_SECS: u64 = 300;
 
-        if !req.page_context.page_title.trim().is_empty()
-            || !req.page_context.page_path.trim().is_empty()
-        {
-            parts.push(format!(
-                "Current page: {} ({})",
-                req.page_context.page_title.trim(),
-                req.page_context.page_path.trim()
-            ));
-        }
-        if !req.page_context.summary.trim().is_empty() {
-            parts.push(format!("Page summary: {}", req.page_context.summary.trim()));
-        }
-        if let Some(session_id) = req.page_context.active_session_id.as_deref() {
-            if !session_id.trim().is_empty() {
-                parts.push(format!("Active session id: {}", session_id.trim()));
+async fn wait_page_action_result(
+    runs: &RunRegistry,
+    run_id: &str,
+    mut receiver: tokio::sync::oneshot::Receiver<crate::ai::models::PageActionResultDto>,
+) -> Result<crate::ai::models::PageActionResultDto> {
+    let wait_loop = async {
+        loop {
+            tokio::select! {
+                result = &mut receiver => {
+                    return result.map_err(|_| AppError::Other("AI page action channel closed".to_string()));
+                }
+                _ = tokio::time::sleep(std::time::Duration::from_millis(200)) => {
+                    if runs.is_canceled(run_id) {
+                        return Err(AppError::Other("AI run canceled while waiting for page action".to_string()));
+                    }
+                }
             }
         }
-        if let Some(context) = rag_context.filter(|value| !value.trim().is_empty()) {
-            parts.push("Knowledge context:".to_string());
-            parts.push(context.to_string());
-        }
-        if req.page_context.selected_entity != Value::Null {
-            parts.push(format!(
-                "Selected entity: {}",
-                stringify_compact(&req.page_context.selected_entity)
-            ));
-        }
-        if req.page_context.data != Value::Null {
-            parts.push(format!(
-                "Page data: {}",
-                stringify_compact(&req.page_context.data)
-            ));
-        }
-        parts.join("\n\n")
-    }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(ACTION_WAIT_TIMEOUT_SECS), wait_loop)
+        .await
+        .map_err(|_| AppError::Other("AI page action timed out".to_string()))?
 }
+

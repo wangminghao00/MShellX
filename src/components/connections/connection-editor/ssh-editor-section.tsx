@@ -57,7 +57,7 @@ export function SshEditorSection(props: SshEditorSectionProps) {
               <Input
                 value={draft.name}
                 onChange={(event) => setDraft((prev) => ({ ...prev, name: event.target.value }))}
-                placeholder="prod-web-01"
+                placeholder={labels.sshNamePlaceholder}
               />
             </EditorField>
 
@@ -65,7 +65,7 @@ export function SshEditorSection(props: SshEditorSectionProps) {
               <Input
                 value={draft.host}
                 onChange={(event) => setDraft((prev) => ({ ...prev, host: event.target.value }))}
-                placeholder="192.168.1.10"
+                placeholder={labels.sshHostPlaceholder}
               />
             </EditorField>
 
@@ -132,7 +132,7 @@ export function SshEditorSection(props: SshEditorSectionProps) {
                 onChange={(event) =>
                   setDraft((prev) => ({ ...prev, username: event.target.value }))
                 }
-                placeholder="root"
+                placeholder={labels.rootUsernamePlaceholder}
               />
             </EditorField>
 
@@ -236,40 +236,6 @@ export function SshEditorSection(props: SshEditorSectionProps) {
           >
             <input
               type="checkbox"
-              checked={draft.sshAgentForward}
-              onChange={(event) =>
-                setDraft((prev) => ({ ...prev, sshAgentForward: event.target.checked }))
-              }
-              className={checkboxClassName}
-            />
-            <span>{labels.sshAgentForward}</span>
-          </label>
-
-          <label
-            className={cn(
-              connectionEditorUi.toggleRow,
-              connectionEditorTypography.body,
-            )}
-          >
-            <input
-              type="checkbox"
-              checked={draft.sshCompression}
-              onChange={(event) =>
-                setDraft((prev) => ({ ...prev, sshCompression: event.target.checked }))
-              }
-              className={checkboxClassName}
-            />
-            <span>{labels.sshCompression}</span>
-          </label>
-
-          <label
-            className={cn(
-              connectionEditorUi.toggleRow,
-              connectionEditorTypography.body,
-            )}
-          >
-            <input
-              type="checkbox"
               checked={draft.sshStrictHostKey}
               onChange={(event) =>
                 setDraft((prev) => ({ ...prev, sshStrictHostKey: event.target.checked }))
@@ -277,23 +243,6 @@ export function SshEditorSection(props: SshEditorSectionProps) {
               className={checkboxClassName}
             />
             <span>{labels.sshStrictHostKey}</span>
-          </label>
-
-          <label
-            className={cn(
-              connectionEditorUi.toggleRow,
-              connectionEditorTypography.body,
-            )}
-          >
-            <input
-              type="checkbox"
-              checked={draft.sshX11Forward}
-              onChange={(event) =>
-                setDraft((prev) => ({ ...prev, sshX11Forward: event.target.checked }))
-              }
-              className={checkboxClassName}
-            />
-            <span>{labels.sshX11Forward}</span>
           </label>
         </div>
       </EditorCard>

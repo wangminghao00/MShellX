@@ -11,9 +11,7 @@ import {
   type PortForwardInfo,
 } from "@services/api/port-forwards";
 import { runRemoteCommand, type RemoteExecResult } from "@services/api/remote-exec";
-import { openTerminalSession } from "@services/api/terminal-sessions";
 import { ensureApiArray, ensureApiSuccess, ensureApiValue } from "@services/client/tauri-client";
-import type { TerminalConnectRequest } from "@models/runtime/runtime-types";
 import type { SshAuthMode } from "@models/connections/connection-types";
 
 export interface SSHConnectionOptions {
@@ -63,7 +61,6 @@ export interface RemotePortForwardOptions {
 export type { PortForwardInfo };
 
 export function useSSH() {
-  const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [forwards, setForwards] = useState<PortForwardInfo[]>([]);
   const [forwarding, setForwarding] = useState(false);
@@ -78,47 +75,6 @@ export function useSSH() {
       throw e;
     }
   }, []);
-
-  const connect = useCallback(
-    async (opts: SSHConnectionOptions) => {
-      setConnecting(true);
-      try {
-        const response = await withError(() =>
-          openTerminalSession({
-            protocol: opts.protocol ?? "ssh",
-            host: opts.host,
-            port: opts.port ?? 22,
-            username: opts.username,
-            sshAuthMode: opts.sshAuthMode ?? null,
-            password: opts.password ?? null,
-            keyPath: opts.keyPath ?? null,
-            privateKey: opts.privateKey ?? null,
-            privateKeyPassphrase: opts.privateKeyPassphrase ?? null,
-            keepaliveSeconds: opts.keepaliveSeconds ?? null,
-            initialRows: opts.initialRows ?? null,
-            initialCols: opts.initialCols ?? null,
-            proxyType: opts.proxyType ?? null,
-            proxyHost: opts.proxyHost ?? null,
-            proxyPort: opts.proxyPort ?? null,
-            proxyUsername: opts.proxyUsername ?? null,
-            proxyPassword: opts.proxyPassword ?? null,
-            terminalEncoding: opts.terminalEncoding ?? null,
-            terminalType: opts.terminalType ?? null,
-            startupCommand: opts.startupCommand ?? null,
-            sshStrictHostKey: opts.sshStrictHostKey ?? null,
-            moshSshPort: opts.moshSshPort ?? null,
-            moshPredictMode: opts.moshPredictMode ?? null,
-            moshServerCommand: opts.moshServerCommand ?? null,
-            moshUdpPortRange: opts.moshUdpPortRange ?? null,
-          } satisfies TerminalConnectRequest),
-        );
-        return ensureApiValue(response).sessionId;
-      } finally {
-        setConnecting(false);
-      }
-    },
-    [withError],
-  );
 
   const exec = useCallback(async (sessionId: string, command: string): Promise<RemoteExecResult> => {
     return ensureApiValue(await runRemoteCommand(sessionId, command));
@@ -209,7 +165,6 @@ export function useSSH() {
   );
 
   return {
-    connect,
     exec,
     startLocalForward,
     stopForward,
@@ -218,7 +173,6 @@ export function useSSH() {
     replaceForward,
     forwards,
     forwarding,
-    connecting,
     error,
   };
 }

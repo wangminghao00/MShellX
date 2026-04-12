@@ -1,5 +1,10 @@
-import AiSettingsScreen from "@views/settings/ai-settings-screen";
+import { AiSettingsPanel } from "@components/settings/ai-settings-panel";
+import { SettingsSectionScreen } from "@views/settings/settings-section-screen";
 
 export default function AiSettingsPage() {
-  return <AiSettingsScreen />;
+  return (
+    <SettingsSectionScreen section="ai">
+      <AiSettingsPanel />
+    </SettingsSectionScreen>
+  );
 }

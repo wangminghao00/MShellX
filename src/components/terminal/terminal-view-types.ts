@@ -3,7 +3,7 @@
 export type ShellEventPayload = {
   seq: number;
   sessionId: string;
-  kind: "output" | "error" | "status";
+  kind: "stdout" | "stderr" | "lifecycle";
   data: string;
 };
 
@@ -30,6 +30,8 @@ export type TerminalViewProps = {
   sessionId: string;
   initialStatus?: ConnectionStatus;
   layoutVersion?: string | number;
+  visible?: boolean;
+  evictionPolicy?: "disposeWhenHidden" | "keepAlive";
   searchOpen?: boolean;
   searchQuery?: string;
   onSearchResultsChange?: (payload: {
@@ -104,6 +106,7 @@ export type XtermLike = {
   dispose: () => void;
   open: (element: HTMLElement) => void;
   loadAddon: (addon: XtermAddonLike) => void;
+  attachCustomKeyEventHandler?: (handler: (event: KeyboardEvent) => boolean) => void;
   onData: (callback: (data: string) => void) => Disposable;
   onSelectionChange: (callback: () => void) => Disposable;
   getSelection: () => string;

@@ -1,6 +1,5 @@
 "use client";
 
-import { motion } from "framer-motion";
 import { cn } from "@utils/cn";
 
 export interface SwitchProps {
@@ -8,6 +7,7 @@ export interface SwitchProps {
   onCheckedChange?: (checked: boolean) => void;
   disabled?: boolean;
   className?: string;
+  disableAnimation?: boolean;
 }
 
 export function Switch({
@@ -15,36 +15,36 @@ export function Switch({
   onCheckedChange,
   disabled = false,
   className,
+  disableAnimation = false,
 }: SwitchProps) {
   return (
-    <motion.button
+    <button
       type="button"
       role="switch"
       aria-checked={checked}
       disabled={disabled}
       onClick={() => onCheckedChange?.(!checked)}
       className={cn(
-        "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
+        "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent",
         checked
           ? "bg-[color:var(--theme-accent-primary)]"
           : "bg-[color:var(--theme-bg-tertiary)]",
-        disabled && "cursor-not-allowed opacity-50",
-        className
+        disabled ? "cursor-not-allowed opacity-50" : "",
+        disableAnimation
+          ? "transition-colors"
+          : "transition-[background-color,transform] duration-150 motion-safe:hover:scale-[1.04] motion-safe:active:scale-[0.96]",
+        className,
       )}
-      whileHover={!disabled ? { scale: 1.05 } : {}}
-      whileTap={!disabled ? { scale: 0.95 } : {}}
     >
-      <motion.span
-        className="pointer-events-none inline-block h-5 w-5 transform rounded-full border border-[color:color-mix(in_srgb,var(--theme-border-primary)_72%,transparent)] bg-[color:var(--theme-bg-primary)] shadow-lg"
-        animate={{
-          x: checked ? 20 : 2,
-        }}
-        transition={{
-          type: "spring",
-          stiffness: 500,
-          damping: 40,
-        }}
+      <span
+        className={cn(
+          "pointer-events-none inline-block h-5 w-5 rounded-full border border-[color:color-mix(in_srgb,var(--theme-border-primary)_72%,transparent)] bg-[color:var(--theme-bg-primary)] shadow-lg",
+          checked ? "translate-x-[20px]" : "translate-x-[2px]",
+          disableAnimation
+            ? "transition-transform"
+            : "transition-transform duration-150 ease-out",
+        )}
       />
-    </motion.button>
+    </button>
   );
 }

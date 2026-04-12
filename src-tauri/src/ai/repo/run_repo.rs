@@ -16,7 +16,7 @@ pub fn list_runs(thread_id: &str) -> Result<Vec<AgentRunDto>> {
         "SELECT run_id, thread_id, status, question, answer, error, page_context_json,
                 provider_id, provider_kind, model_snapshot, reasoning_snapshot, task_hint,
                 runtime_metadata_json, codex_session_id, session_resumed, workspace_root,
-                mcp_bridge_state, created_at, updated_at
+                created_at, updated_at
          FROM ai_agent_runs
          WHERE thread_id = ?1
          ORDER BY created_at DESC",
@@ -30,7 +30,7 @@ pub fn get_run(run_id: &str) -> Result<Option<AgentRunDto>> {
         "SELECT run_id, thread_id, status, question, answer, error, page_context_json,
                 provider_id, provider_kind, model_snapshot, reasoning_snapshot, task_hint,
                 runtime_metadata_json, codex_session_id, session_resumed, workspace_root,
-                mcp_bridge_state, created_at, updated_at
+                created_at, updated_at
          FROM ai_agent_runs
          WHERE run_id = ?1",
         params![run_id],
@@ -42,14 +42,13 @@ pub fn upsert_run(run: &AgentRunDto) -> Result<()> {
     let codex_session_id = runtime_string(&run.runtime_metadata, "codexSessionId");
     let session_resumed = runtime_bool(&run.runtime_metadata, "sessionResumed");
     let workspace_root = runtime_string(&run.runtime_metadata, "workspaceRoot");
-    let mcp_bridge_state = runtime_string(&run.runtime_metadata, "mcpBridgeState");
     db::execute(
         "INSERT INTO ai_agent_runs (
            run_id, thread_id, status, question, answer, error, page_context_json,
            provider_id, provider_kind, model_snapshot, reasoning_snapshot, task_hint,
            runtime_metadata_json, codex_session_id, session_resumed, workspace_root,
-           mcp_bridge_state, created_at, updated_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)
+           created_at, updated_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)
          ON CONFLICT(run_id) DO UPDATE SET
            thread_id = excluded.thread_id,
            status = excluded.status,
@@ -66,7 +65,6 @@ pub fn upsert_run(run: &AgentRunDto) -> Result<()> {
            codex_session_id = excluded.codex_session_id,
            session_resumed = excluded.session_resumed,
            workspace_root = excluded.workspace_root,
-           mcp_bridge_state = excluded.mcp_bridge_state,
            updated_at = excluded.updated_at",
         params![
             run.id,
@@ -87,7 +85,6 @@ pub fn upsert_run(run: &AgentRunDto) -> Result<()> {
             empty_as_null(&codex_session_id),
             bool_to_int(session_resumed),
             workspace_root,
-            mcp_bridge_state,
             run.created_at,
             run.updated_at,
         ],
@@ -285,7 +282,6 @@ fn map_run(row: &rusqlite::Row<'_>) -> rusqlite::Result<AgentRunDto> {
         row.get::<_, Option<String>>(13)?,
         int_to_bool(row.get::<_, i64>(14)?),
         row.get::<_, String>(15)?,
-        row.get::<_, String>(16)?,
     );
     Ok(AgentRunDto {
         id: row.get(0)?,
@@ -303,8 +299,8 @@ fn map_run(row: &rusqlite::Row<'_>) -> rusqlite::Result<AgentRunDto> {
         },
         runtime_metadata,
         task_hint: task_hint_from_db(&row.get::<_, String>(11)?).map_err(to_sql_error)?,
-        created_at: row.get(17)?,
-        updated_at: row.get(18)?,
+        created_at: row.get(16)?,
+        updated_at: row.get(17)?,
     })
 }
 
@@ -351,7 +347,6 @@ fn enrich_runtime_metadata(
     codex_session_id: Option<String>,
     session_resumed: bool,
     workspace_root: String,
-    mcp_bridge_state: String,
 ) -> Value {
     if !runtime_metadata.is_object() {
         runtime_metadata = json!({});
@@ -364,9 +359,6 @@ fn enrich_runtime_metadata(
     }
     if !workspace_root.trim().is_empty() {
         runtime_metadata["workspaceRoot"] = json!(workspace_root);
-    }
-    if !mcp_bridge_state.trim().is_empty() {
-        runtime_metadata["mcpBridgeState"] = json!(mcp_bridge_state);
     }
     runtime_metadata
 }

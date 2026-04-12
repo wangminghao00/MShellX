@@ -1,5 +1,8 @@
 mod execution;
+mod execution_support;
 mod helpers;
+mod prompts;
+mod routing;
 
 use std::sync::Arc;
 
@@ -10,18 +13,22 @@ use tokio_stream::wrappers::UnboundedReceiverStream;
 
 use self::execution::ProviderAttempt;
 use self::helpers::{
-    candidate_summary, emit_step_update, emit_step_updates, provider_kind_label, summarize_context,
-    task_hint_label,
+    candidate_summary, emit_step_update, emit_step_updates, provider_kind_label, task_hint_label,
+};
+use self::routing::{
+    emit_route_transition_event, resolve_requested_model, resolve_requested_reasoning,
+    route_failure_reason, route_selection_mode, route_selection_reason, route_selection_stage,
 };
 use crate::ai::agent::ToolExecutor;
 use crate::ai::models::{
-    AgentStepStatus, ChatChunk, ChatChunkPayload, ChatRequest, ChatStream, ChatTaskHint,
-    LlmMessage, ProviderChatRequest, ProviderKind, ProviderSnapshotDto, ProviderStream,
+    AgentStepStatus, ChatChunk, ChatChunkPayload, ChatProviderMode, ChatRequest, ChatStream,
+    ChatTaskHint, LlmMessage, ProviderChatRequest, ProviderKind, ProviderSnapshotDto,
+    ProviderStream,
 };
 use crate::ai::planner::{update_step, OrchestrationPlan};
 use crate::ai::provider::{
     claude_code::ClaudeCodeProvider,
-    codex::{self, CodexProvider},
+    codex::CodexProvider,
     local::LocalProvider,
     AiProvider,
 };
@@ -73,10 +80,11 @@ impl AiGateway {
 
     async fn run_chat(&self, req: ChatRequest, tx: mpsc::UnboundedSender<ChatChunk>) {
         log::info!(
-            "[ai-gateway] run start run_id={} thread_id={} provider_id={} task_hint={} message_len={}",
+            "[ai-gateway] run start run_id={} thread_id={} provider_id={} provider_mode={} task_hint={} message_len={}",
             req.run_id,
             req.thread_id.as_deref().unwrap_or(""),
             req.provider_id.as_deref().unwrap_or("auto"),
+            route_selection_mode(&req),
             task_hint_label(req.task_hint),
             req.message.len()
         );
@@ -106,6 +114,16 @@ impl AiGateway {
                 None,
             ),
         );
+        if let Some(page_switched) = req.page_switched.clone() {
+            seq += 1;
+            let _ = tx.send(ChatChunk::Chunk {
+                run_id: req.run_id.clone(),
+                seq,
+                payload: ChatChunkPayload::PageSwitched {
+                    event: page_switched,
+                },
+            });
+        }
 
         let base_messages = match self.build_conversation(&req) {
             Ok(messages) => {
@@ -162,35 +180,6 @@ impl AiGateway {
                 return;
             }
         };
-
-        if let Some(context_step) = plan.context_step.as_mut() {
-            emit_step_update(
-                &tx,
-                &req.run_id,
-                &mut seq,
-                update_step(
-                    context_step,
-                    AgentStepStatus::Running,
-                    "正在整理页面、会话与选择内容",
-                    None,
-                ),
-            );
-            emit_step_update(
-                &tx,
-                &req.run_id,
-                &mut seq,
-                update_step(
-                    context_step,
-                    AgentStepStatus::Succeeded,
-                    summarize_context(&req),
-                    Some(json!({
-                        "pageTitle": req.page_context.page_title,
-                        "pagePath": req.page_context.page_path,
-                        "hasSummary": !req.page_context.summary.trim().is_empty(),
-                    })),
-                ),
-            );
-        }
 
         let rag_context = if let Some(rag_step) = plan.rag_step.as_mut() {
             emit_step_update(
@@ -333,17 +322,9 @@ impl AiGateway {
             }
         };
 
-        let prompt = self.build_prompt(&req, rag_context.as_deref(), &plan.titles());
         let tools = self.tools.definitions();
 
-        log::info!(
-            "[ai-gateway] prompt ready run_id={} prompt_len={} tool_count={}",
-            req.run_id,
-            prompt.len(),
-            tools.len()
-        );
-
-        'providers: for profile in candidates {
+        'providers: for (candidate_index, profile) in candidates.into_iter().enumerate() {
             if self.runs.is_canceled(&req.run_id) {
                 log::info!(
                     "[ai-gateway] canceled before provider run_id={}",
@@ -359,11 +340,7 @@ impl AiGateway {
                 return;
             }
 
-            let model = if req.model.trim().is_empty() {
-                profile.default_model.trim().to_string()
-            } else {
-                req.model.trim().to_string()
-            };
+            let model = resolve_requested_model(&req, &profile);
             if model.is_empty() {
                 last_error = Some(format!(
                     "Provider `{}` is missing a default model",
@@ -385,6 +362,19 @@ impl AiGateway {
                         None,
                     ),
                 );
+                emit_route_transition_event(
+                    &tx,
+                    &req,
+                    &mut seq,
+                    candidate_index,
+                    &profile,
+                    "",
+                    "",
+                    "provider.skipped",
+                    "skipped",
+                    "missing_model",
+                    last_error.as_deref().unwrap_or_default(),
+                );
                 let _ = provider_repo::mark_provider_failure(
                     &profile.id,
                     last_error.as_deref().unwrap_or_default(),
@@ -392,18 +382,32 @@ impl AiGateway {
                 continue;
             }
 
+            let reasoning = resolve_requested_reasoning(&req, &profile);
             let snapshot = ProviderSnapshotDto {
                 provider_id: Some(profile.id.clone()),
                 provider_kind: Some(profile.kind),
                 model_snapshot: model.clone(),
-                reasoning_snapshot: resolve_reasoning_override(&req, &profile.config),
+                reasoning_snapshot: reasoning.clone(),
+            };
+            let prompt = if profile.kind == ProviderKind::Codex {
+                self.build_codex_prompt(&req, rag_context.as_deref(), &plan.titles())
+            } else {
+                self.build_prompt(&req, rag_context.as_deref(), &plan.titles())
+            };
+            let tool_schema = if profile.kind == ProviderKind::Codex {
+                Vec::new()
+            } else {
+                tools.clone()
             };
             log::info!(
-                "[ai-gateway] provider selected run_id={} provider_id={} provider_kind={:?} model={}",
+                "[ai-gateway] provider selected run_id={} provider_id={} provider_kind={:?} model={} reasoning={} prompt_len={} tool_count={}",
                 req.run_id,
                 profile.id,
                 profile.kind,
-                model
+                model,
+                reasoning,
+                prompt.len(),
+                tool_schema.len()
             );
             emit_step_update(
                 &tx,
@@ -432,10 +436,45 @@ impl AiGateway {
                     snapshot: snapshot.clone(),
                 },
             });
+            seq += 1;
+            let _ = tx.send(ChatChunk::Chunk {
+                run_id: req.run_id.clone(),
+                seq,
+                payload: ChatChunkPayload::ProviderEvent {
+                    category: "route".to_string(),
+                    title: "provider.selected".to_string(),
+                    detail: format!(
+                        "mode={} stage={} provider={} model={} reasoning={}",
+                        route_selection_mode(&req),
+                        route_selection_stage(candidate_index),
+                        profile.name,
+                        model,
+                        reasoning
+                    ),
+                    data: json!({
+                        "kind": "route",
+                        "status": "selected",
+                        "toolName": "",
+                        "sessionId": "",
+                        "command": "",
+                        "exitCode": Value::Null,
+                        "providerId": profile.id.clone(),
+                        "providerName": profile.name.clone(),
+                        "providerKind": provider_kind_label(profile.kind),
+                        "model": model.clone(),
+                        "reasoning": reasoning.clone(),
+                        "routeMode": route_selection_mode(&req),
+                        "routeStage": route_selection_stage(candidate_index),
+                        "routeReason": route_selection_reason(&req),
+                        "taskHint": task_hint_label(req.task_hint),
+                    }),
+                },
+            });
 
             let provider = self.provider_for(profile.kind);
             let mut messages = base_messages.clone();
             let mut tool_turns = 0_usize;
+            let mut mutating_confirmation_used = false;
 
             loop {
                 if self.runs.is_canceled(&req.run_id) {
@@ -457,7 +496,9 @@ impl AiGateway {
                     reasoning_effort: snapshot.reasoning_snapshot.clone(),
                     prompt: prompt.clone(),
                     messages: messages.clone(),
-                    tool_schema: tools.clone(),
+                    page_context: req.page_context.clone(),
+                    page_switched: req.page_switched.clone(),
+                    tool_schema: tool_schema.clone(),
                     timeout_ms: profile.timeout_ms,
                 };
 
@@ -493,6 +534,19 @@ impl AiGateway {
                                 None,
                             ),
                         );
+                        emit_route_transition_event(
+                            &tx,
+                            &req,
+                            &mut seq,
+                            candidate_index,
+                            &profile,
+                            &model,
+                            &reasoning,
+                            "provider.open_failed",
+                            "failed",
+                            "open_failed",
+                            &error.to_string(),
+                        );
                         let _ =
                             provider_repo::mark_provider_failure(&profile.id, &error.to_string());
                         continue 'providers;
@@ -509,6 +563,7 @@ impl AiGateway {
                         &mut plan,
                         &mut messages,
                         &mut tool_turns,
+                        &mut mutating_confirmation_used,
                     )
                     .await
                 {
@@ -562,6 +617,19 @@ impl AiGateway {
                                 ),
                                 None,
                             ),
+                        );
+                        emit_route_transition_event(
+                            &tx,
+                            &req,
+                            &mut seq,
+                            candidate_index,
+                            &profile,
+                            &model,
+                            &reasoning,
+                            "provider.retry_next",
+                            "retrying_next_provider",
+                            route_failure_reason(&message),
+                            &message,
                         );
                         let _ = provider_repo::mark_provider_failure(&profile.id, &message);
                         continue 'providers;
@@ -634,23 +702,3 @@ impl AiGateway {
     }
 }
 
-fn resolve_reasoning_override(req: &ChatRequest, config: &Value) -> String {
-    if !req.reasoning_effort.trim().is_empty() {
-        return req.reasoning_effort.trim().to_string();
-    }
-    config
-        .get("modelReasoningEffort")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(str::to_string)
-        .or_else(|| {
-            config
-                .get("reasoningEffort")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-                .map(str::to_string)
-        })
-        .unwrap_or_default()
-}

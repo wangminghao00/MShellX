@@ -173,6 +173,16 @@ impl ConnectionService {
             )?;
             db::tx_execute(
                 tx,
+                "DELETE FROM profile_telnet_ext WHERE profile_id = ?1",
+                params![profile_id.clone()],
+            )?;
+            db::tx_execute(
+                tx,
+                "DELETE FROM profile_rlogin_ext WHERE profile_id = ?1",
+                params![profile_id.clone()],
+            )?;
+            db::tx_execute(
+                tx,
                 "DELETE FROM profile_serial_ext WHERE profile_id = ?1",
                 params![profile_id.clone()],
             )?;
@@ -379,7 +389,28 @@ impl ConnectionService {
                         params![profile_id, params_json, secret_refs_json,],
                     )?;
                 }
-                ConnectionProtocol::Telnet | ConnectionProtocol::Rlogin => {}
+                ConnectionProtocol::Telnet => {
+                    db::tx_execute(
+                        tx,
+                        "INSERT INTO profile_telnet_ext (profile_id, legacy_login_mode)
+                         VALUES (?1, ?2)",
+                        params![
+                            profile_id,
+                            legacy_login_mode_to_str(config.legacy_login_mode),
+                        ],
+                    )?;
+                }
+                ConnectionProtocol::Rlogin => {
+                    db::tx_execute(
+                        tx,
+                        "INSERT INTO profile_rlogin_ext (profile_id, legacy_login_mode)
+                         VALUES (?1, ?2)",
+                        params![
+                            profile_id,
+                            legacy_login_mode_to_str(config.legacy_login_mode),
+                        ],
+                    )?;
+                }
             }
 
             upsert_secret_tx(tx, &password_ref, &config.password, now)?;
@@ -423,5 +454,12 @@ fn protocol_to_str(protocol: ConnectionProtocol) -> &'static str {
         ConnectionProtocol::Serial => "serial",
         ConnectionProtocol::Rdp => "rdp",
         ConnectionProtocol::Vnc => "vnc",
+    }
+}
+
+fn legacy_login_mode_to_str(mode: crate::types::LegacyLoginMode) -> &'static str {
+    match mode {
+        crate::types::LegacyLoginMode::Interactive => "interactive",
+        crate::types::LegacyLoginMode::AutoPrompt => "autoPrompt",
     }
 }

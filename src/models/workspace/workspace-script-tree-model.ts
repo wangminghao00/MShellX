@@ -15,6 +15,11 @@ export type WorkspaceScriptNode = {
   updatedAt: number;
 };
 
+export type WorkspaceScriptSeedLabels = {
+  samplesFolder: string;
+  healthCheckSample: string;
+};
+
 export function isWorkspaceScriptNode(value: unknown): value is WorkspaceScriptNode {
   if (!value || typeof value !== "object") return false;
   const node = value as Partial<WorkspaceScriptNode>;
@@ -31,13 +36,15 @@ export function isWorkspaceScriptNode(value: unknown): value is WorkspaceScriptN
   );
 }
 
-export function defaultWorkspaceScriptNodes(isEnglish: boolean): WorkspaceScriptNode[] {
+export function defaultWorkspaceScriptNodes(
+  labels: WorkspaceScriptSeedLabels,
+): WorkspaceScriptNode[] {
   const now = Date.now();
   const folderId = "script-folder-samples";
   return [
     {
       id: folderId,
-      name: isEnglish ? "Samples" : "示例脚本",
+      name: labels.samplesFolder,
       type: "folder",
       parentId: null,
       content: "",
@@ -46,7 +53,7 @@ export function defaultWorkspaceScriptNodes(isEnglish: boolean): WorkspaceScript
     },
     {
       id: "script-sample-healthcheck",
-      name: isEnglish ? "Health Check" : "健康检查",
+      name: labels.healthCheckSample,
       type: "script",
       parentId: folderId,
       content: "uname -a\nuptime\nfree -h\ndf -h",
@@ -84,7 +91,7 @@ function fromSharedScriptRecords(records: ScriptRecord[]): WorkspaceScriptNode[]
 export function buildWorkspaceNodes(
   storedNodes: WorkspaceScriptNode[],
   sharedScripts: ScriptRecord[],
-  isEnglish: boolean,
+  labels: WorkspaceScriptSeedLabels,
 ): WorkspaceScriptNode[] {
   const folderNodes = storedNodes.filter((node) => node.type === "folder");
   const storedScriptMap = new Map(
@@ -101,7 +108,7 @@ export function buildWorkspaceNodes(
   }));
 
   if (folderNodes.length === 0 && sharedNodes.length === 0) {
-    return defaultWorkspaceScriptNodes(isEnglish);
+    return defaultWorkspaceScriptNodes(labels);
   }
 
   return [...folderNodes, ...sharedNodes];

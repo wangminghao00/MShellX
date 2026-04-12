@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-use super::{create_default_vnc_config, ConnectionProtocol, SshAuthMode, VncConfigDto};
+use super::{
+    create_default_vnc_config, ConnectionProtocol, LegacyLoginMode, SshAuthMode, VncConfigDto,
+};
 
 fn default_vnc_config() -> VncConfigDto {
     create_default_vnc_config()
@@ -105,6 +107,25 @@ pub struct SerialProtocolExtension {
     pub local_echo: bool,
     pub rts_on_connect: bool,
     pub dtr_on_connect: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LegacyProtocolExtension {
+    #[serde(default = "default_legacy_login_mode")]
+    pub legacy_login_mode: LegacyLoginMode,
+}
+
+impl Default for LegacyProtocolExtension {
+    fn default() -> Self {
+        Self {
+            legacy_login_mode: default_legacy_login_mode(),
+        }
+    }
+}
+
+fn default_legacy_login_mode() -> LegacyLoginMode {
+    LegacyLoginMode::Interactive
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -227,8 +248,8 @@ pub struct RdpSettings {
 pub enum ProtocolExtension {
     Ssh(SshProtocolExtension),
     Mosh(MoshProtocolExtension),
-    Telnet,
-    Rlogin,
+    Telnet(LegacyProtocolExtension),
+    Rlogin(LegacyProtocolExtension),
     Serial(SerialProtocolExtension),
 }
 

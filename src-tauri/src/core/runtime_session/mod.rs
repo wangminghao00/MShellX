@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::core::terminal::TerminalEventSnapshot;
 use crate::errors::{AppError, Result};
 use crate::protocols::shared::desktop::DesktopProxyOptions;
-use crate::protocols::shared::sftp::{SftpFileInfo, SftpTextFile, TransferTaskStatus};
+use crate::protocols::shared::sftp::{SftpFileInfo, SftpTextFile};
 use crate::services::ssh::PortForwardInfo;
 use crate::types::SshAuthMode;
 
@@ -130,7 +130,6 @@ pub trait RemoteFileSystemPort: Send + Sync {
         local_path: &str,
         task_id: Option<&str>,
     ) -> Result<()>;
-    fn list_transfer_tasks(&self) -> Result<Vec<TransferTaskStatus>>;
     fn clear_finished_transfers(&self) -> Result<usize>;
 }
 
@@ -213,6 +212,13 @@ impl RuntimeSessionRegistry {
         self.sessions
             .iter()
             .map(|entry| entry.value().descriptor.clone())
+            .collect()
+    }
+
+    pub fn session_ids(&self) -> Vec<String> {
+        self.sessions
+            .iter()
+            .map(|entry| entry.key().clone())
             .collect()
     }
 

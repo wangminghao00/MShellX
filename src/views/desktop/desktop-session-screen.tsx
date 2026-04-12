@@ -1,8 +1,9 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
-import { toast } from "sonner";
+import { toast } from "@components/ui/notify";
 import { Button } from "@components/ui/button";
 import {
   Dialog,
@@ -13,8 +14,6 @@ import {
   DialogTitle,
 } from "@components/ui/dialog";
 import { Input } from "@components/ui/input";
-import { DesktopSessionHeader } from "@components/desktop/desktop-session-header";
-import { DesktopSessionView } from "@components/desktop/desktop-session-view";
 import { useAppDialog } from "@hooks/app/use-app-dialog";
 import { useI18n } from "@hooks/app/use-i18n";
 import { configDraftFromNode } from "@models/connections/connection-tree";
@@ -32,14 +31,6 @@ import {
   isApiSuccess,
   type ApiResponse,
 } from "@services/client/tauri-client";
-
-function debugDesktopSession(message: string, data?: Record<string, unknown>) {
-  if (process.env.NODE_ENV !== "development") {
-    return;
-  }
-  const suffix = data ? ` ${JSON.stringify(data)}` : "";
-  console.info(`[desktop-session] ${message}${suffix}`);
-}
 
 function isAuthenticationFailureMessage(message: string | null | undefined) {
   const normalized = (message ?? "").trim().toLowerCase();
@@ -84,6 +75,16 @@ type PasswordPromptState = {
   allowRemember: boolean;
   resolve: (value: PasswordPromptResult) => void;
 };
+
+const DesktopSessionHeader = dynamic(
+  () => import("@components/desktop/desktop-session-header").then((mod) => mod.DesktopSessionHeader),
+  { ssr: false, loading: () => null },
+);
+
+const DesktopSessionView = dynamic(
+  () => import("@components/desktop/desktop-session-view").then((mod) => mod.DesktopSessionView),
+  { ssr: false, loading: () => null },
+);
 
 function DesktopSessionScreenContent() {
   const router = useRouter();
@@ -168,15 +169,19 @@ function DesktopSessionScreenContent() {
       .catch(() => undefined);
   }, []);
 
-  const releaseSessionInBackground = useCallback((sessionId?: string | null) => {
+  const releaseSession = useCallback(async (sessionId?: string | null) => {
     if (!sessionId || releasingRef.current) {
       return;
     }
     releasingRef.current = true;
-    void closeDesktopSession(sessionId)
+    await closeDesktopSession(sessionId)
       .then(ensureApiSuccess)
       .catch(() => undefined);
   }, []);
+
+  const releaseSessionInBackground = useCallback((sessionId?: string | null) => {
+    void releaseSession(sessionId);
+  }, [releaseSession]);
 
   const promptForPassword = useCallback(async () => {
     return new Promise<PasswordPromptResult>((resolve) => {
@@ -243,37 +248,19 @@ function DesktopSessionScreenContent() {
         if (isApiSuccess(response)) {
           const nextDescriptor = ensureApiValue(response);
           if (!isCurrentAttempt) {
-            debugDesktopSession("open-stale-success", {
-              sessionId: nextDescriptor.sessionId,
-              protocol: nextDescriptor.protocol,
-              connectionId: nextDescriptor.connectionId,
-            });
             await closeSessionSilently(nextDescriptor.sessionId);
             return null;
           }
           setDescriptor(nextDescriptor);
-          debugDesktopSession("open-success", {
-            sessionId: nextDescriptor.sessionId,
-            protocol: nextDescriptor.protocol,
-            connectionId: nextDescriptor.connectionId,
-          });
           return nextDescriptor;
         }
 
         const message = response.msg || `API error ${response.code}`;
         if (!isCurrentAttempt) {
-          debugDesktopSession("open-stale-error", {
-            code: response.code,
-            message,
-          });
           return null;
         }
         setErrorMessage(message);
         setShowPasswordRetry(isAuthenticationFailureResponse(response));
-        debugDesktopSession("open-error", {
-          code: response.code,
-          message,
-        });
         return null;
       } catch (error) {
         if (!(mountedRef.current && openAttemptRef.current === attemptId)) {
@@ -281,9 +268,6 @@ function DesktopSessionScreenContent() {
         }
         const message = error instanceof Error ? error.message : String(error);
         setErrorMessage(message);
-        debugDesktopSession("open-exception", {
-          message,
-        });
         return null;
       } finally {
         if (openAttemptRef.current === attemptId) {
@@ -349,9 +333,9 @@ function DesktopSessionScreenContent() {
     if (!confirmed) {
       return;
     }
-    releaseSessionInBackground(descriptor?.sessionId);
+    await releaseSession(descriptor?.sessionId);
     await closeWindow();
-  }, [closeWindow, confirmCloseDesktopWindow, descriptor?.sessionId, releaseSessionInBackground]);
+  }, [closeWindow, confirmCloseDesktopWindow, descriptor?.sessionId, releaseSession]);
 
   const handleDesktopSnapshot = useCallback((snapshot: DesktopSessionSnapshot | null) => {
     if (!snapshot) {
@@ -374,13 +358,6 @@ function DesktopSessionScreenContent() {
       setShowPasswordRetry(true);
     }
   }, []);
-
-  useEffect(() => {
-    debugDesktopSession("page-mounted", {
-      connectionId,
-      protocol,
-    });
-  }, [connectionId, protocol]);
 
   useEffect(() => {
     if (!protocol || !connectionId || openingRef.current || descriptor || errorMessage) {
@@ -413,11 +390,11 @@ function DesktopSessionScreenContent() {
     document.title = title;
   }, [title]);
 
-  const passwordPromptDialog = (
+  const passwordPromptDialog = passwordPrompt ? (
     <Dialog
-      open={Boolean(passwordPrompt)}
+      open
       onOpenChange={(open) => {
-        if (open || !passwordPrompt) {
+        if (open) {
           return;
         }
         passwordPrompt.resolve({ password: null, remember: false });
@@ -433,7 +410,7 @@ function DesktopSessionScreenContent() {
           <div className="mt-4 space-y-3">
             <Input
               type="password"
-              value={passwordPrompt?.value ?? ""}
+              value={passwordPrompt.value}
               onChange={(event) =>
                 setPasswordPrompt((prev) =>
                   prev
@@ -447,7 +424,7 @@ function DesktopSessionScreenContent() {
               placeholder={passwordPromptPlaceholder}
               autoFocus
               onKeyDown={(event) => {
-                if (event.key === "Enter" && passwordPrompt) {
+                if (event.key === "Enter") {
                   event.preventDefault();
                   passwordPrompt.resolve({
                     password: passwordPrompt.value,
@@ -456,14 +433,14 @@ function DesktopSessionScreenContent() {
                   setPasswordPrompt(null);
                   return;
                 }
-                if (event.key === "Escape" && passwordPrompt) {
+                if (event.key === "Escape") {
                   event.preventDefault();
                   passwordPrompt.resolve({ password: null, remember: false });
                   setPasswordPrompt(null);
                 }
               }}
             />
-            {passwordPrompt?.allowRemember ? (
+            {passwordPrompt.allowRemember ? (
               <label className="flex items-center gap-2 text-sm text-[color:var(--theme-text-secondary)]">
                 <input
                   type="checkbox"
@@ -489,9 +466,6 @@ function DesktopSessionScreenContent() {
               type="button"
               variant="secondary"
               onClick={() => {
-                if (!passwordPrompt) {
-                  return;
-                }
                 passwordPrompt.resolve({ password: null, remember: false });
                 setPasswordPrompt(null);
               }}
@@ -501,9 +475,6 @@ function DesktopSessionScreenContent() {
             <Button
               type="button"
               onClick={() => {
-                if (!passwordPrompt) {
-                  return;
-                }
                 passwordPrompt.resolve({
                   password: passwordPrompt.value,
                   remember: passwordPrompt.allowRemember && passwordPrompt.remember,
@@ -517,7 +488,7 @@ function DesktopSessionScreenContent() {
         </div>
       </DialogContent>
     </Dialog>
-  );
+  ) : null;
 
   const renderDesktopFrame = useCallback(
     (content: ReactNode) => (
@@ -576,7 +547,7 @@ function DesktopSessionScreenContent() {
             if (!confirmed) {
               return;
             }
-            releaseSessionInBackground(descriptor?.sessionId);
+            await releaseSession(descriptor?.sessionId);
             await closeWindowRef.current?.();
           });
         })
@@ -610,6 +581,7 @@ function DesktopSessionScreenContent() {
   }, [
     confirmCloseDesktopWindow,
     descriptor?.sessionId,
+    releaseSession,
     releaseSessionInBackground,
   ]);
 
@@ -725,10 +697,7 @@ function DesktopSessionScreenContent() {
         vncParams={descriptor.vncParams ?? null}
         onSnapshotChange={handleDesktopSnapshot}
         onReconnect={() => reopenDetachedSession()}
-        onDisconnect={() => {
-          releaseSessionInBackground(descriptor.sessionId);
-          return closeWindow();
-        }}
+        onDisconnect={() => disconnectAndCloseWindow()}
       />
     </div>,
   );

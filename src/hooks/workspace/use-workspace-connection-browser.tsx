@@ -1,21 +1,11 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { toast } from "sonner";
+import { toast } from "@components/ui/notify";
 import { useAppDialog } from "@hooks/app/use-app-dialog";
-import {
-  createConnectionConfig,
-  createConnectionFolder,
-  deleteConnection,
-  getConnectionProfile,
-  listConnections,
-  listRecentConnections,
-  updateConnectionConfig,
-  updateConnectionFolder,
-} from "@services/api/connections";
 import { getProtocolLabel } from "@models/connections/connection-protocols";
 import { ensureApiArray, ensureApiSuccess, ensureApiValue } from "@services/client/tauri-client";
-import { spawnWorkspaceProcessForConnection } from "@services/runtime/open-workspace-window";
 import {
   buildRecentConnections,
   buildWorkspaceConnectionTree,
@@ -30,18 +20,12 @@ import {
   isFolderNode,
   resolveFolderTargetId,
 } from "@models/connections/connection-tree";
-import { WorkspaceConnectionTree } from "@components/workspace/workspace-connection-tree";
-import { ConnectionContextMenu } from "@components/connections/connection-context-menu";
-import { ConnectionEditorDialog } from "@components/connections/connection-editor-dialog";
-import { FolderEditorDialog } from "@components/connections/folder-editor-dialog";
-import { createDraftFromProfile } from "@components/connections/connection-editor/connection-editor-dialog-data";
 import type { Locale } from "@i18n/messages";
 import type {
   ConnectionConfigDraft,
   ConnectionContextAction,
   ConnectionNode,
 } from "@models/connections/connection-types";
-import { openDesktopProcess } from "@services/desktop/open-desktop-process";
 
 type UseWorkspaceConnectionBrowserArgs = {
   enabled?: boolean;
@@ -71,6 +55,30 @@ const CLOSED_CONTEXT_MENU: ConnectionContextState = {
   nodeId: null,
   targetFolderId: null,
 };
+
+async function loadConnectionsApi() {
+  return import("@services/api/connections");
+}
+
+const ConnectionContextMenu = dynamic(
+  () => import("@components/connections/connection-context-menu").then((mod) => mod.ConnectionContextMenu),
+  { ssr: false, loading: () => null },
+);
+
+const ConnectionEditorDialog = dynamic(
+  () => import("@components/connections/connection-editor-dialog").then((mod) => mod.ConnectionEditorDialog),
+  { ssr: false, loading: () => null },
+);
+
+const FolderEditorDialog = dynamic(
+  () => import("@components/connections/folder-editor-dialog").then((mod) => mod.FolderEditorDialog),
+  { ssr: false, loading: () => null },
+);
+
+const WorkspaceConnectionTree = dynamic(
+  () => import("@components/workspace/workspace-connection-tree").then((mod) => mod.WorkspaceConnectionTree),
+  { ssr: false, loading: () => null },
+);
 
 export function useWorkspaceConnectionBrowser({
   enabled = true,
@@ -102,6 +110,26 @@ export function useWorkspaceConnectionBrowser({
   const [clipboardDraft, setClipboardDraft] =
     useState<ConnectionConfigDraft | null>(null);
 
+  useEffect(() => {
+    if (enabled) {
+      return;
+    }
+    setConnectionNodes([]);
+    setRecentConnections([]);
+    setExpandedFolders(["root"]);
+    setSelectedNodeId(null);
+    setConnectionSearch("");
+    setRecentSearch("");
+    setConfigDialogOpen(false);
+    setEditingConfigId(null);
+    setConfigParentId(null);
+    setFolderDialogOpen(false);
+    setFolderDialogEditingId(null);
+    setFolderDialogParentId(null);
+    setContextMenu(CLOSED_CONTEXT_MENU);
+    setClipboardDraft(null);
+  }, [enabled]);
+
   const nodeMap = useMemo(
     () => new Map(connectionNodes.map((item) => [item.id, item])),
     [connectionNodes],
@@ -132,7 +160,7 @@ export function useWorkspaceConnectionBrowser({
 
   const applyBrowserSnapshot = useCallback((
     nextNodes: ConnectionNode[],
-    nextRecent: Awaited<ReturnType<typeof listRecentConnections>>,
+    nextRecent: unknown,
     preferredSelectedId?: string | null,
   ) => {
     const nextNodeMap = new Map(nextNodes.map((item) => [item.id, item]));
@@ -174,19 +202,28 @@ export function useWorkspaceConnectionBrowser({
     });
   }, [locale]);
 
+  const loadConnectionsSnapshot = useCallback(async () => {
+    const connectionsApi = await loadConnectionsApi();
+    const [nodesResponse, recentResponse] = await Promise.all([
+      connectionsApi.listConnections(),
+      connectionsApi.listRecentConnections(),
+    ]);
+    return {
+      nodesResponse,
+      recentResponse,
+    };
+  }, []);
+
   const refreshBrowserData = useCallback(async (
     preferredSelectedId?: string | null,
   ) => {
-    const [nodesResponse, recentResponse] = await Promise.all([
-      listConnections(),
-      listRecentConnections(),
-    ]);
+    const { nodesResponse, recentResponse } = await loadConnectionsSnapshot();
     applyBrowserSnapshot(
       ensureApiArray(nodesResponse),
       recentResponse,
       preferredSelectedId,
     );
-  }, [applyBrowserSnapshot]);
+  }, [applyBrowserSnapshot, loadConnectionsSnapshot]);
 
   useEffect(() => {
     if (!enabled) {
@@ -196,10 +233,7 @@ export function useWorkspaceConnectionBrowser({
 
     const loadConnections = async () => {
       try {
-        const [nodesResponse, recentResponse] = await Promise.all([
-          listConnections(),
-          listRecentConnections(),
-        ]);
+        const { nodesResponse, recentResponse } = await loadConnectionsSnapshot();
         if (cancelled) {
           return;
         }
@@ -220,7 +254,7 @@ export function useWorkspaceConnectionBrowser({
     return () => {
       cancelled = true;
     };
-  }, [applyBrowserSnapshot, enabled, t]);
+  }, [applyBrowserSnapshot, enabled, loadConnectionsSnapshot, t]);
 
   const normalizedConnectionSearch = connectionSearch.trim().toLowerCase();
   const normalizedRecentSearch = recentSearch.trim().toLowerCase();
@@ -309,6 +343,7 @@ export function useWorkspaceConnectionBrowser({
     }) => {
       try {
         if (connection.protocol === "rdp" || connection.protocol === "vnc") {
+          const { openDesktopProcess } = await import("@services/desktop/open-desktop-process");
           await openDesktopProcess({
             connectionId: connection.id,
             protocol: connection.protocol,
@@ -316,6 +351,9 @@ export function useWorkspaceConnectionBrowser({
           });
           return true;
         }
+        const { spawnWorkspaceProcessForConnection } = await import(
+          "@services/runtime/open-workspace-window"
+        );
         await spawnWorkspaceProcessForConnection({
           connectionId: connection.id,
           nodeName: connection.name,
@@ -425,6 +463,7 @@ export function useWorkspaceConnectionBrowser({
     });
 
     try {
+      const { deleteConnection } = await loadConnectionsApi();
       await Promise.all(
         roots.map((id) => deleteConnection(id).then(ensureApiSuccess)),
       );
@@ -455,6 +494,10 @@ export function useWorkspaceConnectionBrowser({
 
     void (async () => {
       try {
+        const [{ getConnectionProfile }, { createDraftFromProfile }] = await Promise.all([
+          loadConnectionsApi(),
+          import("@components/connections/connection-editor/connection-editor-dialog-data"),
+        ]);
         const profile = ensureApiValue(await getConnectionProfile(node.id));
         setClipboardDraft(createDraftFromProfile(profile));
       } catch {
@@ -481,6 +524,7 @@ export function useWorkspaceConnectionBrowser({
     }
 
     try {
+      const { createConnectionConfig } = await loadConnectionsApi();
       const nextNode = ensureApiValue(
         await createConnectionConfig(folderId, {
           ...clipboardDraft,
@@ -563,6 +607,7 @@ export function useWorkspaceConnectionBrowser({
   const handleSaveFolder = useCallback(async (name: string) => {
     if (folderDialogEditingId) {
       try {
+        const { updateConnectionFolder } = await loadConnectionsApi();
         const updated = ensureApiValue(
           await updateConnectionFolder(folderDialogEditingId, { name }),
         );
@@ -577,6 +622,7 @@ export function useWorkspaceConnectionBrowser({
     }
 
     try {
+      const { createConnectionFolder } = await loadConnectionsApi();
       const newNode = ensureApiValue(
         await createConnectionFolder({
           name,
@@ -604,6 +650,7 @@ export function useWorkspaceConnectionBrowser({
   const handleSaveConfig = useCallback(async (draft: ConnectionConfigDraft) => {
     if (editingConfigId) {
       try {
+        const { updateConnectionConfig } = await loadConnectionsApi();
         const updated = ensureApiValue(
           await updateConnectionConfig(editingConfigId, draft),
         );
@@ -626,6 +673,7 @@ export function useWorkspaceConnectionBrowser({
     }
 
     try {
+      const { createConnectionConfig } = await loadConnectionsApi();
       const newNode = ensureApiValue(
         await createConnectionConfig(configParentId, draft),
       );
@@ -740,48 +788,54 @@ export function useWorkspaceConnectionBrowser({
     toggleFolder,
   ]);
 
-  const connectionManagementLayer = (
+  const connectionManagementLayer = enabled ? (
     <>
-      <ConnectionEditorDialog
-        key={configDialogKey}
-        open={configDialogOpen}
-        node={editingConfigNode}
-        onOpenChange={(open) => {
-          setConfigDialogOpen(open);
-          if (!open) {
-            setEditingConfigId(null);
-            setConfigParentId(null);
-          }
-        }}
-        onSubmit={handleSaveConfig}
-      />
+      {configDialogOpen ? (
+        <ConnectionEditorDialog
+          key={configDialogKey}
+          open
+          node={editingConfigNode}
+          onOpenChange={(open) => {
+            setConfigDialogOpen(open);
+            if (!open) {
+              setEditingConfigId(null);
+              setConfigParentId(null);
+            }
+          }}
+          onSubmit={handleSaveConfig}
+        />
+      ) : null}
 
-      <FolderEditorDialog
-        key={folderDialogKey}
-        open={folderDialogOpen}
-        initialName={editingFolderNode?.name ?? ""}
-        editing={Boolean(folderDialogEditingId)}
-        onOpenChange={(open) => {
-          setFolderDialogOpen(open);
-          if (!open) {
-            setFolderDialogEditingId(null);
-            setFolderDialogParentId(null);
-          }
-        }}
-        onSubmit={handleSaveFolder}
-      />
+      {folderDialogOpen ? (
+        <FolderEditorDialog
+          key={folderDialogKey}
+          open
+          initialName={editingFolderNode?.name ?? ""}
+          editing={Boolean(folderDialogEditingId)}
+          onOpenChange={(open) => {
+            setFolderDialogOpen(open);
+            if (!open) {
+              setFolderDialogEditingId(null);
+              setFolderDialogParentId(null);
+            }
+          }}
+          onSubmit={handleSaveFolder}
+        />
+      ) : null}
 
-      <ConnectionContextMenu
-        open={contextMenu.open}
-        x={contextMenu.x}
-        y={contextMenu.y}
-        node={contextNode}
-        hasClipboard={Boolean(clipboardDraft)}
-        onClose={closeContextMenu}
-        onAction={handleContextAction}
-      />
+      {contextMenu.open ? (
+        <ConnectionContextMenu
+          open
+          x={contextMenu.x}
+          y={contextMenu.y}
+          node={contextNode}
+          hasClipboard={Boolean(clipboardDraft)}
+          onClose={closeContextMenu}
+          onAction={handleContextAction}
+        />
+      ) : null}
     </>
-  );
+  ) : null;
 
   return {
     connectionManagementLayer,

@@ -1,19 +1,74 @@
+use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::Arc;
+use std::time::Instant;
 
 use async_trait::async_trait;
+use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, BufReader};
-use tokio::process::{Child, Command};
+use tokio::process::{Child, ChildStderr, ChildStdout, Command};
 use tokio::sync::{mpsc, Mutex as AsyncMutex};
+use tokio::task::JoinHandle;
+use tokio::time::{timeout, Duration};
 use tokio_stream::wrappers::UnboundedReceiverStream;
 
-use crate::ai::models::{ProviderChatRequest, ProviderChunk, ProviderProfileDto, ProviderStream};
-use crate::ai::provider::codex_app_server::CodexAppServerClient;
-use crate::ai::provider::codex_cli::{app_server_args, bridge_tools, resolve_runtime_settings};
-use crate::ai::provider::codex_events::CodexTurnCompletion;
+use crate::ai::models::{
+    ProviderChatRequest, ProviderChunk, ProviderProfileDto, ProviderStream,
+};
+use crate::ai::provider::codex_cli::{
+    resolve_effective_run_config, resolve_runtime_settings, CodexEffectiveRunConfig,
+    CodexRuntimeSettings,
+};
+use crate::ai::provider::codex_events::{parse_jsonl_line, CodexJsonlState};
 use crate::ai::repo::thread_session_repo;
 use crate::ai::runtime::RunRegistry;
 use crate::errors::{AppError, Result};
+
+mod contract;
+mod process;
+#[cfg(test)]
+mod contract_tests;
+
+use self::contract::*;
+use self::process::*;
+
+const THREAD_SESSION_BINDING_VERSION_KEY: &str = "threadSessionBindingVersion";
+const THREAD_SESSION_BINDING_VERSION: &str = "2026-04-08-native-direct-v2";
+
+#[derive(Debug, Clone, Default)]
+struct ExistingSessionResolution {
+    session_id: Option<String>,
+    discarded_session_id: Option<String>,
+    discard_reason: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+struct CodexLaunchSettings {
+    model: String,
+    reasoning_effort: String,
+    sandbox_mode: String,
+    approval_policy: String,
+}
+
+#[derive(Debug)]
+struct SpawnedCodexProcess {
+    child: Child,
+    output_last_message_path: PathBuf,
+}
+
+#[derive(Debug, Clone)]
+struct CodexReconnectProgress {
+    current: u64,
+    total: u64,
+    last_seen_at: Instant,
+    last_detail: String,
+}
+
+#[derive(Debug, Clone)]
+struct CodexTurnExecution {
+    session_id: Option<String>,
+    assistant_text: String,
+}
 
 #[derive(Clone)]
 pub struct CodexProvider {
@@ -23,12 +78,6 @@ pub struct CodexProvider {
 impl CodexProvider {
     pub fn new(runs: RunRegistry) -> Self {
         Self { runs }
-    }
-}
-
-impl Default for CodexProvider {
-    fn default() -> Self {
-        Self::new(RunRegistry::default())
     }
 }
 
@@ -50,136 +99,298 @@ impl crate::ai::provider::AiProvider for CodexProvider {
                 "Codex auth is not configured in ~/.codex/auth.json".to_string(),
             ));
         }
-        if !runtime.mcp_bridge_registered {
-            return Err(AppError::Other(
-                if runtime.mcp_tools_missing_approval.is_empty() {
-                    "Codex MCP bridge is not ready in ~/.codex/config.toml".to_string()
-                } else {
-                    format!(
-                        "Codex MCP tool approvals are incomplete in ~/.codex/config.toml: {}",
-                        runtime.mcp_tools_missing_approval.join(", ")
-                    )
-                },
-            ));
-        }
 
         let workspace_root = std::env::current_dir()
             .map_err(|error| AppError::Other(format!("Resolve workspace root failed: {error}")))?
             .to_string_lossy()
             .to_string();
-        let existing_session_id = request
-            .thread_id
-            .as_deref()
-            .map(|thread_id| thread_session_repo::get_thread_session(thread_id, &profile.id))
-            .transpose()?
-            .flatten()
-            .map(|session| session.session_id);
-        let turn_input = render_turn_input(&request, existing_session_id.is_some());
+        let effective_config =
+            resolve_effective_run_config(&runtime, profile, &request, &workspace_root);
+        let session_resolution = resolve_existing_session_id(
+            request.thread_id.as_deref(),
+            &profile.id,
+            &workspace_root,
+            &effective_config.config_hash,
+        )?;
+        let launch_settings = CodexLaunchSettings::from_effective(&effective_config);
 
         log::info!(
-            "[ai-codex] runtime resolved provider_id={} cli_path={} cli_version={} profile={} sandbox={} approval={} mcp_bridge={} tools={} resumed={} model={} reasoning={}",
+            "[ai-codex] runtime resolved provider_id={} cli_path={} cli_version={} profile={} sandbox={} approval={} resumed={} model={} reasoning={} config_hash={} disabled_mcp_servers={}",
             profile.id,
             runtime.cli_path,
             runtime.cli_version,
             runtime.default_profile,
-            runtime.sandbox_mode,
-            runtime.approval_policy,
-            runtime.mcp_bridge_command,
-            bridge_tools().join(","),
-            existing_session_id.is_some(),
-            request.model,
-            request.reasoning_effort
+            effective_config.sandbox_mode,
+            effective_config.approval_policy,
+            session_resolution.session_id.is_some(),
+            effective_config.model,
+            effective_config.reasoning_effort,
+            effective_config.config_hash,
+            runtime.mcp_server_names.len()
         );
 
-        let child = spawn_codex_process(&runtime.cli_path)?;
         build_stream(
-            child,
-            request.prompt,
-            turn_input,
+            runtime,
+            request,
             workspace_root,
-            existing_session_id,
-            request.model,
-            request.reasoning_effort,
-            request.run_id,
+            session_resolution,
+            launch_settings,
+            effective_config,
             self.runs.clone(),
+            profile.id.clone(),
         )
         .await
     }
 }
 
+pub(crate) fn current_thread_session_binding_version() -> &'static str {
+    THREAD_SESSION_BINDING_VERSION
+}
+
+fn resolve_existing_session_id(
+    thread_id: Option<&str>,
+    provider_id: &str,
+    workspace_root: &str,
+    config_hash: &str,
+) -> Result<ExistingSessionResolution> {
+    let Some(thread_id) = thread_id else {
+        return Ok(ExistingSessionResolution::default());
+    };
+    let Some(session) = thread_session_repo::get_thread_session(thread_id, provider_id)? else {
+        return Ok(ExistingSessionResolution::default());
+    };
+    if let Some(reason) = stale_thread_session_reason(&session, workspace_root, config_hash) {
+        log::info!(
+            "[ai-codex] discard stale session binding thread_id={} provider_id={} session_id={} reason={}",
+            thread_id,
+            provider_id,
+            session.session_id,
+            reason
+        );
+        if let Err(error) = thread_session_repo::delete_thread_session(thread_id, provider_id) {
+            log::warn!(
+                "[ai-codex] delete stale session binding failed thread_id={} provider_id={} error={}",
+                thread_id,
+                provider_id,
+                error
+            );
+        }
+        return Ok(ExistingSessionResolution {
+            session_id: None,
+            discarded_session_id: Some(session.session_id),
+            discard_reason: Some(reason.to_string()),
+        });
+    }
+    Ok(ExistingSessionResolution {
+        session_id: Some(session.session_id),
+        discarded_session_id: None,
+        discard_reason: None,
+    })
+}
+
+fn stale_thread_session_reason(
+    session: &crate::ai::models::ProviderThreadSessionDto,
+    workspace_root: &str,
+    config_hash: &str,
+) -> Option<&'static str> {
+    if session.session_id.trim().is_empty() {
+        return Some("empty_session_id");
+    }
+    let binding_version = session
+        .metadata
+        .get(THREAD_SESSION_BINDING_VERSION_KEY)
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default();
+    if binding_version != current_thread_session_binding_version() {
+        return Some("binding_version_mismatch");
+    }
+    let stored_workspace_root = session.workspace_root.trim();
+    if !stored_workspace_root.is_empty()
+        && !workspace_roots_match(stored_workspace_root, workspace_root.trim())
+    {
+        return Some("workspace_root_mismatch");
+    }
+    let stored_config_hash = session.config_hash.trim();
+    if stored_config_hash.is_empty() || stored_config_hash != config_hash.trim() {
+        return Some("config_hash_mismatch");
+    }
+    None
+}
+
+fn workspace_roots_match(left: &str, right: &str) -> bool {
+    #[cfg(windows)]
+    {
+        left.eq_ignore_ascii_case(right)
+    }
+    #[cfg(not(windows))]
+    {
+        left == right
+    }
+}
+
 async fn build_stream(
-    mut child: Child,
-    prompt: String,
-    turn_input: String,
+    runtime: CodexRuntimeSettings,
+    request: ProviderChatRequest,
     workspace_root: String,
-    existing_session_id: Option<String>,
-    model: String,
-    reasoning_effort: String,
-    run_id: String,
+    session_resolution: ExistingSessionResolution,
+    launch_settings: CodexLaunchSettings,
+    effective_config: CodexEffectiveRunConfig,
     runs: RunRegistry,
+    provider_id: String,
 ) -> Result<ProviderStream> {
-    let stdin = child
-        .stdin
-        .take()
-        .ok_or_else(|| AppError::Other("Codex app-server stdin is unavailable".to_string()))?;
-    let stdout = child
-        .stdout
-        .take()
-        .ok_or_else(|| AppError::Other("Codex app-server stdout is unavailable".to_string()))?;
-    let stderr = child
-        .stderr
-        .take()
-        .ok_or_else(|| AppError::Other("Codex app-server stderr is unavailable".to_string()))?;
-
-    let child = Arc::new(AsyncMutex::new(child));
-    runs.attach_process(&run_id, child.clone());
-
     let (tx, rx) = mpsc::unbounded_channel();
-    let run_id_for_task = run_id.clone();
+    let run_id = request.run_id.clone();
+    let thread_id = request.thread_id.clone();
 
     tokio::spawn(async move {
-        let stderr_task = tokio::spawn(read_stderr(stderr));
-        let outcome = {
-            let mut client = CodexAppServerClient::new(stdin, stdout, tx.clone());
-            run_codex_session(
-                &mut client,
-                &tx,
-                &prompt,
-                &turn_input,
-                &workspace_root,
-                existing_session_id.as_deref(),
-                &model,
-                &reasoning_effort,
-            )
-            .await
-        };
-        let stderr = stderr_task
-            .await
-            .map_err(|error| AppError::Other(format!("Join Codex stderr task failed: {error}")))
-            .unwrap_or_else(|error| error.to_string());
+        if let Some(reason) = session_resolution.discard_reason.as_deref() {
+            let _ = tx.send(ProviderChunk::ProviderEvent {
+                category: "session".to_string(),
+                title: "codex.thread_session.discarded".to_string(),
+                detail: format!(
+                    "session={} reason={}",
+                    session_resolution
+                        .discarded_session_id
+                        .as_deref()
+                        .unwrap_or_default(),
+                    reason
+                ),
+                data: json!({
+                    "kind": "session",
+                    "status": "invalidated",
+                    "toolName": "",
+                    "sessionId": session_resolution.discarded_session_id.clone().unwrap_or_default(),
+                    "command": "",
+                    "exitCode": Value::Null,
+                    "reason": reason,
+                    "workspaceRoot": workspace_root.clone(),
+                    "configHash": effective_config.config_hash.clone(),
+                }),
+            });
+        }
 
-        shutdown_child(&child).await;
-        runs.clear_process(&run_id_for_task);
+        let _ = tx.send(ProviderChunk::ProviderEvent {
+            category: "provider".to_string(),
+            title: "codex.effective_config".to_string(),
+            detail: format!(
+                "model={} reasoning={} sandbox={} approval={}",
+                effective_config.model,
+                effective_config.reasoning_effort,
+                effective_config.sandbox_mode,
+                effective_config.approval_policy
+            ),
+            data: json!({
+                "kind": "provider",
+                "status": "ready",
+                "toolName": "",
+                "sessionId": session_resolution.session_id.clone().unwrap_or_default(),
+                "command": "",
+                "exitCode": Value::Null,
+                "effectiveModel": effective_config.model,
+                "effectiveReasoningEffort": effective_config.reasoning_effort,
+                "effectiveSandboxMode": effective_config.sandbox_mode,
+                "effectiveApprovalPolicy": effective_config.approval_policy,
+                "codexConfigHash": effective_config.config_hash,
+                "workspaceRoot": workspace_root.clone(),
+            }),
+        });
+
+        let initial_session_id = session_resolution.session_id.clone();
+        let outcome = execute_codex_run(
+            runtime.clone(),
+            request.clone(),
+            workspace_root.clone(),
+            session_resolution.session_id.clone(),
+            launch_settings.clone(),
+            runs.clone(),
+            &tx,
+        )
+        .await;
 
         match outcome {
-            Ok(CodexStreamOutcome::Completed) => {
-                log::info!("[ai-codex] completed run_id={}", run_id_for_task);
+            Ok(CodexExecOutcome::Completed) => {
+                log::info!("[ai-codex] completed run_id={}", run_id);
                 let _ = tx.send(ProviderChunk::Completed);
             }
-            Ok(CodexStreamOutcome::Canceled) => {
-                log::info!("[ai-codex] canceled run_id={}", run_id_for_task);
+            Ok(CodexExecOutcome::Canceled) => {
+                log::info!("[ai-codex] canceled run_id={}", run_id);
                 let _ = tx.send(ProviderChunk::Canceled);
             }
-            Err(error) if runs.is_canceled(&run_id_for_task) => {
+            Err(error) if runs.is_canceled(&run_id) => {
                 log::info!(
                     "[ai-codex] canceled during error handling run_id={} error={}",
-                    run_id_for_task,
+                    run_id,
                     error
                 );
                 let _ = tx.send(ProviderChunk::Canceled);
             }
+            Err(error) if should_retry_without_resume(initial_session_id.as_deref(), &error) => {
+                if let Some(thread_id) = thread_id.as_deref() {
+                    if let Err(clear_error) =
+                        thread_session_repo::delete_thread_session(thread_id, &provider_id)
+                    {
+                        log::warn!(
+                            "[ai-codex] clear stale session binding failed run_id={} thread_id={} provider_id={} error={}",
+                            run_id,
+                            thread_id,
+                            provider_id,
+                            clear_error
+                        );
+                    }
+                }
+                log::info!(
+                    "[ai-codex] retry without resume run_id={} thread_id={} provider_id={} reason={}",
+                    run_id,
+                    thread_id.as_deref().unwrap_or(""),
+                    provider_id,
+                    error
+                );
+                let _ = tx.send(ProviderChunk::ProviderEvent {
+                    category: "session".to_string(),
+                    title: "codex.thread_session.cleared".to_string(),
+                    detail: format_codex_error(&error, ""),
+                    data: json!({
+                        "kind": "session",
+                        "status": "cleared",
+                        "toolName": "",
+                        "sessionId": initial_session_id.unwrap_or_default(),
+                        "command": "",
+                        "exitCode": Value::Null,
+                        "reason": "resume_failed",
+                    }),
+                });
+                match execute_codex_run(
+                    runtime,
+                    request,
+                    workspace_root,
+                    None,
+                    launch_settings,
+                    runs.clone(),
+                    &tx,
+                )
+                .await
+                {
+                    Ok(CodexExecOutcome::Completed) => {
+                        let _ = tx.send(ProviderChunk::Completed);
+                    }
+                    Ok(CodexExecOutcome::Canceled) => {
+                        let _ = tx.send(ProviderChunk::Canceled);
+                    }
+                    Err(retry_error) if runs.is_canceled(&run_id) => {
+                        let _ = tx.send(ProviderChunk::Canceled);
+                        log::info!(
+                            "[ai-codex] canceled during fallback error handling run_id={} error={}",
+                            run_id,
+                            retry_error
+                        );
+                    }
+                    Err(retry_error) => {
+                        let _ = tx.send(ProviderChunk::Error(retry_error.to_string()));
+                    }
+                }
+            }
             Err(error) => {
-                let _ = tx.send(ProviderChunk::Error(format_codex_error(&error, &stderr)));
+                let _ = tx.send(ProviderChunk::Error(error.to_string()));
             }
         }
     });
@@ -187,172 +398,129 @@ async fn build_stream(
     Ok(Box::pin(UnboundedReceiverStream::new(rx)))
 }
 
-async fn run_codex_session(
-    client: &mut CodexAppServerClient,
+async fn execute_codex_run(
+    runtime: CodexRuntimeSettings,
+    request: ProviderChatRequest,
+    workspace_root: String,
+    current_session_id: Option<String>,
+    launch_settings: CodexLaunchSettings,
+    runs: RunRegistry,
     tx: &mpsc::UnboundedSender<ProviderChunk>,
-    prompt: &str,
-    turn_input: &str,
-    workspace_root: &str,
-    existing_session_id: Option<&str>,
-    model: &str,
-    reasoning_effort: &str,
-) -> Result<CodexStreamOutcome> {
-    client.initialize().await?;
+) -> Result<CodexExecOutcome> {
+    let initial_session_id = current_session_id.clone();
+    if runs.is_canceled(&request.run_id) {
+        return Ok(CodexExecOutcome::Canceled);
+    }
 
-    let session = match existing_session_id {
-        Some(session_id) => match client
-            .resume_thread(session_id, prompt, workspace_root, model)
-            .await
-        {
-            Ok(session) => session,
-            Err(error) => {
-                let _ = tx.send(ProviderChunk::ProviderEvent {
-                    category: "session".to_string(),
-                    title: "Codex 会话恢复失败，已重建".to_string(),
-                    detail: error.to_string(),
-                    data: serde_json::json!({
-                        "sessionId": session_id,
-                    }),
-                });
-                client.start_thread(prompt, workspace_root, model).await?
+    let _ = tx.send(ProviderChunk::ProviderEvent {
+        category: "provider".to_string(),
+        title: "codex.turn.started".to_string(),
+        detail: format!(
+            "mode={}",
+            if current_session_id.is_some() {
+                "resume"
+            } else {
+                "fresh"
             }
-        },
-        None => client.start_thread(prompt, workspace_root, model).await?,
-    };
-
-    let _ = tx.send(ProviderChunk::ProviderSession {
-        session_id: session.thread_id.clone(),
-        resumed: session.resumed,
-        workspace_root: session.workspace_root.clone(),
-        mcp_bridge_state: "registered".to_string(),
+        ),
+        data: json!({
+            "kind": "provider",
+            "status": "running",
+            "toolName": "",
+            "sessionId": current_session_id.clone().unwrap_or_default(),
+            "command": "",
+            "exitCode": Value::Null,
+            "codexLoopStepCount": 1,
+        }),
     });
 
-    log::info!(
-        "[ai-codex] thread ready thread_id={} resumed={} workspace_root={} model={} reasoning={}",
-        session.thread_id,
-        session.resumed,
-        workspace_root,
-        model,
-        reasoning_effort
-    );
+    let turn_input = render_initial_turn_input(&request);
+    let turn = run_codex_turn(
+        &runtime,
+        &request.run_id,
+        &workspace_root,
+        current_session_id.as_deref(),
+        &launch_settings,
+        &turn_input,
+        tx,
+        &runs,
+    )
+    .await?;
 
-    let _turn_id = client
-        .start_turn(
-            &session.thread_id,
-            turn_input.to_string(),
+    if let Some(session_id) = turn.session_id.clone() {
+        let resumed = initial_session_id
+            .as_deref()
+            .map(|value| value == session_id.as_str())
+            .unwrap_or(false);
+        let _ = tx.send(ProviderChunk::ProviderSession {
+            session_id,
+            resumed,
             workspace_root,
-            model,
-            reasoning_effort,
-        )
-        .await?;
-
-    match client.stream_turn().await? {
-        CodexTurnCompletion::Completed => Ok(CodexStreamOutcome::Completed),
-        CodexTurnCompletion::Interrupted => Ok(CodexStreamOutcome::Canceled),
-        CodexTurnCompletion::Failed(message) => Err(AppError::Other(message)),
-    }
-}
-
-fn spawn_codex_process(cli_path: &str) -> Result<Child> {
-    let mut command = Command::new(cli_path);
-    command.args(app_server_args());
-    command.stdin(Stdio::piped());
-    command.stdout(Stdio::piped());
-    command.stderr(Stdio::piped());
-    command.env_remove("OPENAI_BASE_URL");
-    command
-        .spawn()
-        .map_err(|error| AppError::Other(format!("Spawn Codex app-server process failed: {error}")))
-}
-
-async fn shutdown_child(child: &Arc<AsyncMutex<Child>>) {
-    let mut child = child.lock().await;
-    if let Ok(Some(_)) = child.try_wait() {
-        return;
-    }
-    let _ = child.start_kill();
-    let _ = child.wait().await;
-}
-
-async fn read_stderr(stderr: tokio::process::ChildStderr) -> String {
-    let mut lines = BufReader::new(stderr).lines();
-    let mut buffer = String::new();
-    let mut count = 0_usize;
-    while let Ok(Some(line)) = lines.next_line().await {
-        if count >= 160 || buffer.len() >= 96 * 1024 {
-            break;
-        }
-        if !buffer.is_empty() {
-            buffer.push('\n');
-        }
-        buffer.push_str(&line);
-        count += 1;
-    }
-    buffer
-}
-
-fn render_turn_input(request: &ProviderChatRequest, resumed: bool) -> String {
-    let latest_user = request
-        .messages
-        .iter()
-        .rev()
-        .find(|message| message.role == "user")
-        .map(|message| message.content.trim().to_string())
-        .unwrap_or_default();
-
-    if resumed {
-        return latest_user;
+        });
     }
 
-    let history = request
-        .messages
-        .iter()
-        .take(request.messages.len().saturating_sub(1))
-        .filter(|message| matches!(message.role.as_str(), "user" | "assistant"))
-        .filter_map(|message| {
-            let content = message.content.trim();
-            if content.is_empty() {
-                return None;
-            }
-            let role = if message.role == "assistant" {
-                "Assistant"
-            } else {
-                "User"
-            };
-            Some(format!("{role}:\n{content}"))
+    let answer = turn.assistant_text.trim().to_string();
+    if answer.is_empty() {
+        return Err(AppError::Other(
+            "Codex completed without assistant output".to_string(),
+        ));
+    }
+    let _ = tx.send(ProviderChunk::TextDelta(answer));
+    Ok(CodexExecOutcome::Completed)
+}
+
+async fn run_codex_turn(
+    runtime: &CodexRuntimeSettings,
+    run_id: &str,
+    workspace_root: &str,
+    existing_session_id: Option<&str>,
+    launch_settings: &CodexLaunchSettings,
+    turn_input: &str,
+    tx: &mpsc::UnboundedSender<ProviderChunk>,
+    runs: &RunRegistry,
+) -> Result<CodexTurnExecution> {
+    let mut spawned = spawn_codex_exec_process(
+        runtime,
+        workspace_root,
+        existing_session_id,
+        launch_settings,
+        turn_input,
+    )?;
+    let output_last_message_path = spawned.output_last_message_path.clone();
+    let stdout = spawned
+        .child
+        .stdout
+        .take()
+        .ok_or_else(|| AppError::Other("Codex CLI stdout is unavailable".to_string()))?;
+    let stderr = spawned
+        .child
+        .stderr
+        .take()
+        .ok_or_else(|| AppError::Other("Codex CLI stderr is unavailable".to_string()))?;
+
+    let child = Arc::new(AsyncMutex::new(spawned.child));
+    runs.attach_process(run_id, child.clone());
+    let stderr_buffer = Arc::new(AsyncMutex::new(String::new()));
+    let stderr_task = tokio::spawn(read_stderr(stderr, stderr_buffer.clone()));
+    let stream_result = run_codex_exec_stream(run_id, runs, stdout, tx, existing_session_id, &child)
+        .await;
+
+    cleanup_output_last_message_file(output_last_message_path.as_path());
+    shutdown_child(&child).await;
+    runs.clear_process(run_id);
+    let stderr = collect_stderr_output(stderr_task, stderr_buffer).await;
+
+    let transcript =
+        stream_result.map_err(|error| AppError::Other(format_codex_error(&error, &stderr)))?;
+    let raw_output = read_output_last_message(output_last_message_path.as_path())
+        .or_else(|| {
+            let assistant_text = transcript.assistant_text.trim();
+            (!assistant_text.is_empty()).then_some(assistant_text.to_string())
         })
-        .collect::<Vec<_>>()
-        .join("\n\n");
-
-    if history.is_empty() {
-        latest_user
-    } else {
-        format!("Conversation so far:\n{history}\n\nLatest user message:\n{latest_user}")
-    }
+        .ok_or_else(|| AppError::Other("Codex completed without assistant output".to_string()))?;
+    Ok(CodexTurnExecution {
+        session_id: transcript.session_id,
+        assistant_text: raw_output,
+    })
 }
 
-fn format_codex_error(error: &AppError, stderr: &str) -> String {
-    let message = error.to_string();
-    let stderr = stderr.trim();
-    if stderr.is_empty() || message.contains(stderr) {
-        return message;
-    }
-    format!("{message}: {}", truncate_text(stderr, 2400))
-}
-
-fn truncate_text(value: &str, max_chars: usize) -> String {
-    let mut chars = value.chars();
-    let truncated = chars.by_ref().take(max_chars).collect::<String>();
-    if chars.next().is_some() {
-        format!("{truncated}...")
-    } else {
-        truncated
-    }
-}
-
-enum CodexStreamOutcome {
-    Completed,
-    Canceled,
-}
-
-pub use crate::ai::provider::codex_cli::{hydrate_profile, read_codex_config, save_codex_config};

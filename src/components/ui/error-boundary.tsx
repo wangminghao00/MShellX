@@ -2,7 +2,7 @@
 
 import { Component, type ReactNode } from "react";
 import { Button } from "@components/ui/button";
-import { toast } from "sonner";
+import { toast } from "@components/ui/notify";
 import { defaultLocale, messages } from "@i18n/messages";
 import { resolveLocale } from "@i18n/resolve-locale";
 import { useConfigStore } from "@stores/config/use-config-store";

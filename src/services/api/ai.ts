@@ -18,6 +18,7 @@ export type KnowledgeJobStatus =
 export type AgentRunStatus = "pending" | "running" | "succeeded" | "failed" | "canceled";
 export type AgentStepStatus = AgentRunStatus;
 export type ChatTaskHint = "code" | "general";
+export type ChatProviderMode = "auto" | "explicit";
 
 export type ProviderProfile = {
   id: string;
@@ -67,9 +68,6 @@ export type CodexConfig = {
   defaultProfile: string;
   sandboxMode: string;
   approvalPolicy: string;
-  mcpBridgeRegistered: boolean;
-  mcpBridgeCommand: string;
-  mcpTools: string[];
   authConfigured: boolean;
   loadError: string;
 };
@@ -78,6 +76,20 @@ export type CodexConfigInput = {
   providerName: string;
   configToml: string;
   authJson: string;
+};
+
+export type CodexConfigFormPatch = {
+  providerName: string;
+  model: string;
+  modelReasoningEffort: string;
+  sandboxMode: string;
+  approvalPolicy: string;
+  profile: string;
+};
+
+export type CodexConfigTomlPatchInput = {
+  configToml: string;
+  formPatch: CodexConfigFormPatch;
 };
 
 export type VectorStoreProfile = {
@@ -172,7 +184,43 @@ export type PageContextSnapshot = {
   summary: string;
   activeSessionId?: string | null;
   selectedEntity?: unknown;
+  activeTarget?: unknown;
+  availableActions?: PageActionDescriptor[];
+  contextVersion?: string;
   data?: unknown;
+};
+
+export type PageActionDescriptor = {
+  key: string;
+  title: string;
+  description?: string;
+  mutating?: boolean;
+};
+
+export type PageActionRequest = {
+  runId: string;
+  actionId: string;
+  pageId: string;
+  actionKey: string;
+  title: string;
+  payload: unknown;
+  mutating: boolean;
+  requiresConfirmation: boolean;
+};
+
+export type PageActionResult = {
+  runId: string;
+  actionId: string;
+  status: string;
+  output?: unknown;
+  error?: string;
+  pageContext: PageContextSnapshot;
+  pageSwitched?: {
+    fromPageId: string;
+    fromPagePath: string;
+    toPageId: string;
+    toPagePath: string;
+  } | null;
 };
 
 export type ProviderSnapshot = {
@@ -186,7 +234,14 @@ export type RunRuntimeMetadata = Record<string, unknown> & {
   codexSessionId?: string;
   sessionResumed?: boolean;
   workspaceRoot?: string;
-  mcpBridgeState?: string;
+  threadSessionBound?: boolean;
+  threadSessionBindingMode?: string;
+  effectiveModel?: string;
+  effectiveReasoningEffort?: string;
+  effectiveSandboxMode?: string;
+  effectiveApprovalPolicy?: string;
+  codexConfigHash?: string;
+  codexLoopStepCount?: number;
 };
 
 export type AgentRun = {
@@ -244,9 +299,11 @@ export type RunEvent = {
 
 export type AIStreamStartRequest = {
   threadId?: string | null;
+  createNewThread?: boolean;
   message: string;
   pageContext: PageContextSnapshot;
   providerId?: string | null;
+  providerMode?: ChatProviderMode | null;
   model?: string | null;
   reasoningEffort?: string | null;
   taskHint?: ChatTaskHint;
@@ -302,7 +359,8 @@ export type ChatChunkPayload =
       sessionId: string;
       resumed: boolean;
       workspaceRoot: string;
-      mcpBridgeState: string;
+      threadSessionBound: boolean;
+      bindingMode: string;
     }
   | {
       kind: "providerEvent";
@@ -310,6 +368,26 @@ export type ChatChunkPayload =
       title: string;
       detail: string;
       data: unknown;
+    }
+  | {
+      kind: "pageSwitched";
+      event: {
+        fromPageId: string;
+        fromPagePath: string;
+        toPageId: string;
+        toPagePath: string;
+      };
+    }
+  | {
+      kind: "actionRequest";
+      request: PageActionRequest;
+    }
+  | {
+      kind: "actionStatus";
+      actionId: string;
+      status: string;
+      output: unknown;
+      error: string;
     }
   | {
       kind: "textDelta";
@@ -388,6 +466,10 @@ export function saveAICodexConfig(input: CodexConfigInput) {
   return tauriInvoke<CodexConfig>("ai_codex_config_save", { input });
 }
 
+export function patchAICodexConfigToml(input: CodexConfigTomlPatchInput) {
+  return tauriInvoke<string>("ai_codex_config_patch_toml", { input });
+}
+
 export function listAIVectorStoreProfiles() {
   return tauriInvoke<VectorStoreProfile[]>("ai_vector_store_list");
 }
@@ -434,4 +516,8 @@ export function cancelAIStream(runId: string) {
 
 export function getAIStreamDetail(runId: string) {
   return tauriInvoke<AIRunSnapshot | null>("ai_stream_detail", { runId });
+}
+
+export function submitAIActionResult(result: PageActionResult) {
+  return tauriInvoke<void>("ai_action_submit", { result });
 }

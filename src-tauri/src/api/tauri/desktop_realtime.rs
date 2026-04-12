@@ -12,7 +12,9 @@ pub async fn desktop_realtime_config(
     context: tauri::State<'_, AppContext>,
 ) -> Result<ApiResponse<DesktopWebSocketRuntimeConfig>> {
     let session_id = normalize_required_string(session_id, "session_id")?;
-    let window_id = context.window_leases().window_id_for_label(window.label());
+    let window_id = context
+        .window_registry()
+        .window_id_for_label(window.label());
     ok_local(
         locale,
         context

@@ -100,6 +100,8 @@ pub struct ProviderThreadSessionDto {
     #[serde(default)]
     pub workspace_root: String,
     #[serde(default)]
+    pub config_hash: String,
+    #[serde(default)]
     pub metadata: Value,
     pub updated_at: i64,
 }
