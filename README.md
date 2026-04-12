@@ -8,7 +8,7 @@
 
 <p>Terminal · file transfer · desktop session · monitoring</p>
 
-[中文](./README.zh-CN.md) · [Gitee](https://gitee.com/ming-hao-wang1/msell-x)
+[中文](./README.zh-CN.md) · [GitHub](https://github.com/wangminghao00/MShellX) · [Gitee Mirror](https://gitee.com/ming-hao-wang1/mshell-x)
 
 </div>
 
@@ -17,117 +17,50 @@
 ## Quick Navigation
 
 - [Highlights](#highlights)
-- [Platform Support](#platform-support)
-- [Practical Comparison](#practical-comparison)
+- [Project Status](#project-status)
 - [Screenshots](#screenshots)
-- [Current Status](#current-status)
 - [Quick Start](#quick-start)
 - [Documentation](#documentation)
+- [Project Links](#project-links)
 
 ## Highlights
 
 ### Unified Remote Workspace
 - Connection management for SSH, MOSH, Telnet, Rlogin, Serial, RDP, and VNC profiles
 - Tabbed workspace for terminal sessions and desktop sessions
-- Connection tree, recent history, quick entry flows, and detached window support
+- Detached window flows for workspace and desktop sessions
 
-### Terminal And File Operations
-- xterm.js-based terminal rendering
-- Remote file panel for SSH-capable sessions
-- Inline remote editor, upload/download actions, transfer records, and command history
+### Terminal, Files, Desktop, Monitoring
+- xterm.js terminal surface
+- SSH-backed remote file panel with upload, download, and inline edit
+- RDP / VNC desktop session surface
+- System info, process inspection, network trend, and port forwarding tools
 
-### Desktop And Monitoring
-- Desktop session surface for RDP / VNC-related workflows
-- System information, process inspection, network trends, and port forwarding tools
-- Performance-related settings for FPS, quality, and low-performance mode
+### Desktop Runtime
+- Next.js frontend + Tauri 2 desktop shell + Rust backend
+- Runtime session registry, Tauri command bridge, WebSocket realtime channel
+- Host-aware desktop capabilities for tray, custom title bar, native file drop, and runtime fallbacks
 
-### Scripts, Tasks, And Settings
-- Script management page
-- Task scheduler page
-- Settings pages for system, theme, terminal, monitor, AI, and help
+## Project Status
 
-### AI Assistant
-- Global floating entry and assistant panel
-- Runtime-controlled assistant settings and tool scopes
-- Related capabilities are in development
+This repository is now managed with a GitHub-first workflow:
 
----
-
-## Platform Support
-
-| Platform | Current Status |
-| --- | --- |
-| Windows | Primary desktop target |
-| macOS | In development |
-| Linux | In development |
-
-Windows is the current primary target. macOS and Linux are in development.
-
----
-
-## Practical Comparison
-
-The table below is intentionally conservative:
-
-- `MShellX` is described from the current repository state and local measurements
-- `FinalShell` and `Xshell` were not installed or measured in the current environment
-- `MShellX` size and idle-memory figures come from local Windows build artifacts and one idle launch measurement on 2026-03-22
-- Third-party entries are marked `Untested` when we do not have a direct local test result or a clear source-backed value
-- The idle-memory row is **not** a same-machine benchmark
-
-| Item | MShellX | FinalShell | Xshell |
-| --- | --- | --- | --- |
-| Product positioning | Cross-platform remote workspace in development | Untested | Untested |
-| Protocol support | SSH, MOSH, Telnet, Rlogin, Serial, RDP, VNC | Untested | Official docs confirm SSH, SFTP, Telnet, Rlogin, Serial |
-| Terminal workflow | Yes | Untested | Untested |
-| Remote file transfer | Yes | Untested | Untested |
-| Desktop session surface | Yes | Untested | Untested |
-| Monitoring / process view | Yes | Untested | Untested |
-| Scripts / tasks pages | Yes | Untested | Untested |
-| AI assistant entry | In development | Untested | Untested |
-| Multi-window / detached flow | Yes | Untested | Untested |
-| Platform support | Windows; macOS / Linux in development | Untested | Official docs confirm Windows |
-| Windows package size | Local measurement: `NSIS` installer about `6.80 MiB`, `MSI` installer about `9.43 MiB`; `release exe` about `24.73 MiB` | Untested | Untested |
-| Idle memory | Local idle launch after 10 seconds: `Working Set` about `40.58 MiB`; `Private Memory` about `143.54 MiB` | Untested | Untested |
-| Measurement note | This row adds one locally reproducible data point | Not installed or measured in the current environment | Not installed or measured in the current environment |
-
-Reference links:
-
-- FinalShell public overview: https://finalshell.com.cn/
-- Xshell download page: https://www.xshell.com/zh/xshell-download/
-- Xshell datasheet: https://www.xshell.com/docs/xshell8_datasheet.pdf
-- Xshell public features: https://www.xshell.com/zh/xshell-all-features/
-- Xshell protocol support note: https://netsarang.atlassian.net/wiki/spaces/ENSUP/pages/31588629/What%2Bprotocols%2Bdoes%2BXshell%2Bsupport
-
-This table is not a strict same-machine benchmark across the three tools.
-
----
+- GitHub is the source of truth for code, issues, pull requests, and releases.
+- Gitee is a read-only mirror synced by GitHub Actions.
+- Local development should clone from GitHub and keep only the GitHub `origin` remote.
+- Cross-platform build commands exist in the repository, but packaging validation is still primarily driven by local checks.
 
 ## Screenshots
 
 | Home | Workspace |
 | --- | --- |
-| ![MShellX home page](./docs/screenshots/home.png) | ![MShellX workspace](./docs/screenshots/workspace.png) |
+| ![MShellX home](./docs/screenshots/home.png) | ![MShellX workspace](./docs/screenshots/workspace.png) |
 | Connections | File Panel |
-| ![MShellX connections manager](./docs/screenshots/connections.png) | ![MShellX workspace file panel](./docs/screenshots/workspace-file.png) |
+| ![MShellX connections](./docs/screenshots/connections.png) | ![MShellX file panel](./docs/screenshots/workspace-file.png) |
 | Desktop Session | Scripts |
-| ![MShellX desktop session](./docs/screenshots/desktop-session.png) | ![MShellX scripts page](./docs/screenshots/scripts.png) |
+| ![MShellX desktop session](./docs/screenshots/desktop-session.png) | ![MShellX scripts](./docs/screenshots/scripts.png) |
 | Tasks | Settings |
-| ![MShellX tasks page](./docs/screenshots/task.png) | ![MShellX system settings](./docs/screenshots/settings-system.png) |
-
----
-
-## Current Status
-
-MShellX is currently in development.
-
-- Core page structure is in place
-- Terminal, connection, settings, script, task, and monitoring surfaces already exist
-- Desktop session support is integrated
-- AI assistant is integrated into the app shell and related capabilities are in development
-- Documentation, i18n, theme, and stability work are in development
-
----
+| ![MShellX tasks](./docs/screenshots/task.png) | ![MShellX settings](./docs/screenshots/settings-system.png) |
 
 ## Quick Start
 
@@ -143,8 +76,8 @@ You will need:
 ### 2. Install
 
 ```bash
-git clone https://gitee.com/ming-hao-wang1/msell-x.git
-cd msell-x
+git clone https://github.com/wangminghao00/MShellX.git
+cd MShellX
 pnpm install
 ```
 
@@ -160,12 +93,11 @@ Web-only development:
 pnpm dev:web
 ```
 
-The frontend runs on Vite and React Router in the current repository state.
-
 ### 4. Build And Checks
 
 ```bash
-pnpm build
+pnpm check:quality
+pnpm build:desktop:debug
 ```
 
 Useful repository commands:
@@ -176,58 +108,32 @@ pnpm check:i18n
 pnpm check:arch
 pnpm check:lines
 pnpm build:web
+pnpm build:desktop:debug
 pnpm build:desktop
+pnpm build:windows:preflight
+pnpm build:windows:release
 ```
-
-If the current shell cannot find `node` or `pnpm`, run:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\check-frontend-toolchain.ps1
-```
-
-Performance measurement notes:
-
-- Prefer `release` builds or packaged builds when measuring home-page memory and GPU usage
-- `dev` mode numbers are only suitable for relative debugging, not product-level conclusions
-- You can sample the idle home-page memory locally with:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\measure-home-memory.ps1
-```
-
----
 
 ## Documentation
 
+- [Documentation Index](./docs/README.md)
+- [Features Overview](./docs/features-overview.md)
 - [User Guide](./docs/guide.md)
-- [Shortcuts](./docs/shortcuts.md)
-- [FAQ](./docs/faq.md)
+- [Platform Support Notes](./docs/platform-support.md)
 - [Troubleshooting](./docs/troubleshooting.md)
+- [GitHub -> Gitee Mirror Guide](./docs/github-gitee-mirror.md)
+- [Support MShellX](./docs/support.md)
 
----
+## Project Links
 
-## Repository Layout
-
-- `src/app`: Vite app entry, router, and shell frame
-- `src/views`: page-level screen composition
-- `src/components`: reusable UI and domain components
-- `src/hooks`: runtime and page behavior
-- `src/services`: frontend service adapters
-- `src-tauri`: Tauri shell and Rust backend
-- `docs`: repository documentation and screenshots
-
----
+- GitHub Repository: https://github.com/wangminghao00/MShellX
+- GitHub Issues: https://github.com/wangminghao00/MShellX/issues
+- GitHub Star: https://github.com/wangminghao00/MShellX/stargazers
+- Gitee Mirror: https://gitee.com/ming-hao-wang1/mshell-x
 
 ## Contributing
 
-Issues and pull requests are welcome.
-
-Primary collaboration links:
-
-- Repository: https://gitee.com/ming-hao-wang1/msell-x
-- Issues: https://gitee.com/ming-hao-wang1/msell-x/issues
-
----
+Issues and pull requests are welcome on GitHub.
 
 ## License
 

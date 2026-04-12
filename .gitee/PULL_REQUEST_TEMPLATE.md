@@ -1,3 +1,6 @@
+> Mirror repository only. Please open pull requests on GitHub:
+> https://github.com/wangminghao00/MShellX/pulls
+
 # Pull Request
 
 ## Summary

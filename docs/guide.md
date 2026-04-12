@@ -1,132 +1,155 @@
 # MShellX 使用指南
 
-> 面向第一次上手项目、准备启动开发环境，或想快速了解主要工作流的读者。
+> 面向第一次上手仓库、准备启动开发环境，或者想快速了解当前桌面能力边界的读者。
 
-相关入口：[项目首页](../README.zh-CN.md) · [快捷键说明](./shortcuts.md) · [常见问题](./faq.md) · [故障排查](./troubleshooting.md)
+相关入口：[项目首页](../README.zh-CN.md) · [文档索引](./README.md) · [功能总览](./features-overview.md) · [多平台支持说明](./platform-support.md)
 
 ## 快速导航
 
-- [核心页面速览](#guide-pages)
-- [推荐体验路径](#guide-flow)
-- [设置页重点](#guide-settings)
-- [AI 助手现状](#guide-ai)
-- [常用开发命令](#guide-commands)
-- [当前状态](#guide-status)
+- [核心页面](#核心页面)
+- [界面预览](#界面预览)
+- [推荐体验路径](#推荐体验路径)
+- [桌面能力差异](#桌面能力差异)
+- [常用命令](#常用命令)
+- [当前边界](#当前边界)
 
-<a id="guide-pages"></a>
-## 核心页面速览
+## 核心页面
 
 | 页面 | 说明 |
 | --- | --- |
-| 首页 | 查看应用整体入口和主要模块概览 |
-| 工作区 | 终端、文件、监控和会话工具的主工作区域 |
-| 连接管理 | 创建、编辑和组织连接配置 |
-| 任务调度 | 编排和执行计划任务 |
-| 脚本管理 | 保存、编辑和复用脚本 |
-| 设置 | 调整系统、主题、终端、AI 等运行参数 |
-| 帮助 | 查看辅助说明和入口信息 |
+| `/connections` | 创建、编辑、导入导出连接配置 |
+| `/workspace` | 终端、文件、监控、桌面会话的主工作区 |
+| `/tasks` | 调度任务与运行历史 |
+| `/scripts` | 脚本管理 |
+| `/settings/*` | 系统、主题、终端、AI、帮助等设置 |
 
-如果你只是想快速判断项目是否已经跑通，可以先看：
+仓库协作入口说明：
 
-1. 连接管理
-2. 工作区
-3. 设置
+- GitHub 是唯一主仓库
+- Gitee 是只读镜像
+- 本地开发请从 GitHub clone
 
-<a id="guide-flow"></a>
+如果你只想快速判断仓库主流程是否跑通，建议优先看：
+
+1. `Connections`
+2. `Workspace`
+3. `Settings / System`
+
+## 界面预览
+
+| 页面 | 截图 |
+| --- | --- |
+| 主页 | ![MShellX 首页](./screenshots/home.png) |
+| 工作区 | ![MShellX 工作区](./screenshots/workspace.png) |
+| 连接管理 | ![MShellX 连接管理](./screenshots/connections.png) |
+| 文件面板 | ![MShellX 文件面板](./screenshots/workspace-file.png) |
+| 桌面会话 | ![MShellX 桌面会话](./screenshots/desktop-session.png) |
+| 任务与设置 | ![MShellX 任务页](./screenshots/task.png) |
+
 ## 推荐体验路径
 
-### 第一步：连接管理
+### 1. 先建立 SSH 会话
 
-在 `Connections` 页面里，你可以：
+当前最完整的工作流仍然围绕 SSH：
 
-- 创建连接分组
-- 新建连接配置
-- 编辑已有连接
-- 导入 / 导出连接树
+- 终端会话
+- 远程文件面板
+- 命令历史
+- 调度任务执行
+- 大部分监控入口
 
-当前优先查看 SSH 路径，工作区文件面板和很多运行时能力都围绕 SSH 会话提供。
+建议先创建一条 SSH 连接，再验证以下链路：
 
-### 第二步：进入工作区
+1. 打开终端
+2. 运行 `pwd`
+3. 切换目录后确认文件面板是否跟随
+4. 下载 / 上传一个文件
 
-进入 `Workspace` 后，当前可以看到：
+### 2. 再看桌面会话
 
-- 终端标签页
-- 最近连接 / 快速开始区
-- 文件面板
-- 系统信息 / 进程相关监控
-- 会话工具入口
+RDP / VNC 页面已经接入：
 
-- 工作区主结构已经比较完整
-- 一些深层协议分支和边界行为开发中
+- 桌面会话窗口
+- 独立窗口打开
+- 性能档位与 FPS 设置
+- 证书 / 信任相关能力
 
-### 第三步：脚本与任务
+但要注意：
 
-`Scripts` 页面适合做轻量脚本管理：
+- RDP 的宿主能力并不完全跨平台等价
+- 非 Windows 宿主会对 CredSSP / NLA 做降级提示
 
-- 新建脚本
-- 编辑脚本
-- 保存 / 删除脚本
+### 3. 最后看桌面壳行为
 
-`Tasks` 页面适合做基础任务编排：
+当前桌面壳的行为已经按宿主平台分流：
 
-- 选择目标连接
-- 配置 Cron 表达式
-- 组合脚本步骤
-- 立即执行任务
+- Windows：自绘标题栏 + 托盘
+- macOS：优先原生窗口行为
+- Linux：优先原生窗口边框，托盘不默认承诺可用
 
-<a id="guide-settings"></a>
-## 设置页重点
+## 桌面能力差异
 
-当前设置页已经分成多个主题明确的面板：
+当前仓库里，前端会从宿主环境读取平台能力，而不是只判断是否运行在 Tauri 中。
 
-- `System`
-- `Theme`
-- `Monitor`
-- `AI`
-- `Terminal`
-- `Help`
+已接入的能力包括：
 
-可以先查看这些设置：
+- `tray`
+- `customTitleBar`
+- `nativeDrop`
+- `moshLookup`
+- `rdpCredSsp`
 
-- 语言
-- 默认下载路径
-- 低性能模式
-- 主题与强调色
-- 终端字体、字号、快捷键
+用户能直接感知到的差异：
 
-<a id="guide-ai"></a>
-## AI 助手现状
+- 默认下载目录来自用户 `Downloads`，不再使用安装目录
+- 自绘标题栏只在支持的平台显示
+- MOSH 编辑器会提示本机是否检测到 `mosh-client`
+- 非 Windows 宿主上的 RDP 会显示 CredSSP / NLA 降级提示
+- 会话工具中的路由追踪、测速会按远端系统生成不同命令
 
-当前仓库中的 AI 助手已经接入主壳。
+## 常用命令
 
-- 已有全局入口
-- 已有助手面板
-- 已有部分受控能力
-- 相关能力开发中
-
-<a id="guide-commands"></a>
-## 常用开发命令
+### 开发与质量
 
 ```bash
-pnpm install
 pnpm dev
 pnpm dev:web
 pnpm lint
 pnpm check:i18n
 pnpm check:arch
 pnpm check:lines
-cargo check --manifest-path src-tauri/Cargo.toml
+pnpm check:quality
 ```
 
-<a id="guide-status"></a>
-## 当前状态
+### 桌面构建与打包
 
-- 主页面和主流程已经具备
-- 桌面客户端架构已经清晰
-- 体验、一致性、稳定性相关工作仍在开发中
+```bash
+pnpm build:web
+pnpm build:desktop:debug
+pnpm build:desktop
+```
 
-## 延伸阅读
+### Windows 专项
 
-- [快捷键说明](./shortcuts.md)
-- [常见问题](./faq.md)
-- [故障排查](./troubleshooting.md)
+```powershell
+pnpm build:windows:preflight
+pnpm build:windows:release
+```
+
+### 仓库与镜像
+
+建议使用：
+
+- GitHub 仓库：https://github.com/wangminghao00/MShellX
+- GitHub Issues：https://github.com/wangminghao00/MShellX/issues
+- Gitee 镜像：https://gitee.com/ming-hao-wang1/mshell-x
+
+## 当前边界
+
+截至当前仓库状态，可以这样理解：
+
+- Windows 已本地验证到 debug/release 构建与 NSIS/MSI 打包
+- macOS / Linux 已具备代码与打包命令层面的基线，但仍需真实宿主验证
+- macOS 的签名、公证仍未接入正式发布凭据
+- Linux 的发行版级兼容性仍需实机验证
+- “支持多平台桌面构建与打包” 不等于 “所有远程协议在所有平台完全等价”

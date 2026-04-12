@@ -8,7 +8,7 @@
 
 <p>终端 · 文件传输 · 桌面会话 · 系统监控</p>
 
-[English](./README.md) · [Gitee](https://gitee.com/ming-hao-wang1/msell-x)
+[English](./README.md) · [GitHub](https://github.com/wangminghao00/MShellX) · [Gitee 镜像](https://gitee.com/ming-hao-wang1/mshell-x)
 
 </div>
 
@@ -17,91 +17,38 @@
 ## 快速导航
 
 - [核心能力](#核心能力)
-- [平台支持](#平台支持)
-- [务实比较](#务实比较)
+- [仓库现状](#仓库现状)
 - [界面截图](#界面截图)
-- [当前状态](#当前状态)
 - [快速开始](#快速开始)
 - [文档导航](#文档导航)
+- [项目入口](#项目入口)
 
 ## 核心能力
 
 ### 统一远程工作区
-- 支持 SSH、MOSH、Telnet、Rlogin、Serial、RDP、VNC 等连接配置管理
+- 支持 SSH、MOSH、Telnet、Rlogin、Serial、RDP、VNC 等连接配置
 - 提供终端会话与桌面会话的标签式工作区
-- 支持连接树、最近连接、快速入口、独立窗口等基础工作流
+- 支持连接树、最近连接、分离窗口等桌面工作流
 
-### 终端与文件操作
+### 终端、文件、桌面、监控
 - 基于 xterm.js 的终端渲染
-- 面向 SSH 会话的远程文件面板
-- 支持远程编辑、上传/下载、传输记录、命令历史等能力
+- 面向 SSH 会话的远程文件面板、上传下载和内联编辑
+- RDP / VNC 桌面会话页面
+- 系统信息、进程视图、网络趋势和端口转发工具
 
-### 桌面与监控
-- 集成 RDP / VNC 相关桌面会话页面
-- 提供系统信息、进程列表、网络趋势、端口转发等工具
-- 已有 FPS、画质、低性能模式等相关设置
+### 桌面运行时
+- Next.js 前端 + Tauri 2 桌面壳 + Rust 后端
+- 运行时会话注册表、Tauri 命令桥接、原生 WebSocket 实时通道
+- 已接入宿主能力抽象，可按平台控制托盘、自绘标题栏、文件拖拽和运行时降级
 
-### 脚本、任务与设置
-- 脚本管理页
-- 任务调度页
-- 系统、主题、终端、监控、AI、帮助等设置页
+## 仓库现状
 
-### AI 助手
-- 已有全局悬浮入口和助手面板
-- 已接入模型、Agent、Scope 等基础配置
-- 相关能力开发中
+当前仓库已切到 GitHub 主仓库模式：
 
----
-
-## 平台支持
-
-| 平台 | 当前状态 |
-| --- | --- |
-| Windows | 当前主要桌面目标 |
-| macOS | 开发中 |
-| Linux | 开发中 |
-
-当前以 Windows 为主，macOS 和 Linux 为开发中状态。
-
----
-
-## 务实比较
-
-下面这张表刻意采用保守口径：
-
-- `MShellX` 按当前仓库与本地实测结果描述
-- `FinalShell` 与 `Xshell` 未在当前环境中安装和实测
-- `MShellX` 的体积和空闲态内存来自 2026-03-22 的本地 Windows 构建产物与一次空载启动实测
-- 第三方软件查不到明确信息或没有实测的数据，统一写 `未测试`
-- 空闲态内存这一行**不是**三款工具同机同场景 benchmark
-
-| 项目 | MShellX | FinalShell | Xshell |
-| --- | --- | --- | --- |
-| 产品定位 | 开发中的跨平台远程工作台 | 未测试 | 未测试 |
-| 协议支持 | SSH、MOSH、Telnet、Rlogin、Serial、RDP、VNC | 未测试 | 官方资料可确认 SSH、SFTP、Telnet、Rlogin、Serial |
-| 终端工作流 | 有 | 未测试 | 未测试 |
-| 远程文件传输 | 有 | 未测试 | 未测试 |
-| 桌面会话能力 | 有 | 未测试 | 未测试 |
-| 监控 / 进程视图 | 有 | 未测试 | 未测试 |
-| 脚本 / 任务页面 | 有 | 未测试 | 未测试 |
-| AI 助手入口 | 开发中 | 未测试 | 未测试 |
-| 多窗口 / 分离流程 | 有 | 未测试 | 未测试 |
-| 平台支持 | Windows；macOS / Linux 开发中 | 未测试 | 官方资料可确认 Windows |
-| Windows 安装包体积 | 本地 `NSIS` 安装包约 `6.80 MiB`，`MSI` 安装包约 `9.43 MiB`；`release exe` 约 `24.73 MiB` | 未测试 | 未测试 |
-| 空闲态内存 | 本地空载启动 10 秒后：`Working Set` 约 `40.58 MiB`；`Private Memory` 约 `143.54 MiB` | 未测试 | 未测试 |
-| 数据说明 | 本表补充的是一次本地可复查数据点 | 未在当前环境中安装和实测 | 未在当前环境中安装和实测 |
-
-参考链接：
-
-- FinalShell 公开站点：https://finalshell.com.cn/
-- Xshell 下载页：https://www.xshell.com/zh/xshell-download/
-- Xshell 数据表：https://www.xshell.com/docs/xshell8_datasheet.pdf
-- Xshell 功能页：https://www.xshell.com/zh/xshell-all-features/
-- Xshell 协议支持说明：https://netsarang.atlassian.net/wiki/spaces/ENSUP/pages/31588629/What%2Bprotocols%2Bdoes%2BXshell%2Bsupport
-
-本表不是三款工具同机、同连接场景、同脚本的严格横评。
-
----
+- GitHub 是代码、Issue、Pull Request 和发布的唯一主入口。
+- Gitee 只保留为只读镜像仓库，由 GitHub Actions 自动同步。
+- 本地开发应从 GitHub clone，并且只保留 GitHub `origin` 远端。
+- 仓库内已提供跨平台构建命令，但多平台打包验收当前仍以本地检查为主。
 
 ## 界面截图
 
@@ -115,25 +62,11 @@
 | 任务页 | 设置页 |
 | ![MShellX 任务页](./docs/screenshots/task.png) | ![MShellX 设置页](./docs/screenshots/settings-system.png) |
 
----
-
-## 当前状态
-
-MShellX 当前处于开发中。
-
-- 主要页面和主流程已经成型
-- 连接、终端、设置、脚本、任务、监控这些基础面已经存在
-- 桌面会话能力已接入
-- AI 助手已接入主壳，相关能力开发中
-- 文档、i18n、主题和稳定性相关工作仍在开发中
-
----
-
 ## 快速开始
 
 ### 1. 前置环境
 
-建议先准备：
+建议准备：
 
 - Node.js
 - pnpm
@@ -143,8 +76,8 @@ MShellX 当前处于开发中。
 ### 2. 安装依赖
 
 ```bash
-git clone https://gitee.com/ming-hao-wang1/msell-x.git
-cd msell-x
+git clone https://github.com/wangminghao00/MShellX.git
+cd MShellX
 pnpm install
 ```
 
@@ -160,15 +93,14 @@ pnpm dev
 pnpm dev:web
 ```
 
-当前仓库中的前端运行时基于 Vite 和 React Router。
-
 ### 4. 构建与检查
 
 ```bash
-pnpm build
+pnpm check:quality
+pnpm build:desktop:debug
 ```
 
-常用检查命令：
+常用命令：
 
 ```bash
 pnpm lint
@@ -176,59 +108,29 @@ pnpm check:i18n
 pnpm check:arch
 pnpm check:lines
 pnpm build:web
+pnpm build:desktop:debug
 pnpm build:desktop
+pnpm build:windows:preflight
+pnpm build:windows:release
 ```
-
-如果当前终端识别不到 `node` / `pnpm`，可以先执行：
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\check-frontend-toolchain.ps1
-```
-
-性能测量建议：
-
-- 首页内存、GPU 占用请优先用 `release` 或安装包构建测量
-- `dev` 模式的数据只适合做相对比较，不适合作为产品性能结论
-- 本地可用下面的脚本采集首页空闲态内存：
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\measure-home-memory.ps1
-```
-
----
 
 ## 文档导航
 
-- [用户指南](./docs/guide.md)
-- [快捷键说明](./docs/shortcuts.md)
-- [常见问题](./docs/faq.md)
+- [文档索引](./docs/README.md)
+- [功能总览](./docs/features-overview.md)
+- [使用指南](./docs/guide.md)
+- [多平台支持说明](./docs/platform-support.md)
 - [故障排查](./docs/troubleshooting.md)
+- [GitHub -> Gitee 镜像说明](./docs/github-gitee-mirror.md)
+- [支持项目](./docs/support.md)
 
----
+## 项目入口
 
-## 仓库结构
+- GitHub 仓库：https://github.com/wangminghao00/MShellX
+- GitHub Issues：https://github.com/wangminghao00/MShellX/issues
+- GitHub Star：https://github.com/wangminghao00/MShellX/stargazers
+- Gitee 镜像：https://gitee.com/ming-hao-wang1/mshell-x
 
-- `src/app`：Vite 应用入口、路由与壳层
-- `src/views`：页面级视图组合
-- `src/components`：可复用 UI 与领域组件
-- `src/hooks`：运行时与页面行为
-- `src/services`：前端服务适配层
-- `src-tauri`：Tauri 外壳和 Rust 后端
-- `docs`：项目文档与截图
-
----
-
-## 贡献
-
-欢迎提交 Issue 和 Pull Request。
-
-主要协作入口：
-
-- 仓库地址：https://gitee.com/ming-hao-wang1/msell-x
-- 问题反馈：https://gitee.com/ming-hao-wang1/msell-x/issues
-
----
-
-## 许可证
+## 许可协议
 
 本项目采用 MIT License，详见 [LICENSE](./LICENSE)。

@@ -1,3 +1,6 @@
+> 镜像仓库，不作为主反馈入口。请前往 GitHub Issues 提交建议：
+> https://github.com/wangminghao00/MShellX/issues
+
 # 功能建议
 
 ## 需求概述

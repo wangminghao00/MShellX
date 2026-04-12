@@ -1,24 +1,20 @@
 # MShellX 故障排查
 
-> 以当前仓库和开发环境为准，优先解决“项目跑不起来、页面打不开、会话不可用、打包失败”这类真实问题。
+> 以当前仓库和开发环境为准，优先解决“项目跑不起来、桌面程序拉不起来、打包失败、构建失败”这类真实问题。
 
-相关入口：[项目首页](../README.zh-CN.md) · [使用指南](./guide.md) · [常见问题](./faq.md)
+相关入口：[项目首页](../README.zh-CN.md) · [文档索引](./README.md) · [使用指南](./guide.md) · [多平台支持说明](./platform-support.md)
 
 ## 快速导航
 
-- [环境与启动](#trouble-dev)
-- [Rust / Tauri 侧](#trouble-native)
-- [前端与文案校验](#trouble-frontend)
-- [运行时功能问题](#trouble-runtime)
-- [打包问题](#trouble-build)
-- [提交问题前建议](#trouble-issue)
+- [开发环境](#开发环境)
+- [桌面构建与启动](#桌面构建与启动)
+- [多平台依赖](#多平台依赖)
+- [运行时差异](#运行时差异)
+- [提交问题前建议](#提交问题前建议)
 
-<a id="trouble-dev"></a>
-## 环境与启动
+## 开发环境
 
-### 开发环境起不来
-
-先检查下面几项：
+先确认基础工具存在：
 
 ```bash
 node -v
@@ -27,22 +23,14 @@ rustc -V
 cargo -V
 ```
 
-如果这里有命令不存在，先修环境，不要直接怀疑项目代码。
+如果这些命令本身不存在，先修环境，不要直接怀疑仓库代码。
 
-### `pnpm dev` 失败
+### `pnpm dev` 起不来
 
-排查顺序：
-
-1. 先单独运行：
+建议按顺序排查：
 
 ```bash
 pnpm dev:web
-```
-
-2. 确认 `http://localhost:3000` 是否可访问
-3. 再运行：
-
-```bash
 pnpm dev
 ```
 
@@ -51,134 +39,154 @@ pnpm dev
 - Node.js / pnpm 不在 PATH
 - Tauri 前置依赖未安装
 - 3000 端口被占用
-- 前端编译本身就已经报错
+- 前端构建本身失败
 
-<a id="trouble-native"></a>
-## Rust / Tauri 侧
+## 桌面构建与启动
 
-### 原生层检查
-
-如果怀疑是原生层问题，先跑：
+### 先看质量门禁
 
 ```bash
-cargo check --manifest-path src-tauri/Cargo.toml
-cargo test --manifest-path src-tauri/Cargo.toml --lib --no-run
+pnpm check:quality
 ```
 
-如果这里就失败，先看 Rust 报错，再决定是不是前端问题。
+如果这里不过，先解决：
 
-<a id="trouble-frontend"></a>
-## 前端与文案校验
+- `lint`
+- `check:arch`
+- `check:i18n`
+- `check:lines`
+- `cargo check`
+- Rust scheduler / contract tests
 
-### 最近改动后出现文案或页面行为异常
+### 桌面构建与打包
 
-如果你怀疑是最近的前端改动引起的：
-
-```bash
-pnpm lint
-pnpm check:i18n
-pnpm check:arch
-pnpm check:lines
-```
-
-这几个命令分别可以帮助检查：
-
-- 代码规范问题
-- 多语言 key 是否对齐
-- 架构边界检查
-- 文件行数检查
-
-<a id="trouble-runtime"></a>
-## 运行时功能问题
-
-### 工作区里终端不可用
-
-更真实的排查方式是看当前标签是不是“真正的会话标签”。
-
-先确认：
-
-- 当前不是 launcher 卡片
-- 连接确实已经建立
-- 当前协议是工作区已接入的终端协议
-
-如果 UI 提示 `Session not found`、`Shell session unavailable` 或类似信息，优先按下面顺序排查：
-
-1. 重新连接
-2. 回到连接页重新打开
-3. 检查原生后端是否正常
-
-### 文件面板不可用
-
-文件面板通常要求：
-
-- 当前会话支持 SSH 文件操作
-- 当前标签有有效会话
-
-常见现象：
-
-- 没有会话时显示空状态卡片
-- 会话失效时显示加载失败或重连提示
-
-优先做法：
-
-1. 重新连接当前会话
-2. 确认连接使用的是 SSH 能力链路
-3. 再尝试打开文件面板
-
-### 桌面页打不开 / 黑屏 / 提示缺少参数
-
-当前桌面页不是普通独立页面入口，必须从运行时会话流程进入。
-
-如果你是手动输入 URL 打开的，优先改成：
-
-- 从连接页入口进入
-- 从工作区里打开桌面会话
-- 从独立窗口流程进入
-
-### AI 助手看起来“不完整”
-
-排查前先确认预期：
-
-- 当前 AI 面板已经接入主壳
-- 相关能力开发中
-- 如果你看到“需要确认”“能力受限”“工具调用失败”之类提示，这通常说明当前设计就是受控调用，而不是完整开放代理
-
-<a id="trouble-build"></a>
-## 打包问题
-
-### 构建或打包失败
-
-优先确认使用的是仓库里已有的脚本：
+当前仓库推荐先跑这三类命令：
 
 ```bash
-pnpm build
 pnpm build:web
+pnpm build:desktop:debug
 pnpm build:desktop
-pnpm bundle:windows
-pnpm bundle:macos
-pnpm bundle:linux
 ```
 
-如果是 Windows 打包，也可以检查：
+它们的区别：
 
-```bash
+- `build:web`：验证前端编译链路
+- `build:desktop:debug`：验证 debug 桌面编译链路（无 bundle）
+- `build:desktop`：验证 release 桌面编译与当前平台打包链路
+
+### `build:*` 失败
+
+优先看失败阶段：
+
+1. `next build` 失败
+2. `tauri build --debug --no-bundle --ci` 失败
+3. `tauri build` 失败
+4. 平台打包器（如 NSIS / MSI / dmg / appimage）失败
+
+如果是桌面构建阶段失败，通常优先看：
+
+- 宿主缺少 WebView / GTK 或打包依赖
+- Rust toolchain 或 cargo 依赖状态异常
+- Tauri bundler 前置工具未就绪
+
+### Windows 专项构建
+
+```powershell
+pnpm build:windows:preflight
+pnpm build:windows:release
+```
+
+如果 Windows bundling 失败，先确认：
+
+```powershell
 pnpm prepare:windows-tools
-pnpm brand:windows
 ```
 
-<a id="trouble-issue"></a>
+## 多平台依赖
+
+### Linux
+
+当前 CI 中安装的关键依赖：
+
+- `xvfb`
+- `libwebkit2gtk-4.1-dev`
+- `libgtk-3-dev`
+- `libayatana-appindicator3-dev`
+- `librsvg2-dev`
+- `patchelf`
+
+如果 Linux 上构建或启动失败，先对照这组依赖检查。
+
+### macOS
+
+当前仓库已经具备构建与打包命令基线，但正式分发还缺：
+
+- Code signing
+- Notarization
+
+如果你在本地能构建 `.app` / `.dmg`，但系统拦截运行，优先检查签名与 Gatekeeper。
+
+## 运行时差异
+
+### 为什么 Linux / macOS 没有 Windows 那种自绘标题栏
+
+这是当前代码里的有意设计：
+
+- `customTitleBar` 只在支持的平台启用
+- Linux / macOS 更偏向原生窗口行为
+
+这不属于 bug，除非宿主能力判断本身出错。
+
+### 为什么“最小化到托盘”有的平台没有
+
+托盘能力已经做成 capability 驱动：
+
+- Windows / macOS：可用
+- Linux：当前不默认承诺
+
+如果 UI 不显示这个入口，先检查是不是平台预期行为。
+
+### MOSH 提示本机客户端未找到
+
+当前应用会检测：
+
+- `PATH`
+- 常见安装目录
+- `MSHELLX_MOSH_CLIENT_PATH`
+
+如果仍提示未找到，请先安装 `mosh-client`，或显式设置环境变量。
+
+### RDP 在非 Windows 宿主提示 NLA / CredSSP 降级
+
+这是当前已知边界，不是误报。
+
+当前仓库中：
+
+- Windows 宿主：保留 CredSSP / NLA 能力
+- 非 Windows 宿主：显式降级，不伪支持
+
+如果远端服务器强制要求严格 NLA，请优先使用 Windows 宿主构建。
+
+### 远端 Windows 主机的监控 / 会话工具
+
+当前仓库已经开始按远端系统分流：
+
+- Unix-like：走 `sh / ps / ss / traceroute / curl`
+- Windows：走 PowerShell / `tracert` / `Test-NetConnection`
+
+如果仍然失败，请记录远端系统版本和完整报错。
+
 ## 提交问题前建议
 
-### 该怎么提交问题
+建议附上这些信息：
 
-如果排查后仍无法解决，可以带上这些信息再提 Issue：
-
-- 操作系统和版本
-- 你运行的命令
-- 报错全文
-- 是否是 `pnpm dev`、`pnpm build`、还是运行时页面行为问题
+- 宿主操作系统与版本
+- 远端系统类型（如果问题发生在远端监控 / 远端工具）
+- 你执行的命令
+- 完整报错
+- 是否是 `pnpm dev`、`pnpm build`、`pnpm build:*` 还是运行时页面行为问题
 - 复现步骤
 
-问题反馈地址：
+问题反馈：
 
-- https://gitee.com/ming-hao-wang1/msell-x/issues
+- https://github.com/wangminghao00/MShellX/issues
