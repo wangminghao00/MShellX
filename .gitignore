@@ -19,6 +19,9 @@
 
 # production
 /build
+/db/
+/.tmp/
+/.tools/
 
 # misc
 .DS_Store
@@ -44,8 +47,13 @@ db
 next-env.d.ts
 
 # Rust/Cargo
-debug/
-target/
+/debug/
+/target/
+src-tauri/target/
 src-tauri/target-tests/
+src-tauri/.mshellx-dev-data/
 src-tauri/initrd.img*
+src-tauri/*.db
+src-tauri/*.db-*
+src-tauri/*.db.snapshot
 **/*.rs.bk
