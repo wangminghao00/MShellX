@@ -11,7 +11,7 @@ type HomeStarDialogProps = {
   onLater: () => void;
 };
 
-const STAR_URL = "https://gitee.com/ming-hao-wang1/msell-x";
+const STAR_URL = "https://github.com/wangminghao00/MShellX/stargazers";
 
 export function HomeStarDialog({
   open,

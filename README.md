@@ -8,7 +8,7 @@
 
 <p>Terminal · file transfer · desktop session · monitoring</p>
 
-[中文](./README.zh-CN.md) · [Gitee](https://gitee.com/ming-hao-wang1/msell-x)
+[中文](./README.zh-CN.md) · [GitHub](https://github.com/wangminghao00/MShellX) · [Gitee Mirror](https://gitee.com/ming-hao-wang1/mshell-x)
 
 </div>
 
@@ -17,11 +17,11 @@
 ## Quick Navigation
 
 - [Highlights](#highlights)
-- [Platform Status](#platform-status)
+- [Project Status](#project-status)
 - [Screenshots](#screenshots)
-- [Desktop Verification](#desktop-verification)
 - [Quick Start](#quick-start)
 - [Documentation](#documentation)
+- [Project Links](#project-links)
 
 ## Highlights
 
@@ -38,24 +38,17 @@
 
 ### Desktop Runtime
 - Next.js frontend + Tauri 2 desktop shell + Rust backend
-- Local daemon, runtime session registry, WebSocket realtime channel
+- Runtime session registry, Tauri command bridge, WebSocket realtime channel
 - Host-aware desktop capabilities for tray, custom title bar, native file drop, and runtime fallbacks
 
-## Platform Status
+## Project Status
 
-Current repository status:
+This repository is now managed with a GitHub-first workflow:
 
-| Platform | Packaging status | Runtime status | Notes |
-| --- | --- | --- | --- |
-| Windows | Ready | Validated locally | Debug smoke, release smoke, and bundle smoke have been run locally |
-| macOS | Ready for CI | CI smoke only | Signing / notarization still needs release credentials |
-| Linux | Ready for CI | CI smoke only | AppImage / deb flow is wired; distro-level validation still needed |
-
-Important scope note:
-
-- The repository now supports cross-platform desktop build and startup smoke.
-- This does **not** mean every remote protocol behaves identically on every host OS.
-- In particular, RDP CredSSP / NLA is still host-capability sensitive, and macOS / Linux distribution signing is not finished.
+- GitHub is the source of truth for code, issues, pull requests, and releases.
+- Gitee is a read-only mirror synced by GitHub Actions.
+- Local development should clone from GitHub and keep only the GitHub `origin` remote.
+- Cross-platform build commands exist in the repository, but packaging validation is still primarily driven by local checks.
 
 ## Screenshots
 
@@ -68,37 +61,6 @@ Important scope note:
 | ![MShellX desktop session](./docs/screenshots/desktop-session.png) | ![MShellX scripts](./docs/screenshots/scripts.png) |
 | Tasks | Settings |
 | ![MShellX tasks](./docs/screenshots/task.png) | ![MShellX settings](./docs/screenshots/settings-system.png) |
-
-## Desktop Verification
-
-Useful local commands:
-
-```bash
-pnpm smoke:desktop:build
-pnpm smoke:desktop:release
-pnpm smoke:desktop:bundle
-```
-
-Windows-specific commands:
-
-```powershell
-pnpm smoke:windows:preflight
-pnpm smoke:windows:release
-```
-
-What these commands do:
-
-- `smoke:desktop:build`: build a debug desktop binary and launch it once
-- `smoke:desktop:release`: build a release desktop binary and launch it once
-- `smoke:desktop:bundle`: validate bundle artifacts and run a bundle-level startup smoke
-- `smoke:windows:*`: keep the Windows NSIS / MSI path validated
-
-CI workflows:
-
-- `Desktop Build Smoke`
-- `Desktop Release Smoke`
-- `Desktop Bundles`
-- `Windows Release Smoke`
 
 ## Quick Start
 
@@ -114,8 +76,8 @@ You will need:
 ### 2. Install
 
 ```bash
-git clone https://gitee.com/ming-hao-wang1/msell-x.git
-cd msell-x
+git clone https://github.com/wangminghao00/MShellX.git
+cd MShellX
 pnpm install
 ```
 
@@ -135,7 +97,7 @@ pnpm dev:web
 
 ```bash
 pnpm check:quality
-pnpm smoke:desktop:build
+pnpm build:desktop:debug
 ```
 
 Useful repository commands:
@@ -146,38 +108,32 @@ pnpm check:i18n
 pnpm check:arch
 pnpm check:lines
 pnpm build:web
+pnpm build:desktop:debug
 pnpm build:desktop
-pnpm smoke:desktop:release
-pnpm smoke:desktop:bundle
+pnpm build:windows:preflight
+pnpm build:windows:release
 ```
 
 ## Documentation
 
+- [Documentation Index](./docs/README.md)
+- [Features Overview](./docs/features-overview.md)
 - [User Guide](./docs/guide.md)
 - [Platform Support Notes](./docs/platform-support.md)
 - [Troubleshooting](./docs/troubleshooting.md)
-- [Release Checklist](./docs/release-checklist.md)
-- [Shortcuts](./docs/shortcuts.md)
-- [FAQ](./docs/faq.md)
+- [GitHub -> Gitee Mirror Guide](./docs/github-gitee-mirror.md)
+- [Support MShellX](./docs/support.md)
 
-## Repository Layout
+## Project Links
 
-- `src/app`: route entrypoints
-- `src/views`: page-level screen composition
-- `src/components`: reusable UI and domain components
-- `src/hooks`: runtime and page behavior
-- `src/services`: frontend service adapters
-- `src-tauri`: Tauri shell and Rust backend
-- `docs`: project documentation and screenshots
+- GitHub Repository: https://github.com/wangminghao00/MShellX
+- GitHub Issues: https://github.com/wangminghao00/MShellX/issues
+- GitHub Star: https://github.com/wangminghao00/MShellX/stargazers
+- Gitee Mirror: https://gitee.com/ming-hao-wang1/mshell-x
 
 ## Contributing
 
-Issues and pull requests are welcome.
-
-Primary collaboration links:
-
-- Repository: https://gitee.com/ming-hao-wang1/msell-x
-- Issues: https://gitee.com/ming-hao-wang1/msell-x/issues
+Issues and pull requests are welcome on GitHub.
 
 ## License
 

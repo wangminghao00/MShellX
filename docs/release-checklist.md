@@ -1,24 +1,23 @@
 # MShellX Desktop Release Checklist
 
-更新时间：2026-03-24
+更新时间：2026-04-12
 
 ## 1. 目标
 
-这份清单用于当前仓库的桌面发布前验收。
+这份清单用于当前仓库的桌面发布前验收与仓库同步确认。
 
-当前仓库里已经具备这些入口：
+当前仓库里已经具备这些本地入口：
 
 - `pnpm check:quality`
-- `pnpm smoke:desktop:build`
-- `pnpm smoke:desktop:release`
-- `pnpm smoke:desktop:bundle`
-- `pnpm smoke:windows:preflight`
-- `pnpm smoke:windows:release`
-- GitHub Actions:
-  - `Desktop Build Smoke`
-  - `Desktop Release Smoke`
-  - `Desktop Bundles`
-  - `Windows Release Smoke`
+- `pnpm build:web`
+- `pnpm build:desktop:debug`
+- `pnpm build:desktop`
+- `pnpm build:windows:preflight`
+- `pnpm build:windows:release`
+
+当前仓库已经具备的 GitHub Actions 仓库级入口：
+
+- `GitHub to Gitee Mirror`
 
 ## 2. 发布前必跑
 
@@ -34,48 +33,51 @@ pnpm check:quality
 - `check:arch` 通过
 - `check:i18n` 通过
 - `check:lines` 通过
+- `check:direct-frontend` 通过（前端页面/契约关键校验）
+- `check:direct-backend` 通过（直连后端关键链路回归）
 - `cargo check` 通过
 - Rust scheduler / contract tests 通过
 
-### 2.2 桌面启动 smoke
+### 2.2 桌面构建
 
 ```bash
-pnpm smoke:desktop:build
-pnpm smoke:desktop:release
+pnpm build:desktop:debug
+pnpm build:desktop
 ```
 
 要求：
 
-- 能构建出桌面二进制
-- 主窗口能拉起
-- ready 信号能写出
-- 程序能自动退出
+- debug / release 构建都通过
+- 当前平台桌面产物可生成
+- 构建过程中无回退错误
 
-### 2.3 bundle smoke
+### 2.3 bundle 打包
 
 ```bash
-pnpm smoke:desktop:bundle
+pnpm bundle:windows   # Windows
+pnpm bundle:macos     # macOS
+pnpm bundle:linux     # Linux
 ```
 
 要求：
 
 - 当前平台的 bundle 产物存在
-- bundle smoke 能通过
+- bundle 打包过程通过
 
 ## 3. 平台专项
 
 ### 3.1 Windows
 
 ```powershell
-pnpm smoke:windows:preflight
-pnpm smoke:windows:release
+pnpm build:windows:preflight
+pnpm build:windows:release
 ```
 
 额外要求：
 
 - `NSIS` 产物存在
 - `MSI` 产物存在
-- Windows release smoke 不回退
+- Windows release 打包链路不回退
 
 ### 3.2 macOS
 
@@ -83,7 +85,6 @@ pnpm smoke:windows:release
 
 - `app`
 - `dmg`
-- build / release / bundle smoke workflow
 
 当前仍需人工确认：
 
@@ -97,7 +98,6 @@ pnpm smoke:windows:release
 
 - `AppImage`
 - `deb`
-- build / release / bundle smoke workflow
 
 当前仍需人工确认：
 
@@ -106,6 +106,10 @@ pnpm smoke:windows:release
 - 包依赖与系统库版本
 
 ## 4. 手工验收建议
+
+直连架构页面回归建议同时参考：
+
+- `docs/direct-connect-e2e-checklist.md`
 
 ### 4.1 桌面壳层
 
@@ -135,35 +139,28 @@ pnpm smoke:windows:release
 - 独立窗口可创建
 - 独立窗口可关闭并回收
 
-## 5. 工作流说明
+## 5. 仓库同步说明
 
-### `Desktop Build Smoke`
+### `GitHub to Gitee Mirror`
 
-- 三端 debug 构建
-- 三端真实启动 smoke
+- GitHub `main` 同步到 Gitee `master`
+- GitHub `develop` 同步到 Gitee `develop`
+- GitHub `develop-deamon` 同步到 Gitee `develop-deamon`
+- GitHub `vite` 同步到 Gitee `vite`
+- tags 同步到 Gitee tags
 
-### `Desktop Release Smoke`
+发布前建议确认：
 
-- 三端 release 构建
-- 三端真实启动 smoke
-
-### `Desktop Bundles`
-
-- 三端 bundle 构建
-- 三端 bundle 产物检查
-- 三端 bundle 级启动 smoke
-
-### `Windows Release Smoke`
-
-- Windows NSIS / MSI 专项路径
-- 更贴近当前 Windows 发布链路
+- GitHub 主仓库变更已经完成 push
+- mirror workflow 运行成功
+- Gitee 镜像仓库已看到对应分支与 tag 更新
 
 ## 6. 当前结论
 
 截至当前仓库状态，可以认为：
 
-- Windows：已验证到 debug / release / bundle 启动 smoke
-- macOS：已具备 CI 验收入口，但正式签名 / 公证未完成
-- Linux：已具备 CI 验收入口，但发行版级兼容性仍需人工确认
+- Windows：已验证到 debug/release 构建和 NSIS/MSI 打包
+- macOS：已具备命令级验收入口，但正式签名 / 公证未完成
+- Linux：已具备命令级验收入口，但发行版级兼容性仍需人工确认
 
-因此当前仓库已经支持“多平台桌面构建与运行 smoke”，但距离“多平台正式发布闭环”还差签名、公证和安装器级人工验收。
+因此当前仓库已经支持“多平台桌面构建与打包”，但距离“多平台正式发布闭环”还差签名、公证和安装器级人工验收。
