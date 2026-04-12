@@ -1,13 +1,11 @@
 # MShellX 性能基线
 
-更新时间：2026-03-24  
-适用范围：前端构建、daemon RPC、realtime websocket、scheduler、desktop viewer、Windows 打包
+更新时间：2026-04-12  
+适用范围：前端构建、Tauri 命令链路、desktop realtime/viewer、scheduler、Windows 打包
 
-> 说明（2026-04-06）：当前主干已下线 daemon/proxy，历史文档中的 “daemon RPC / daemon viewer” 对应的是现有直连命令链路与 desktop realtime/viewer 链路，日志前缀会逐步统一迁移。
+> 说明：这份文档不是 benchmark 报告，而是“当前仓库建议怎么做性能验收”的实践基线。
 
 ## 1. 目标
-
-这份文档不是 benchmark 报告，而是“当前仓库建议怎么做性能验收”的基线。
 
 使用原则：
 
@@ -19,10 +17,13 @@
 
 最新本地样例：
 
-- [performance-sample.latest.md](d:/Code/r_code/msell-x/docs/performance-sample.latest.md)
-- [performance-sample.latest.json](d:/Code/r_code/msell-x/docs/performance-sample.latest.json)
-- 手动 workflow：
-  [performance-sample.yml](d:/Code/r_code/msell-x/.github/workflows/performance-sample.yml)
+- [performance-sample.latest.md](./performance-sample.latest.md)
+- [performance-sample.latest.json](./performance-sample.latest.json)
+
+当前说明：
+
+- 仓库内暂无专用 GitHub Actions 性能工作流
+- 当前性能基线主要通过本地命令与样例文件维护
 
 ### 2.1 前端质量与构建
 
@@ -85,14 +86,9 @@ pnpm bundle:windows:msi
 
 ## 3. 关键链路观测点
 
-### 3.1 daemon RPC
+### 3.1 Tauri 命令链路
 
-已有日志前缀：
-
-- `daemon-client-rpc`
-- `daemon-rpc`
-
-应关注：
+重点关注：
 
 - `duration_ms`
 - `command`
@@ -106,11 +102,6 @@ pnpm bundle:windows:msi
 - 同类命令持续偏慢：优先检查 DB 查询或跨层重复调用。
 
 ### 3.2 desktop viewer
-
-已有日志前缀：
-
-- `daemon-client-viewer`
-- `daemon-viewer`
 
 应关注：
 
@@ -176,8 +167,6 @@ pnpm bundle:windows:msi
 
 - `pnpm build:web`：
   - 日常开发机若显著超过最近常态 30% 以上，值得排查
-- `task-details-panel.tsx`：
-  - 当前 `504` 行，仍在 `800` 门禁内
 
 ### 4.2 Tauri / Rust
 
@@ -221,7 +210,7 @@ pnpm bundle:windows:msi
   - `pnpm build:windows:preflight`
   - `pnpm build:windows:release`
 - 关键链路结构化日志：
-  - daemon RPC
+  - Tauri command
   - desktop viewer
   - realtime
   - scheduler

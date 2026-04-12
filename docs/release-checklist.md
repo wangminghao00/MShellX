@@ -1,12 +1,12 @@
 # MShellX Desktop Release Checklist
 
-更新时间：2026-04-06
+更新时间：2026-04-12
 
 ## 1. 目标
 
-这份清单用于当前仓库的桌面发布前验收。
+这份清单用于当前仓库的桌面发布前验收与仓库同步确认。
 
-当前仓库里已经具备这些入口：
+当前仓库里已经具备这些本地入口：
 
 - `pnpm check:quality`
 - `pnpm build:web`
@@ -14,11 +14,10 @@
 - `pnpm build:desktop`
 - `pnpm build:windows:preflight`
 - `pnpm build:windows:release`
-- GitHub Actions:
-  - `Desktop Build`
-  - `Desktop Release`
-  - `Desktop Bundles`
-  - `Windows Release`
+
+当前仓库已经具备的 GitHub Actions 仓库级入口：
+
+- `GitHub to Gitee Mirror`
 
 ## 2. 发布前必跑
 
@@ -34,7 +33,6 @@ pnpm check:quality
 - `check:arch` 通过
 - `check:i18n` 通过
 - `check:lines` 通过
-- `check:no-daemon` 通过（无 daemon/proxy 回退）
 - `check:direct-frontend` 通过（前端页面/契约关键校验）
 - `check:direct-backend` 通过（直连后端关键链路回归）
 - `cargo check` 通过
@@ -87,7 +85,6 @@ pnpm build:windows:release
 
 - `app`
 - `dmg`
-- build / release / bundle workflow
 
 当前仍需人工确认：
 
@@ -101,7 +98,6 @@ pnpm build:windows:release
 
 - `AppImage`
 - `deb`
-- build / release / bundle workflow
 
 当前仍需人工确认：
 
@@ -143,32 +139,28 @@ pnpm build:windows:release
 - 独立窗口可创建
 - 独立窗口可关闭并回收
 
-## 5. 工作流说明
+## 5. 仓库同步说明
 
-### `Desktop Build`
+### `GitHub to Gitee Mirror`
 
-- 三端 debug 构建
+- GitHub `main` 同步到 Gitee `master`
+- GitHub `develop` 同步到 Gitee `develop`
+- GitHub `develop-deamon` 同步到 Gitee `develop-deamon`
+- GitHub `vite` 同步到 Gitee `vite`
+- tags 同步到 Gitee tags
 
-### `Desktop Release`
+发布前建议确认：
 
-- 三端 release 构建
-
-### `Desktop Bundles`
-
-- 三端 bundle 构建
-- 三端 bundle 产物检查
-
-### `Windows Release`
-
-- Windows NSIS / MSI 专项路径
-- 更贴近当前 Windows 发布链路
+- GitHub 主仓库变更已经完成 push
+- mirror workflow 运行成功
+- Gitee 镜像仓库已看到对应分支与 tag 更新
 
 ## 6. 当前结论
 
 截至当前仓库状态，可以认为：
 
 - Windows：已验证到 debug/release 构建和 NSIS/MSI 打包
-- macOS：已具备 CI 验收入口，但正式签名 / 公证未完成
-- Linux：已具备 CI 验收入口，但发行版级兼容性仍需人工确认
+- macOS：已具备命令级验收入口，但正式签名 / 公证未完成
+- Linux：已具备命令级验收入口，但发行版级兼容性仍需人工确认
 
 因此当前仓库已经支持“多平台桌面构建与打包”，但距离“多平台正式发布闭环”还差签名、公证和安装器级人工验收。

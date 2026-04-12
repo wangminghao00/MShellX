@@ -2,7 +2,7 @@
 
 > 面向第一次上手仓库、准备启动开发环境，或者想快速了解当前桌面能力边界的读者。
 
-相关入口：[项目首页](../README.zh-CN.md) · [多平台支持说明](./platform-support.md) · [故障排查](./troubleshooting.md) · [发布清单](./release-checklist.md)
+相关入口：[项目首页](../README.zh-CN.md) · [文档索引](./README.md) · [功能总览](./features-overview.md) · [多平台支持说明](./platform-support.md)
 
 ## 快速导航
 
@@ -22,6 +22,12 @@
 | `/tasks` | 调度任务与运行历史 |
 | `/scripts` | 脚本管理 |
 | `/settings/*` | 系统、主题、终端、AI、帮助等设置 |
+
+仓库协作入口说明：
+
+- GitHub 是唯一主仓库
+- Gitee 是只读镜像
+- 本地开发请从 GitHub clone
 
 如果你只想快速判断仓库主流程是否跑通，建议优先看：
 
@@ -130,12 +136,20 @@ pnpm build:windows:preflight
 pnpm build:windows:release
 ```
 
+### 仓库与镜像
+
+建议使用：
+
+- GitHub 仓库：https://github.com/wangminghao00/MShellX
+- GitHub Issues：https://github.com/wangminghao00/MShellX/issues
+- Gitee 镜像：https://gitee.com/ming-hao-wang1/mshell-x
+
 ## 当前边界
 
 截至当前仓库状态，可以这样理解：
 
 - Windows 已本地验证到 debug/release 构建与 NSIS/MSI 打包
-- macOS / Linux 已建立 CI 构建与打包校验基线
+- macOS / Linux 已具备代码与打包命令层面的基线，但仍需真实宿主验证
 - macOS 的签名、公证仍未接入正式发布凭据
 - Linux 的发行版级兼容性仍需实机验证
 - “支持多平台桌面构建与打包” 不等于 “所有远程协议在所有平台完全等价”

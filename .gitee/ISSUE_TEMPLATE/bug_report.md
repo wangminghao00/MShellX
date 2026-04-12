@@ -1,3 +1,6 @@
+> Mirror repository only. Please report bugs in GitHub Issues:
+> https://github.com/wangminghao00/MShellX/issues
+
 # Bug Report
 
 ## Summary

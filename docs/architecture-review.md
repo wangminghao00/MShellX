@@ -1,7 +1,7 @@
 # MShellX 架构深度分析与改造计划
 
 更新时间：2026-03-23  
-仓库快照：`d:\Code\r_code\msell-x`
+仓库快照：`MShellX` 主仓库代码快照（GitHub 为主仓库，Gitee 为镜像）
 
 > 说明（2026-04-10）：本文是历史评审文档。当前主干已切换到 direct-connect 模型（`tauriInvoke -> Tauri Command -> AppContext -> ApplicationService`），并采用单进程多窗口与进程内窗口标识注册。下文若出现 daemon/proxy 叙述，均仅表示历史设计背景，不代表当前实现。
 
@@ -771,7 +771,7 @@ pnpm check:lines
 | IPC 契约测试 | 进行中 | 已覆盖 daemon protocol、realtime、connections、profiles、scripts、AI domain、workspace window、sftp、desktop、runtime session requests 等主干 DTO，`contract_` 测试已达到 29 个 |
 | CI 质量门禁 | 已完成 | `lint` / `check:arch` / `check:i18n` / `check:lines` / Rust check / scheduler tests 已接入 CI |
 | 可观测性收口 | 进行中 | daemon RPC / realtime / scheduler / viewer / monitor 已补统一日志，`docs/tracing-guidelines.md` 与 `docs/performance-baseline.md` 已落地，仍待后续积累 profiling 实测数据 |
-| 打包与验收 | 已完成（Windows 首轮） | Windows 预检脚本、NSIS bundling、MSI bundling、release workflow、release checklist 已落地 |
+| 打包与验收 | 已完成（Windows 首轮） | Windows 预检脚本、NSIS bundling、MSI bundling、release checklist 已落地，仓库镜像由 GitHub Actions 维护 |
 
 ---
 

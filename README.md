@@ -8,7 +8,7 @@
 
 <p>Terminal · file transfer · desktop session · monitoring</p>
 
-[中文](./README.zh-CN.md) · [Gitee](https://gitee.com/ming-hao-wang1/msell-x)
+[中文](./README.zh-CN.md) · [GitHub](https://github.com/wangminghao00/MShellX) · [Gitee Mirror](https://gitee.com/ming-hao-wang1/mshell-x)
 
 </div>
 
@@ -17,11 +17,11 @@
 ## Quick Navigation
 
 - [Highlights](#highlights)
-- [Platform Status](#platform-status)
+- [Project Status](#project-status)
 - [Screenshots](#screenshots)
-- [Desktop Verification](#desktop-verification)
 - [Quick Start](#quick-start)
 - [Documentation](#documentation)
+- [Project Links](#project-links)
 
 ## Highlights
 
@@ -38,24 +38,17 @@
 
 ### Desktop Runtime
 - Next.js frontend + Tauri 2 desktop shell + Rust backend
-- Local daemon, runtime session registry, WebSocket realtime channel
+- Runtime session registry, Tauri command bridge, WebSocket realtime channel
 - Host-aware desktop capabilities for tray, custom title bar, native file drop, and runtime fallbacks
 
-## Platform Status
+## Project Status
 
-Current repository status:
+This repository is now managed with a GitHub-first workflow:
 
-| Platform | Packaging status | Runtime status | Notes |
-| --- | --- | --- | --- |
-| Windows | Ready | Validated locally | Debug/release build and Windows bundle commands have been run locally |
-| macOS | Ready for CI | CI baseline | Build and bundle verification is available in CI |
-| Linux | Ready for CI | CI baseline | AppImage / deb flow is wired; distro-level validation still needed |
-
-Important scope note:
-
-- The repository now supports cross-platform desktop build and bundle verification.
-- This does **not** mean every remote protocol behaves identically on every host OS.
-- In particular, RDP CredSSP / NLA is still host-capability sensitive, and macOS / Linux distribution signing is not finished.
+- GitHub is the source of truth for code, issues, pull requests, and releases.
+- Gitee is a read-only mirror synced by GitHub Actions.
+- Local development should clone from GitHub and keep only the GitHub `origin` remote.
+- Cross-platform build commands exist in the repository, but packaging validation is still primarily driven by local checks.
 
 ## Screenshots
 
@@ -68,37 +61,6 @@ Important scope note:
 | ![MShellX desktop session](./docs/screenshots/desktop-session.png) | ![MShellX scripts](./docs/screenshots/scripts.png) |
 | Tasks | Settings |
 | ![MShellX tasks](./docs/screenshots/task.png) | ![MShellX settings](./docs/screenshots/settings-system.png) |
-
-## Desktop Verification
-
-Useful local commands:
-
-```bash
-pnpm build:web
-pnpm build:desktop:debug
-pnpm build:desktop
-```
-
-Windows-specific commands:
-
-```powershell
-pnpm build:windows:preflight
-pnpm build:windows:release
-```
-
-What these commands do:
-
-- `build:web`: compile the Next.js frontend
-- `build:desktop:debug`: compile a debug desktop binary without bundles (CI-style)
-- `build:desktop`: compile desktop release artifacts for current host
-- `build:windows:*`: run Windows preflight checks and NSIS/MSI bundle commands
-
-CI workflows:
-
-- `Desktop Build`
-- `Desktop Release`
-- `Desktop Bundles`
-- `Windows Release`
 
 ## Quick Start
 
@@ -114,8 +76,8 @@ You will need:
 ### 2. Install
 
 ```bash
-git clone https://gitee.com/ming-hao-wang1/msell-x.git
-cd msell-x
+git clone https://github.com/wangminghao00/MShellX.git
+cd MShellX
 pnpm install
 ```
 
@@ -154,31 +116,24 @@ pnpm build:windows:release
 
 ## Documentation
 
+- [Documentation Index](./docs/README.md)
+- [Features Overview](./docs/features-overview.md)
 - [User Guide](./docs/guide.md)
 - [Platform Support Notes](./docs/platform-support.md)
 - [Troubleshooting](./docs/troubleshooting.md)
-- [Release Checklist](./docs/release-checklist.md)
-- [Shortcuts](./docs/shortcuts.md)
-- [FAQ](./docs/faq.md)
+- [GitHub -> Gitee Mirror Guide](./docs/github-gitee-mirror.md)
+- [Support MShellX](./docs/support.md)
 
-## Repository Layout
+## Project Links
 
-- `src/app`: route entrypoints
-- `src/views`: page-level screen composition
-- `src/components`: reusable UI and domain components
-- `src/hooks`: runtime and page behavior
-- `src/services`: frontend service adapters
-- `src-tauri`: Tauri shell and Rust backend
-- `docs`: project documentation and screenshots
+- GitHub Repository: https://github.com/wangminghao00/MShellX
+- GitHub Issues: https://github.com/wangminghao00/MShellX/issues
+- GitHub Star: https://github.com/wangminghao00/MShellX/stargazers
+- Gitee Mirror: https://gitee.com/ming-hao-wang1/mshell-x
 
 ## Contributing
 
-Issues and pull requests are welcome.
-
-Primary collaboration links:
-
-- Repository: https://gitee.com/ming-hao-wang1/msell-x
-- Issues: https://gitee.com/ming-hao-wang1/msell-x/issues
+Issues and pull requests are welcome on GitHub.
 
 ## License
 

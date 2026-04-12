@@ -2,7 +2,7 @@
 
 > 以当前仓库和开发环境为准，优先解决“项目跑不起来、桌面程序拉不起来、打包失败、构建失败”这类真实问题。
 
-相关入口：[项目首页](../README.zh-CN.md) · [使用指南](./guide.md) · [多平台支持说明](./platform-support.md)
+相关入口：[项目首页](../README.zh-CN.md) · [文档索引](./README.md) · [使用指南](./guide.md) · [多平台支持说明](./platform-support.md)
 
 ## 快速导航
 
@@ -119,7 +119,7 @@ pnpm prepare:windows-tools
 
 ### macOS
 
-当前仓库已经具备 build / release / bundle 基线，但正式分发还缺：
+当前仓库已经具备构建与打包命令基线，但正式分发还缺：
 
 - Code signing
 - Notarization
@@ -189,4 +189,4 @@ pnpm prepare:windows-tools
 
 问题反馈：
 
-- https://gitee.com/ming-hao-wang1/msell-x/issues
+- https://github.com/wangminghao00/MShellX/issues

@@ -17,7 +17,7 @@ const GITHUB_REPO_URL = "https://github.com/wangminghao00/MShellX";
 const GITHUB_ISSUES_URL = "https://github.com/wangminghao00/MShellX/issues";
 const GITHUB_STAR_URL = "https://github.com/wangminghao00/MShellX/stargazers";
 const GITHUB_FORK_URL = "https://github.com/wangminghao00/MShellX/fork";
-const GITEE_REPO_URL = "https://gitee.com/ming-hao-wang1/msell-x";
+const GITEE_REPO_URL = "https://gitee.com/ming-hao-wang1/mshell-x";
 
 type ExternalLinkCard = {
   label: string;

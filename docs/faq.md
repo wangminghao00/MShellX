@@ -2,7 +2,7 @@
 
 > 汇总当前仓库最常被问到的状态、开发、体验和反馈问题，尽量用仓库现状给出务实回答。
 
-相关入口：[项目首页](../README.zh-CN.md) · [使用指南](./guide.md) · [故障排查](./troubleshooting.md)
+相关入口：[项目首页](../README.zh-CN.md) · [文档索引](./README.md) · [使用指南](./guide.md) · [故障排查](./troubleshooting.md)
 
 ## 快速导航
 
@@ -19,7 +19,7 @@
 
 - 主要页面和主流程已经具备开发可用性
 - 终端、连接管理、设置、脚本、任务、监控、桌面会话页面都已存在
-- 部分模块开发中
+- AI、桌面分发和部分平台细节仍在持续收口
 
 ### 这个项目现在最推荐先试什么？
 
@@ -59,6 +59,15 @@
 - `http://localhost:3000` 是否真的起来了
 - 3000 端口是否被别的程序占用
 
+### 为什么本地仓库只保留 GitHub remote？
+
+因为当前仓库采用：
+
+- GitHub 作为唯一开发源
+- Gitee 作为 GitHub Actions 自动同步的镜像
+
+这样可以避免本地同时维护两套 remote、两套 upstream 和两套手工推送流程。
+
 <a id="faq-workspace"></a>
 ## 工作区与会话
 
@@ -89,7 +98,7 @@
 
 - 已有全局入口和面板
 - 已有一部分受控能力接入
-- 相关能力开发中
+- Provider、向量库、知识源和流式运行能力已落地，但工程细节还在继续打磨
 
 ### 为什么 README 里没有写性能对比或 benchmark 了？
 
@@ -109,10 +118,14 @@
 
 ### 我应该去哪里提问题？
 
-Gitee 仓库地址：
+GitHub 主仓库：
 
-- https://gitee.com/ming-hao-wang1/msell-x
+- https://github.com/wangminghao00/MShellX
 
-Issue 入口：
+GitHub Issues：
 
-- https://gitee.com/ming-hao-wang1/msell-x/issues
+- https://github.com/wangminghao00/MShellX/issues
+
+Gitee 镜像入口：
+
+- https://gitee.com/ming-hao-wang1/mshell-x

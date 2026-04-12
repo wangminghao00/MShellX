@@ -1,3 +1,6 @@
+> 镜像仓库，不作为主协作入口。请前往 GitHub 提交 Pull Request：
+> https://github.com/wangminghao00/MShellX/pulls
+
 # Pull Request
 
 ## 变更说明

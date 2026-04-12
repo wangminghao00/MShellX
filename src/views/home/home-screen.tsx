@@ -18,7 +18,7 @@ const CARD_DEFINITIONS = [
   { path: "/tasks", icon: AlarmClock, titleKey: "homeScreen.tasksTitle", descKey: "homeScreen.tasksDesc" },
 ] as const;
 
-const STAR_URL = "https://gitee.com/ming-hao-wang1/msell-x";
+const STAR_URL = "https://github.com/wangminghao00/MShellX/stargazers";
 const STARRED_STORAGE_KEY = "mshellx.home.starred.v1";
 const STAR_SEEN_SESSION_KEY = "mshellx.home.starPromptSeen.v1";
 
