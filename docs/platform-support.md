@@ -2,7 +2,7 @@
 
 > 这份文档只描述当前仓库已经落地的多平台桌面能力，不描述未来计划。
 
-相关入口：[项目首页](../README.zh-CN.md) · [文档索引](./README.md) · [GitHub -> Gitee 镜像说明](./github-gitee-mirror.md)
+相关入口：[项目首页](../README.zh-CN.md) · [文档索引](./README.md) · [发布清单](./release-checklist.md)
 
 ## 1. 当前状态
 
@@ -109,26 +109,7 @@ pnpm build:windows:release
 pnpm check:quality
 ```
 
-## 6. GitHub Actions
-
-当前仓库已落地的仓库级工作流是：
-
-- `GitHub to Gitee Mirror`
-
-职责：
-
-- GitHub `main` 同步到 Gitee `master`
-- GitHub `develop` 同步到 Gitee `develop`
-- GitHub `develop-deamon` 同步到 Gitee `develop-deamon`
-- GitHub `vite` 同步到 Gitee `vite`
-- tags 同步到 Gitee tags
-
-说明：
-
-- 多平台构建与打包当前仍以本地命令和人工验收为准
-- 如果后续新增 build / release workflow，应再单独更新这份文档
-
-## 7. 当前仍需人工补足的部分
+## 6. 当前仍需人工补足的部分
 
 ### macOS
 
@@ -146,11 +127,11 @@ pnpm check:quality
 
 - 安装器级别的人工验收仍然建议保留
 
-## 8. 一句话结论
+## 7. 一句话结论
 
 当前仓库已经支持“多平台桌面构建与打包”，但还没有完成“多平台正式发布闭环”。
 
-## 9. 相关截图
+## 8. 相关截图
 
 这些截图对应当前仓库里的主要桌面页面：
 

@@ -771,7 +771,7 @@ pnpm check:lines
 | IPC 契约测试 | 进行中 | 已覆盖 daemon protocol、realtime、connections、profiles、scripts、AI domain、workspace window、sftp、desktop、runtime session requests 等主干 DTO，`contract_` 测试已达到 29 个 |
 | CI 质量门禁 | 已完成 | `lint` / `check:arch` / `check:i18n` / `check:lines` / Rust check / scheduler tests 已接入 CI |
 | 可观测性收口 | 进行中 | daemon RPC / realtime / scheduler / viewer / monitor 已补统一日志，`docs/tracing-guidelines.md` 与 `docs/performance-baseline.md` 已落地，仍待后续积累 profiling 实测数据 |
-| 打包与验收 | 已完成（Windows 首轮） | Windows 预检脚本、NSIS bundling、MSI bundling、release checklist 已落地，仓库镜像由 GitHub Actions 维护 |
+| 打包与验收 | 已完成（Windows 首轮） | Windows 预检脚本、NSIS bundling、MSI bundling、release checklist 已落地，发布与仓库入口说明已收口到当前文档体系 |
 
 ---
 

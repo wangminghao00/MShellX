@@ -4,7 +4,7 @@
 
 ## 1. 目标
 
-这份清单用于当前仓库的桌面发布前验收与仓库同步确认。
+这份清单用于当前仓库的桌面发布前验收与发布前确认。
 
 当前仓库里已经具备这些本地入口：
 
@@ -14,10 +14,6 @@
 - `pnpm build:desktop`
 - `pnpm build:windows:preflight`
 - `pnpm build:windows:release`
-
-当前仓库已经具备的 GitHub Actions 仓库级入口：
-
-- `GitHub to Gitee Mirror`
 
 ## 2. 发布前必跑
 
@@ -139,21 +135,13 @@ pnpm build:windows:release
 - 独立窗口可创建
 - 独立窗口可关闭并回收
 
-## 5. 仓库同步说明
-
-### `GitHub to Gitee Mirror`
-
-- GitHub `main` 同步到 Gitee `master`
-- GitHub `develop` 同步到 Gitee `develop`
-- GitHub `develop-deamon` 同步到 Gitee `develop-deamon`
-- GitHub `vite` 同步到 Gitee `vite`
-- tags 同步到 Gitee tags
+## 5. 仓库发布入口确认
 
 发布前建议确认：
 
 - GitHub 主仓库变更已经完成 push
-- mirror workflow 运行成功
-- Gitee 镜像仓库已看到对应分支与 tag 更新
+- GitHub Releases、Issues、Pull Requests 等公开入口指向主仓库
+- 如保留 Gitee 镜像仓库，相关文案仍明确其不是主协作入口
 
 ## 6. 当前结论
 

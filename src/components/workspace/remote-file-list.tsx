@@ -192,7 +192,7 @@ export function RemoteFileList({
   };
 
   return (
-    <div className="relative flex min-h-0 flex-col bg-transparent">
+    <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col bg-transparent">
       <div className="shrink-0 rounded-none border-b border-[color:color-mix(in_srgb,var(--theme-border-primary)_62%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-bg-primary)_14%,transparent)]">
         <div className="flex items-center justify-between px-3 py-1">
           <div className="flex min-w-0 items-center gap-1.5">
@@ -264,9 +264,9 @@ export function RemoteFileList({
           </div>
         </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-x-auto">
+      <div className="min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-hidden">
         <div
-          className="flex min-h-full flex-col"
+          className="flex h-full min-h-0 flex-col"
           style={{ minWidth: FILE_LIST_MIN_WIDTH_PX }}
         >
           <div className="shrink-0 border-b border-[color:var(--theme-border-primary)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_86%,transparent)] px-3 py-1">
@@ -303,7 +303,7 @@ export function RemoteFileList({
           ))}
         </div>
       ) : !loading && filteredFiles.length === 0 ? (
-        <div className="px-4 py-6">
+        <div className="flex h-full min-h-0 flex-col px-4 py-6">
           {inlineDraft ? (
             <div className="app-surface-dense mb-3 rounded-xl border border-[color:var(--theme-border-primary)] px-3 py-2">
               <div className="mb-1 text-[10px] text-[color:var(--theme-text-secondary)]">
@@ -329,8 +329,8 @@ export function RemoteFileList({
               />
             </div>
           ) : null}
-          <div className="app-surface-card rounded-2xl border-dashed px-4 py-6 text-center">
-            <div className="app-surface-dense mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border-transparent shadow-none">
+          <div className="flex flex-1 min-h-[150px] flex-col items-center justify-center px-4 text-center">
+            <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-[color:color-mix(in_srgb,var(--theme-border-primary)_72%,transparent)] bg-[color:color-mix(in_srgb,var(--theme-bg-secondary)_52%,transparent)]">
               <Folder className="h-5 w-5 text-[color:color-mix(in_srgb,var(--theme-accent-primary)_72%,var(--theme-accent-secondary)_28%)]" />
             </div>
             <div className="text-sm font-medium text-[color:var(--theme-text-primary)]">
@@ -339,7 +339,7 @@ export function RemoteFileList({
           </div>
         </div>
       ) : enableVirtualization ? (
-        <div className="min-h-0 flex-1 overflow-hidden">
+        <div className="flex min-h-0 flex-1 min-w-0 flex-col overflow-hidden">
           {inlineDraft ? (
             <div className="app-surface-dense mx-3 mt-3 rounded-xl border border-[color:var(--theme-border-primary)] px-3 py-2">
               <div className="mb-1 text-[10px] text-[color:var(--theme-text-secondary)]">

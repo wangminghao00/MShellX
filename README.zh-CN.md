@@ -22,6 +22,7 @@
 - [快速开始](#快速开始)
 - [文档导航](#文档导航)
 - [项目入口](#项目入口)
+- [支持项目](#support)
 
 ## 核心能力
 
@@ -46,7 +47,7 @@
 当前仓库已切到 GitHub 主仓库模式：
 
 - GitHub 是代码、Issue、Pull Request 和发布的唯一主入口。
-- Gitee 只保留为只读镜像仓库，由 GitHub Actions 自动同步。
+- Gitee 只保留为镜像入口，不作为主协作入口。
 - 本地开发应从 GitHub clone，并且只保留 GitHub `origin` 远端。
 - 仓库内已提供跨平台构建命令，但多平台打包验收当前仍以本地检查为主。
 
@@ -121,8 +122,6 @@ pnpm build:windows:release
 - [使用指南](./docs/guide.md)
 - [多平台支持说明](./docs/platform-support.md)
 - [故障排查](./docs/troubleshooting.md)
-- [GitHub -> Gitee 镜像说明](./docs/github-gitee-mirror.md)
-- [支持项目](./docs/support.md)
 
 ## 项目入口
 
@@ -130,6 +129,23 @@ pnpm build:windows:release
 - GitHub Issues：https://github.com/wangminghao00/MShellX/issues
 - GitHub Star：https://github.com/wangminghao00/MShellX/stargazers
 - Gitee 镜像：https://gitee.com/ming-hao-wang1/mshell-x
+
+<a id="support"></a>
+## 支持项目
+
+如果 MShellX 对你有帮助，欢迎通过 GitHub Star、Fork 或下面的收款码支持项目继续维护。
+
+- GitHub 仓库：https://github.com/wangminghao00/MShellX
+- GitHub Star：https://github.com/wangminghao00/MShellX/stargazers
+- GitHub Fork：https://github.com/wangminghao00/MShellX/fork
+
+### 微信
+
+![微信收款码](./docs/pay/WeChat.jpg)
+
+### 支付宝
+
+![支付宝收款码](./docs/pay/Alipay.jpg)
 
 ## 许可协议
 

@@ -470,6 +470,7 @@ export function useWorkspaceTerminals({
           toast.info(t("workspaceTerminals.unsupportedWorkspaceProtocol"));
           return;
         }
+        const terminalProtocol = connection.protocol;
 
         if (!duplicate && replaceLauncherId === null) {
           const existingConnected = terminals.find(
@@ -532,7 +533,7 @@ export function useWorkspaceTerminals({
                 patchWorkspaceTerminal(existingDisconnected.id, (item) => ({
                   ...item,
                   kind: "terminal",
-                  protocol: connection.protocol,
+                  protocol: terminalProtocol,
                   workspaceSessionId: nextSession.workspaceSessionId,
                   terminalSessionId:
                     nextSession.terminalSessionId ?? item.terminalSessionId,
@@ -566,7 +567,7 @@ export function useWorkspaceTerminals({
           reuseExisting: !duplicate && replaceLauncherId === null,
           replaceTabId: replaceLauncherId,
         });
-        const protocol = connection.protocol;
+        const protocol = terminalProtocol;
 
         patchWorkspaceTerminal(terminalId, (item) => ({
           ...item,
@@ -656,7 +657,7 @@ export function useWorkspaceTerminals({
           protocol,
           kind: "terminal",
           workspaceSessionId: workspaceSession.workspaceSessionId,
-          terminalSessionId: workspaceSession.terminalSessionId,
+          terminalSessionId: workspaceSession.terminalSessionId ?? undefined,
           transferSessionId: workspaceSession.transferSessionId ?? undefined,
           status: "connected",
           errorMessage: null,

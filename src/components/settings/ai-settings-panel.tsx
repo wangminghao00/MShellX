@@ -141,7 +141,7 @@ export function AiSettingsPanel() {
   const refreshConnections = useCallback(async () => {
     setLoading((current) => ({ ...current, connections: true }));
     try {
-      const connections = await listConnectionProfiles();
+      const connections = ensureApiArray(await listConnectionProfiles());
       setState((current) => ({ ...current, connections }));
       setErrors((current) => ({ ...current, connections: null }));
     } catch (error) {

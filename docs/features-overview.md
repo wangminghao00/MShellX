@@ -116,6 +116,5 @@ AI 相关能力已经不仅是一个聊天入口，而是完整的配置与运�
 
 1. [使用指南](./guide.md)
 2. [多平台支持说明](./platform-support.md)
-3. [GitHub -> Gitee 镜像说明](./github-gitee-mirror.md)
-4. [发布清单](./release-checklist.md)
-5. [架构深度分析与改造计划](./architecture-review.md)
+3. [发布清单](./release-checklist.md)
+4. [架构深度分析与改造计划](./architecture-review.md)
