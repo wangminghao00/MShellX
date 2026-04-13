@@ -26,7 +26,7 @@
 仓库协作入口说明：
 
 - GitHub 是唯一主仓库
-- Gitee 是只读镜像
+- Gitee 是镜像入口
 - 本地开发请从 GitHub clone
 
 如果你只想快速判断仓库主流程是否跑通，建议优先看：
@@ -136,7 +136,7 @@ pnpm build:windows:preflight
 pnpm build:windows:release
 ```
 
-### 仓库与镜像
+### 仓库入口
 
 建议使用：
 

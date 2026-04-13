@@ -6,6 +6,7 @@ import { toast } from "@components/ui/notify";
 import { useAppDialog } from "@hooks/app/use-app-dialog";
 import { getProtocolLabel } from "@models/connections/connection-protocols";
 import { ensureApiArray, ensureApiSuccess, ensureApiValue } from "@services/client/tauri-client";
+import type { ApiResponse } from "@services/client/tauri-client";
 import {
   buildRecentConnections,
   buildWorkspaceConnectionTree,
@@ -26,6 +27,7 @@ import type {
   ConnectionContextAction,
   ConnectionNode,
 } from "@models/connections/connection-types";
+import type { RecentConnectionItem } from "@services/api/connections";
 
 type UseWorkspaceConnectionBrowserArgs = {
   enabled?: boolean;
@@ -160,7 +162,7 @@ export function useWorkspaceConnectionBrowser({
 
   const applyBrowserSnapshot = useCallback((
     nextNodes: ConnectionNode[],
-    nextRecent: unknown,
+    nextRecent: ApiResponse<RecentConnectionItem[]>,
     preferredSelectedId?: string | null,
   ) => {
     const nextNodeMap = new Map(nextNodes.map((item) => [item.id, item]));

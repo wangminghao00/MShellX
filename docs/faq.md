@@ -64,7 +64,7 @@
 因为当前仓库采用：
 
 - GitHub 作为唯一开发源
-- Gitee 作为 GitHub Actions 自动同步的镜像
+- Gitee 作为补充镜像入口
 
 这样可以避免本地同时维护两套 remote、两套 upstream 和两套手工推送流程。
 

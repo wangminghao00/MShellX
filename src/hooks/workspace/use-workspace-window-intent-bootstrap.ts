@@ -12,6 +12,9 @@ import type { WorkspaceTerminalTab } from "@models/workspace/workspace-model";
 import { useWorkspaceLaunchStore } from "@stores/workspace/use-workspace-launch-store";
 import { useWorkspaceStore } from "@stores/workspace/use-workspace-store";
 
+type AbortWorkspaceWindowIntentFn =
+  typeof import("@services/api/workspace-windows").abortWorkspaceWindowIntent;
+
 export function useWorkspaceWindowIntentBootstrap({
   active,
   connectToTerminal,
@@ -53,7 +56,7 @@ export function useWorkspaceWindowIntentBootstrap({
         }
 
         let abortWorkspaceWindowIntent:
-          | ((params: { intentId: string; reason: string }) => Promise<unknown>)
+          | AbortWorkspaceWindowIntentFn
           | null = null;
         try {
           const workspaceWindowsApi = await import("@services/api/workspace-windows");

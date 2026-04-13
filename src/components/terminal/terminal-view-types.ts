@@ -95,8 +95,8 @@ export type SearchAddonLike = {
 };
 
 export type XtermAddonLike = {
-  activate: (terminal: unknown) => void;
-  dispose: () => void;
+  activate(terminal: unknown): void;
+  dispose(): void;
 };
 
 export type XtermLike = {

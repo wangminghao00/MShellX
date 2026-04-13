@@ -1,10 +1,12 @@
 "use client";
 
+import type { MouseEventHandler } from "react";
 import { cn } from "@utils/cn";
 
 export interface SwitchProps {
   checked?: boolean;
   onCheckedChange?: (checked: boolean) => void;
+  onClick?: MouseEventHandler<HTMLButtonElement>;
   disabled?: boolean;
   className?: string;
   disableAnimation?: boolean;
@@ -13,6 +15,7 @@ export interface SwitchProps {
 export function Switch({
   checked = false,
   onCheckedChange,
+  onClick,
   disabled = false,
   className,
   disableAnimation = false,
@@ -23,7 +26,12 @@ export function Switch({
       role="switch"
       aria-checked={checked}
       disabled={disabled}
-      onClick={() => onCheckedChange?.(!checked)}
+      onClick={(event) => {
+        onClick?.(event);
+        if (!event.defaultPrevented) {
+          onCheckedChange?.(!checked);
+        }
+      }}
       className={cn(
         "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent",
         checked

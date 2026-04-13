@@ -280,7 +280,9 @@ async function captureTerminalDelta(sessionId: string, baselineSeq: number) {
     await sleep(TERMINAL_CAPTURE_POLL_MS);
   }
 
-  const outputEvents = latestEvents.filter((event) => event.kind === "output" || event.kind === "error");
+  const outputEvents = latestEvents.filter(
+    (event) => event.kind === "stdout" || event.kind === "stderr",
+  );
   const outputText = truncateText(
     outputEvents.map((event) => normalizeTerminalText(event.data)).join(""),
     TERMINAL_CAPTURE_MAX_CHARS,
@@ -504,7 +506,7 @@ function ensureBuiltInAdapters() {
         selectedEntity: target.activeTerminal
           ? {
               terminalId: target.activeTerminal.id,
-              terminalName: target.activeTerminal.name,
+              terminalName: target.activeTerminal.nodeName,
               protocol: target.activeTerminal.protocol ?? "",
               nodeName: target.activeTerminal.nodeName ?? "",
             }

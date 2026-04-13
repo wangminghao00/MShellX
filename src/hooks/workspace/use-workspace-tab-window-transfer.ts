@@ -15,6 +15,8 @@ import type { TranslateFn } from "@i18n/messages";
 
 const TRANSFER_POLL_INTERVAL_MS = 1200;
 const TRANSFER_TIMEOUT_MS = 20000;
+type AbortWorkspaceWindowIntentFn =
+  typeof import("@services/api/workspace-windows").abortWorkspaceWindowIntent;
 
 function debugTabTransfer(
   message: string,
@@ -203,9 +205,7 @@ export function useWorkspaceTabWindowTransfer({
 
         const wasActive = activeTerminalId === terminal.id;
         let transferId: string | null = null;
-        let abortWorkspaceWindowIntent:
-          | ((params: { intentId: string; reason: string }) => Promise<unknown>)
-          | null = null;
+        let abortWorkspaceWindowIntent: AbortWorkspaceWindowIntentFn | null = null;
         try {
           const [
             {

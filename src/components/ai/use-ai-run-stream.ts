@@ -466,6 +466,7 @@ export function useAIRunStream({
           return;
         }
         case "pageSwitched": {
+          const pageSwitchEvent = event.payload.event;
           setRunActivities((items) => {
             const current = items[event.runId] ?? EMPTY_ACTIVITY_STATE;
             return {
@@ -477,9 +478,14 @@ export function useAIRunStream({
                   runId: event.runId,
                   seq: event.seq,
                   category: "page_switched",
-                  title: event.payload.event.toPagePath || event.payload.event.toPageId || event.payload.event.fromPagePath || event.payload.event.fromPageId || event.payload.kind,
-                  detail: `${event.payload.event.fromPagePath} -> ${event.payload.event.toPagePath}`,
-                  data: event.payload.event,
+                  title:
+                    pageSwitchEvent.toPagePath ||
+                    pageSwitchEvent.toPageId ||
+                    pageSwitchEvent.fromPagePath ||
+                    pageSwitchEvent.fromPageId ||
+                    event.payload.kind,
+                  detail: `${pageSwitchEvent.fromPagePath} -> ${pageSwitchEvent.toPagePath}`,
+                  data: pageSwitchEvent,
                   createdAt: Date.now(),
                 }),
                 lastSeq: event.seq,
@@ -514,6 +520,7 @@ export function useAIRunStream({
           return;
         }
         case "actionStatus": {
+          const actionStatus = event.payload;
           setRunActivities((items) => {
             const current = items[event.runId] ?? EMPTY_ACTIVITY_STATE;
             return {
@@ -525,13 +532,13 @@ export function useAIRunStream({
                   runId: event.runId,
                   seq: event.seq,
                   category: "action_status",
-                  title: event.payload.status,
-                  detail: event.payload.actionId,
+                  title: actionStatus.status,
+                  detail: actionStatus.actionId,
                   data: {
-                    actionId: event.payload.actionId,
-                    status: event.payload.status,
-                    output: event.payload.output,
-                    error: event.payload.error,
+                    actionId: actionStatus.actionId,
+                    status: actionStatus.status,
+                    output: actionStatus.output,
+                    error: actionStatus.error,
                   },
                   createdAt: Date.now(),
                 }),

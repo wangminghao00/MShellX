@@ -22,6 +22,7 @@
 - [Quick Start](#quick-start)
 - [Documentation](#documentation)
 - [Project Links](#project-links)
+- [Support MShellX](#support)
 
 ## Highlights
 
@@ -46,7 +47,7 @@
 This repository is now managed with a GitHub-first workflow:
 
 - GitHub is the source of truth for code, issues, pull requests, and releases.
-- Gitee is a read-only mirror synced by GitHub Actions.
+- Gitee is kept only as a mirror entry and is not a primary collaboration channel.
 - Local development should clone from GitHub and keep only the GitHub `origin` remote.
 - Cross-platform build commands exist in the repository, but packaging validation is still primarily driven by local checks.
 
@@ -121,8 +122,6 @@ pnpm build:windows:release
 - [User Guide](./docs/guide.md)
 - [Platform Support Notes](./docs/platform-support.md)
 - [Troubleshooting](./docs/troubleshooting.md)
-- [GitHub -> Gitee Mirror Guide](./docs/github-gitee-mirror.md)
-- [Support MShellX](./docs/support.md)
 
 ## Project Links
 
@@ -130,6 +129,23 @@ pnpm build:windows:release
 - GitHub Issues: https://github.com/wangminghao00/MShellX/issues
 - GitHub Star: https://github.com/wangminghao00/MShellX/stargazers
 - Gitee Mirror: https://gitee.com/ming-hao-wang1/mshell-x
+
+<a id="support"></a>
+## Support MShellX
+
+If MShellX is useful to you, supporting the project through GitHub or the QR codes below helps keep development moving.
+
+- GitHub Repository: https://github.com/wangminghao00/MShellX
+- GitHub Star: https://github.com/wangminghao00/MShellX/stargazers
+- GitHub Fork: https://github.com/wangminghao00/MShellX/fork
+
+### WeChat
+
+![WeChat QR Code](./docs/pay/WeChat.jpg)
+
+### Alipay
+
+![Alipay QR Code](./docs/pay/Alipay.jpg)
 
 ## Contributing
 
