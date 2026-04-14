@@ -1,11 +1,12 @@
 "use client";
 
 import { Bug, type LucideIcon, GitBranch, GitFork, Github, Star } from "lucide-react";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useI18n } from "@hooks/app/use-i18n";
 import { ensureApiSuccess } from "@services/client/tauri-client";
 import { openExternalUrl } from "@services/api/system";
+import packageInfo from "../../../package.json";
 import {
   SettingsChoice,
   SettingsGroup,
@@ -26,6 +27,17 @@ type ExternalLinkCard = {
   icon: LucideIcon;
   accent: string;
 };
+
+const FALLBACK_APP_VERSION =
+  typeof packageInfo.version === "string" ? packageInfo.version.trim() : "";
+
+function formatVersion(version: string) {
+  const normalized = version.trim();
+  if (!normalized) {
+    return "";
+  }
+  return normalized.startsWith("v") ? normalized : `v${normalized}`;
+}
 
 function openExternalLink(href: string) {
   const openInBrowser = () => {
@@ -87,6 +99,43 @@ function ExternalLinkChoice({
 export function HelpSettingsPanel() {
   const router = useRouter();
   const { t } = useI18n();
+  const [appVersion, setAppVersion] = useState("");
+  const [versionResolved, setVersionResolved] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    const fallbackVersion = formatVersion(FALLBACK_APP_VERSION);
+
+    const commitVersion = (rawVersion?: string | null) => {
+      const resolvedVersion = rawVersion ? formatVersion(rawVersion) : "";
+      const version = resolvedVersion || fallbackVersion;
+      if (!mounted) {
+        return;
+      }
+      setAppVersion(version);
+      setVersionResolved(true);
+    };
+
+    if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) {
+      commitVersion(null);
+      return () => {
+        mounted = false;
+      };
+    }
+
+    void import("@tauri-apps/api/app")
+      .then(({ getVersion }) => getVersion())
+      .then((version) => {
+        commitVersion(version);
+      })
+      .catch(() => {
+        commitVersion(null);
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const resources = useMemo(
     () => [
@@ -112,6 +161,12 @@ export function HelpSettingsPanel() {
   const guides = useMemo(
     () => [
       {
+        label: t("helpSettings.currentVersion"),
+        value: versionResolved
+          ? (appVersion || t("helpSettings.versionUnknown"))
+          : t("helpSettings.versionLoading"),
+      },
+      {
         label: t("helpSettings.connectionFlow"),
         value: t("helpSettings.connectionFlowDesc"),
       },
@@ -128,7 +183,7 @@ export function HelpSettingsPanel() {
         value: t("helpSettings.shortcuts"),
       },
     ],
-    [t],
+    [appVersion, t, versionResolved],
   );
 
   const projectLinks = useMemo<ExternalLinkCard[]>(

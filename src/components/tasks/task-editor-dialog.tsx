@@ -251,7 +251,7 @@ export function TaskEditorDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showClose={false}
-        className="app-surface-overlay flex h-[min(720px,calc(100vh-3.5rem))] max-h-[calc(100vh-3.5rem)] !w-[calc(100vw-2.5rem)] !max-w-[1080px] flex-col overflow-hidden rounded-[24px] border border-[color:var(--theme-border-primary)] p-0 text-[var(--theme-text-primary)] sm:h-[min(720px,calc(100vh-5rem))] sm:max-h-[calc(100vh-5rem)] sm:!w-[calc(100vw-5rem)] xl:h-[min(680px,calc(100vh-6rem))] xl:max-h-[calc(100vh-6rem)]"
+        className="app-surface-overlay flex h-[min(720px,calc(100dvh-3.5rem))] max-h-[calc(100dvh-3.5rem)] !w-[calc(100%-2.5rem)] !max-w-[1080px] flex-col overflow-hidden rounded-[24px] border border-[color:var(--theme-border-primary)] p-0 text-[var(--theme-text-primary)] sm:h-[min(720px,calc(100dvh-5rem))] sm:max-h-[calc(100dvh-5rem)] sm:!w-[calc(100%-5rem)] xl:h-[min(680px,calc(100dvh-6rem))] xl:max-h-[calc(100dvh-6rem)]"
         style={{
           boxShadow:
             "0 18px 40px color-mix(in srgb, var(--theme-shadow-color) 14%, transparent)",
